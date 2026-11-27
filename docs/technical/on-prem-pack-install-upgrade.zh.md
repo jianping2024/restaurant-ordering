@@ -189,7 +189,7 @@ WHERE pubname='supabase_realtime' ORDER BY 1;
 cd /opt/mesa/current/deploy/on-prem
 sudo MESA_HOME=/opt/mesa ./scripts/setup-cloudflared-tunnel.sh \
   --token '<Zero Trust 复制的 connector token>' \
-  --origin https://grandefortuna.farvoo.com
+  --origin https://grandefortuna.oulin.eu
 # 脚本会：service install → unit 加 --protocol http2 →
 #   追加 ADDITIONAL_REDIRECT_URLS → force-recreate auth
 # （包已装过则可加 --skip-apt）
@@ -238,7 +238,7 @@ sudo journalctl -u cloudflared -n 30 --no-pager
 
 发行包装入 `scripts/tunnel-health.sh` + `mesa-tunnel-health.timer`（每 5 分钟增量扫 journal + 本机/公网 health）。
 
-**公网探测域名：** 从 `.env` 的 `ADDITIONAL_REDIRECT_URLS` 取第一个 host 含 `farvoo` 的 `https://…`（可用 `MESA_PUBLIC_HOST_MATCH` 改关键词）。**不读** `MESA_TUNNEL_ORIGIN`。找不到只记 WARN，**不退出失败**；journal + 本机探针照做。
+**公网探测域名：** 从 `.env` 的 `ADDITIONAL_REDIRECT_URLS` 取第一个 host 含 `MESA_PUBLIC_HOST_MATCH` 的 `https://…`（进程环境优先，否则读 `.env`，默认 `farvoo`；Grande Fortuna 等非 farvoo 域写 `MESA_PUBLIC_HOST_MATCH=oulin`）。**不读** `MESA_TUNNEL_ORIGIN`。找不到只记 WARN，**不退出失败**；journal + 本机探针照做。
 
 **日志（耐久目录，不被升级覆盖）：**
 

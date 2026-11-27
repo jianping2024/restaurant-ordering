@@ -6,7 +6,7 @@
 # Usage (on store, as root):
 #   sudo MESA_HOME=/opt/mesa ./scripts/setup-cloudflared-tunnel.sh \
 #     --token '<from Zero Trust → Create Tunnel>' \
-#     --origin https://grandefortuna.farvoo.com
+#     --origin https://grandefortuna.oulin.eu
 #
 # Env alternatives: MESA_CLOUDFLARED_TOKEN, MESA_TUNNEL_ORIGIN
 #

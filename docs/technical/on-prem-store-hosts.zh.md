@@ -25,7 +25,8 @@ sudo -E ./scripts/upgrade.sh /home/<ssh_user>/mesa-on-prem-<ver>
 | 店名（口语） | Tailscale 主机名 | Tailscale IPv4 | 常见局域网 | SSH 用户 | SSH 认证备注 | `MESA_HOME` | 备注 |
 |---|---|---|---|---|---|---|---|
 | Pirata | `pirata-ms-7e05` | `100.83.99.13` | （现场 LAN） | `remoteadmin` | 本机经 Tailscale 时常为身份信任（`Authenticated using "none"`），**不代表已配密钥** | `/opt/mesa` | Mode B 样板店 |
-| Grande Fortuna | `grandefortuna-thinkcentre-m715q` | `100.122.40.70` | `192.168.1.199`（曾见） | `grandefortuna` | 需密码（或后续改 key / Tailscale SSH）；**无**本机「none」信任时勿假定能免密 | `/opt/mesa` | ThinkCentre M715q |
+| Grande Fortuna | `grandefortuna-thinkcentre-m715q` | `100.122.40.70` | `192.168.1.199`（曾见） | `grandefortuna` | 需密码（或后续改 key / Tailscale SSH）；**无**本机「none」信任时勿假定能免密 | `/opt/mesa` | ThinkCentre M715q；公网 `https://grandefortuna.oulin.eu` |
+| Yummy | `yummy-thinkcentre-m715q` | `100.116.205.70` | （现场 LAN） | `yummy` | 需密码（或 Tailscale SSH）；勿假定免密 | `/opt/mesa` | ThinkCentre M715q |
 
 ### SSH 目标写法
 
@@ -34,6 +35,7 @@ sudo -E ./scripts/upgrade.sh /home/<ssh_user>/mesa-on-prem-<ver>
 # 例
 remoteadmin@pirata-ms-7e05
 grandefortuna@grandefortuna-thinkcentre-m715q
+yummy@yummy-thinkcentre-m715q
 ```
 
 ### 新店怎么加

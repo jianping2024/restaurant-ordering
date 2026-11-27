@@ -9,7 +9,7 @@
 #   sudo /opt/mesa/current/deploy/on-prem/scripts/tunnel-health.sh uninstall-timer
 #
 # Public probe host: first https://… in ADDITIONAL_REDIRECT_URLS whose host contains
-# MESA_PUBLIC_HOST_MATCH (default: farvoo).
+# MESA_PUBLIC_HOST_MATCH (env, else .env, else default: farvoo).
 #
 # Records:
 #   $MESA_HOME/logs/tunnel/events.jsonl
@@ -46,7 +46,6 @@ fi
 EVENTS_FILE="${LOG_DIR}/events.jsonl"
 LATEST_FILE="${LOG_DIR}/latest.txt"
 CURSOR_FILE="${LOG_DIR}/journal.cursor"
-HOST_MATCH="${MESA_PUBLIC_HOST_MATCH:-farvoo}"
 UNIT_NAME=cloudflared
 LOCAL_HEALTH_URL="${MESA_TUNNEL_LOCAL_HEALTH:-http://127.0.0.1/api/health/live}"
 PUBLIC_SLOW_MS="${MESA_TUNNEL_PUBLIC_SLOW_MS:-3000}"
@@ -79,6 +78,13 @@ env_val() {
   [[ -n "$line" ]] || return 1
   printf '%s' "${line#*=}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//'
 }
+
+# Prefer process env, else deploy .env, else farvoo (Pirata-style public hosts).
+HOST_MATCH="${MESA_PUBLIC_HOST_MATCH:-}"
+if [[ -z "$HOST_MATCH" ]]; then
+  HOST_MATCH="$(env_val MESA_PUBLIC_HOST_MATCH 2>/dev/null || true)"
+fi
+HOST_MATCH="${HOST_MATCH:-farvoo}"
 
 # First https origin in ADDITIONAL_REDIRECT_URLS whose host contains HOST_MATCH.
 resolve_public_origin() {

@@ -8,6 +8,7 @@ import { StaffOrderingShell } from '@/components/waiter/StaffOrderingShell';
 import type { CustomerSessionContext } from '@/lib/customer-session-context';
 import { customerSessionContextFromWaiterDetail } from '@/lib/customer-session-context';
 import {
+  customerMenuCatalogOrderingFields,
   ensureCustomerMenuCatalog,
   peekCustomerMenuCatalogCache,
   type CustomerMenuCatalog,
@@ -145,6 +146,8 @@ export function WaiterStaffOrderingPanel({
     onClose();
   };
 
+  const ordering = catalog ? customerMenuCatalogOrderingFields(catalog) : null;
+
   return (
     <StaffOrderingShell
       open={open}
@@ -182,19 +185,21 @@ export function WaiterStaffOrderingPanel({
             重试
           </button>
         </div>
-      ) : !catalog ? (
+      ) : !ordering ? (
         <div className="flex flex-1 items-center justify-center p-8 text-sm text-brand-text-muted">
           …
         </div>
       ) : (
         <MenuOrderingController
           restaurant={restaurant}
-          menuItems={catalog.menuItems}
-          menuItemBuffetPrices={catalog.menuItemBuffetPrices}
-          menuCategories={catalog.menuCategories}
-          recommendedItemIds={catalog.recommendedItemIds}
-          menuTimeSlots={catalog.menuTimeSlots}
-          notePresetCatalog={catalog.notePresetCatalog ?? { groups: [] }}
+          menuItems={ordering.menuItems}
+          menuItemBuffetPrices={ordering.menuItemBuffetPrices}
+          menuCategories={ordering.menuCategories}
+          recommendedItemIds={ordering.recommendedItemIds}
+          menuTimeSlots={ordering.menuTimeSlots}
+          notePresetCatalog={ordering.notePresetCatalog}
+          choiceCatalog={ordering.choiceCatalog}
+          guestListMotionEnabled={ordering.guestListMotionEnabled}
           tableId={tableId}
           displayName={displayName}
           orderCooldownSeconds={clampOrderCooldownSeconds(undefined)}

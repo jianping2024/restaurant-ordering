@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
+  customerMenuCatalogOrderingFields,
   peekCustomerMenuCatalogCache,
   reconcileCustomerMenuCatalogOnEntry,
   seedCustomerMenuCatalogCache,
@@ -9,7 +10,6 @@ import {
 } from '@/lib/customer-menu-catalog-client-cache';
 import { reconcileGuestOrderingNoticeOnEntry } from '@/lib/guest-ordering-notice-client';
 import type { GuestOrderingNotice } from '@/lib/guest-ordering-notice';
-import type { MenuTimeSlot } from '@/lib/menu-time-slot';
 import type { CustomerSessionContext } from '@/lib/customer-session-context';
 import type { StaffAssistedFlow } from '@/lib/staff-routes';
 import type { CartItem, MenuCategory, MenuItem } from '@/types';
@@ -26,11 +26,8 @@ import {
   shouldRenderSushiRoundMenuPage,
 } from '@/lib/table-order-round/settings';
 import { GuestTableStandaloneTitle } from '@/components/pwa/GuestTableStandaloneTitle';
-import { resolveTableOrderingChannel, type MenuItemBuffetPriceMap } from '@/lib/instore-takeaway';
+import { resolveTableOrderingChannel } from '@/lib/instore-takeaway';
 import { isRestaurantFeatureEnabled } from '@/lib/restaurant-features';
-
-const EMPTY_MENU_TIME_SLOTS: MenuTimeSlot[] = [];
-const EMPTY_MENU_ITEM_BUFFET_PRICES: MenuItemBuffetPriceMap = {};
 
 interface Props {
   restaurant: MenuOrderingRestaurant;
@@ -114,14 +111,16 @@ export function MenuPage({
   // SSR seed paints first; still version-reconcile on mount + attention (cheap when unchanged).
   useRestaurantStaffEntryReconcile(Boolean(!isDemo), refreshCatalog, restaurant.id, true);
 
-  const menuItems = catalog?.menuItems ?? [];
-  const menuCategories = catalog?.menuCategories ?? [];
-  const recommendedItemIds = catalog?.recommendedItemIds ?? [];
-  const notePresetCatalog = catalog?.notePresetCatalog ?? { groups: [] };
-  const choiceCatalog = catalog?.choiceCatalog ?? { groups: [] };
-  const menuTimeSlots = catalog?.menuTimeSlots ?? EMPTY_MENU_TIME_SLOTS;
-  const menuItemBuffetPrices = catalog?.menuItemBuffetPrices ?? EMPTY_MENU_ITEM_BUFFET_PRICES;
-  const guestListMotionEnabled = catalog?.guestListMotionEnabled === true;
+  const {
+    menuItems,
+    menuCategories,
+    recommendedItemIds,
+    notePresetCatalog,
+    choiceCatalog,
+    menuTimeSlots,
+    menuItemBuffetPrices,
+    guestListMotionEnabled,
+  } = customerMenuCatalogOrderingFields(catalog);
   const restaurantWithNotice = { ...restaurant, guest_ordering_notice: guestOrderingNotice };
 
   const standaloneTitle =

@@ -6,6 +6,10 @@ import { OrderHistoryDetailModal } from '@/components/dashboard/OrderHistoryDeta
 import { Button } from '@/components/ui/Button';
 import { ListPaginationBar } from '@/components/ui/ListPaginationBar';
 import { Modal } from '@/components/ui/Modal';
+import {
+  DASHBOARD_COMPACT_SELECT_CLASS,
+  NativeSelect,
+} from '@/components/ui/NativeSelect';
 import { showToast } from '@/components/ui/Toast';
 import {
   fetchAbnormalOperations,
@@ -91,8 +95,6 @@ function statusLabel(
   return t.statusPending;
 }
 
-const COMPACT_SELECT_CLASS =
-  'rounded-md border border-brand-border bg-brand-bg px-2 py-1 text-base text-brand-text';
 const PRESET_BTN_BASE =
   'text-[13px] px-2.5 py-1 rounded-md border transition-colors whitespace-nowrap';
 /** Sole list-row risk/status chip shell — single-line, never wrap under narrow table columns. */
@@ -406,51 +408,51 @@ export function AbnormalOperationsManager({ restaurantId, restaurantSlug }: Prop
             <div className="flex flex-wrap items-center gap-2 ml-auto">
               <label className="inline-flex items-center gap-1 text-[13px] text-brand-text-muted">
                 <span>{t.filterType}</span>
-                <select
+                <NativeSelect
                   value={draftFilters.type}
                   onChange={(e) =>
                     updateFilter('type', e.target.value as Filters['type'])
                   }
-                  className={COMPACT_SELECT_CLASS}
+                  className={DASHBOARD_COMPACT_SELECT_CLASS}
                   aria-label={t.filterType}
                 >
                   <option value="">{t.filterAll}</option>
                   <option value="DISCOUNT_APPLIED">{t.typeDiscount}</option>
                   <option value="ITEM_DELETED">{t.typeItemDeleted}</option>
                   <option value="UNPAID_TABLE_CLOSED">{t.typeUnpaidClose}</option>
-                </select>
+                </NativeSelect>
               </label>
               <label className="inline-flex items-center gap-1 text-[13px] text-brand-text-muted">
                 <span>{t.filterRisk}</span>
-                <select
+                <NativeSelect
                   value={draftFilters.riskLevel}
                   onChange={(e) =>
                     updateFilter('riskLevel', e.target.value as Filters['riskLevel'])
                   }
-                  className={COMPACT_SELECT_CLASS}
+                  className={DASHBOARD_COMPACT_SELECT_CLASS}
                   aria-label={t.filterRisk}
                 >
                   <option value="">{t.filterAll}</option>
                   <option value="HIGH">{t.riskHigh}</option>
                   <option value="MEDIUM">{t.riskMedium}</option>
                   <option value="LOW">{t.riskLow}</option>
-                </select>
+                </NativeSelect>
               </label>
               <label className="inline-flex items-center gap-1 text-[13px] text-brand-text-muted">
                 <span>{t.filterStatus}</span>
-                <select
+                <NativeSelect
                   value={draftFilters.status}
                   onChange={(e) =>
                     updateFilter('status', e.target.value as Filters['status'])
                   }
-                  className={COMPACT_SELECT_CLASS}
+                  className={DASHBOARD_COMPACT_SELECT_CLASS}
                   aria-label={t.filterStatus}
                 >
                   <option value="">{t.filterAll}</option>
                   <option value="PENDING">{t.statusPending}</option>
                   <option value="CONFIRMED">{t.statusConfirmed}</option>
                   <option value="IGNORED">{t.statusIgnored}</option>
-                </select>
+                </NativeSelect>
               </label>
               <button
                 type="button"

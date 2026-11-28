@@ -542,6 +542,10 @@ sole 结束日：`buffet_price_rules.valid_to` 可空 = 长期（`resolve_buffet
 
 sole face `composeTableQrPng` + `TableQrCardContent` `{ displayName, restaurantName, qrDataUrl }`（50×55mm；桌号 → QR → 店名）；预览/打印/ZIP 同图。弹窗「打开点餐页」只作电脑测试链接，禁止画进贴纸或另叠 HTML 店名。
 
+### Dashboard native select chrome
+
+sole shell `NativeSelect` + `NativeSelectChevron` (`appearance-none` face + absolute SVG); dashboard compact face `DASHBOARD_COMPACT_SELECT_CLASS`. ListPaginationBar / BuffetToolbarSelect / MenuManager filter / value-analytics period reuse that shell — never a second OS disclosure triangle or parallel ▾ span.
+
 ### Dashboard list pagination
 
 sole Web footer is `ListPaginationBar` (icon first/prev/next/last + aria-labels; no visible prev/next text; no parallel pager in `TablesQrTable`); Ops sole `OpsListPagination` same four icons. MenuManager 菜品 tab：内存 `paginateList(visibleItems)` + 同脚；批量上下架/动图仍对筛选全集，拖排序用页偏移换绝对下标——禁止第二套页码或「仅本页」批量平行语义。

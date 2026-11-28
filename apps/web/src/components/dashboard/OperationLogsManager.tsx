@@ -6,6 +6,10 @@ import { DatePicker, DATE_PICKER_COMPACT_TRIGGER_CLASS } from '@mesa/ui';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { ListPaginationBar } from '@/components/ui/ListPaginationBar';
+import {
+  DASHBOARD_COMPACT_SELECT_CLASS,
+  NativeSelect,
+} from '@/components/ui/NativeSelect';
 import { showToast } from '@/components/ui/Toast';
 import { OPERATION_LOG_ACTION_TYPES, type OperationLogActionType } from '@/lib/audit/types';
 import {
@@ -39,8 +43,6 @@ const DEFAULT_FILTERS = (today: string): Filters => ({
   q: '',
 });
 
-const COMPACT_SELECT_CLASS =
-  'rounded-md border border-brand-border bg-brand-bg px-2 py-1 text-base text-brand-text';
 const PRESET_BTN_BASE =
   'text-[13px] px-2.5 py-1 rounded-md border transition-colors whitespace-nowrap';
 
@@ -165,14 +167,15 @@ export function OperationLogsManager({ restaurantId, retentionDays }: Props) {
           placeholder={t.filterDate}
           aria-label={t.filterDate}
         />
-        <select
-          className={COMPACT_SELECT_CLASS}
+        <NativeSelect
+          className={DASHBOARD_COMPACT_SELECT_CLASS}
           value={draftFilters.actionType}
           onChange={(e) =>
             patchDraftFilters({
               actionType: (e.target.value || '') as Filters['actionType'],
             })
           }
+          aria-label={t.typeAll}
         >
           <option value="">{t.typeAll}</option>
           {OPERATION_LOG_ACTION_TYPES.map((key) => (
@@ -180,7 +183,7 @@ export function OperationLogsManager({ restaurantId, retentionDays }: Props) {
               {operationLogActionLabel(lang, key)}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         <input
           type="search"
           className={DASHBOARD_COMPACT_SEARCH_CLASS}

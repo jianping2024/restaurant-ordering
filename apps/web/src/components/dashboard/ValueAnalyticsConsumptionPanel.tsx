@@ -1,6 +1,7 @@
 'use client';
 
 import { ValueAnalyticsTopTable } from '@/components/dashboard/ValueAnalyticsTopTable';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 import type { MenuItemConsumptionRankRow } from '@/lib/analytics/analytics.types';
 import {
   listConsumptionPeriods,
@@ -39,7 +40,7 @@ type Props = {
 };
 
 const SELECT_CLASS =
-  'text-[13px] px-2 py-1 rounded-md border border-brand-border bg-brand-card text-brand-text';
+  'text-[13px] pl-2 pr-6 py-1 rounded-md border border-brand-border bg-brand-card text-brand-text appearance-none cursor-pointer focus:outline-none focus:border-brand-gold/40';
 
 const PRESET_BTN =
   'text-[13px] px-2.5 py-1 rounded-md border transition-colors whitespace-nowrap';
@@ -134,7 +135,7 @@ export function ValueAnalyticsConsumptionPanel({
         aria-label={i18n.grainMonth}
       />
     ) : grain === 'quarter' ? (
-      <select
+      <NativeSelect
         className={SELECT_CLASS}
         value={period}
         onChange={(e) => onPeriodChange(e.target.value)}
@@ -147,9 +148,9 @@ export function ValueAnalyticsConsumptionPanel({
               .replace('{n}', p.slice(6, 7))}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     ) : (
-      <select
+      <NativeSelect
         className={SELECT_CLASS}
         value={period}
         onChange={(e) => onPeriodChange(e.target.value)}
@@ -160,7 +161,7 @@ export function ValueAnalyticsConsumptionPanel({
             {p}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     );
 
   return (

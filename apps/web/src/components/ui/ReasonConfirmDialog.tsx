@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { ModalConfirmActions } from '@/components/ui/ModalConfirmActions';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 import { requiresAbnormalReasonDetail, type AbnormalReasonGroup } from '@/lib/audit/reasons';
 import { FORM_CONTROL_PLACEHOLDER_CLASS } from '@/lib/form-control-text';
 
@@ -112,7 +113,7 @@ export function ReasonConfirmDialog({
           >
             {reasonLabel}
           </label>
-          <select
+          <NativeSelect
             id="reason-confirm-select"
             value={reason}
             onChange={(event) => {
@@ -120,7 +121,10 @@ export function ReasonConfirmDialog({
               setLocalError(null);
             }}
             disabled={confirming}
-            className="w-full rounded-lg border border-brand-border bg-brand-card px-3 py-2 text-base text-brand-text"
+            className="w-full rounded-lg border border-brand-border bg-brand-card pl-3 pr-9 py-2 text-base text-brand-text appearance-none cursor-pointer focus:outline-none focus:border-brand-gold/40 disabled:opacity-50"
+            wrapperClassName="w-full"
+            chevronSize={14}
+            chevronClassName="right-2.5 opacity-70"
           >
             <option value="">{selectPlaceholder}</option>
             {reasons.map((option) => (
@@ -128,7 +132,7 @@ export function ReasonConfirmDialog({
                 {option.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
         {needsDetail ? (
           <div className="space-y-2">

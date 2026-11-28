@@ -11,6 +11,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ModalConfirmActions } from '@/components/ui/ModalConfirmActions';
 import { Input } from '@/components/ui/Input';
 import { ListPaginationBar } from '@/components/ui/ListPaginationBar';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 import { MenuItemListThumb } from '@/components/dashboard/MenuItemListThumb';
 import {
   isValidBuffetPriceDraft,
@@ -1735,36 +1736,30 @@ export function MenuManager({
                 className={MENU_TOOLBAR_CONTROL}
               />
               {topCategories.length > 0 ? (
-                <div className="relative min-w-0">
-                  <select
-                    id="menu-item-list-filter"
-                    value={itemListFilterValue}
-                    onChange={handleItemListFilterChange}
-                    aria-label={t.filterDishList}
-                    className={`${MENU_TOOLBAR_CONTROL} appearance-none pr-10`}
-                  >
-                    <option value="all:menu">{t.filterAllTypes}</option>
-                    <option value="uncategorized">{t.filterUncategorized}</option>
-                    {groupedCategoryOptions.map(({ top, children }) => (
-                      <optgroup key={top.id} label={getCategoryLabel(top)}>
-                        <option value={`top:${top.id}`}>
-                          {t.allInTopCategory.replace('{name}', getCategoryLabel(top))}
+                <NativeSelect
+                  id="menu-item-list-filter"
+                  value={itemListFilterValue}
+                  onChange={handleItemListFilterChange}
+                  aria-label={t.filterDishList}
+                  className={`${MENU_TOOLBAR_CONTROL} appearance-none pr-10 w-full min-w-0`}
+                  wrapperClassName="min-w-0 w-full"
+                  chevronClassName="right-3 opacity-70"
+                >
+                  <option value="all:menu">{t.filterAllTypes}</option>
+                  <option value="uncategorized">{t.filterUncategorized}</option>
+                  {groupedCategoryOptions.map(({ top, children }) => (
+                    <optgroup key={top.id} label={getCategoryLabel(top)}>
+                      <option value={`top:${top.id}`}>
+                        {t.allInTopCategory.replace('{name}', getCategoryLabel(top))}
+                      </option>
+                      {children.map((c) => (
+                        <option key={c.id} value={`cat:${c.id}`}>
+                          {`${'\u00A0\u00A0'.repeat(Math.max(0, c.depth - 1))}${c.depth > 1 ? '▸ ' : ''}${getCategoryLabel(c)}`}
                         </option>
-                        {children.map((c) => (
-                          <option key={c.id} value={`cat:${c.id}`}>
-                            {`${'\u00A0\u00A0'.repeat(Math.max(0, c.depth - 1))}${c.depth > 1 ? '▸ ' : ''}${getCategoryLabel(c)}`}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                  <span
-                    className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-brand-text-muted text-sm"
-                    aria-hidden
-                  >
-                    ▾
-                  </span>
-                </div>
+                      ))}
+                    </optgroup>
+                  ))}
+                </NativeSelect>
               ) : null}
             </div>
             {visibleItems.length > 0 ? (

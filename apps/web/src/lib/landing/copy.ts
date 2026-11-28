@@ -65,7 +65,7 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
     strip: [
       { title: '断网不停业', desc: '云端 + 门店部署' },
       { title: '0 台', desc: '每桌专用平板' },
-      { title: '全程留痕', desc: '开台 → 改单 → 结账' },
+      { title: '全程留痕', desc: '开台 → 改单 → 结账 · 账目可对' },
       { title: '葡 · 英 · 中', desc: '菜单一键切换' },
     ],
     pain: {
@@ -96,9 +96,10 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
           solution: '云端 + 门店部署：外网挂了，店照常营业，下单、结账、打印不受影响。',
         },
         {
-          title: '权限与追溯不清',
-          problem: '谁开台、谁改单、谁结账说不清，纠纷难查。',
-          solution: '按角色授权，订单历史完整留痕，每一步操作都能查到是谁做的。',
+          title: '账目与责任说不清',
+          problem: '谁改过单、谁收了钱对不上，股东最怕账目不清、事后扯皮。',
+          solution:
+            '按角色授权，开台、改单、收款每一步可查；老板和股东用手机随时看营业额、已收未收和桌况，和店里同一套账。',
         },
         {
           title: '营业信息怕泄露',
@@ -130,7 +131,11 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
       },
       language: { tag: '多语菜单', title: '一键切换，服务多元客群', desc: '葡语、英语、中文，顾客自己选。' },
       collab: { tag: '手机电脑协同', title: '按权限各司其职', desc: '服务员与收银在手机或电脑处理，不用反复跑前台。' },
-      insights: { tag: '经营数据', title: '今日营业额、热销品一目了然', desc: '打开就是今天的生意。' },
+      insights: {
+        tag: '老板 / 股东看店',
+        title: '手机打开，营业额和桌况实时在手',
+        desc: '已收、未收、今日桌况同一套数字；开台到结账每笔可查，账对得上，少扯皮。',
+      },
       printing: { tag: '吧台打印', title: '酒水单、结账单按站点自动打印', desc: '后厨、吧台、收银各自出票。' },
     },
     team: {
@@ -256,7 +261,7 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
     strip: [
       { title: 'Works offline', desc: 'Cloud + in-store deployment' },
       { title: '0 tablets', desc: 'dedicated to each table' },
-      { title: 'Full audit trail', desc: 'Open → edit → checkout' },
+      { title: 'Full audit trail', desc: 'Open → edit → checkout · numbers that match' },
       { title: 'PT · EN · 中文', desc: 'Menu in one tap' },
     ],
     pain: {
@@ -287,9 +292,11 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
           solution: 'Cloud + in-store deployment: when the WAN is down the store keeps trading — ordering, checkout and printing are unaffected.',
         },
         {
-          title: 'Unclear roles and audit trail',
-          problem: 'Hard to tell who opened, edited or closed a table — disputes are hard to settle.',
-          solution: 'Role-based permissions and a complete order history — every action shows who did it.',
+          title: 'Unclear accounts and responsibility',
+          problem:
+            'Who changed the order and who took the payment don’t add up — what shareholders fear most is fuzzy books and disputes after the fact.',
+          solution:
+            'Role-based permissions; every open, edit and payment is logged. Owners and shareholders check revenue, collected vs uncollected and table status on their phones — the same numbers as the store.',
         },
         {
           title: 'Business data at risk in the cloud',
@@ -321,7 +328,11 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
       },
       language: { tag: 'Multilingual menu', title: 'One tap, every guest', desc: 'Portuguese, English and Chinese — guests choose.' },
       collab: { tag: 'Phone + desktop', title: 'Every role in its lane', desc: 'Waiters and cashiers work on phone or PC by permission — no running to the front desk.' },
-      insights: { tag: 'Business data', title: 'Today’s revenue and top sellers at a glance', desc: 'Open it and see today’s business.' },
+      insights: {
+        tag: 'Owners & shareholders',
+        title: 'Open your phone — revenue and table status live',
+        desc: 'Collected, uncollected and today’s tables share one set of numbers; every step from open to checkout is auditable — accounts match, fewer disputes.',
+      },
       printing: { tag: 'Bar printing', title: 'Drinks tickets and receipts print by station', desc: 'Kitchen, bar and cashier each get their own tickets.' },
     },
     team: {
@@ -447,7 +458,7 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
     strip: [
       { title: 'Sem parar sem net', desc: 'Cloud + instalação na loja' },
       { title: '0 tablets', desc: 'dedicados a cada mesa' },
-      { title: 'Rasto completo', desc: 'Abrir → alterar → pagar' },
+      { title: 'Rasto completo', desc: 'Abrir → alterar → pagar · contas que batem certo' },
       { title: 'PT · EN · 中文', desc: 'Menu num toque' },
     ],
     pain: {
@@ -478,9 +489,11 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
           solution: 'Cloud + instalação na loja: sem internet a loja continua — pedir, pagar e imprimir não são afetados.',
         },
         {
-          title: 'Papéis e rasto pouco claros',
-          problem: 'Difícil saber quem abriu, alterou ou fechou a mesa — as disputas são difíceis de resolver.',
-          solution: 'Permissões por papel e histórico completo — cada ação mostra quem a fez.',
+          title: 'Contas e responsabilidade pouco claras',
+          problem:
+            'Quem alterou o pedido e quem cobrou não bate certo — o que os sócios mais temem é contas confusas e discussões depois.',
+          solution:
+            'Permissões por papel; cada abertura, alteração e cobrança fica registada. Donos e sócios veem faturação, cobrado vs por cobrar e estado das mesas no telemóvel — os mesmos números da loja.',
         },
         {
           title: 'Dados do negócio em risco na cloud',
@@ -512,7 +525,11 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
       },
       language: { tag: 'Menu multilingue', title: 'Um toque, todos os clientes', desc: 'Português, inglês e chinês — o cliente escolhe.' },
       collab: { tag: 'Telemóvel e computador', title: 'Cada papel no seu lugar', desc: 'Empregados e caixa trabalham no telemóvel ou PC conforme a permissão — sem correr ao balcão.' },
-      insights: { tag: 'Dados do negócio', title: 'Faturação e tops do dia num relance', desc: 'Abra e veja o negócio de hoje.' },
+      insights: {
+        tag: 'Donos e sócios',
+        title: 'Abra o telemóvel — faturação e mesas em tempo real',
+        desc: 'Cobrado, por cobrar e mesas de hoje são os mesmos números; do abrir ao pagar tudo fica registado — contas certas, menos discussões.',
+      },
       printing: { tag: 'Impressão no balcão', title: 'Talões de bebidas e recibos por estação', desc: 'Cozinha, bar e caixa recebem os seus próprios talões.' },
     },
     team: {

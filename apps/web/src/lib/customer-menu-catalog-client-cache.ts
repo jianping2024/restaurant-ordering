@@ -21,6 +21,39 @@ export type CustomerMenuCatalog = {
   guestListMotionEnabled: boolean;
 };
 
+/**
+ * Sole map: customer catalog → classic/sushi ordering surfaces' catalog fields
+ * (incl. `guestListMotionEnabled`). Guest `MenuPage` and staff continue-order
+ * drawer both call this — do not hand-pick list-motion / choice fields on one
+ * surface only.
+ */
+export function customerMenuCatalogOrderingFields(
+  catalog: CustomerMenuCatalog | null | undefined,
+): CustomerMenuCatalog {
+  if (!catalog) {
+    return {
+      menuItems: [],
+      menuCategories: [],
+      recommendedItemIds: [],
+      notePresetCatalog: { groups: [] },
+      choiceCatalog: { groups: [] },
+      menuTimeSlots: [],
+      menuItemBuffetPrices: {},
+      guestListMotionEnabled: false,
+    };
+  }
+  return {
+    menuItems: catalog.menuItems,
+    menuCategories: catalog.menuCategories,
+    recommendedItemIds: catalog.recommendedItemIds,
+    notePresetCatalog: catalog.notePresetCatalog ?? { groups: [] },
+    choiceCatalog: catalog.choiceCatalog ?? { groups: [] },
+    menuTimeSlots: catalog.menuTimeSlots,
+    menuItemBuffetPrices: catalog.menuItemBuffetPrices,
+    guestListMotionEnabled: catalog.guestListMotionEnabled === true,
+  };
+}
+
 /** Full catalog payload from GET menu-catalog (version + body). */
 export type CustomerMenuCatalogPayload = CustomerMenuCatalog & {
   version: number;

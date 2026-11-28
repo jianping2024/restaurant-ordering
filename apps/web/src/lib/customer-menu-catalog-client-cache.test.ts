@@ -1,9 +1,42 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  customerMenuCatalogOrderingFields,
   isCustomerMenuCatalogUnchanged,
   parseCustomerMenuCatalogApiBody,
 } from './customer-menu-catalog-client-cache.ts';
+
+describe('customerMenuCatalogOrderingFields', () => {
+  it('empty catalog → list motion off and empty catalogs', () => {
+    const fields = customerMenuCatalogOrderingFields(null);
+    assert.equal(fields.guestListMotionEnabled, false);
+    assert.deepEqual(fields.menuItems, []);
+    assert.deepEqual(fields.choiceCatalog, { groups: [] });
+    assert.deepEqual(fields.notePresetCatalog, { groups: [] });
+  });
+
+  it('passes through list motion only when strictly true', () => {
+    const base = {
+      menuItems: [],
+      menuCategories: [],
+      recommendedItemIds: [] as string[],
+      notePresetCatalog: { groups: [] },
+      choiceCatalog: { groups: [] },
+      menuTimeSlots: [],
+      menuItemBuffetPrices: {},
+    };
+    assert.equal(
+      customerMenuCatalogOrderingFields({ ...base, guestListMotionEnabled: true })
+        .guestListMotionEnabled,
+      true,
+    );
+    assert.equal(
+      customerMenuCatalogOrderingFields({ ...base, guestListMotionEnabled: false })
+        .guestListMotionEnabled,
+      false,
+    );
+  });
+});
 
 describe('parseCustomerMenuCatalogApiBody', () => {
   it('parses unchanged envelope', () => {

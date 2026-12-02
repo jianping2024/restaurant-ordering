@@ -500,7 +500,7 @@ sole `react-swipeable-list` `Type.ANDROID` on `SwipeableListItem` (`LeadingActio
 
 ### Kitchen board ready-rail chrome
 
-sole expanded panel `KITCHEN_READY_RAIL_*` + `groupBottomRailByStatus` + `kitchenRowSurfaceClass`/`readyRailZoneTitle` (group heads = `statusCooking`/`statusReady`); open/close sole footer toggle via `railOpenStations`/`setRailOpen` — prep success (`runPrep`) never auto-opens; never paint bottom-rail rows with workbench `bg-brand-card` as the undifferentiated surface, never a second zone-title vocabulary beside `readyRailZoneTitle`.
+sole expanded panel `KITCHEN_READY_RAIL_*` + by-table `groupLinesByTable` + same `KitchenGroupHeader` (`surface="rail"`) + `groupSelectionFrac`/`toggleGroupSelection` mode `print` + `kitchenRowSurfaceClass`/`readyRailZoneTitle`; expand state sole `expandedReadyTables` (default all collapsed; cleared on rail open/close); open/close sole footer toggle via `railOpenStations`/`setRailOpen` — prep success (`runPrep`) never auto-opens; never status subheads (`groupBottomRailByStatus`), never inline `· N 桌` on ready rows, never paint bottom-rail rows with workbench `bg-brand-card` as the undifferentiated surface, never a second zone-title vocabulary beside `readyRailZoneTitle`.
 
 ### Kitchen board dish thumb/detail
 

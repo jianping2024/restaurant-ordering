@@ -11,13 +11,12 @@ import {
   toggleTrayChip,
   collectStationBoardLines,
   collectScreenPendingLineKeys,
-  groupBottomRailByStatus,
   groupSelectionFrac,
   isKitchenWaitHot,
   lineWaitMinutes,
   summarizeKitchenGroup,
   partitionStationLines,
-  toggleGroupPrepSelection,
+  toggleGroupSelection,
   type KitchenBoardLine,
 } from '@/components/kitchen/kitchen-board-lines';
 import type { Order, OrderItem } from '@/types';
@@ -109,7 +108,7 @@ describe('groupSelectionFrac', () => {
     });
   });
 
-  it('toggleGroupPrepSelection selects then clears prep lines only', () => {
+  it('toggleGroupSelection selects then clears prep lines only', () => {
     const a = stubLine({
       key: 'a',
       tableId: 't1',
@@ -124,10 +123,41 @@ describe('groupSelectionFrac', () => {
       menuItemId: 'm2',
       qty: 1,
     });
-    const on = toggleGroupPrepSelection([a, b], new Set());
+    const on = toggleGroupSelection([a, b], new Set(), 'prep');
     assert.deepEqual([...on].sort(), ['a', 'b']);
-    const off = toggleGroupPrepSelection([a, b], on);
+    const off = toggleGroupSelection([a, b], on, 'prep');
     assert.equal(off.size, 0);
+  });
+
+  it('print mode tallies printEligible lines (ready-rail table headers)', () => {
+    const prep = stubLine({
+      key: 'prep',
+      tableId: 't1',
+      tableDisplay: '05',
+      menuItemId: 'm1',
+      qty: 1,
+    });
+    const printA: KitchenBoardLine = {
+      ...prep,
+      key: 'p1',
+      prepEligible: false,
+      printEligible: true,
+      effectiveStatus: 'cooking',
+    };
+    const printB: KitchenBoardLine = {
+      ...prep,
+      key: 'p2',
+      prepEligible: false,
+      printEligible: true,
+      effectiveStatus: 'ready',
+    };
+    assert.deepEqual(groupSelectionFrac([prep, printA, printB], new Set(['p1']), 'print'), {
+      selected: 1,
+      total: 2,
+      state: 'partial',
+    });
+    const on = toggleGroupSelection([prep, printA, printB], new Set(), 'print');
+    assert.deepEqual([...on].sort(), ['p1', 'p2']);
   });
 });
 
@@ -224,48 +254,6 @@ describe('partitionStationLines', () => {
     assert.equal(workbench.length, 1);
     assert.equal(workbench[0]?.effectiveStatus, 'pending');
     assert.equal(bottomRail.length, 2);
-  });
-});
-
-describe('groupBottomRailByStatus', () => {
-  it('splits cooking then ready and keeps relative order', () => {
-    const base = stubLine({
-      key: 'p',
-      tableId: 't1',
-      tableDisplay: 'A-01',
-      menuItemId: 'm1',
-      qty: 1,
-    });
-    const c1: KitchenBoardLine = {
-      ...base,
-      key: 'c1',
-      effectiveStatus: 'cooking',
-      prepEligible: false,
-      printEligible: true,
-    };
-    const r1: KitchenBoardLine = {
-      ...base,
-      key: 'r1',
-      effectiveStatus: 'ready',
-      prepEligible: false,
-      printEligible: true,
-    };
-    const c2: KitchenBoardLine = {
-      ...base,
-      key: 'c2',
-      effectiveStatus: 'cooking',
-      prepEligible: false,
-      printEligible: true,
-    };
-    const { cooking, ready } = groupBottomRailByStatus([c1, r1, c2]);
-    assert.deepEqual(
-      cooking.map((l) => l.key),
-      ['c1', 'c2'],
-    );
-    assert.deepEqual(
-      ready.map((l) => l.key),
-      ['r1'],
-    );
   });
 });
 

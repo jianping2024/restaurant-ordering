@@ -878,19 +878,24 @@ body {
  * Sole kitchen station pane split — track pane width (container), not viewport.
  * Narrow: list on top, prep tray below (max half height, hidden when empty).
  * ≥56rem: list 45% | prep tray 55% side by side.
+ * Host/split/tray lock height so only list + tray card scroller move; tray footer stays put.
  */
 .mesa-kitchen-pane-host {
   container-type: inline-size;
   container-name: mesa-kitchen-pane;
+  display: flex;
   flex: 1 1 0%;
+  flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 
 .mesa-kitchen-pane-split {
   display: flex;
+  flex: 1 1 0%;
   flex-direction: column;
-  height: 100%;
   min-height: 0;
+  overflow: hidden;
 }
 
 .mesa-kitchen-pane-list {
@@ -901,7 +906,10 @@ body {
 .mesa-kitchen-pane-tray {
   display: flex;
   flex: 0 1 auto;
+  flex-direction: column;
   max-height: 50%;
+  min-height: 0;
+  overflow: hidden;
   border-top-width: 3px;
 }
 
@@ -933,6 +941,8 @@ body {
 
   .mesa-kitchen-pane-tray {
     max-height: none;
+    min-height: 0;
+    overflow: hidden;
     border-top-width: 0;
     border-left-width: 1px;
   }
@@ -1001,6 +1011,7 @@ body {
   flex: 1 1 0%;
   min-height: 0;
   min-width: 0;
+  overflow: hidden;
 }
 
 .mesa-kitchen-board-shared {
@@ -1010,6 +1021,7 @@ body {
   gap: 0.5rem;
   min-height: 0;
   min-width: 0;
+  overflow: hidden;
 }
 
 .mesa-kitchen-board-panes {
@@ -1025,6 +1037,7 @@ body {
 .mesa-kitchen-board-tray {
   display: flex;
   flex: 0 0 45%;
+  flex-direction: column;
   min-height: 0;
   min-width: 0;
   overflow: hidden;
@@ -1058,10 +1071,19 @@ body {
   }
 }
 
-/* Prep tray card: narrow tray puts dish name on line 1; note is sole strip below (KitchenLineNote). */
+/*
+ * Sole prep-tray shell: fills pane/board tray host; header + footer stay; only the card list scrolls.
+ * Narrow tray: dish name on line 1; note is sole strip below (KitchenLineNote).
+ */
 .mesa-kitchen-tray {
   container-type: inline-size;
   container-name: mesa-kitchen-tray;
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
 }
 
 @container mesa-kitchen-tray (max-width: 36rem) {

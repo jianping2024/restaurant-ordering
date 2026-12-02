@@ -489,7 +489,7 @@ function KitchenScreenBoardInner({
       ) : null}
 
       <div
-        className={`min-h-0 flex-1 ${maximized ? 'p-0' : 'p-2'} flex flex-col`}
+        className={`flex min-h-0 flex-1 flex-col overflow-hidden ${maximized ? 'p-0' : 'p-2'}`}
       >
         {visiblePanes.length === 0 ? (
           <p className="py-16 text-center text-2xl text-brand-text-muted">{t.noLines}</p>

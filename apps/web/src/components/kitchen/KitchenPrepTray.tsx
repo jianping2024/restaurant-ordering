@@ -181,7 +181,7 @@ export function KitchenPrepTray({
   return (
     <aside
       data-kitchen-prep-tray=""
-      className="mesa-kitchen-tray flex min-h-0 min-w-0 flex-1 flex-col bg-brand-bg"
+      className="mesa-kitchen-tray bg-brand-bg"
       aria-label={t.trayTitle}
     >
       <div className="flex shrink-0 flex-wrap items-baseline justify-between gap-x-3 border-b border-brand-border/70 px-3 py-2">

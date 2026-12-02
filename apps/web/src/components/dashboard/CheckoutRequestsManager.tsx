@@ -6,7 +6,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { getMessages } from '@/lib/i18n/messages';
 import { checkoutSplitModeUiLabels } from '@/lib/i18n/guest-split-mode-messages';
 import type { BillSplit } from '@/types';
-import { playStaffAlertChime } from '@/lib/staff-alert-sound';
+import { playStaffAlertChime, unlockStaffAlertSound } from '@/lib/staff-alert-sound';
 import {
   loadCheckoutSoundEnabled,
   saveCheckoutSoundEnabled,
@@ -203,6 +203,7 @@ export function CheckoutRequestsManager({
                   const next = e.target.checked;
                   setSoundEnabled(next);
                   saveCheckoutSoundEnabled(next);
+                  unlockStaffAlertSound();
                 }}
                 className="rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
               />

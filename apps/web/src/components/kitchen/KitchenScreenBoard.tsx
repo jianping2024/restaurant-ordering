@@ -13,7 +13,7 @@ import { fetchKitchenBoardClient } from '@/lib/staff-board-client';
 import { classifyStaffBoardFetchFailure } from '@/lib/staff-board-fetch-failure';
 import { topBarRoleLabel } from '@/lib/top-bar-role-label';
 import { useRestaurantStaffEntryReconcile } from '@/lib/use-restaurant-staff-entry-reconcile';
-import { playStaffAlertChime } from '@/lib/staff-alert-sound';
+import { playStaffAlertChime, unlockStaffAlertSound } from '@/lib/staff-alert-sound';
 import {
   loadKitchenSoundEnabled,
   saveKitchenSoundEnabled,
@@ -25,6 +25,7 @@ import { KitchenMenuItemDetailModal } from '@/components/kitchen/KitchenMenuItem
 import { useKitchenPrepTrays } from '@/components/kitchen/use-kitchen-prep-trays';
 import {
   buildPrepTrayCards,
+  collectScreenPendingLineKeys,
   collectStationBoardLines,
   collectStationPrepBatches,
   partitionStationLines,
@@ -200,12 +201,22 @@ function KitchenScreenBoardInner({
   const [printBusyStationId, setPrintBusyStationId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const prevOrderIds = useRef<Set<string>>(new Set(initialOrders.map((o) => o.id)));
   const supabase = createClient();
 
   useEffect(() => {
     setSoundEnabled(loadKitchenSoundEnabled());
   }, []);
+
+  // Kitchen TVs: first pointer on the page unlocks the shared AudioContext (browser autoplay).
+  useEffect(() => {
+    const arm = () => {
+      unlockStaffAlertSound();
+      window.removeEventListener('pointerdown', arm);
+    };
+    window.addEventListener('pointerdown', arm);
+    return () => window.removeEventListener('pointerdown', arm);
+  }, []);
+
   const flavorHintsEnabled = isRestaurantFeatureEnabled(
     restaurant.feature_flags,
     'menu_flavor_hints_enabled',
@@ -224,6 +235,9 @@ function KitchenScreenBoardInner({
   );
   /** Shared tray only means something with ≥2 stations on the screen. */
   const sharedTray = screen.shared_prep_tray && paneStationIds.length > 1;
+
+  /** Seen workbench pending line keys (`orderId:itemIndex`) — chime when this set grows. */
+  const prevPendingLineKeys = useRef<Set<string> | null>(null);
 
   const linesByStation = useMemo(
     () =>
@@ -246,12 +260,25 @@ function KitchenScreenBoardInner({
     if (isDemo) return;
     try {
       const board = await fetchKitchenBoardClient(restaurant.slug);
-      board.orders.forEach((o) => {
-        if (!prevOrderIds.current.has(o.id)) {
-          if (soundEnabled) playStaffAlertChime();
-          prevOrderIds.current.add(o.id);
-        }
+      const nextPending = collectScreenPendingLineKeys({
+        orders: board.orders,
+        stationIds: paneStationIds,
+        nowMs: Date.now(),
+        readyAfterMinutes: board.kitchen_ready_after_minutes,
+        lang,
       });
+      const prev = prevPendingLineKeys.current;
+      if (prev == null) {
+        // First reconcile: seed only — do not chime for rows already on the board.
+        prevPendingLineKeys.current = nextPending;
+      } else {
+        let grew = false;
+        nextPending.forEach((key) => {
+          if (!grew && !prev.has(key)) grew = true;
+        });
+        if (grew && soundEnabled) playStaffAlertChime();
+        prevPendingLineKeys.current = nextPending;
+      }
       setOrders(board.orders);
       setMenuCatalogById(board.menu_catalog_by_id);
       setReadyAfterMinutes(board.kitchen_ready_after_minutes);
@@ -261,7 +288,7 @@ function KitchenScreenBoardInner({
       console.error('[kitchen-screen] board refresh failed', kind, err);
       if (kind === 'unauthorized') void handleSignOut();
     }
-  }, [handleSignOut, isDemo, restaurant.slug, soundEnabled]);
+  }, [handleSignOut, isDemo, lang, paneStationIds, restaurant.slug, soundEnabled]);
 
   useRestaurantStaffEntryReconcile(
     !isDemo,
@@ -498,6 +525,8 @@ function KitchenScreenBoardInner({
                   const next = e.target.checked;
                   setSoundEnabled(next);
                   saveKitchenSoundEnabled(next);
+                  // User gesture: unlock shared AudioContext so later Realtime chimes can play.
+                  unlockStaffAlertSound();
                   if (next) playStaffAlertChime();
                 }}
                 className="rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"

@@ -10,6 +10,7 @@ import {
   summarizePrepTray,
   toggleTrayChip,
   collectStationBoardLines,
+  collectScreenPendingLineKeys,
   groupBottomRailByStatus,
   groupSelectionFrac,
   isKitchenWaitHot,
@@ -306,6 +307,72 @@ describe('collectStationBoardLines', () => {
     });
     assert.equal(lines.length, 1);
     assert.equal(lines[0]?.displayName, '001 矿泉水');
+  });
+});
+
+describe('collectScreenPendingLineKeys', () => {
+  it('includes new pending line keys on the same order (加菜)', () => {
+    const baseItem = {
+      id: 'm1',
+      name: 'Nigiri',
+      qty: 1,
+      price: 2,
+      emoji: '🍣',
+      item_status: 'pending' as const,
+      print_station_ids: ['st1'],
+    };
+    const oneLine: Order[] = [
+      {
+        id: 'o1',
+        restaurant_id: 'r1',
+        table_id: 't1',
+        display_name: '1',
+        session_id: 's1',
+        status: 'pending',
+        items: [baseItem],
+        total_amount: 2,
+        created_at: '2026-08-10T12:00:00.000Z',
+      },
+    ];
+    const twoLines: Order[] = [
+      {
+        ...oneLine[0]!,
+        items: [
+          baseItem,
+          {
+            ...baseItem,
+            id: 'm2',
+            name: 'Sashimi',
+          },
+        ],
+        total_amount: 4,
+      },
+    ];
+    const nowMs = Date.parse('2026-08-10T12:05:00.000Z');
+    const first = collectScreenPendingLineKeys({
+      orders: oneLine,
+      stationIds: ['st1'],
+      nowMs,
+      readyAfterMinutes: 8,
+      lang: 'en',
+    });
+    const second = collectScreenPendingLineKeys({
+      orders: twoLines,
+      stationIds: ['st1'],
+      nowMs,
+      readyAfterMinutes: 8,
+      lang: 'en',
+    });
+    assert.equal(first.size, 1);
+    assert.ok(first.has('o1:0'));
+    assert.equal(second.size, 2);
+    assert.ok(second.has('o1:0'));
+    assert.ok(second.has('o1:1'));
+    let grew = false;
+    second.forEach((key) => {
+      if (!grew && !first.has(key)) grew = true;
+    });
+    assert.equal(grew, true);
   });
 });
 

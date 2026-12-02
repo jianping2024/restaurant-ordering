@@ -6,7 +6,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { getMessages } from '@/lib/i18n/messages';
 import { checkoutSplitModeUiLabels } from '@/lib/i18n/guest-split-mode-messages';
 import type { BillSplit } from '@/types';
-import { playCheckoutRequestChime } from '@/lib/checkout-notification-sound';
+import { playStaffAlertChime } from '@/lib/staff-alert-sound';
 import {
   loadCheckoutSoundEnabled,
   saveCheckoutSoundEnabled,
@@ -111,7 +111,7 @@ export function CheckoutRequestsManager({
     }
     if (prev === null) return;
     if (soundEnabled && requests.length > prev) {
-      playCheckoutRequestChime();
+      playStaffAlertChime();
     }
     if (
       showWaiterBoardLink &&

@@ -13,7 +13,11 @@ import { fetchKitchenBoardClient } from '@/lib/staff-board-client';
 import { classifyStaffBoardFetchFailure } from '@/lib/staff-board-fetch-failure';
 import { topBarRoleLabel } from '@/lib/top-bar-role-label';
 import { useRestaurantStaffEntryReconcile } from '@/lib/use-restaurant-staff-entry-reconcile';
-import { playCheckoutRequestChime } from '@/lib/checkout-notification-sound';
+import { playStaffAlertChime } from '@/lib/staff-alert-sound';
+import {
+  loadKitchenSoundEnabled,
+  saveKitchenSoundEnabled,
+} from '@/lib/receipt-printer-preference';
 import { getPrintStationDisplayName } from '@/lib/print-station-admin';
 import { KitchenStationPane } from '@/components/kitchen/KitchenStationPane';
 import { KitchenPrepTray, type PrepTraySection } from '@/components/kitchen/KitchenPrepTray';
@@ -195,8 +199,13 @@ function KitchenScreenBoardInner({
   const [maximizedStationId, setMaximizedStationId] = useState<string | null>(null);
   const [printBusyStationId, setPrintBusyStationId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(true);
   const prevOrderIds = useRef<Set<string>>(new Set(initialOrders.map((o) => o.id)));
   const supabase = createClient();
+
+  useEffect(() => {
+    setSoundEnabled(loadKitchenSoundEnabled());
+  }, []);
   const flavorHintsEnabled = isRestaurantFeatureEnabled(
     restaurant.feature_flags,
     'menu_flavor_hints_enabled',
@@ -239,7 +248,7 @@ function KitchenScreenBoardInner({
       const board = await fetchKitchenBoardClient(restaurant.slug);
       board.orders.forEach((o) => {
         if (!prevOrderIds.current.has(o.id)) {
-          playCheckoutRequestChime();
+          if (soundEnabled) playStaffAlertChime();
           prevOrderIds.current.add(o.id);
         }
       });
@@ -252,7 +261,7 @@ function KitchenScreenBoardInner({
       console.error('[kitchen-screen] board refresh failed', kind, err);
       if (kind === 'unauthorized') void handleSignOut();
     }
-  }, [handleSignOut, isDemo, restaurant.slug]);
+  }, [handleSignOut, isDemo, restaurant.slug, soundEnabled]);
 
   useRestaurantStaffEntryReconcile(
     !isDemo,
@@ -480,7 +489,23 @@ function KitchenScreenBoardInner({
               </h1>
             </>
           )}
-          <div className="ml-auto shrink-0">{settingsMenu}</div>
+          <div className="ml-auto flex shrink-0 items-center gap-3">
+            <label className="flex cursor-pointer select-none items-center gap-2 text-lg text-brand-text-muted">
+              <input
+                type="checkbox"
+                checked={soundEnabled}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setSoundEnabled(next);
+                  saveKitchenSoundEnabled(next);
+                  if (next) playStaffAlertChime();
+                }}
+                className="rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
+              />
+              {t.soundLabel}
+            </label>
+            {settingsMenu}
+          </div>
         </header>
       ) : null}
 

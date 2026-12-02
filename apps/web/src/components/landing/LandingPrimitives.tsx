@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { LANDING_WHATSAPP_URL } from '@/lib/landing/contact';
+import { LandingWhatsAppLink } from '@/components/landing/LandingWhatsAppLink';
+import { LANDING_PRIMARY_WHATSAPP, LANDING_WHATSAPP_URL } from '@/lib/landing/contact';
 
 type LandingExternalLinkProps = {
   href: string;
@@ -68,16 +69,19 @@ export function LandingWhatsAppButton({
   variant = 'primary',
   className = '',
   href = LANDING_WHATSAPP_URL,
+  phoneDisplay = LANDING_PRIMARY_WHATSAPP.display,
 }: {
   children: ReactNode;
   variant?: LandingButtonVariant;
   className?: string;
   href?: string;
+  phoneDisplay?: string;
 }) {
+  const classes = `inline-flex items-center justify-center rounded-xl px-6 py-3.5 text-[15px] transition-colors ${BUTTON_CLASS[variant]} ${className}`;
   return (
-    <LandingButton href={href} variant={variant} className={className} external>
+    <LandingWhatsAppLink href={href} phoneDisplay={phoneDisplay} className={classes}>
       {children}
-    </LandingButton>
+    </LandingWhatsAppLink>
   );
 }
 

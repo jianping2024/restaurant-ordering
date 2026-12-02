@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
-import { LandingExternalLink } from '@/components/landing/LandingPrimitives';
+import { LandingWhatsAppLink } from '@/components/landing/LandingWhatsAppLink';
 import {
   LANDING_WECHAT_CONTACTS,
   LANDING_WHATSAPP_CONTACTS,
@@ -83,7 +83,11 @@ export function LandingContactChannels({ labels }: { labels: LandingContactChann
         <ul className="mt-3 space-y-2">
           {LANDING_WHATSAPP_CONTACTS.map((line) => (
             <li key={line.display}>
-              <LandingExternalLink href={line.waUrl} className={CHANNEL_ACTION_CLASS}>
+              <LandingWhatsAppLink
+                href={line.waUrl}
+                phoneDisplay={line.display}
+                className={CHANNEL_ACTION_CLASS}
+              >
                 <span className="min-w-0 text-left">
                   <span className="block font-medium text-brand-text">{line.display}</span>
                   {line.hint ? (
@@ -93,7 +97,7 @@ export function LandingContactChannels({ labels }: { labels: LandingContactChann
                 <span aria-hidden className="flex-shrink-0 text-brand-text-muted">
                   ↗
                 </span>
-              </LandingExternalLink>
+              </LandingWhatsAppLink>
             </li>
           ))}
         </ul>

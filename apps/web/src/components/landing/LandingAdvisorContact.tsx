@@ -5,7 +5,7 @@ import {
   LANDING_ON_DARK_MUTED_CLASS,
   LANDING_PANEL_DARK_CLASS,
 } from '@/components/landing/landing-chrome';
-import { LandingExternalLink } from '@/components/landing/LandingPrimitives';
+import { LandingWhatsAppLink } from '@/components/landing/LandingWhatsAppLink';
 import { LANDING_CONTACT_PEOPLE } from '@/lib/landing/contact';
 import { useLandingCopy } from '@/lib/landing/use-landing-copy';
 
@@ -36,8 +36,9 @@ export function LandingAdvisorContact() {
           <p className="text-[22px] font-bold">{person.wechat.display}</p>
           <p className={`text-[13px] ${LANDING_ON_DARK_MUTED_CLASS}`}>{contact.wechatScanHint}</p>
         </div>
-        <LandingExternalLink
+        <LandingWhatsAppLink
           href={person.whatsapp.waUrl}
+          phoneDisplay={person.whatsapp.display}
           className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[14px] bg-gradient-to-b from-[#b98a45] to-[#8b6530] px-5 py-[15px] text-base font-semibold text-white transition-transform hover:-translate-y-px"
         >
           <span className="inline-flex items-center gap-2.5">
@@ -45,7 +46,7 @@ export function LandingAdvisorContact() {
             {contact.whatsappLabel}
           </span>
           <span className="whitespace-nowrap text-[15px] font-medium">{person.whatsapp.display} →</span>
-        </LandingExternalLink>
+        </LandingWhatsAppLink>
       </div>
     </div>
   );

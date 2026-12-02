@@ -186,6 +186,12 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
       wechatScanHint: '扫码或搜索微信号添加',
       wechatCopy: '复制微信号',
       wechatCopied: '已复制',
+      whatsappInWeChatTitle: '微信里打不开 WhatsApp',
+      whatsappInWeChatBody:
+        '请点右上角 ···，选择「在浏览器打开」，再到页面里点 WhatsApp。也可以先复制下面的号码；本页也有微信二维码可直接添加。',
+      whatsappInWeChatCopy: '复制号码',
+      whatsappInWeChatCopied: '已复制',
+      whatsappInWeChatClose: '知道了',
       stepsTitle: '开通流程',
       steps: [
         { title: '联系咨询', desc: '通过 WhatsApp 或微信说明餐厅情况' },
@@ -383,6 +389,12 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
       wechatScanHint: 'Scan or search WeChat ID',
       wechatCopy: 'Copy WeChat ID',
       wechatCopied: 'Copied',
+      whatsappInWeChatTitle: 'WhatsApp can’t open inside WeChat',
+      whatsappInWeChatBody:
+        'Tap ··· in the top right, choose Open in Browser, then tap WhatsApp again. You can also copy the number below — or use the WeChat QR on this page.',
+      whatsappInWeChatCopy: 'Copy number',
+      whatsappInWeChatCopied: 'Copied',
+      whatsappInWeChatClose: 'Got it',
       stepsTitle: 'How onboarding works',
       steps: [
         { title: 'Reach out', desc: 'Tell us about your restaurant on WhatsApp or WeChat' },
@@ -580,6 +592,12 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
       wechatScanHint: 'Digitalize ou pesquise o ID WeChat',
       wechatCopy: 'Copiar ID WeChat',
       wechatCopied: 'Copiado',
+      whatsappInWeChatTitle: 'O WhatsApp não abre no WeChat',
+      whatsappInWeChatBody:
+        'Toque em ··· no canto superior direito, escolha Abrir no browser e volte a tocar em WhatsApp. Também pode copiar o número abaixo — ou usar o QR WeChat nesta página.',
+      whatsappInWeChatCopy: 'Copiar número',
+      whatsappInWeChatCopied: 'Copiado',
+      whatsappInWeChatClose: 'Entendi',
       stepsTitle: 'Como funciona o onboarding',
       steps: [
         { title: 'Contacto', desc: 'Fale connosco por WhatsApp ou WeChat' },

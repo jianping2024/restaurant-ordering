@@ -273,6 +273,33 @@ export function resolveMenuImageDisplayUrl(url: string | null | undefined): stri
   return `/storage/v1/object/public/menu-images/${storagePath}`;
 }
 
+const MENU_IMAGE_OBJECT_PUBLIC = '/storage/v1/object/public/menu-images/';
+const MENU_IMAGE_RENDER_PUBLIC = '/storage/v1/render/image/public/menu-images/';
+
+/**
+ * Sole staff/kitchen list-thumb URL: Storage image transform at display width
+ * (on-prem imgproxy via `ENABLE_IMAGE_TRANSFORMATION`). Never point list thumbs at full originals.
+ * Detail heroes still use {@link resolveMenuImageDisplayUrl}.
+ */
+export function resolveMenuImageThumbDisplayUrl(
+  url: string | null | undefined,
+  widthPx: number,
+): string | null {
+  const display = resolveMenuImageDisplayUrl(url);
+  if (!display) return null;
+  const width = Math.max(1, Math.round(widthPx));
+  const withoutQuery = display.split('?')[0] ?? display;
+
+  let renderBase: string | null = null;
+  if (withoutQuery.includes(MENU_IMAGE_RENDER_PUBLIC)) {
+    renderBase = withoutQuery;
+  } else if (withoutQuery.includes(MENU_IMAGE_OBJECT_PUBLIC)) {
+    renderBase = withoutQuery.replace(MENU_IMAGE_OBJECT_PUBLIC, MENU_IMAGE_RENDER_PUBLIC);
+  }
+  if (!renderBase) return display;
+  return `${renderBase}?width=${width}&resize=contain`;
+}
+
 /**
  * Normalize catalog rows through {@link resolveMenuImageDisplayUrl} (sole display shape) —
  * photo plus the dish motion videos stored in the same bucket.

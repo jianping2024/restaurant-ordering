@@ -1,11 +1,12 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import {
   MENU_IMAGE_OBJECT_FIT_CLASS,
   MENU_IMAGE_UNOPTIMIZED,
   MENU_IMAGE_WELL_BG_CLASS,
-  resolveMenuImageDisplayUrl,
+  resolveMenuImageThumbDisplayUrl,
 } from '@/lib/menu-image';
 import type { MenuItem } from '@/types';
 
@@ -34,8 +35,15 @@ export function MenuItemListThumb({
   /** Dashboard menu list: corner ▶ when the dish has motion; label = effect name (a11y/title). */
   videoBadgeLabel?: string;
 }) {
-  const src = resolveMenuImageDisplayUrl(item.image_url);
+  const src = resolveMenuImageThumbDisplayUrl(item.image_url, size);
+  const [photoFailed, setPhotoFailed] = useState(false);
   const classes = THUMB_SIZE_CLASS[size];
+
+  useEffect(() => {
+    setPhotoFailed(false);
+  }, [src]);
+
+  const showPhoto = Boolean(src) && !photoFailed;
 
   return (
     <div
@@ -51,14 +59,15 @@ export function MenuItemListThumb({
           ▶
         </span>
       ) : null}
-      {src ? (
+      {showPhoto ? (
         <Image
-          src={src}
+          src={src!}
           alt=""
           width={size}
           height={size}
           className={`${MENU_IMAGE_OBJECT_FIT_CLASS} ${classes.img}`}
           unoptimized={MENU_IMAGE_UNOPTIMIZED}
+          onError={() => setPhotoFailed(true)}
         />
       ) : (
         item.emoji

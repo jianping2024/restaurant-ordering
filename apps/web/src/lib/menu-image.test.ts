@@ -10,6 +10,7 @@ import {
   menuItemImageUrlLookupFromRows,
   pathFromMenuImagePublicUrl,
   resolveMenuImageDisplayUrl,
+  resolveMenuImageThumbDisplayUrl,
   toMenuImagePublicRef,
 } from './menu-image';
 import {
@@ -155,6 +156,39 @@ describe('resolveMenuImageDisplayUrl', () => {
     const cloud =
       'https://abc.supabase.co/storage/v1/object/public/menu-images/r1/item.jpg';
     assert.equal(resolveMenuImageDisplayUrl(cloud), cloud);
+  });
+});
+
+describe('resolveMenuImageThumbDisplayUrl', () => {
+  const relative = '/storage/v1/object/public/menu-images/r1/item.jpg';
+  const render = '/storage/v1/render/image/public/menu-images/r1/item.jpg';
+
+  it('maps object public urls to render width', () => {
+    assert.equal(
+      resolveMenuImageThumbDisplayUrl(relative, 160),
+      `${render}?width=160&resize=contain`,
+    );
+    assert.equal(
+      resolveMenuImageThumbDisplayUrl(
+        'http://127.0.0.1:54321/storage/v1/object/public/menu-images/r1/item.jpg',
+        56,
+      ),
+      `${render}?width=56&resize=contain`,
+    );
+  });
+
+  it('rewrites cloud object urls in place', () => {
+    assert.equal(
+      resolveMenuImageThumbDisplayUrl(
+        'https://abc.supabase.co/storage/v1/object/public/menu-images/r1/item.jpg',
+        40,
+      ),
+      `https://abc.supabase.co/storage/v1/render/image/public/menu-images/r1/item.jpg?width=40&resize=contain`,
+    );
+  });
+
+  it('leaves non-storage urls unchanged', () => {
+    assert.equal(resolveMenuImageThumbDisplayUrl('https://cdn.example/a.jpg', 56), 'https://cdn.example/a.jpg');
   });
 });
 

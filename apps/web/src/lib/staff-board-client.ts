@@ -26,8 +26,8 @@ function staffBoardFetchError(
   return err;
 }
 
-async function fetchStaffBoard<T>(url: string): Promise<T> {
-  const res = await fetch(url, { credentials: 'include' });
+async function fetchStaffBoard<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { credentials: 'include', ...init });
   if (!res.ok) throw staffBoardFetchError(res.status);
   return res.json() as Promise<T>;
 }
@@ -229,9 +229,13 @@ type KitchenBoardResponse = {
 };
 
 /** Kitchen active board via authenticated staff API. */
-export async function fetchKitchenBoardClient(slug: string) {
+export async function fetchKitchenBoardClient(
+  slug: string,
+  init?: { signal?: AbortSignal },
+) {
   const board = await fetchStaffBoard<KitchenBoardResponse>(
     `/api/restaurants/${encodeURIComponent(slug)}/staff/kitchen/board`,
+    init?.signal ? { signal: init.signal } : undefined,
   );
   const tables = sortRestaurantTables(board.tables || []);
   const tableById = new Map(tables.map((t) => [t.id, t]));

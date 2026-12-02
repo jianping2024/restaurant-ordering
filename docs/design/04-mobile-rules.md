@@ -130,7 +130,7 @@
 
 ### 声音（员工提示）
 
-- 员工提示音唯一：`playStaffAlertChime` + 共用 `AudioContext`（`unlockStaffAlertSound`；禁止每次新建再关掉）
+- 员工提示音唯一：`playStaffAlertChime`（do–mi–sol 三角木琴短句）+ 共用 `AudioContext`（`unlockStaffAlertSound`；禁止每次新建再关掉；禁止另起预览合成与产品并行）
 - 厨房：本屏**新的待备餐行**响（`collectScreenPendingLineKeys`），同桌加菜也要响；不是只认新 `order.id`
 - 各端本机开关可关：收款台 `mesa-checkout-sound`；厨房大屏 `mesa-kitchen-sound`（默认开）
 

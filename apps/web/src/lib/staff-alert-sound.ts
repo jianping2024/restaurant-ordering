@@ -26,7 +26,44 @@ export function unlockStaffAlertSound(): void {
   void ctx.resume();
 }
 
-/** Two-tone chime; reuses one AudioContext (do not close after each play). */
+/** Triangle mallet partials for one note of the staff alert phrase. */
+function playMalletNote(
+  ctx: AudioContext,
+  frequency: number,
+  startAt: number,
+  durationSec: number,
+  peakGain: number,
+): void {
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(0.0001, startAt);
+  master.gain.linearRampToValueAtTime(peakGain, startAt + 0.012);
+  master.gain.exponentialRampToValueAtTime(0.0001, startAt + durationSec);
+  master.connect(ctx.destination);
+
+  const partials: Array<{ mult: number; amp: number }> = [
+    { mult: 1, amp: 1 },
+    { mult: 2, amp: 0.22 },
+    { mult: 3, amp: 0.08 },
+  ];
+  const sum = partials.reduce((acc, p) => acc + p.amp, 0);
+
+  for (const partial of partials) {
+    const osc = ctx.createOscillator();
+    const local = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = frequency * partial.mult;
+    local.gain.value = partial.amp / sum;
+    osc.connect(local);
+    local.connect(master);
+    osc.start(startAt);
+    osc.stop(startAt + durationSec + 0.03);
+  }
+}
+
+/**
+ * Sole staff alert body: do–mi–sol triangle mallet phrase (C4→E4→G4).
+ * Pleasant and clear on a noisy kitchen floor; peak gains stay ≤ 1.0.
+ */
 export function playStaffAlertChime(): void {
   if (typeof window === 'undefined') return;
   try {
@@ -34,29 +71,10 @@ export function playStaffAlertChime(): void {
     if (!ctx) return;
     void ctx.resume();
 
-    const playTone = (
-      frequency: number,
-      startAt: number,
-      durationSec: number,
-      peakGain: number,
-    ) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = frequency;
-      gain.gain.setValueAtTime(0.0001, startAt);
-      gain.gain.linearRampToValueAtTime(peakGain, startAt + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + durationSec);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(startAt);
-      osc.stop(startAt + durationSec + 0.02);
-    };
-
     const t0 = ctx.currentTime;
-    // Kitchen TV / noisy floor — keep below 1.0 to avoid hard clip.
-    playTone(880, t0, 0.48, 0.62);
-    playTone(1174.66, t0 + 0.52, 0.58, 0.55);
+    playMalletNote(ctx, 523.25, t0, 0.5, 0.78);
+    playMalletNote(ctx, 659.25, t0 + 0.16, 0.5, 0.82);
+    playMalletNote(ctx, 783.99, t0 + 0.32, 0.5, 0.9);
   } catch {
     /* autoplay policy or unsupported */
   }

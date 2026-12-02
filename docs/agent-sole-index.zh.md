@@ -508,7 +508,7 @@ sole thumb `MenuItemListThumb` (56 on board / 160 prep tray) via `resolveMenuIma
 
 ### Kitchen / checkout staff alert sound
 
-sole chime `playStaffAlertChime` + sole shared `AudioContext` (`unlockStaffAlertSound` on user gesture; never `new AudioContext` per play / close-after-chime); kitchen chime when screen pending line keys grow (`collectScreenPendingLineKeys` / `lineSelectionKey` — same-table加菜 must ring); kitchen toggle + `mesa-kitchen-sound` on `KitchenScreenBoard` header; checkout toggle + `mesa-checkout-sound` on checkout queue — never chime only on new `order.id`, never a second chime helper or shared one switch for both surfaces.
+sole chime `playStaffAlertChime` = do–mi–sol triangle mallet phrase (C4→E4→G4) + sole shared `AudioContext` (`unlockStaffAlertSound` on user gesture; never `new AudioContext` per play / close-after-chime); kitchen chime when screen pending line keys grow (`collectScreenPendingLineKeys` / `lineSelectionKey` — same-table加菜 must ring); kitchen toggle + `mesa-kitchen-sound` on `KitchenScreenBoard` header; checkout toggle + `mesa-checkout-sound` on checkout queue — never chime only on new `order.id`, never a second chime helper / parallel preview synth / shared one switch for both surfaces.
 
 ### Kitchen shared prep tray
 

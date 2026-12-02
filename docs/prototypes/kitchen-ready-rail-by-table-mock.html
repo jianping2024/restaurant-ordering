@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>补打区 · 按桌归类（静态原型）</title>
+  <style>
+    :root {
+      --bg: #edeae2;
+      --ink: #201e1a;
+      --muted: #6e685e;
+      --border: #d2ccc0;
+      --gold: #8b6530;
+      --rail-panel: rgba(226, 232, 240, 0.92);
+      --rail-head: rgba(203, 213, 225, 0.96);
+      --rail-row: #f1f5f9;
+      --ready: #065f46;
+      --ready-bg: #d1fae5;
+      --cooking: #92400e;
+      --cooking-bg: #fef3c7;
+      --sans: "Avenir Next", "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.4;
+    }
+    .page {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+    .note {
+      margin: 0 0 16px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #fff;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .note strong { color: var(--ink); font-weight: 600; }
+    .grid {
+      display: grid;
+      gap: 16px;
+      grid-template-columns: 1fr;
+    }
+    @media (min-width: 900px) {
+      .grid { grid-template-columns: 1fr 1fr; }
+    }
+    .card {
+      display: flex;
+      flex-direction: column;
+      min-height: 520px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      background: #f7f4ee;
+      box-shadow: 0 1px 2px rgba(40,30,10,.05), 0 10px 28px rgba(40,30,10,.06);
+    }
+    .card-label {
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--muted);
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-label em {
+      font-style: normal;
+      color: var(--gold);
+    }
+    .station-head {
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(210,204,192,.7);
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--gold);
+    }
+    .workbench {
+      flex: 1;
+      padding: 20px 12px;
+      color: var(--muted);
+      font-size: 18px;
+      text-align: center;
+    }
+    .footer { border-top: 1px solid rgba(210,204,192,.7); background: #f7f4ee; }
+    .rail {
+      max-height: 360px;
+      overflow-y: auto;
+      border-top: 3px solid #94a3b8;
+      background: var(--rail-panel);
+    }
+    .rail-title {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--rail-head);
+      border-bottom: 1px solid rgba(148,163,184,.7);
+      font-size: 17px;
+      font-weight: 600;
+      color: #334155;
+    }
+    .rail-title .count {
+      margin-left: auto;
+      font-size: 14px;
+      font-weight: 500;
+      color: #64748b;
+      font-variant-numeric: tabular-nums;
+    }
+    .subhead {
+      padding: 8px 12px 4px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: #64748b;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 8px;
+      border-bottom: 1px solid rgba(148,163,184,.35);
+      background: var(--rail-row);
+    }
+    .row.ready { box-shadow: inset 3px 0 0 #059669; }
+    .row.cooking { box-shadow: inset 3px 0 0 #d97706; }
+    .row.indent { padding-left: 52px; }
+    .check {
+      width: 22px;
+      height: 22px;
+      border: 2px solid #94a3b8;
+      border-radius: 4px;
+      background: #fff;
+      flex-shrink: 0;
+    }
+    .thumb {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      background: #e2e8f0;
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+    .main {
+      min-width: 0;
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto auto;
+      align-items: center;
+      gap: 8px;
+    }
+    .name {
+      min-width: 0;
+      font-size: 18px;
+      font-weight: 500;
+      color: #334155;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .name .table-inline {
+      margin-left: 8px;
+      font-size: 16px;
+      font-weight: 400;
+      color: #64748b;
+    }
+    .qty { font-size: 17px; font-weight: 600; color: rgba(120, 53, 15, 0.7); font-variant-numeric: tabular-nums; }
+    .wait { font-size: 15px; color: #64748b; font-variant-numeric: tabular-nums; }
+    .chip {
+      font-size: 15px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .chip.ready { color: var(--ready); background: var(--ready-bg); }
+    .chip.cooking { color: var(--cooking); background: var(--cooking-bg); }
+    .actions {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 12px;
+    }
+    .btn {
+      min-height: 36px;
+      padding: 0 16px;
+      border-radius: 8px;
+      border: 1px solid #94a3b8;
+      background: #fff;
+      color: #1e293b;
+      font-size: 16px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn.ghost { opacity: 0.55; }
+
+    /* —— 按桌 section —— */
+    .table-section { border-bottom: 1px solid rgba(148,163,184,.25); }
+    .group-head {
+      position: sticky;
+      top: 41px;
+      z-index: 2;
+      display: flex;
+      width: 100%;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      border: 0;
+      border-bottom: 1px solid rgba(148,163,184,.55);
+      background: rgba(203, 213, 225, 0.96);
+      backdrop-filter: blur(4px);
+      border-left: 4px solid transparent;
+      text-align: left;
+      cursor: pointer;
+      font: inherit;
+      color: inherit;
+    }
+    .group-head:hover { background: rgba(186, 198, 214, 0.98); }
+    .group-head:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: -2px;
+    }
+    .group-head.partial { border-left-color: var(--gold); background: rgba(139, 101, 48, 0.12); }
+    .group-head.all { border-left-color: var(--gold); background: rgba(139, 101, 48, 0.2); }
+    .chev {
+      width: 36px;
+      height: 36px;
+      display: grid;
+      place-items: center;
+      color: #64748b;
+      flex-shrink: 0;
+      transition: transform 0.15s ease;
+    }
+    .table-section:not([open]) .chev { transform: rotate(-90deg); }
+    .chev svg { width: 18px; height: 18px; }
+    .g-check {
+      width: 22px;
+      height: 22px;
+      border: 2px solid var(--gold);
+      border-radius: 4px;
+      background: #fff;
+      flex-shrink: 0;
+      position: relative;
+      cursor: pointer;
+    }
+    .g-check.on { background: var(--gold); }
+    .g-check.partial::after {
+      content: "";
+      position: absolute;
+      inset: 6px 3px;
+      background: var(--gold);
+      border-radius: 1px;
+    }
+    .g-check.on::after {
+      content: "";
+      position: absolute;
+      left: 6px; top: 2px;
+      width: 6px; height: 11px;
+      border: 2px solid #fff;
+      border-top: 0;
+      border-left: 0;
+      transform: rotate(45deg);
+    }
+    .g-text { min-width: 0; flex: 1; pointer-events: none; }
+    .g-title {
+      font-size: 20px;
+      font-weight: 600;
+      color: #1e293b;
+      line-height: 1.2;
+    }
+    .g-sum { font-size: 13px; color: #64748b; }
+    .g-sum .hot { color: #b91c1c; font-weight: 600; }
+    .g-frac {
+      font-size: 13px;
+      color: #64748b;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+      pointer-events: none;
+    }
+    .table-body { display: none; }
+    .table-section[open] .table-body { display: block; }
+
+    .hint {
+      margin: 0;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: #64748b;
+      background: rgba(148,163,184,.25);
+      border-bottom: 1px solid rgba(148,163,184,.4);
+    }
+    .legend {
+      margin-top: 18px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px dashed var(--border);
+      background: #fff;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .legend li { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <p class="note">
+      <strong>静态原型 · 只改补打区（已备餐/已出餐），工作台不动。</strong>
+      左 = 现状（按状态平铺）；右 = 终态（按桌 section，可折叠；
+      <strong>默认全部收起</strong>；桌顺序与工作台相同；点桌头展开/收起）。
+    </p>
+
+    <div class="grid">
+      <!-- BEFORE -->
+      <section class="card" aria-label="现状">
+        <div class="card-label">现状 · <em>按状态分组</em></div>
+        <div class="station-head">热菜档</div>
+        <div class="workbench">工作台（待备餐）… 不改</div>
+        <div class="footer">
+          <div class="rail">
+            <div class="rail-title">
+              <span>补打区 · 已备餐 / 已出餐</span>
+              <span class="count">共 8 份</span>
+            </div>
+            <div class="subhead">已备餐</div>
+            <div class="row cooking">
+              <span class="check"></span>
+              <span class="thumb">🦐</span>
+              <div class="main">
+                <div class="name">832 虾饺皇<span class="table-inline">· 12 桌</span></div>
+                <span class="qty">× 1</span>
+                <span class="wait">等 18 分</span>
+                <span class="chip cooking">已备餐</span>
+              </div>
+            </div>
+            <div class="row cooking">
+              <span class="check"></span>
+              <span class="thumb">🥩</span>
+              <div class="main">
+                <div class="name">801 简牛扒<span class="table-inline">· 05 桌</span></div>
+                <span class="qty">× 2</span>
+                <span class="wait">等 22 分</span>
+                <span class="chip cooking">已备餐</span>
+              </div>
+            </div>
+            <div class="subhead">已出餐</div>
+            <div class="row ready">
+              <span class="check"></span>
+              <span class="thumb">🥗</span>
+              <div class="main">
+                <div class="name">210 凉拌黄瓜<span class="table-inline">· 12 桌</span></div>
+                <span class="qty">× 1</span>
+                <span class="wait">等 41 分</span>
+                <span class="chip ready">已出餐</span>
+              </div>
+            </div>
+            <div class="row ready">
+              <span class="check"></span>
+              <span class="thumb">🍜</span>
+              <div class="main">
+                <div class="name">905 云吞面<span class="table-inline">· 05 桌</span></div>
+                <span class="qty">× 1</span>
+                <span class="wait">等 55 分</span>
+                <span class="chip ready">已出餐</span>
+              </div>
+            </div>
+            <div class="row ready">
+              <span class="check"></span>
+              <span class="thumb">🥟</span>
+              <div class="main">
+                <div class="name">118 煎饺<span class="table-inline">· 12 桌</span></div>
+                <span class="qty">× 2</span>
+                <span class="wait">等 38 分</span>
+                <span class="chip ready">已出餐</span>
+              </div>
+            </div>
+            <div class="row ready">
+              <span class="check"></span>
+              <span class="thumb">🐟</span>
+              <div class="main">
+                <div class="name">440 清蒸鲈鱼<span class="table-inline">· A1 桌</span></div>
+                <span class="qty">× 1</span>
+                <span class="wait">等 63 分</span>
+                <span class="chip ready">已出餐</span>
+              </div>
+            </div>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn">收起</button>
+            <button type="button" class="btn ghost">打印</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- AFTER：默认全部收起；点桌头开合 -->
+      <section class="card" aria-label="推荐">
+        <div class="card-label">推荐 · <em>按桌 section（默认可折叠）</em></div>
+        <div class="station-head">热菜档</div>
+        <div class="workbench">工作台（待备餐）… 不改</div>
+        <div class="footer">
+          <div class="rail" id="rail-after">
+            <div class="rail-title">
+              <span>补打区 · 已备餐 / 已出餐</span>
+              <span class="count">共 8 份</span>
+            </div>
+            <p class="hint">桌顺序与工作台相同（示例：05 → 12 → A1）。点桌头展开/收起；进入时全部收起。</p>
+
+            <!-- 05 桌：与工作台同序第一桌 -->
+            <div class="table-section" data-table="05">
+              <button type="button" class="group-head" aria-expanded="false" aria-controls="body-05">
+                <span class="chev" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8l5 5 5-5"/></svg>
+                </span>
+                <span class="g-check" data-select title="整桌勾选（演示）"></span>
+                <span class="g-text">
+                  <span class="g-title">05 桌</span>
+                  <span class="g-sum">2 道 · 共 3 份 · <span class="hot">最久 55 分</span></span>
+                </span>
+                <span class="g-frac">已选 0/2</span>
+              </button>
+              <div class="table-body" id="body-05" hidden>
+                <div class="row cooking indent">
+                  <span class="check"></span>
+                  <span class="thumb">🥩</span>
+                  <div class="main">
+                    <div class="name">801 简牛扒</div>
+                    <span class="qty">× 2</span>
+                    <span class="wait">等 22 分</span>
+                    <span class="chip cooking">已备餐</span>
+                  </div>
+                </div>
+                <div class="row ready indent">
+                  <span class="check"></span>
+                  <span class="thumb">🍜</span>
+                  <div class="main">
+                    <div class="name">905 云吞面</div>
+                    <span class="qty">× 1</span>
+                    <span class="wait">等 55 分</span>
+                    <span class="chip ready">已出餐</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 12 桌 -->
+            <div class="table-section" data-table="12">
+              <button type="button" class="group-head" aria-expanded="false" aria-controls="body-12">
+                <span class="chev" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8l5 5 5-5"/></svg>
+                </span>
+                <span class="g-check" data-select title="整桌勾选（演示）"></span>
+                <span class="g-text">
+                  <span class="g-title">12 桌</span>
+                  <span class="g-sum">3 道 · 共 4 份 · 最久 41 分</span>
+                </span>
+                <span class="g-frac">已选 0/3</span>
+              </button>
+              <div class="table-body" id="body-12" hidden>
+                <div class="row cooking indent">
+                  <span class="check"></span>
+                  <span class="thumb">🦐</span>
+                  <div class="main">
+                    <div class="name">832 虾饺皇</div>
+                    <span class="qty">× 1</span>
+                    <span class="wait">等 18 分</span>
+                    <span class="chip cooking">已备餐</span>
+                  </div>
+                </div>
+                <div class="row ready indent">
+                  <span class="check"></span>
+                  <span class="thumb">🥗</span>
+                  <div class="main">
+                    <div class="name">210 凉拌黄瓜</div>
+                    <span class="qty">× 1</span>
+                    <span class="wait">等 41 分</span>
+                    <span class="chip ready">已出餐</span>
+                  </div>
+                </div>
+                <div class="row ready indent">
+                  <span class="check"></span>
+                  <span class="thumb">🥟</span>
+                  <div class="main">
+                    <div class="name">118 煎饺</div>
+                    <span class="qty">× 2</span>
+                    <span class="wait">等 38 分</span>
+                    <span class="chip ready">已出餐</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- A1 桌 -->
+            <div class="table-section" data-table="A1">
+              <button type="button" class="group-head" aria-expanded="false" aria-controls="body-A1">
+                <span class="chev" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8l5 5 5-5"/></svg>
+                </span>
+                <span class="g-check" data-select title="整桌勾选（演示）"></span>
+                <span class="g-text">
+                  <span class="g-title">A1 桌</span>
+                  <span class="g-sum">1 道 · 共 1 份 · <span class="hot">最久 63 分</span></span>
+                </span>
+                <span class="g-frac">已选 0/1</span>
+              </button>
+              <div class="table-body" id="body-A1" hidden>
+                <div class="row ready indent">
+                  <span class="check"></span>
+                  <span class="thumb">🐟</span>
+                  <div class="main">
+                    <div class="name">440 清蒸鲈鱼</div>
+                    <span class="qty">× 1</span>
+                    <span class="wait">等 63 分</span>
+                    <span class="chip ready">已出餐</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn" id="btn-collapse-all">全部收起</button>
+            <button type="button" class="btn">打印</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="legend">
+      <strong style="color:var(--ink)">已锁定（实现对齐）</strong>
+      <ul>
+        <li>只改补打区；工作台按桌/按菜不动。</li>
+        <li>唯一分组轴 = 桌；桌头 = 可折叠 section（折叠箭头 · 整组勾选 · 摘要 · 已选 n/m）。</li>
+        <li>桌顺序与工作台相同；进入补打区时<strong>全部收起</strong>，点桌头展开。</li>
+        <li>同桌已备餐/已出餐同组下列出，状态只在行色条+徽章；菜名后不再写桌号。</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      function setOpen(section, open) {
+        const head = section.querySelector('.group-head');
+        const body = section.querySelector('.table-body');
+        if (!head || !body) return;
+        if (open) {
+          section.setAttribute('open', '');
+          head.setAttribute('aria-expanded', 'true');
+          body.hidden = false;
+        } else {
+          section.removeAttribute('open');
+          head.setAttribute('aria-expanded', 'false');
+          body.hidden = true;
+        }
+      }
+
+      document.querySelectorAll('#rail-after .table-section').forEach((section) => {
+        // 默认全部收起
+        setOpen(section, false);
+
+        const head = section.querySelector('.group-head');
+        const select = section.querySelector('[data-select]');
+        head.addEventListener('click', (e) => {
+          if (e.target.closest('[data-select]')) return;
+          setOpen(section, !section.hasAttribute('open'));
+        });
+        if (select) {
+          select.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const on = select.classList.toggle('on');
+            select.classList.remove('partial');
+            const frac = section.querySelector('.g-frac');
+            const rows = section.querySelectorAll('.table-body .check');
+            rows.forEach((c) => {
+              c.style.borderColor = on ? 'var(--gold)' : '';
+              c.style.background = on ? 'var(--gold)' : '';
+            });
+            if (frac) {
+              const m = rows.length;
+              frac.textContent = '已选 ' + (on ? m : 0) + '/' + m;
+            }
+            head.classList.toggle('all', on);
+            head.classList.remove('partial');
+          });
+        }
+      });
+
+      const collapseAll = document.getElementById('btn-collapse-all');
+      if (collapseAll) {
+        collapseAll.addEventListener('click', () => {
+          document.querySelectorAll('#rail-after .table-section').forEach((s) => setOpen(s, false));
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -162,23 +162,6 @@ export function partitionStationLines(lines: KitchenBoardLine[]): {
   return { workbench, bottomRail };
 }
 
-/**
- * Sole bottom-rail status groups (display only; partition already put cooking+ready here).
- * Cooking first, then ready — preserves relative order within each group.
- */
-export function groupBottomRailByStatus(lines: KitchenBoardLine[]): {
-  cooking: KitchenBoardLine[];
-  ready: KitchenBoardLine[];
-} {
-  const cooking: KitchenBoardLine[] = [];
-  const ready: KitchenBoardLine[] = [];
-  for (const line of lines) {
-    if (line.effectiveStatus === 'ready') ready.push(line);
-    else if (line.effectiveStatus === 'cooking') cooking.push(line);
-  }
-  return { cooking, ready };
-}
-
 export function sumLineQty(lines: readonly KitchenBoardLine[]): number {
   return lines.reduce((sum, l) => sum + (Number(l.item.qty) || 0), 0);
 }
@@ -253,25 +236,36 @@ export function groupLinesByTable(lines: KitchenBoardLine[]): Array<{
   return Array.from(byTable.values());
 }
 
-/** Workbench group header badge + tri-state: order lines only (never qty / table count). */
+/** Workbench = prep lines; ready-rail = print lines. One mode per group surface. */
+export type KitchenGroupSelectMode = 'prep' | 'print';
+
+/** Group header badge + tri-state: order lines only (never qty / table count). */
 export type GroupSelectionFrac = {
   selected: number;
   total: number;
   state: 'none' | 'partial' | 'all';
 };
 
+function lineSelectableForGroup(
+  line: KitchenBoardLine,
+  mode: KitchenGroupSelectMode,
+): boolean {
+  return mode === 'print' ? line.printEligible : line.prepEligible;
+}
+
 /**
- * Sole workbench group selection tally for by-table / by-dish headers.
- * `total` = prepEligible lines in the group; `selected` = those also in `selectedKeys`.
+ * Sole group selection tally for by-table / by-dish / ready-rail table headers.
+ * `total` = lines matching `mode`; `selected` = those also in `selectedKeys`.
  */
 export function groupSelectionFrac(
   lines: readonly KitchenBoardLine[],
   selectedKeys: ReadonlySet<string>,
+  mode: KitchenGroupSelectMode = 'prep',
 ): GroupSelectionFrac {
   let total = 0;
   let selected = 0;
   for (const line of lines) {
-    if (!line.prepEligible) continue;
+    if (!lineSelectableForGroup(line, mode)) continue;
     total += 1;
     if (selectedKeys.has(line.key)) selected += 1;
   }
@@ -280,16 +274,17 @@ export function groupSelectionFrac(
   return { selected, total, state };
 }
 
-/** Sole workbench group select-all toggle (prepEligible lines only). */
-export function toggleGroupPrepSelection(
+/** Sole group select-all toggle (`mode` = prep on workbench, print on ready rail). */
+export function toggleGroupSelection(
   lines: readonly KitchenBoardLine[],
   prev: ReadonlySet<string>,
+  mode: KitchenGroupSelectMode = 'prep',
 ): Set<string> {
   const next = new Set(prev);
-  const { state } = groupSelectionFrac(lines, prev);
+  const { state } = groupSelectionFrac(lines, prev, mode);
   const clear = state === 'all';
   for (const line of lines) {
-    if (!line.prepEligible) continue;
+    if (!lineSelectableForGroup(line, mode)) continue;
     if (clear) next.delete(line.key);
     else next.add(line.key);
   }

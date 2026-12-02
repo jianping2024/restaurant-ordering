@@ -18,7 +18,6 @@ import { KitchenPrepTray } from '@/components/kitchen/KitchenPrepTray';
 import {
   aggregateLinesByDish,
   buildPrepTrayCards,
-  groupBottomRailByStatus,
   groupLinesByTable,
   groupSelectionFrac,
   isKitchenWaitHot,
@@ -30,10 +29,11 @@ import {
   setTrayKeysSelected,
   sumLineQty,
   summarizeKitchenGroup,
-  toggleGroupPrepSelection,
+  toggleGroupSelection,
   toggleTrayChip,
   type GroupSelectionFrac,
   type KitchenBoardLine,
+  type KitchenGroupSelectMode,
   type KitchenGroupSummary,
   type PrepTrayCard,
   type PrepTrayState,
@@ -144,9 +144,9 @@ function KitchenGroupSelectControl({
 const KITCHEN_GROUP_ROW_INDENT_CLASS = 'mesa-kitchen-group-row pr-2';
 
 /**
- * Sole workbench group header (by-table + by-dish): chevron · select · optional dish thumb ·
- * title + one-line summary (`N 道|桌 · 共 N 份 · 最久 N 分`) · right-hand «已选 n/m».
- * The thumb belongs to the dish, so only the by-dish header mounts it; by-table rows carry theirs.
+ * Sole kitchen group header (workbench by-table/by-dish + ready-rail by-table):
+ * chevron · select · optional dish thumb · title + summary · «已选 n/m».
+ * Ready-rail uses `surface="rail"` (slate shell + sticky under zone title).
  */
 function KitchenGroupHeader({
   open,
@@ -156,6 +156,7 @@ function KitchenGroupHeader({
   countLabel,
   summary,
   thumb,
+  surface = 'workbench',
   t,
   onToggleOpen,
   onToggleSelect,
@@ -168,15 +169,33 @@ function KitchenGroupHeader({
   countLabel: string;
   summary: KitchenGroupSummary;
   thumb?: ReactNode;
+  surface?: 'workbench' | 'rail';
   t: Labels;
   onToggleOpen: () => void;
   onToggleSelect: () => void;
 }) {
   const hot = isKitchenWaitHot(summary.longestWaitMin);
+  const sticky =
+    surface === 'rail'
+      ? 'sticky top-11 z-[1] border-b border-slate-400/55'
+      : 'sticky top-0 z-[1] border-b border-brand-border/60';
+  const titleClass =
+    surface === 'rail'
+      ? 'w-full truncate text-2xl font-medium leading-tight text-slate-800'
+      : 'w-full truncate text-2xl font-medium leading-tight text-brand-text';
+  const summaryClass =
+    surface === 'rail'
+      ? 'mesa-kitchen-group-summary w-full text-base leading-tight text-slate-500'
+      : 'mesa-kitchen-group-summary w-full text-base leading-tight text-brand-text-muted';
+  const fracClass =
+    surface === 'rail'
+      ? 'shrink-0 text-base tabular-nums text-slate-500'
+      : 'shrink-0 text-base tabular-nums text-brand-text-muted';
   return (
     <div
       data-kitchen-group-header=""
-      className={`sticky top-0 z-[1] flex w-full items-center gap-2 border-b border-brand-border/60 px-2 py-2 backdrop-blur-sm ${groupHeaderShellClass(frac.state)}`}
+      data-kitchen-group-surface={surface}
+      className={`${sticky} flex w-full items-center gap-2 px-2 py-2 backdrop-blur-sm ${groupHeaderShellClass(frac.state, surface)}`}
     >
       {/* Chevron + select: gap-3 + 36px hit boxes so kitchen touch does not mis-fire. */}
       <div className="flex shrink-0 items-center gap-3">
@@ -214,10 +233,8 @@ function KitchenGroupHeader({
         aria-label={`${title} · ${open ? t.collapseGroup : t.expandGroup}`}
         onClick={onToggleOpen}
       >
-        <span className="w-full truncate text-2xl font-medium leading-tight text-brand-text">
-          {title}
-        </span>
-        <span className="mesa-kitchen-group-summary w-full text-base leading-tight text-brand-text-muted">
+        <span className={titleClass}>{title}</span>
+        <span className={summaryClass}>
           <span className="mesa-kitchen-group-count">{countLabel} · </span>
           {t.portionBadge.replace('{n}', String(summary.qty))} ·{' '}
           <span
@@ -228,10 +245,7 @@ function KitchenGroupHeader({
           </span>
         </span>
       </button>
-      <span
-        data-kitchen-group-frac=""
-        className="shrink-0 text-base tabular-nums text-brand-text-muted"
-      >
+      <span data-kitchen-group-frac="" className={fracClass}>
         {t.selectedOf
           .replace('{n}', String(frac.selected))
           .replace('{m}', String(frac.total))}
@@ -240,12 +254,18 @@ function KitchenGroupHeader({
   );
 }
 
-function groupHeaderShellClass(state: GroupSelectionFrac['state']): string {
+function groupHeaderShellClass(
+  state: GroupSelectionFrac['state'],
+  surface: 'workbench' | 'rail',
+): string {
   if (state === 'all') {
     return 'border-l-4 border-l-brand-gold bg-brand-gold/20';
   }
   if (state === 'partial') {
     return 'border-l-4 border-l-brand-gold bg-brand-gold/10';
+  }
+  if (surface === 'rail') {
+    return 'border-l-4 border-l-transparent bg-slate-300/95';
   }
   return 'border-l-4 border-l-transparent bg-brand-bg/95';
 }
@@ -270,9 +290,7 @@ const STATION_FOOTER_BTN = 'min-h-9 px-4 text-lg';
  */
 const KITCHEN_READY_RAIL_PANEL_CLASS = `max-h-64 border-t-[3px] border-slate-400 bg-slate-200/90 ${VERTICAL_ONLY_SCROLL}`;
 const KITCHEN_READY_RAIL_HEADER_CLASS =
-  'sticky top-0 z-[1] flex items-center gap-2 border-b border-slate-400/70 bg-slate-300/95 px-3 py-2 text-lg font-semibold text-slate-700 backdrop-blur-sm';
-const KITCHEN_READY_RAIL_SUBHEAD_CLASS =
-  'px-3 pb-1 pt-2 text-sm font-semibold tracking-wide text-slate-500';
+  'sticky top-0 z-[2] flex items-center gap-2 border-b border-slate-400/70 bg-slate-300/95 px-3 py-2 text-lg font-semibold text-slate-700 backdrop-blur-sm';
 
 function statusLabel(status: OrderItemStatus, t: Labels): string {
   if (status === 'ready') return t.statusReady;
@@ -353,24 +371,16 @@ function KitchenBoardLineRow({
 
   /** Primary truncates alone; note is sole second line via `KitchenLineNote` (never inline ·). */
   let title: ReactNode;
-  if (layout === 'workbench-table') {
+  if (layout === 'workbench-table' || layout === 'ready') {
+    // Table is on the group header — row title is dish only (ready rail included).
     title = (
       <div className="mesa-kitchen-row-title min-w-0 flex-1">
-        <span className="mesa-kitchen-row-title-primary block truncate text-2xl font-medium leading-tight text-brand-text">
+        <span
+          className={`mesa-kitchen-row-title-primary block truncate text-2xl font-medium leading-tight ${
+            layout === 'ready' ? 'text-slate-700' : 'text-brand-text'
+          }`}
+        >
           {line.displayName}
-        </span>
-        <KitchenLineNote note={note} variant="row" />
-      </div>
-    );
-  } else if (layout === 'ready') {
-    title = (
-      <div className="mesa-kitchen-row-title min-w-0 flex-1">
-        <span className="mesa-kitchen-row-title-primary block truncate text-2xl font-medium leading-tight text-slate-700">
-          {line.displayName}
-          <span className="ml-2 text-xl font-normal text-slate-500">
-            {' '}
-            · {formatKitchenTableTitle(t, line.tableDisplay)}
-          </span>
         </span>
         <KitchenLineNote note={note} variant="row" />
       </div>
@@ -408,9 +418,7 @@ function KitchenBoardLineRow({
       className="border-b border-brand-border/50"
     >
       <div
-        className={`flex min-w-0 w-full max-w-full items-center gap-3 py-2.5 ${
-          layout === 'ready' ? 'px-2' : KITCHEN_GROUP_ROW_INDENT_CLASS
-        } ${kitchenRowSurfaceClass(
+        className={`flex min-w-0 w-full max-w-full items-center gap-3 py-2.5 ${KITCHEN_GROUP_ROW_INDENT_CLASS} ${kitchenRowSurfaceClass(
           { layout, checked, status: line.effectiveStatus },
         )} ${rowInteractive ? '' : 'opacity-55'}`}
         data-kitchen-prep-in-flight={prepInFlight ? '' : undefined}
@@ -503,7 +511,13 @@ export function KitchenStationPane({
   const { selected, skipped } = tray;
   /** Sole by-dish L1 expand key (`menuItemId`); null = all dish groups collapsed. */
   const [expandedDish, setExpandedDish] = useState<string | null>(null);
+  /** Workbench by-table: membership = collapsed (default all open). */
   const [collapsedTables, setCollapsedTables] = useState<Set<string>>(() => new Set());
+  /**
+   * Ready-rail by-table: membership = expanded (default all collapsed).
+   * Cleared whenever the rail opens/closes so each open starts fully collapsed.
+   */
+  const [expandedReadyTables, setExpandedReadyTables] = useState<Set<string>>(() => new Set());
 
   const setSelected = (fn: (prev: Set<string>) => Set<string>) =>
     onTrayChange((prev) => ({ selected: fn(prev.selected), skipped: prev.skipped }));
@@ -511,11 +525,9 @@ export function KitchenStationPane({
     onTrayChange((prev) => ({ selected: prev.selected, skipped: fn(prev.skipped) }));
 
   const { workbench, bottomRail } = useMemo(() => partitionStationLines(allLines), [allLines]);
-  const { cooking: railCooking, ready: railReady } = useMemo(
-    () => groupBottomRailByStatus(bottomRail),
-    [bottomRail],
-  );
   const byTable = useMemo(() => groupLinesByTable(workbench), [workbench]);
+  /** Same helper + order as workbench by-table (Map insertion = first line order). */
+  const readyByTable = useMemo(() => groupLinesByTable(bottomRail), [bottomRail]);
   const byDish = useMemo(() => aggregateLinesByDish(workbench), [workbench]);
   const bottomRailQty = useMemo(() => sumLineQty(bottomRail), [bottomRail]);
 
@@ -550,8 +562,11 @@ export function KitchenStationPane({
     dropSkipped([line.key]);
   };
 
-  const toggleGroupSelect = (lines: KitchenBoardLine[]) => {
-    setSelected((prev) => toggleGroupPrepSelection(lines, prev));
+  const toggleGroupSelect = (
+    lines: KitchenBoardLine[],
+    mode: KitchenGroupSelectMode = 'prep',
+  ) => {
+    setSelected((prev) => toggleGroupSelection(lines, prev, mode));
     dropSkipped(lines.map((l) => l.key));
   };
 
@@ -562,6 +577,15 @@ export function KitchenStationPane({
 
   const toggleTableCollapsed = (tableId: string) => {
     setCollapsedTables((prev) => {
+      const next = new Set(prev);
+      if (next.has(tableId)) next.delete(tableId);
+      else next.add(tableId);
+      return next;
+    });
+  };
+
+  const toggleReadyTableExpanded = (tableId: string) => {
+    setExpandedReadyTables((prev) => {
       const next = new Set(prev);
       if (next.has(tableId)) next.delete(tableId);
       else next.add(tableId);
@@ -580,6 +604,7 @@ export function KitchenStationPane({
         return next;
       });
     }
+    setExpandedReadyTables(new Set());
     onBottomRailOpenChange(!bottomRailOpen);
   };
 
@@ -787,18 +812,28 @@ export function KitchenStationPane({
                     {t.portionBadge.replace('{n}', String(bottomRailQty))}
                   </span>
                 </div>
-                {railCooking.length > 0 ? (
-                  <>
-                    <div className={KITCHEN_READY_RAIL_SUBHEAD_CLASS}>{t.statusCooking}</div>
-                    {railCooking.map((line) => renderLine(line, 'ready'))}
-                  </>
-                ) : null}
-                {railReady.length > 0 ? (
-                  <>
-                    <div className={KITCHEN_READY_RAIL_SUBHEAD_CLASS}>{t.statusReady}</div>
-                    {railReady.map((line) => renderLine(line, 'ready'))}
-                  </>
-                ) : null}
+                {readyByTable.map((group) => {
+                  const open = expandedReadyTables.has(group.tableId);
+                  const frac = groupSelectionFrac(group.lines, selected, 'print');
+                  const summary = summarizeKitchenGroup(group.lines, nowMs);
+                  return (
+                    <div key={group.tableId}>
+                      <KitchenGroupHeader
+                        open={open}
+                        frac={frac}
+                        selectDisabled={frac.total === 0 || prepLocked || printBusy}
+                        title={formatKitchenTableTitle(t, group.tableDisplay)}
+                        countLabel={t.dishCount.replace('{n}', String(summary.dishCount))}
+                        summary={summary}
+                        surface="rail"
+                        t={t}
+                        onToggleOpen={() => toggleReadyTableExpanded(group.tableId)}
+                        onToggleSelect={() => toggleGroupSelect(group.lines, 'print')}
+                      />
+                      {open ? group.lines.map((line) => renderLine(line, 'ready')) : null}
+                    </div>
+                  );
+                })}
               </>
             )}
           </div>

@@ -101,7 +101,11 @@ import {
 } from '@/lib/menu-item-order';
 import { menuCategorySiblingsInScope } from '@/lib/menu-category-order';
 import { applyOrderedSortOrders, moveIdInOrderedList } from '@/lib/sort-order';
-import { categoryCodePathFromLeaf, normalizeMenuItemCode } from '@/lib/menu-print-label';
+import {
+  categoryCodePathFromLeaf,
+  MENU_ITEM_CODE_MAX_LENGTH,
+  normalizeMenuItemCode,
+} from '@/lib/menu-print-label';
 import {
   normalizePrintStationIds,
   resolveEffectivePrintStationIds,
@@ -1557,9 +1561,12 @@ export function MenuManager({
                   <Input
                     label={t.categoryCode}
                     value={categoryDraft.item_code}
-                    maxLength={10}
+                    maxLength={MENU_ITEM_CODE_MAX_LENGTH}
                     onChange={(e) =>
-                      setCategoryDraft((prev) => ({ ...prev, item_code: e.target.value.slice(0, 10) }))
+                      setCategoryDraft((prev) => ({
+                        ...prev,
+                        item_code: e.target.value.slice(0, MENU_ITEM_CODE_MAX_LENGTH),
+                      }))
                     }
                     placeholder={t.categoryCodePlaceholder}
                   />
@@ -2051,8 +2058,13 @@ export function MenuManager({
             <Input
               label={t.itemCode}
               value={itemForm.item_code}
-              maxLength={10}
-              onChange={(e) => setItemForm((f) => ({ ...f, item_code: e.target.value.slice(0, 10) }))}
+              maxLength={MENU_ITEM_CODE_MAX_LENGTH}
+              onChange={(e) =>
+                setItemForm((f) => ({
+                  ...f,
+                  item_code: e.target.value.slice(0, MENU_ITEM_CODE_MAX_LENGTH),
+                }))
+              }
               placeholder={t.itemCodePlaceholder}
               className="max-w-xs"
             />

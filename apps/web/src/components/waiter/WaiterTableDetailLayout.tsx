@@ -799,7 +799,9 @@ export function WaiterTableOrderedItemsPanel({
             <div key={line.catalogKey} className="min-w-0">
               <div className={waiterDetailLayout.orderedItemRow}>
                 {line.itemCode ? (
-                  <span className={waiterDetailLayout.orderedItemCode}>{line.itemCode}</span>
+                  <span className={waiterDetailLayout.orderedItemCode} title={line.itemCode}>
+                    {line.itemCode}
+                  </span>
                 ) : (
                   <span className={waiterDetailLayout.orderedItemCode} aria-hidden="true" />
                 )}

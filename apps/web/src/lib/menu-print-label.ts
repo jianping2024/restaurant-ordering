@@ -29,11 +29,14 @@ type LocalizedMenuNames = {
   name?: string | null;
 };
 
+/** Product max for menu/category `item_code` (storage, print, on-screen code column). */
+export const MENU_ITEM_CODE_MAX_LENGTH = 10;
+
 /** Trim and cap menu/category code for storage and print. */
 export function normalizeMenuItemCode(raw: string | null | undefined): string | null {
   const s = (raw ?? '').trim();
   if (!s) return null;
-  return s.slice(0, 10);
+  return s.slice(0, MENU_ITEM_CODE_MAX_LENGTH);
 }
 
 /**

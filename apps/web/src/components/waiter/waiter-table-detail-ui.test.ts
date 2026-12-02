@@ -95,22 +95,32 @@ test('page identity and ordered-items share one sticky chrome stack', () => {
   assert.doesNotMatch(waiterDetailLayout.orderedItemLabel, /font-mono/);
 });
 
-test('ordered-item row is receipt grid (narrow mid-right; sm+ mid+balance center)', () => {
+test('ordered-item row is receipt grid (narrow mid-right; sm+ mid+balance center)', async () => {
+  const { MENU_ITEM_CODE_MAX_LENGTH } = await import('@/lib/menu-print-label');
+  const codeTrack = `${MENU_ITEM_CODE_MAX_LENGTH}ch`;
   assert.match(waiterDetailLayout.orderedItemRow, /grid/);
   assert.match(
     waiterDetailLayout.orderedItemRow,
-    /grid-cols-\[5ch_minmax\(0,1fr\)_auto\]/,
+    new RegExp(`grid-cols-\\[${codeTrack}_minmax\\(0,1fr\\)_auto\\]`),
   );
   assert.match(
     waiterDetailLayout.orderedItemRow,
-    /sm:grid-cols-\[5ch_minmax\(0,1fr\)_auto_minmax\(0,1fr\)\]/,
+    new RegExp(
+      `sm:grid-cols-\\[${codeTrack}_minmax\\(0,1fr\\)_auto_minmax\\(0,1fr\\)\\]`,
+    ),
   );
   assert.match(waiterDetailLayout.orderedItemRow, /items-center/);
   assert.doesNotMatch(waiterDetailLayout.orderedItemRow, /justify-between/);
   assert.doesNotMatch(waiterDetailLayout.orderedItemRow, /gap-8/);
-  assert.match(waiterDetailLayout.orderedItemCode, /w-\[5ch\]/);
+  assert.match(waiterDetailLayout.orderedItemRow, /text-lg/);
+  assert.match(waiterDetailLayout.orderedItemCode, /w-full/);
+  assert.match(waiterDetailLayout.orderedItemCode, /min-w-0/);
+  assert.match(waiterDetailLayout.orderedItemCode, /truncate/);
   assert.match(waiterDetailLayout.orderedItemCode, /tabular-nums/);
   assert.doesNotMatch(waiterDetailLayout.orderedItemCode, /min-w-\[2rem\]/);
+  assert.doesNotMatch(waiterDetailLayout.orderedItemCode, /w-\[5ch\]/);
+  assert.doesNotMatch(waiterDetailLayout.orderedItemCode, /w-\[10ch\]/);
+  assert.doesNotMatch(waiterDetailLayout.orderedItemRow, /5ch/);
   assert.match(waiterDetailLayout.orderedItemNameLeader, /col-start-2/);
   assert.doesNotMatch(waiterDetailLayout.orderedItemLabel, /flex-1/);
   assert.match(waiterDetailLayout.orderedItemLabel, /truncate/);
@@ -142,6 +152,7 @@ test('ordered-items panel: mid cluster after name+leader (price · status · qty
   assert.doesNotMatch(panel, /orderedItemIdentity/);
   assert.match(panel, /waiterDetailLayout\.orderedItemCode/);
   assert.match(panel, /line\.itemCode/);
+  assert.match(panel, /title=\{line\.itemCode\}/);
   assert.match(panel, /waiterDetailLayout\.orderedItemNameLeader/);
   assert.match(panel, /waiterDetailLayout\.orderedItemLeader/);
   assert.match(panel, /waiterDetailLayout\.orderedItemMid/);

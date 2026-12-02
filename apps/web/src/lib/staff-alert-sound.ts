@@ -54,8 +54,9 @@ export function playStaffAlertChime(): void {
     };
 
     const t0 = ctx.currentTime;
-    playTone(880, t0, 0.48, 0.28);
-    playTone(1174.66, t0 + 0.52, 0.58, 0.24);
+    // Kitchen TV / noisy floor — keep below 1.0 to avoid hard clip.
+    playTone(880, t0, 0.48, 0.62);
+    playTone(1174.66, t0 + 0.52, 0.58, 0.55);
   } catch {
     /* autoplay policy or unsupported */
   }

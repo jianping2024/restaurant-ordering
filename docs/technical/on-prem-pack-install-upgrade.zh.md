@@ -341,6 +341,8 @@ sudo /opt/mesa/bin/mesa-stack ps
 
 升级默认会 `stack up --build web`。耗时几乎全在 Docker 里的 **`npm ci` + `next build`**（店机常见十几分钟）。构建日志里的 `npm warn deprecated …` / 「old versions may be purchased…」只是弃用提示，**不是付费、不是失败**。
 
+**店内 Docker 不跑 lint/类型检查（硬）：** 打包机已用 `npm run build -w @mesa/web` 验过同一提交。`DOCKER_BUILD=1` 时 `next.config.mjs` 跳过 eslint 与 TypeScript 检查，店机只编译 standalone 镜像。禁止再把「店内 next build 当真正的 typecheck」——Yummy 2026-12-02 在内存充足时于 “Linting and checking validity of types” 阶段 `SIGSEGV`，与业务 TS 报错无关。若日志出现 `signal: SIGSEGV` 且已 `Compiled successfully`，先确认包内是否已带上述跳过配置，不要先当成内存不足。
+
 **Docker 层缓存（不是 `/home/remoteadmin`）**
 
 | 位置 | 是什么 |

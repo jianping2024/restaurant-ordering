@@ -3,6 +3,8 @@ import { fileURLToPath } from 'url';
 
 const configDir = path.dirname(fileURLToPath(import.meta.url));
 
+const isDockerBuild = process.env.DOCKER_BUILD === '1';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Isolate parallel local `next dev` (e.g. UAT on :3003 while :3000 keeps `.next`).
@@ -10,14 +12,23 @@ const nextConfig = {
     ? { distDir: process.env.MESA_NEXT_DIST_DIR }
     : {}),
   // Standalone only for Docker image builds (`DOCKER_BUILD=1`). Local `next start` stays normal.
-  ...(process.env.DOCKER_BUILD === '1' ? { output: 'standalone' } : {}),
+  ...(isDockerBuild ? { output: 'standalone' } : {}),
+  // Store/on-prem Docker: lint+typecheck already ran on the pack machine (`npm run build -w @mesa/web`).
+  // Re-running them in-store has crashed Next's typecheck worker with SIGSEGV (Yummy 2026-12-02) —
+  // skip here; Docker only compiles the standalone image.
+  ...(isDockerBuild
+    ? {
+        eslint: { ignoreDuringBuilds: true },
+        typescript: { ignoreBuildErrors: true },
+      }
+    : {}),
   transpilePackages: ['@mesa/shared', '@mesa/ui'],
   // Recommended Fiscal Agent version: NEXT_PUBLIC_PRINT_AGENT_VERSION (optional pin) or
   // runtime GitHub latest fiscal-agent-v* — never bake legacy apps/print-agent/VERSION.
   // Externalize @supabase/* on the server (avoids broken vendor-chunks paths with `@` in filenames).
   experimental: {
     serverComponentsExternalPackages: ['@supabase/supabase-js', '@supabase/ssr'],
-    ...(process.env.DOCKER_BUILD === '1'
+    ...(isDockerBuild
       ? { outputFileTracingRoot: path.join(configDir, '../..') }
       : {}),
   },

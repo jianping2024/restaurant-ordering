@@ -84,7 +84,7 @@ Print / Fiscal Agent：源码与发布在 **farvoo-fatura**（`fiscal-agent-v*`�
 
 - **Commit gate (hard):** before any product `git commit`: scoped **lint + typecheck** must **pass** — `npm run lint -w @mesa/web|@mesa/ops` + `npm run typecheck -w @mesa/web|@mesa/ops` (or `gate.sh check`). Do **not** require `npm run build` at commit time. `next dev` / UAT ≠ lint/typecheck.
 - **Push gate:** production **build paused** before `git push`（太慢）— do **not** require `gate.sh build` / `next build` to push. Commit gate already covers lint+typecheck.
-- **On-prem zip/upgrade:** if that commit changes web build inputs, `npm run build -w @mesa/web` must pass **before** `pack-release.sh` (store Docker is where typecheck actually fails — see `.cursor/rules/on-prem-pack.mdc`).
+- **On-prem zip/upgrade:** if that commit changes web build inputs, `npm run build -w @mesa/web` must pass **before** `pack-release.sh` (pack machine is the lint/typecheck gate; store Docker skips eslint/tsc under `DOCKER_BUILD=1` — see `.cursor/rules/on-prem-pack.mdc`).
 - Fiscal Agent：变更与 tag 在 farvoo-fatura 仓；本仓不跑 Go agent 门禁。
 - Migration/RLS: verify tenant isolation; not only happy paths. No broad web unit suite — add targeted tests when justified. Fix narrow failures; do not loop full-project builds on every commit.
 - **清冗余 before UAT (hard):** after implement, **before** starting product UAT: scan this task’s surface for dead exports / parallel live forms / forward-only wrappers and remove confirmed finds — see `.cursor/rules/redundancy-cleanup-before-uat.mdc`. Do not start UAT with known redundancy left “以后再清”.

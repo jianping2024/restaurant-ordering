@@ -264,6 +264,19 @@ if ! grep -q 'MESA_WEB_VERSION' "$INSTALL_SH"; then
   echo "ERROR: install-mesa.sh must set MESA_WEB_VERSION from pack manifest" >&2
   exit 1
 fi
+# Gate: store Docker next build must skip eslint/tsc (pack machine already ran full build).
+# Yummy 2026-12-02: SIGSEGV during "Linting and checking validity of types" with free RAM.
+WEB_NEXT_CONFIG="$STAGE/apps/web/next.config.mjs"
+if [[ ! -f "$WEB_NEXT_CONFIG" ]]; then
+  echo "ERROR: pack must include apps/web/next.config.mjs" >&2
+  exit 1
+fi
+if ! grep -q "ignoreDuringBuilds: true" "$WEB_NEXT_CONFIG" \
+  || ! grep -q "ignoreBuildErrors: true" "$WEB_NEXT_CONFIG" \
+  || ! grep -q "DOCKER_BUILD" "$WEB_NEXT_CONFIG"; then
+  echo "ERROR: apps/web/next.config.mjs must skip eslint+typescript when DOCKER_BUILD=1 (store must not re-typecheck)" >&2
+  exit 1
+fi
 
 cat >"$STAGE/README-VERIFY.zh.txt" <<EOF
 Mesa 安装验证 / 客户安装

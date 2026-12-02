@@ -95,19 +95,15 @@ test('page identity and ordered-items share one sticky chrome stack', () => {
   assert.doesNotMatch(waiterDetailLayout.orderedItemLabel, /font-mono/);
 });
 
-test('ordered-item row is receipt grid (narrow mid-right; sm+ mid+balance center)', async () => {
-  const { MENU_ITEM_CODE_MAX_LENGTH } = await import('@/lib/menu-print-label');
-  const codeTrack = `${MENU_ITEM_CODE_MAX_LENGTH}ch`;
+test('ordered-item row is receipt grid (narrow mid-right; sm+ mid+balance center)', () => {
   assert.match(waiterDetailLayout.orderedItemRow, /grid/);
   assert.match(
     waiterDetailLayout.orderedItemRow,
-    new RegExp(`grid-cols-\\[${codeTrack}_minmax\\(0,1fr\\)_auto\\]`),
+    /grid-cols-\[6ch_minmax\(0,1fr\)_auto\]/,
   );
   assert.match(
     waiterDetailLayout.orderedItemRow,
-    new RegExp(
-      `sm:grid-cols-\\[${codeTrack}_minmax\\(0,1fr\\)_auto_minmax\\(0,1fr\\)\\]`,
-    ),
+    /sm:grid-cols-\[6ch_minmax\(0,1fr\)_auto_minmax\(0,1fr\)\]/,
   );
   assert.match(waiterDetailLayout.orderedItemRow, /items-center/);
   assert.doesNotMatch(waiterDetailLayout.orderedItemRow, /justify-between/);
@@ -119,8 +115,10 @@ test('ordered-item row is receipt grid (narrow mid-right; sm+ mid+balance center
   assert.match(waiterDetailLayout.orderedItemCode, /tabular-nums/);
   assert.doesNotMatch(waiterDetailLayout.orderedItemCode, /min-w-\[2rem\]/);
   assert.doesNotMatch(waiterDetailLayout.orderedItemCode, /w-\[5ch\]/);
+  assert.doesNotMatch(waiterDetailLayout.orderedItemCode, /w-\[6ch\]/);
   assert.doesNotMatch(waiterDetailLayout.orderedItemCode, /w-\[10ch\]/);
   assert.doesNotMatch(waiterDetailLayout.orderedItemRow, /5ch/);
+  assert.doesNotMatch(waiterDetailLayout.orderedItemRow, /10ch/);
   assert.match(waiterDetailLayout.orderedItemNameLeader, /col-start-2/);
   assert.doesNotMatch(waiterDetailLayout.orderedItemLabel, /flex-1/);
   assert.match(waiterDetailLayout.orderedItemLabel, /truncate/);

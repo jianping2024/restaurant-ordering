@@ -89,17 +89,17 @@ export const waiterDetailLayout = {
   orderedItemsPreBillAction: 'shrink-0 whitespace-nowrap',
   /**
    * One dish = one horizontal receipt row (unique shape):
-   * Narrow (below sm): [code 10ch | name+dots 1fr | mid auto] — mid flush right (more room for name).
+   * Narrow (below sm): [code 6ch | name+dots 1fr | mid auto] — mid flush right (more room for name).
    * sm+: [code | name+dots 1fr | mid auto | balance 1fr] — mid near center (unchanged desktop).
-   * Code track = `MENU_ITEM_CODE_MAX_LENGTH` ch (10) on the row (`text-lg` so `ch` matches
-   * `listCode` / `listBody`); cell is `w-full min-w-0 truncate` (never a second wider `w-[10ch]`
-   * on the span — that overflowed the track when the grid was still 16px). As stored, no zero-pad;
-   * phone + desktop share the same track width.
+   * Code track = fixed `6ch` on the row (`text-lg` so `ch` matches `listCode` / `listBody`);
+   * not tied to `MENU_ITEM_CODE_MAX_LENGTH` (storage still 10). Cell is `w-full min-w-0 truncate`
+   * (never a second wider `w-[6ch]` on the span). As stored, no zero-pad; phone + desktop
+   * share the same track width.
    * Unit price is sole `orderedItemUnitPrice` from `WaiterOrderLine.unitPrice` (not in label).
    * Secondary lines: wire `note` (choice + presets + free text), then rare chargeable hint.
    */
   orderedItemRow:
-    'grid max-w-full min-w-0 grid-cols-[10ch_minmax(0,1fr)_auto] items-center gap-x-1.5 text-lg sm:grid-cols-[10ch_minmax(0,1fr)_auto_minmax(0,1fr)]',
+    'grid max-w-full min-w-0 grid-cols-[6ch_minmax(0,1fr)_auto] items-center gap-x-1.5 text-lg sm:grid-cols-[6ch_minmax(0,1fr)_auto_minmax(0,1fr)]',
   orderedItemCode: `col-start-1 w-full min-w-0 truncate text-left ${waiterFloorType.listCode}`,
   orderedItemNameLeader: 'col-start-2 flex min-w-0 items-baseline gap-1.5',
   orderedItemLabel: waiterFloorType.listBodyTruncate,

@@ -11,6 +11,10 @@ import { PersonalSettingsMenu } from '@/components/staff/PersonalSettingsMenu';
 import { restaurantApiPath } from '@/lib/dashboard-store-routes';
 import { fetchKitchenBoardClient } from '@/lib/staff-board-client';
 import { classifyStaffBoardFetchFailure } from '@/lib/staff-board-fetch-failure';
+import {
+  isKitchenPrepRequestTimeout,
+  kitchenPrepRequestSignal,
+} from '@/lib/kitchen-prep-request';
 import { topBarRoleLabel } from '@/lib/top-bar-role-label';
 import { useRestaurantStaffEntryReconcile } from '@/lib/use-restaurant-staff-entry-reconcile';
 import { playStaffAlertChime, unlockStaffAlertSound } from '@/lib/staff-alert-sound';
@@ -256,10 +260,12 @@ function KitchenScreenBoardInner({
     [paneStationIds, orders, nowMs, readyAfterMinutes, lang],
   );
 
-  const refreshKitchenBoard = useCallback(async () => {
+  const refreshKitchenBoard = useCallback(async (opts?: { signal?: AbortSignal }) => {
     if (isDemo) return;
     try {
-      const board = await fetchKitchenBoardClient(restaurant.slug);
+      const board = await fetchKitchenBoardClient(restaurant.slug, {
+        signal: opts?.signal,
+      });
       const nextPending = collectScreenPendingLineKeys({
         orders: board.orders,
         stationIds: paneStationIds,
@@ -283,6 +289,8 @@ function KitchenScreenBoardInner({
       setMenuCatalogById(board.menu_catalog_by_id);
       setReadyAfterMinutes(board.kitchen_ready_after_minutes);
     } catch (err) {
+      // Prep path awaits this with a signal — rethrow so spinner clears as prepFailed.
+      if (opts?.signal) throw err;
       // Entry reconcile + Realtime call this via void — never throw (stale-while-revalidate).
       const kind = classifyStaffBoardFetchFailure(err);
       console.error('[kitchen-screen] board refresh failed', kind, err);
@@ -290,9 +298,13 @@ function KitchenScreenBoardInner({
     }
   }, [handleSignOut, isDemo, lang, paneStationIds, restaurant.slug, soundEnabled]);
 
+  const reconcileKitchenBoard = useCallback(() => {
+    void refreshKitchenBoard();
+  }, [refreshKitchenBoard]);
+
   useRestaurantStaffEntryReconcile(
     !isDemo,
-    refreshKitchenBoard,
+    reconcileKitchenBoard,
     undefined,
     true,
   );
@@ -313,6 +325,7 @@ function KitchenScreenBoardInner({
         setOrders((prev) => applyDemoPrep(prev, selections));
         return true;
       }
+      const signal = kitchenPrepRequestSignal();
       const res = await fetch(
         `/api/restaurants/${encodeURIComponent(restaurant.slug)}/staff/kitchen/prep`,
         {
@@ -320,6 +333,7 @@ function KitchenScreenBoardInner({
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ print_station_id: printStationId, selections }),
+          signal,
         },
       );
       if (!res.ok) {
@@ -328,12 +342,15 @@ function KitchenScreenBoardInner({
           return false;
         }
         setError(res.status === 409 ? t.conflict : t.prepFailed);
-        if (res.status === 409) await refreshKitchenBoard();
+        if (res.status === 409) await refreshKitchenBoard({ signal });
         return false;
       }
-      await refreshKitchenBoard();
+      await refreshKitchenBoard({ signal });
       return true;
-    } catch {
+    } catch (err) {
+      if (isKitchenPrepRequestTimeout(err)) {
+        console.warn('[kitchen-screen] prep request timed out');
+      }
       setError(t.prepFailed);
       return false;
     }
@@ -482,7 +499,7 @@ function KitchenScreenBoardInner({
           supabase={supabase}
           restaurantId={restaurant.id}
           screenId={screen.id}
-          onRefresh={refreshKitchenBoard}
+          onRefresh={reconcileKitchenBoard}
         />
       ) : null}
 

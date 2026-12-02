@@ -21,13 +21,20 @@ import {
 } from '@/lib/last-restaurant-cookie';
 import { getSupabaseAuthCookieOptions, getSupabaseUrl } from '@/lib/supabase/url';
 import { createServerClient } from '@supabase/ssr';
+import { applyWebAppBuildVersionHeader } from '@/lib/web-app-build';
+
+/** Every middleware exit stamps the sole build header (piggyback freshness). */
+function finish(response: NextResponse): NextResponse {
+  applyWebAppBuildVersionHeader(response.headers);
+  return response;
+}
 
 export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
-  // Defense in depth — matcher should already exclude these (same policy module).
+  // Skip Edge getUser (auth lives in the route) — still stamp build version.
   if (shouldBypassMiddlewareSession(pathname)) {
-    return NextResponse.next({ request });
+    return finish(NextResponse.next({ request }));
   }
 
   let supabaseResponse = NextResponse.next({ request });
@@ -69,7 +76,7 @@ export async function updateSession(request: NextRequest) {
   if (!sessionUser && pathname.startsWith('/dashboard')) {
     const url = request.nextUrl.clone();
     url.pathname = '/auth/login';
-    return NextResponse.redirect(url);
+    return finish(NextResponse.redirect(url));
   }
 
   // Store-scoped pages: the store is the URL slug (never user_metadata). Dashboard pages get
@@ -81,7 +88,7 @@ export async function updateSession(request: NextRequest) {
     try {
       admin = createAdminClient();
     } catch {
-      return supabaseResponse;
+      return finish(supabaseResponse);
     }
 
     const restaurant = await loadRestaurantRefBySlug(admin, storePath.slug);
@@ -119,7 +126,7 @@ export async function updateSession(request: NextRequest) {
         response.cookies.set(LAST_RESTAURANT_COOKIE, value, LAST_RESTAURANT_COOKIE_OPTIONS);
       }
     }
-    return response;
+    return finish(response);
   }
 
   // Logged-in users accessing login pages → redirect to their workspace
@@ -144,24 +151,24 @@ export async function updateSession(request: NextRequest) {
 
       if (redirect.kind === 'staff_error') {
         // Staff error → allow them to see login page (will handle via page logic)
-        return supabaseResponse;
+        return finish(supabaseResponse);
       }
 
       if (redirect.kind === 'staff' && redirect.mustChangePassword) {
         const url = request.nextUrl.clone();
         url.pathname = '/auth/staff/change-password';
-        return NextResponse.redirect(url);
+        return finish(NextResponse.redirect(url));
       }
 
       // Owner / onboarding / staff all carry the landing path from resolvePostLoginRedirect.
       const url = request.nextUrl.clone();
       url.pathname = redirect.path;
-      return NextResponse.redirect(url);
+      return finish(NextResponse.redirect(url));
     } catch {
       // On error, allow access to login page
-      return supabaseResponse;
+      return finish(supabaseResponse);
     }
   }
 
-  return supabaseResponse;
+  return finish(supabaseResponse);
 }

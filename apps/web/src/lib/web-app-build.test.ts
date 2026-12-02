@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { getWebAppBuildInfo } from './web-app-build.ts';
+import { WEB_APP_BUILD_VERSION_HEADER, getWebAppBuildInfo } from './web-app-build.ts';
+
+describe('WEB_APP_BUILD_VERSION_HEADER', () => {
+  it('matches the piggyback header literal used by reconcile', () => {
+    assert.equal(WEB_APP_BUILD_VERSION_HEADER, 'x-mesa-web-version');
+  });
+});
 
 describe('getWebAppBuildInfo', () => {
   it('prefers MESA_WEB_VERSION over Vercel SHA', () => {

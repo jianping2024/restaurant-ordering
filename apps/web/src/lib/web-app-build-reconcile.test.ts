@@ -2,10 +2,15 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   WEB_APP_BUILD_RELOAD_ATTEMPT_KEY,
+  applyWebAppBuildReloadDecision,
+  installWebAppBuildFetchPiggyback,
   parseLiveHealthVersion,
+  readWebAppBuildVersionHeader,
   takeWebAppBuildReloadDecision,
   webAppBuildMismatch,
 } from './web-app-build-reconcile.ts';
+
+const BUILD_HEADER = 'x-mesa-web-version';
 
 function memoryStorage(seed: Record<string, string> = {}): Storage {
   const map = new Map(Object.entries(seed));
@@ -53,19 +58,63 @@ describe('parseLiveHealthVersion', () => {
   });
 });
 
+describe('readWebAppBuildVersionHeader', () => {
+  it('reads sole header', () => {
+    const headers = new Headers({ [BUILD_HEADER]: '  build-1  ' });
+    assert.equal(readWebAppBuildVersionHeader(headers), 'build-1');
+    assert.equal(readWebAppBuildVersionHeader(new Headers()), null);
+  });
+});
+
 describe('takeWebAppBuildReloadDecision', () => {
-  it('reloads once then blocks the same page→live pair', () => {
+  it('reloads once then blocks the same page->live pair', () => {
     const storage = memoryStorage();
     const first = takeWebAppBuildReloadDecision('old', 'new', storage);
     assert.deepEqual(first, { reload: true, pageVersion: 'old', liveVersion: 'new' });
-    assert.equal(storage.getItem(WEB_APP_BUILD_RELOAD_ATTEMPT_KEY), 'old→new');
+    assert.equal(storage.getItem(WEB_APP_BUILD_RELOAD_ATTEMPT_KEY), 'old->new');
     const second = takeWebAppBuildReloadDecision('old', 'new', storage);
     assert.deepEqual(second, { reload: false });
   });
 
   it('clears attempt when versions match', () => {
-    const storage = memoryStorage({ [WEB_APP_BUILD_RELOAD_ATTEMPT_KEY]: 'old→new' });
+    const storage = memoryStorage({ [WEB_APP_BUILD_RELOAD_ATTEMPT_KEY]: 'old->new' });
     assert.deepEqual(takeWebAppBuildReloadDecision('new', 'new', storage), { reload: false });
     assert.equal(storage.getItem(WEB_APP_BUILD_RELOAD_ATTEMPT_KEY), null);
+  });
+});
+
+describe('applyWebAppBuildReloadDecision', () => {
+  it('clears caches then invokes reloadImpl once for a mismatch', async () => {
+    const storage = memoryStorage();
+    let reloads = 0;
+    let clears = 0;
+    const started = await applyWebAppBuildReloadDecision('old', 'new', storage, {
+      clearCaches: async () => {
+        clears += 1;
+      },
+      reloadImpl: () => {
+        reloads += 1;
+      },
+    });
+    assert.equal(started, true);
+    assert.equal(clears, 1);
+    assert.equal(reloads, 1);
+    const again = await applyWebAppBuildReloadDecision('old', 'new', storage, {
+      clearCaches: async () => {
+        clears += 1;
+      },
+      reloadImpl: () => {
+        reloads += 1;
+      },
+    });
+    assert.equal(again, false);
+    assert.equal(clears, 1);
+    assert.equal(reloads, 1);
+  });
+});
+
+describe('installWebAppBuildFetchPiggyback', () => {
+  it('is exported for root-layout wiring', () => {
+    assert.equal(typeof installWebAppBuildFetchPiggyback, 'function');
   });
 });

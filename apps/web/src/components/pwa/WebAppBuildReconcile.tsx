@@ -1,9 +1,12 @@
 'use client';
 
 import { useEffect } from 'react';
+import { clearPwaShellCaches } from '@/lib/pwa/shell-sw';
 import {
+  applyWebAppBuildReloadDecision,
   fetchLiveHealthVersion,
-  takeWebAppBuildReloadDecision,
+  installWebAppBuildFetchPiggyback,
+  type WebAppBuildStaleReloadHooks,
 } from '@/lib/web-app-build-reconcile';
 
 type Props = {
@@ -20,15 +23,16 @@ function storageOrNull(): Storage | null {
   }
 }
 
-function reloadIfBuildMismatch(pageVersion: string, liveVersion: string | null): void {
-  const decision = takeWebAppBuildReloadDecision(pageVersion, liveVersion, storageOrNull());
-  if (!decision.reload) return;
-  window.location.reload();
+function staleReloadHooks(): WebAppBuildStaleReloadHooks {
+  return {
+    clearCaches: clearPwaShellCaches,
+  };
 }
 
 /**
- * Sole client gate: page build must match `/api/health/live.version`.
- * Also listens for shell SW controllerchange (same reload path).
+ * Sole client gate: page build must match live web version (health body/header
+ * or piggyback `x-mesa-web-version` on any same-origin fetch).
+ * Mismatch → clear PWA shell caches → one reload.
  * Mount once from root layout beside {@link PwaShellSwRegister}.
  */
 export function WebAppBuildReconcile({ version }: Props) {
@@ -36,6 +40,8 @@ export function WebAppBuildReconcile({ version }: Props) {
     if (typeof window === 'undefined') return;
 
     let cancelled = false;
+    const storage = storageOrNull();
+    const hooks = staleReloadHooks();
 
     const reconcile = async (opts?: { updateSw?: boolean }) => {
       if (opts?.updateSw && 'serviceWorker' in navigator) {
@@ -48,8 +54,14 @@ export function WebAppBuildReconcile({ version }: Props) {
       }
       const live = await fetchLiveHealthVersion();
       if (cancelled) return;
-      reloadIfBuildMismatch(version, live);
+      await applyWebAppBuildReloadDecision(version, live, storage, hooks);
     };
+
+    const uninstallPiggyback = installWebAppBuildFetchPiggyback({
+      pageVersion: version,
+      storage,
+      reloadHooks: hooks,
+    });
 
     void reconcile({ updateSw: true });
 
@@ -69,6 +81,7 @@ export function WebAppBuildReconcile({ version }: Props) {
 
     return () => {
       cancelled = true;
+      uninstallPiggyback();
       document.removeEventListener('visibilitychange', onVisible);
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);

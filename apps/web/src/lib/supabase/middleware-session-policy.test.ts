@@ -50,23 +50,16 @@ describe('shouldBypassMiddlewareSession', () => {
 });
 
 describe('buildMiddlewareMatcher', () => {
-  it('embeds every bypass prefix and the sole customer|staff restaurant alt', () => {
+  it('excludes only static asset paths so APIs stay in matcher for build header stamp', () => {
     const [matcher] = buildMiddlewareMatcher();
-    assert.match(matcher, /api\/print-agent/);
-    assert.match(matcher, /api\/cron/);
-    assert.match(matcher, /api\/health/);
-    assert.match(matcher, /api\/downloads/);
-    assert.match(matcher, /mesa-pwa-shell-sw\\.js/);
-    assert.match(matcher, /mesa-pwa-guest-table\\.webmanifest/);
-    assert.match(
-      matcher,
-      /api\/restaurants\/\[\^\/\]\+\/\(\?:customer\|staff\)/,
-    );
-    // One representation — not parallel customer-only + staff-only alts.
-    assert.equal(
-      (matcher.match(/api\/restaurants\/\[\^\/\]\+\/\(\?:customer\|staff\)/g) ?? []).length,
-      1,
-    );
+    assert.match(matcher, /_next\/static/);
+    assert.match(matcher, /_next\/image/);
+    assert.match(matcher, /favicon\\.ico/);
+    assert.match(matcher, /manifest\\.webmanifest/);
+    // Session-bypass APIs must NOT be matcher-excluded (header piggyback).
+    assert.doesNotMatch(matcher, /api\/print-agent/);
+    assert.doesNotMatch(matcher, /api\/health/);
+    assert.doesNotMatch(matcher, /api\/restaurants\/\[\^\/\]\+\/\(\?:customer\|staff\)/);
   });
 });
 

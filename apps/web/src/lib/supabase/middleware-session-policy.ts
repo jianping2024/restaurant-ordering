@@ -50,22 +50,19 @@ export function shouldBypassMiddlewareSession(pathname: string): boolean {
 }
 
 /**
- * Next.js `config.matcher` entries — derived from the same bypass prefixes/patterns
- * as {@link shouldBypassMiddlewareSession}.
+ * Next.js `config.matcher` entries.
+ *
+ * Session bypass ({@link shouldBypassMiddlewareSession}) still skips Edge getUser,
+ * but those paths **stay in the matcher** so middleware can stamp
+ * `x-mesa-web-version` on the response (client build piggyback — no polling).
+ * Only static assets / public image extensions are excluded from the matcher.
  */
 export function buildMiddlewareMatcher(): string[] {
-  const apiPrefixAlts = SESSION_BYPASS_PREFIXES.map((prefix) => {
-    const bare = prefix.replace(/^\//, '');
-    return `${bare.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:/.*)?`;
-  });
-  const pathAlts = SESSION_BYPASS_PATHNAME_REGEX_SOURCES.map(pathnameBypassSourceToMatcherAlt);
   const negative = [
     '_next/static',
     '_next/image',
     'favicon\\.ico',
     'manifest\\.webmanifest',
-    ...apiPrefixAlts,
-    ...pathAlts,
     '.*\\.(?:svg|png|jpg|jpeg|gif|webp)$',
   ].join('|');
   return [`/((?!${negative}).*)`];

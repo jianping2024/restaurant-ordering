@@ -492,7 +492,7 @@ sole `sortBillableSessionItemsForWaiterDetail` (buffet headcount first, then on-
 
 ### Waiter detail ordered row
 
-sole `WaiterTableOrderedItemsPanel` + `waiterDetailLayout` receipt grid: row `text-lg` + code track `10ch` = `MENU_ITEM_CODE_MAX_LENGTH` (so `ch` matches `listCode`; cell `w-full min-w-0 truncate`, never a second wider `w-[10ch]` on the span; as stored, no zero-pad; phone+desktop same track) · name+leader `1fr` · mid auto (`€`/`unitPrice` + status + qty + serve/minus); below `sm` three cols mid flush right (no balance); `sm+` balance `1fr` mid near center; never a parallel `orderedItemIdentity` or far-right-only qty column. Buffet headcount sole `buffetOrderedTitle` via `formatWaiterOrderedBuffetTitle` on the section title row — never a buffet_base row inside `orderLines`.
+sole `WaiterTableOrderedItemsPanel` + `waiterDetailLayout` receipt grid: row `text-lg` + code track fixed `6ch` (display only; storage max stays `MENU_ITEM_CODE_MAX_LENGTH` 10; so `ch` matches `listCode`; cell `w-full min-w-0 truncate`, never a second wider `w-[6ch]` on the span; as stored, no zero-pad; phone+desktop same track) · name+leader `1fr` · mid auto (`€`/`unitPrice` + status + qty + serve/minus); below `sm` three cols mid flush right (no balance); `sm+` balance `1fr` mid near center; never a parallel `orderedItemIdentity` or far-right-only qty column. Buffet headcount sole `buffetOrderedTitle` via `formatWaiterOrderedBuffetTitle` on the section title row — never a buffet_base row inside `orderLines`.
 
 ### Kitchen board row swipe prep
 

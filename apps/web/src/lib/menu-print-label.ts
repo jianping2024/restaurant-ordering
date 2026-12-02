@@ -29,7 +29,7 @@ type LocalizedMenuNames = {
   name?: string | null;
 };
 
-/** Product max for menu/category `item_code` (storage, print, on-screen code column). */
+/** Product max for menu/category `item_code` (storage, print, form maxLength). */
 export const MENU_ITEM_CODE_MAX_LENGTH = 10;
 
 /** Trim and cap menu/category code for storage and print. */

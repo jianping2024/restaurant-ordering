@@ -645,7 +645,7 @@ export function KitchenStationPane({
 
   return (
     <section
-      className={`flex min-h-0 min-w-0 flex-col bg-brand-card ${
+      className={`flex min-h-0 min-w-0 flex-col overflow-hidden bg-brand-card ${
         maximized ? 'h-full border-0' : 'rounded-xl border border-brand-border'
       }`}
     >
@@ -749,7 +749,7 @@ export function KitchenStationPane({
       </div>
       {showTray ? (
         <div
-          className="mesa-kitchen-pane-tray min-h-0 flex-col overflow-hidden border-brand-border"
+          className="mesa-kitchen-pane-tray border-brand-border"
           data-empty={trayCards.length === 0 ? '' : undefined}
         >
           <KitchenPrepTray

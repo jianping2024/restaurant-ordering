@@ -36,6 +36,32 @@ export function isKitchenWorkbenchStatus(status: OrderItemStatus): boolean {
   return status === 'pending';
 }
 
+/**
+ * Sole pending-line identity set for this screen's stations (workbench `prepEligible`).
+ * Used for new-work chime — same order加菜 must appear as new keys.
+ */
+export function collectScreenPendingLineKeys(input: {
+  orders: Order[];
+  stationIds: string[];
+  nowMs: number;
+  readyAfterMinutes: number;
+  lang: UILanguage;
+}): Set<string> {
+  const keys = new Set<string>();
+  for (const printStationId of input.stationIds) {
+    for (const line of collectStationBoardLines({
+      orders: input.orders,
+      printStationId,
+      nowMs: input.nowMs,
+      readyAfterMinutes: input.readyAfterMinutes,
+      lang: input.lang,
+    })) {
+      if (line.prepEligible) keys.add(line.key);
+    }
+  }
+  return keys;
+}
+
 /** Bottom rail: prepped (cooking) + display-ready. */
 export function isKitchenBottomRailStatus(status: OrderItemStatus): boolean {
   return status === 'cooking' || status === 'ready';

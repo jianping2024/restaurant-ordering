@@ -77,6 +77,8 @@ export const KITCHEN_SCREEN_TEXT: Record<
     trayCancel: string;
     /** Toast: tray rows that left「pending」(prepped / cancelled on another screen). */
     trayDroppedByOthers: string;
+    /** Header toggle: chime when a new order appears on this screen. */
+    soundLabel: string;
   }
 > = {
   zh: {
@@ -85,6 +87,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     screensEmptyHint: '请店主在设置中配置后厨大屏与档口。',
     openScreen: '打开',
     backToScreens: '返回大屏列表',
+    soundLabel: '新订单提示音',
     viewByTable: '按桌',
     viewByDish: '按菜',
     prep: '备餐',
@@ -148,6 +151,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     screensEmptyHint: 'Ask the owner to configure kitchen screens and stations in settings.',
     openScreen: 'Open',
     backToScreens: 'Back to screens',
+    soundLabel: 'Sound on new order',
     viewByTable: 'By table',
     viewByDish: 'By dish',
     prep: 'Prep',
@@ -211,6 +215,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     screensEmptyHint: 'Peca ao dono para configurar ecras e estacoes nas definicoes.',
     openScreen: 'Abrir',
     backToScreens: 'Voltar aos ecras',
+    soundLabel: 'Som em novo pedido',
     viewByTable: 'Por mesa',
     viewByDish: 'Por prato',
     prep: 'Preparar',
@@ -274,6 +279,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     screensEmptyHint: 'Pida al dueno configurar pantallas y estaciones.',
     openScreen: 'Abrir',
     backToScreens: 'Volver',
+    soundLabel: 'Sonido al recibir un pedido',
     viewByTable: 'Por mesa',
     viewByDish: 'Por plato',
     prep: 'Preparar',
@@ -337,6 +343,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     screensEmptyHint: 'Demandez au gerant de configurer les ecrans.',
     openScreen: 'Ouvrir',
     backToScreens: 'Retour',
+    soundLabel: 'Son à chaque nouvelle commande',
     viewByTable: 'Par table',
     viewByDish: 'Par plat',
     prep: 'Preparer',
@@ -400,6 +407,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     screensEmptyHint: 'Bitten Sie den Inhaber, Schirme zu konfigurieren.',
     openScreen: 'Offnen',
     backToScreens: 'Zuruck',
+    soundLabel: 'Ton bei neuer Bestellung',
     viewByTable: 'Nach Tisch',
     viewByDish: 'Nach Gericht',
     prep: 'Vorbereiten',

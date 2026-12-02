@@ -1,5 +1,5 @@
-/** Two-tone chime for new checkout requests (no audio file dependency). */
-export function playCheckoutRequestChime(): void {
+/** Two-tone staff alert chime (kitchen new order / checkout request). No audio file. */
+export function playStaffAlertChime(): void {
   if (typeof window === 'undefined') return;
   try {
     const ctx = new AudioContext();
@@ -29,8 +29,9 @@ export function playCheckoutRequestChime(): void {
     };
 
     const t0 = ctx.currentTime;
-    playTone(880, t0, 0.48, 0.14);
-    playTone(1174.66, t0 + 0.52, 0.58, 0.12, () => void ctx.close());
+    // Louder than the old ~0.14 peak so kitchen TVs can hear it.
+    playTone(880, t0, 0.48, 0.28);
+    playTone(1174.66, t0 + 0.52, 0.58, 0.24, () => void ctx.close());
   } catch {
     /* autoplay policy or unsupported */
   }

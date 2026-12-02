@@ -128,9 +128,10 @@
 - 恢复点单、折扣锁定、菜单门禁 — **可见说明文字**，不只 `disabled` 灰掉
 - 示例：`guestOrderingActionHint` 区分整桌 `billing` vs 未开台 vs 按菜本机占用
 
-### 声音（结账）
+### 声音（员工提示）
 
-- 新结账请求可选提示音（`playCheckoutRequestChime`）；设置可关
+- 员工提示音唯一：`playStaffAlertChime`（厨房新订单 / 结账新请求共用）
+- 各端本机开关可关：收款台 `mesa-checkout-sound`；厨房大屏 `mesa-kitchen-sound`（默认开）
 
 ---
 

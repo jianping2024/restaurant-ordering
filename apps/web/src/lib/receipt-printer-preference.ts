@@ -1,9 +1,10 @@
-const SOUND_KEY = 'mesa-checkout-sound';
+const CHECKOUT_SOUND_KEY = 'mesa-checkout-sound';
+const KITCHEN_SOUND_KEY = 'mesa-kitchen-sound';
 
-export function loadCheckoutSoundEnabled(): boolean {
+function loadSoundEnabled(key: string): boolean {
   if (typeof window === 'undefined') return true;
   try {
-    const v = localStorage.getItem(SOUND_KEY);
+    const v = localStorage.getItem(key);
     if (v === null) return true;
     return v === '1';
   } catch {
@@ -11,11 +12,27 @@ export function loadCheckoutSoundEnabled(): boolean {
   }
 }
 
-export function saveCheckoutSoundEnabled(enabled: boolean): void {
+function saveSoundEnabled(key: string, enabled: boolean): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(SOUND_KEY, enabled ? '1' : '0');
+    localStorage.setItem(key, enabled ? '1' : '0');
   } catch {
     /* ignore quota / private mode */
   }
+}
+
+export function loadCheckoutSoundEnabled(): boolean {
+  return loadSoundEnabled(CHECKOUT_SOUND_KEY);
+}
+
+export function saveCheckoutSoundEnabled(enabled: boolean): void {
+  saveSoundEnabled(CHECKOUT_SOUND_KEY, enabled);
+}
+
+export function loadKitchenSoundEnabled(): boolean {
+  return loadSoundEnabled(KITCHEN_SOUND_KEY);
+}
+
+export function saveKitchenSoundEnabled(enabled: boolean): void {
+  saveSoundEnabled(KITCHEN_SOUND_KEY, enabled);
 }

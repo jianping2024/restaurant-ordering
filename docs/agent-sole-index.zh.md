@@ -506,6 +506,10 @@ sole expanded panel `KITCHEN_READY_RAIL_*` + `groupBottomRailByStatus` + `kitche
 
 sole thumb `MenuItemListThumb` (56 on board) + catalog map `menu_catalog_by_id` via `kitchen-board-menu-catalog`/`resolveKitchenBoardDishCatalogEntry`; sole modal `KitchenMenuItemDetailModal` (frozen at open; confirm close) — never customer detail sheet, never a second board image map or inline kitchen `Image`.
 
+### Kitchen / checkout staff alert sound
+
+sole chime `playStaffAlertChime`; kitchen toggle + `mesa-kitchen-sound` on `KitchenScreenBoard` header; checkout toggle + `mesa-checkout-sound` on checkout queue — never a second chime helper or shared one switch for both surfaces.
+
 ### Kitchen shared prep tray
 
 sole flag `kitchen_screens.shared_prep_tray` (settings modal switch, shown with ≥2 stations); sole state `useKitchenPrepTrays` on the screen (panes and shared tray are views); shared prep sole `collectStationPrepBatches` → existing per-station prep API sequentially (same order spans stations; `updated_at` guard); narrow pane/tray two-line rows by container query (`mesa-kitchen-pane` ≤26rem, `mesa-kitchen-tray` ≤36rem), never by the shared flag; one `KitchenMenuItemDetailModal` per screen. Never keep a second per-pane tray state, a station colour palette, or a multi-station prep body.

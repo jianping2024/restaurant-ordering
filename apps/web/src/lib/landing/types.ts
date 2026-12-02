@@ -147,6 +147,12 @@ export type LandingCopy = {
     wechatScanHint: string;
     wechatCopy: string;
     wechatCopied: string;
+    /** WeChat in-app browser cannot open WhatsApp — sole guide copy. */
+    whatsappInWeChatTitle: string;
+    whatsappInWeChatBody: string;
+    whatsappInWeChatCopy: string;
+    whatsappInWeChatCopied: string;
+    whatsappInWeChatClose: string;
     stepsTitle: string;
     steps: readonly [LandingTextItem, LandingTextItem, LandingTextItem, LandingTextItem];
     agent: { title: string; subtitle: string };

@@ -10,6 +10,7 @@ import { MenuItemCard } from './MenuItemCard';
 import { CustomerRecommendedRail } from './CustomerRecommendedRail';
 import { CartDrawer } from './CartDrawer';
 import { OrderedDrawer } from './OrderedDrawer';
+import { GuestOrderStopNoticeSheet } from './GuestOrderStopNoticeSheet';
 import { CustomerMenuItemDetailSheet } from './CustomerMenuItemDetailSheet';
 import {
   formatStaffOverageMessage,
@@ -28,6 +29,7 @@ import {
   CUSTOMER_MENU_ITEM_LIST_CLASS,
 } from '@/lib/menu-item-card-layout';
 import { isRestaurantFeatureEnabled } from '@/lib/restaurant-features';
+import { resolveGuestOrderStop } from '@/lib/guest-order-stop';
 import {
   menuItemVisibleForOrderingChannel,
   menuItemWithChannelDisplayPrice,
@@ -163,6 +165,7 @@ export type MenuOrderingRestaurant = {
   order_cooldown_seconds?: number | null;
   buffet_service_mode?: BuffetServiceMode | string | null;
   business_hours?: unknown;
+  guest_order_stop?: unknown;
   storefront_intro?: unknown;
   guest_ordering_notice?: GuestOrderingNotice | null;
   sushi_round_ordering_enabled?: boolean | null;
@@ -248,6 +251,10 @@ export function MenuOrderingController({
   }, [cart, onCartDraftChange]);
   const [cartOpen, setCartOpen] = useState(false);
   const [orderedOpen, setOrderedOpen] = useState(false);
+  const [orderStopNotice, setOrderStopNotice] = useState<{
+    stopAt: string;
+    hoursLabel: string;
+  } | null>(null);
   const [detailMenuItemId, setDetailMenuItemId] = useState<string | null>(null);
   const [draftChoicePicks, setDraftChoicePicks] = useState<Record<string, string>>({});
   const [draftToppingPicks, setDraftToppingPicks] = useState<
@@ -815,6 +822,14 @@ export function MenuOrderingController({
           showToast(t.individualCalledHint, 'info');
           return;
         }
+        if (failure.code === 'guest_order_stopped') {
+          setOrderStopNotice({
+            stopAt: failure.stopAt ?? '—',
+            hoursLabel: failure.hoursLabel ?? '',
+          });
+          setCartOpen(false);
+          return;
+        }
         if (failure.code === 'buffet_changed') {
           // Table switched buffet meanwhile: re-read session → catalog + cart reprice.
           await refreshSessionContext('gate');
@@ -851,6 +866,19 @@ export function MenuOrderingController({
   const performSubmit = async () => {
     if (!catalogReady || cart.length === 0 || isSubmitCooldownActive) return;
     if (submittingRef.current) return;
+
+    if (!staffAssisted && !isDemo) {
+      const stop = resolveGuestOrderStop({
+        enabled: isRestaurantFeatureEnabled(restaurant.feature_flags, 'guest_order_stop_enabled'),
+        config: restaurant.guest_order_stop,
+        businessHours: restaurant.business_hours,
+      });
+      if (stop.blocked) {
+        setOrderStopNotice({ stopAt: stop.stopAt, hoursLabel: stop.hoursLabel });
+        setCartOpen(false);
+        return;
+      }
+    }
 
     if (isDemo) {
       const gate = await ensureGuestCanPlaceOrder();
@@ -1390,6 +1418,16 @@ export function MenuOrderingController({
         cancelLabel={t.staffOverageCancel}
         onConfirm={handleStaffOverageConfirm}
         confirming={submitting}
+      />
+
+      <GuestOrderStopNoticeSheet
+        open={!!orderStopNotice}
+        onClose={() => setOrderStopNotice(null)}
+        title={t.orderStopTitle}
+        bodyTemplate={t.orderStopBody}
+        hoursLabel={orderStopNotice?.hoursLabel ?? ''}
+        stopAt={orderStopNotice?.stopAt ?? ''}
+        dismissLabel={t.orderStopDismiss}
       />
 
       <OrderedDrawer

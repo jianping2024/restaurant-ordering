@@ -6,6 +6,10 @@ import {
   loadTableOrderRoundContext,
   roundSnapshotJson,
 } from '@/lib/table-order-round/request-context';
+import {
+  evaluateGuestOrderStopForRestaurant,
+  guestOrderStopBlockResponse,
+} from '@/lib/guest-order-stop-server';
 
 export const runtime = 'nodejs';
 
@@ -39,6 +43,16 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   });
   if (!gate.ok) {
     return NextResponse.json({ error: gate.error }, { status: gate.status });
+  }
+
+  if (ctx.writeContext.session.ordering_channel !== 'takeaway') {
+    const stop = await evaluateGuestOrderStopForRestaurant(
+      ctx.admin,
+      ctx.restaurant.restaurantId,
+    );
+    if (stop.blocked) {
+      return NextResponse.json(guestOrderStopBlockResponse(stop), { status: 403 });
+    }
   }
 
   const result = await submitRequest({

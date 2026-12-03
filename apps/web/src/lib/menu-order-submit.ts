@@ -30,6 +30,7 @@ export type AppendOrderFailureCode =
   | 'menu_item_off_time_slot'
   | 'sushi_round_required'
   | 'buffet_changed'
+  | 'guest_order_stopped'
   | 'submit_failed';
 
 export type MenuOrderSubmitSuccess = {
@@ -45,11 +46,19 @@ export type MenuOrderSubmitSuccess = {
 export type MenuOrderSubmitFailure =
   | { kind: 'gate'; sessionStatus: SessionStatus | null; individualHold?: boolean }
   | { kind: 'geo'; reason: CustomerGeoOrderFailure }
-  | { kind: 'append'; code: AppendOrderFailureCode; clientRequestId: string }
+  | {
+      kind: 'append';
+      code: AppendOrderFailureCode;
+      clientRequestId: string;
+      stopAt?: string;
+      hoursLabel?: string;
+    }
   | { kind: 'network'; clientRequestId: string };
 
 type AppendApiResponse = {
   error?: string;
+  stop_at?: string;
+  hours_label?: string;
   order_id?: string;
   batch_id?: string;
   enqueue_token?: string;
@@ -172,6 +181,8 @@ export function mapAppendErrorCode(error: string | undefined): AppendOrderFailur
       return 'sushi_round_required';
     case 'buffet_changed':
       return 'buffet_changed';
+    case 'guest_order_stopped':
+      return 'guest_order_stopped';
     default:
       return 'submit_failed';
   }
@@ -202,7 +213,12 @@ export async function postMenuOrderAppend(params: {
       sessionId?: string;
       idempotentReplay: boolean;
     }
-  | { ok: false; code: AppendOrderFailureCode }
+  | {
+      ok: false;
+      code: AppendOrderFailureCode;
+      stopAt?: string;
+      hoursLabel?: string;
+    }
 > {
   const fetchFn = params.fetchImpl ?? fetch;
   const res = await fetchFn(`/api/restaurants/${params.slug}/orders/append`, {
@@ -224,7 +240,17 @@ export async function postMenuOrderAppend(params: {
 
   const data = (await res.json().catch(() => ({}))) as AppendApiResponse;
   if (!res.ok) {
-    return { ok: false, code: mapAppendErrorCode(data.error) };
+    const code = mapAppendErrorCode(data.error);
+    return {
+      ok: false,
+      code,
+      ...(code === 'guest_order_stopped'
+        ? {
+            stopAt: typeof data.stop_at === 'string' ? data.stop_at : undefined,
+            hoursLabel: typeof data.hours_label === 'string' ? data.hours_label : undefined,
+          }
+        : {}),
+    };
   }
 
   const orderId = data.order_id;
@@ -306,7 +332,13 @@ export async function executeMenuOrderSubmit(params: {
         waiter_flow: params.waiterFlow,
         error: append.code,
       });
-      return { kind: 'append', code: append.code, clientRequestId };
+      return {
+        kind: 'append',
+        code: append.code,
+        clientRequestId,
+        ...(append.stopAt ? { stopAt: append.stopAt } : {}),
+        ...(append.hoursLabel ? { hoursLabel: append.hoursLabel } : {}),
+      };
     }
 
     logJsonConsoleEvent('order_append', 'client_submit_ok', {

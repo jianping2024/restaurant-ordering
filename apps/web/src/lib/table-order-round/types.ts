@@ -77,4 +77,5 @@ export type TableOrderRoundErrorCode =
   | 'menu_item_off_time_slot'
   | 'finalize_not_ready'
   | 'append_failed'
-  | 'round_not_pending_confirm';
+  | 'round_not_pending_confirm'
+  | 'guest_order_stopped';

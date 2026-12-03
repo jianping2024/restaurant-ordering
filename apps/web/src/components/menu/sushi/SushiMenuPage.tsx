@@ -13,6 +13,8 @@ import { MenuItemCard } from '@/components/menu/MenuItemCard';
 import { CustomerRecommendedRail } from '@/components/menu/CustomerRecommendedRail';
 import { CartDrawer } from '@/components/menu/CartDrawer';
 import { OrderedDrawer } from '@/components/menu/OrderedDrawer';
+import { GuestOrderStopNoticeSheet } from '@/components/menu/GuestOrderStopNoticeSheet';
+import { resolveGuestOrderStop } from '@/lib/guest-order-stop';
 import {
   messageForSushiLimitError,
   MENU_PAGE_MESSAGES,
@@ -206,6 +208,10 @@ export function SushiMenuPage({
   const selfBatchIdsRef = useRef<Set<string>>(new Set());
   const [selfBatchIds, setSelfBatchIds] = useState<ReadonlySet<string>>(() => new Set());
   const [orderedOpen, setOrderedOpen] = useState(false);
+  const [orderStopNotice, setOrderStopNotice] = useState<{
+    stopAt: string;
+    hoursLabel: string;
+  } | null>(null);
   const [roundReviewOpen, setRoundReviewOpen] = useState(false);
   /** Ephemeral tip: paid qty from this submit (not the paid-sent list). */
   const [paidJustOrderedCount, setPaidJustOrderedCount] = useState(0);
@@ -976,6 +982,14 @@ export function SushiMenuPage({
           showToast(t.individualCalledHint, 'info');
           return;
         }
+        if (failure.code === 'guest_order_stopped') {
+          setOrderStopNotice({
+            stopAt: failure.stopAt ?? '—',
+            hoursLabel: failure.hoursLabel ?? '',
+          });
+          setCartOpen(false);
+          return;
+        }
         if (failure.code === 'buffet_changed') {
           // Table switched buffet meanwhile: re-read session → catalog + cart reprice.
           await refreshSessionContext('gate');
@@ -1018,6 +1032,19 @@ export function SushiMenuPage({
       setCartOpen(false);
       signalSubmitFeedback(t.orderSuccess);
       return;
+    }
+
+    {
+      const stop = resolveGuestOrderStop({
+        enabled: isRestaurantFeatureEnabled(restaurant.feature_flags, 'guest_order_stop_enabled'),
+        config: restaurant.guest_order_stop,
+        businessHours: restaurant.business_hours,
+      });
+      if (stop.blocked) {
+        setOrderStopNotice({ stopAt: stop.stopAt, hoursLabel: stop.hoursLabel });
+        setCartOpen(false);
+        return;
+      }
     }
 
     const freeCart = cart.filter((c) => isSushiRoundFreeMenuPrice(c.price));
@@ -1258,6 +1285,29 @@ export function SushiMenuPage({
         longitude: geo.longitude,
       });
       if (!result.ok) {
+        if (result.error === 'guest_order_stopped') {
+          const stop = resolveGuestOrderStop({
+            enabled: isRestaurantFeatureEnabled(
+              restaurant.feature_flags,
+              'guest_order_stop_enabled',
+            ),
+            config: restaurant.guest_order_stop,
+            businessHours: restaurant.business_hours,
+          });
+          setOrderStopNotice({
+            stopAt:
+              ('stopAt' in result && typeof result.stopAt === 'string' && result.stopAt) ||
+              (stop.blocked ? stop.stopAt : '—'),
+            hoursLabel:
+              ('hoursLabel' in result &&
+                typeof result.hoursLabel === 'string' &&
+                result.hoursLabel) ||
+              (stop.blocked ? stop.hoursLabel : ''),
+          });
+          setInitiatorConfirmOpen(false);
+          closeRoundReview();
+          return;
+        }
         showToast(messageForSushiRoundError(result.error, roundT), 'info');
         return;
       }
@@ -1641,6 +1691,16 @@ export function SushiMenuPage({
         submitting={submitting}
         submitCooldownRemaining={submitCooldownRemaining}
         submitActionLabel={cartSubmitLabel}
+      />
+
+      <GuestOrderStopNoticeSheet
+        open={!!orderStopNotice}
+        onClose={() => setOrderStopNotice(null)}
+        title={t.orderStopTitle}
+        bodyTemplate={t.orderStopBody}
+        hoursLabel={orderStopNotice?.hoursLabel ?? ''}
+        stopAt={orderStopNotice?.stopAt ?? ''}
+        dismissLabel={t.orderStopDismiss}
       />
 
       <SushiRoundReviewDrawer

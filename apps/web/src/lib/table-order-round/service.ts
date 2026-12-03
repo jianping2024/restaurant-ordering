@@ -41,6 +41,7 @@ import type { RoundLineQtyMode } from '@/lib/table-order-round/round-line-identi
 import { sessionGuestCountForLimits } from '@/lib/sushi-buffet-limits';
 import type { OrderItem } from '@/types';
 import { isSushiBuffetMode, type BuffetServiceMode } from '@mesa/shared';
+import { evaluateGuestOrderStopForRestaurant } from '@/lib/guest-order-stop-server';
 
 const ROUND_SELECT =
   'id, restaurant_id, session_id, table_id, status, guest_count_snapshot, per_person_cap, submit_request_id, submit_requested_at, submit_deadline_at, cooldown_until, append_client_request_id, created_at, updated_at';
@@ -688,6 +689,24 @@ export async function finalizeRound(params: {
 
   if (round.status === 'pending_confirm' && !isSubmitDeadlinePassed(round.submit_deadline_at)) {
     return { ok: false, status: 409, error: 'finalize_not_ready' };
+  }
+
+  const stop = await evaluateGuestOrderStopForRestaurant(admin, restaurantId);
+  if (stop.blocked) {
+    const nowIso = new Date().toISOString();
+    await admin
+      .from('table_order_rounds')
+      .update({
+        status: 'collecting',
+        submit_request_id: null,
+        submit_requested_at: null,
+        submit_deadline_at: null,
+        append_client_request_id: null,
+        updated_at: nowIso,
+      })
+      .eq('id', round.id)
+      .in('status', ['pending_confirm', 'finalize_failed']);
+    return { ok: false, status: 403, error: 'guest_order_stopped' };
   }
 
   const lines = await loadRoundLines(admin, round.id);

@@ -24,6 +24,11 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
   demoToastDesc: string;
   submitFailed: string;
   submitRateLimited: string;
+  /** Title for open-table order-stop notice sheet. */
+  orderStopTitle: string;
+  /** Body template: {hours} = today's windows, {stop} = HH:mm. */
+  orderStopBody: string;
+  orderStopDismiss: string;
   buffetChangedRetry: string;
   demoStep: string;
   demoOpenKitchen: string;
@@ -139,6 +144,10 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     demoToastDesc: 'No ambiente real, a cozinha recebera seu pedido imediatamente.',
     submitFailed: 'Falha ao enviar pedido, tente novamente.',
     submitRateLimited: 'Demasiados pedidos; tente novamente dentro de um minuto.',
+    orderStopTitle: 'Pedidos encerrados',
+    orderStopBody:
+      'O horario de funcionamento e {hours}. Apos as {stop} nao aceitamos mais pedidos. Pedimos desculpa.',
+    orderStopDismiss: 'Entendi',
     buffetChangedRetry: 'A mesa mudou de buffet; os preços foram atualizados. Envie novamente.',
     demoStep: 'Passo 1/3: faça o pedido na visão do cliente.',
     demoOpenKitchen: 'Abrir visão da cozinha',
@@ -245,6 +254,10 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     demoToastDesc: 'In a real setup, the kitchen receives your order instantly.',
     submitFailed: 'Failed to submit order, please try again.',
     submitRateLimited: 'Too many order requests; please try again in a moment.',
+    orderStopTitle: 'Orders paused',
+    orderStopBody:
+      'Our business hours are {hours}. We stop taking orders after {stop}. Thank you for understanding.',
+    orderStopDismiss: 'Got it',
     buffetChangedRetry: 'This table switched buffet; prices were updated. Please send again.',
     demoStep: 'Step 1/3: place order from customer view.',
     demoOpenKitchen: 'Open kitchen view',
@@ -351,6 +364,9 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     demoToastDesc: '真实场景中，厨房会立刻收到您的订单。',
     submitFailed: '提交失败，请重试',
     submitRateLimited: '下单过于频繁，请稍后再试',
+    orderStopTitle: '已停止接单',
+    orderStopBody: '本店的工作时间为 {hours}，{stop} 后停止接单，敬请谅解',
+    orderStopDismiss: '知道了',
     buffetChangedRetry: '这桌刚换了套餐，价格已更新，请再提交一次',
     demoStep: '第 1/3 步：在顾客端完成下单。',
     demoOpenKitchen: '打开后厨视图',
@@ -457,6 +473,10 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     demoToastDesc: 'En un local real, la cocina recibe tu pedido al instante.',
     submitFailed: 'No se ha podido enviar el pedido. Inténtalo de nuevo.',
     submitRateLimited: 'Demasiados pedidos seguidos; inténtalo de nuevo en un momento.',
+    orderStopTitle: 'Pedidos cerrados',
+    orderStopBody:
+      'Nuestro horario es {hours}. Despues de las {stop} no aceptamos mas pedidos. Gracias por su comprension.',
+    orderStopDismiss: 'Entendido',
     buffetChangedRetry: 'La mesa cambió de bufé; los precios se han actualizado. Envía de nuevo.',
     demoStep: 'Paso 1/3: haz el pedido desde la vista del cliente.',
     demoOpenKitchen: 'Abrir vista de cocina',
@@ -572,6 +592,10 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     demoToastDesc: 'En conditions réelles, la cuisine reçoit votre commande immédiatement.',
     submitFailed: 'Échec de l’envoi de la commande, veuillez réessayer.',
     submitRateLimited: 'Trop de commandes envoyées ; réessayez dans un instant.',
+    orderStopTitle: 'Commandes fermées',
+    orderStopBody:
+      'Nos horaires sont {hours}. Après {stop}, nous n’acceptons plus de commandes. Merci de votre compréhension.',
+    orderStopDismiss: 'Compris',
     buffetChangedRetry: 'La table a changé de buffet ; les prix ont été mis à jour. Renvoyez la commande.',
     demoStep: 'Étape 1/3 : passez commande depuis la vue client.',
     demoOpenKitchen: 'Ouvrir la vue cuisine',
@@ -689,6 +713,10 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     demoToastDesc: 'Im echten Betrieb erhält die Küche Ihre Bestellung sofort.',
     submitFailed: 'Bestellung konnte nicht gesendet werden. Bitte erneut versuchen.',
     submitRateLimited: 'Zu viele Bestellungen; bitte in einem Moment erneut versuchen.',
+    orderStopTitle: 'Keine Bestellungen mehr',
+    orderStopBody:
+      'Unsere Öffnungszeiten sind {hours}. Nach {stop} nehmen wir keine Bestellungen mehr an. Vielen Dank für Ihr Verständnis.',
+    orderStopDismiss: 'Verstanden',
     buffetChangedRetry: 'Der Tisch hat das Buffet gewechselt; die Preise wurden aktualisiert. Bitte erneut senden.',
     demoStep: 'Schritt 1/3: In der Gastansicht bestellen.',
     demoOpenKitchen: 'Küchenansicht öffnen',

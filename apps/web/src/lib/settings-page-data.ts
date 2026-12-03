@@ -27,6 +27,11 @@ import type { PermissionKey } from '@/lib/permissions/registry';
 import { isRestaurantSuspended } from '@mesa/shared';
 import { resolveOperationLogRetentionDays } from '@/lib/operation-logs/retention-days';
 import {
+  emptyGuestOrderStopConfig,
+  normalizeGuestOrderStopConfig,
+  type GuestOrderStopConfig,
+} from '@/lib/guest-order-stop';
+import {
   parseSushiRoundSettingsFromRestaurantRow,
   sushiRoundSettingsToApiJson,
 } from '@/lib/table-order-round/settings';
@@ -117,6 +122,7 @@ export type FeatureSettingsPageData = {
   operationLogRetentionDays: number;
   kitchenReadyAfterMinutes: number;
   takeawayVatRate: number;
+  guestOrderStop: GuestOrderStopConfig;
   sushiRoundOrderingEnabled: boolean;
   sushiPerPersonPerRoundCap: number;
   sushiRoundConfirmTimeoutSeconds: number;
@@ -163,7 +169,7 @@ export async function loadFeatureSettingsPageData(
   const { data, error } = await supabase
     .from('restaurants')
     .select(
-      'print_agent_config, order_cooldown_seconds, operation_log_retention_days, takeaway_vat_rate, sushi_round_ordering_enabled, sushi_per_person_per_round_cap, sushi_round_confirm_timeout_seconds, sushi_round_cooldown_seconds, sushi_menu_vegetarian_filter_enabled, sushi_menu_allergen_filter_enabled',
+      'print_agent_config, order_cooldown_seconds, operation_log_retention_days, takeaway_vat_rate, guest_order_stop, sushi_round_ordering_enabled, sushi_per_person_per_round_cap, sushi_round_confirm_timeout_seconds, sushi_round_cooldown_seconds, sushi_menu_vegetarian_filter_enabled, sushi_menu_allergen_filter_enabled',
     )
     .eq('id', restaurantId)
     .single();
@@ -179,6 +185,9 @@ export async function loadFeatureSettingsPageData(
     isMigrationRequired ? undefined : (data ?? undefined),
   );
   const sushiApi = sushiRoundSettingsToApiJson(sushiRound);
+  const guestOrderStop = !isMigrationRequired
+    ? normalizeGuestOrderStopConfig(data?.guest_order_stop)
+    : emptyGuestOrderStopConfig();
 
   return {
     flags: normalizeRestaurantFeatureFlags(featureFlags),
@@ -186,6 +195,7 @@ export async function loadFeatureSettingsPageData(
     operationLogRetentionDays,
     kitchenReadyAfterMinutes: kitchenReadyAfterMinutesFromConfig(data?.print_agent_config),
     takeawayVatRate: resolveTakeawayVatRate(isMigrationRequired ? undefined : data?.takeaway_vat_rate),
+    guestOrderStop,
     sushiRoundOrderingEnabled: sushiApi.sushiRoundOrderingEnabled,
     sushiPerPersonPerRoundCap: sushiApi.sushiPerPersonPerRoundCap,
     sushiRoundConfirmTimeoutSeconds: sushiApi.sushiRoundConfirmTimeoutSeconds,

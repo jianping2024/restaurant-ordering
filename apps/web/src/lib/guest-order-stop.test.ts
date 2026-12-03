@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  formatGuestOrderStopNotice,
+  normalizeGuestOrderStopConfig,
+  resolveGuestOrderStop,
+} from '@/lib/guest-order-stop';
+import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
+
+const hours: RestaurantBusinessHours = {
+  timezone: 'Europe/Lisbon',
+  week: {
+    '1': [
+      { open: '12:00', close: '15:00' },
+      { open: '19:00', close: '23:00' },
+    ],
+  },
+};
+
+/** Monday 2026-03-02 in Lisbon. */
+function atLisbon(isoLocal: string): Date {
+  // Pass as UTC-equivalent wall by constructing with explicit offset +00:00 then
+  // resolveGuestOrderStop uses Europe/Lisbon parts — use Date with Z that maps correctly.
+  // Simpler: use noon UTC on a known Monday and adjust — prefer Intl-stable fixed instants.
+  return new Date(isoLocal);
+}
+
+describe('normalizeGuestOrderStopConfig', () => {
+  it('defaults grace to 60 and sorts unique times', () => {
+    const c = normalizeGuestOrderStopConfig({
+      times: ['22:00', '14:30', '14:30', 'bad'],
+    });
+    assert.deepEqual(c.times, ['14:30', '22:00']);
+    assert.equal(c.afterCloseMinutes, 60);
+  });
+});
+
+describe('resolveGuestOrderStop', () => {
+  it('allows when disabled', () => {
+    const r = resolveGuestOrderStop({
+      enabled: false,
+      config: { times: ['14:30'], after_close_minutes: 60 },
+      businessHours: hours,
+      now: atLisbon('2026-03-02T15:00:00+00:00'),
+    });
+    assert.equal(r.blocked, false);
+  });
+
+  it('blocks after lunch stop inside window', () => {
+    // 14:45 Lisbon ≈ 14:45WET / 13:45 UTC in March (WET=UTC). Use March before DST: WET.
+    const r = resolveGuestOrderStop({
+      enabled: true,
+      config: { times: ['14:30', '22:00'], after_close_minutes: 60 },
+      businessHours: hours,
+      now: atLisbon('2026-03-02T14:45:00+00:00'),
+    });
+    assert.equal(r.blocked, true);
+    if (r.blocked) {
+      assert.equal(r.stopAt, '14:30');
+      assert.match(r.hoursLabel, /12:00/);
+    }
+  });
+
+  it('allows before lunch stop', () => {
+    const r = resolveGuestOrderStop({
+      enabled: true,
+      config: { times: ['14:30', '22:00'], after_close_minutes: 60 },
+      businessHours: hours,
+      now: atLisbon('2026-03-02T14:00:00+00:00'),
+    });
+    assert.equal(r.blocked, false);
+  });
+
+  it('blocks during grace after lunch close when past stop', () => {
+    const r = resolveGuestOrderStop({
+      enabled: true,
+      config: { times: ['14:30'], after_close_minutes: 60 },
+      businessHours: hours,
+      now: atLisbon('2026-03-02T15:30:00+00:00'),
+    });
+    assert.equal(r.blocked, true);
+  });
+
+  it('allows in the gap after grace before dinner', () => {
+    const r = resolveGuestOrderStop({
+      enabled: true,
+      config: { times: ['14:30', '22:00'], after_close_minutes: 60 },
+      businessHours: hours,
+      now: atLisbon('2026-03-02T16:30:00+00:00'),
+    });
+    assert.equal(r.blocked, false);
+  });
+
+  it('allows early dinner before dinner stop', () => {
+    const r = resolveGuestOrderStop({
+      enabled: true,
+      config: { times: ['14:30', '22:00'], after_close_minutes: 60 },
+      businessHours: hours,
+      now: atLisbon('2026-03-02T20:00:00+00:00'),
+    });
+    assert.equal(r.blocked, false);
+  });
+
+  it('uses close as stop when no times fall in the window', () => {
+    const r = resolveGuestOrderStop({
+      enabled: true,
+      config: { times: [], after_close_minutes: 60 },
+      businessHours: hours,
+      now: atLisbon('2026-03-02T15:10:00+00:00'),
+    });
+    assert.equal(r.blocked, true);
+    if (r.blocked) assert.equal(r.stopAt, '15:00');
+  });
+});
+
+describe('formatGuestOrderStopNotice', () => {
+  it('fills hours and stop', () => {
+    assert.equal(
+      formatGuestOrderStopNotice({
+        hoursLabel: '12:00–15:00',
+        stopAt: '14:30',
+        template: '本店的工作时间为 {hours}，{stop} 后停止接单，敬请谅解',
+      }),
+      '本店的工作时间为 12:00–15:00，14:30 后停止接单，敬请谅解',
+    );
+  });
+});

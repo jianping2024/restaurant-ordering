@@ -23,6 +23,7 @@ export default async function SettingsFeaturesPage({ params }: { params: { slug:
       initialOperationLogRetentionDays={data.operationLogRetentionDays}
       initialKitchenReadyAfterMinutes={data.kitchenReadyAfterMinutes}
       initialTakeawayVatRate={data.takeawayVatRate}
+      initialGuestOrderStop={data.guestOrderStop}
       initialSushiRoundOrderingEnabled={data.sushiRoundOrderingEnabled}
       initialSushiPerPersonPerRoundCap={data.sushiPerPersonPerRoundCap}
       initialSushiRoundConfirmTimeoutSeconds={data.sushiRoundConfirmTimeoutSeconds}

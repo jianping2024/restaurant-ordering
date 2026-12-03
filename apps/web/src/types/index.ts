@@ -159,6 +159,8 @@ export interface MenuItem {
   category_zh?: Category | null;
   emoji: string;
   image_url?: string | null;
+  /** Smaller Storage object for list/kitchen thumbs; null → callers use image_url. */
+  list_image_url?: string | null;
   /** Pro dish motion video (960×720 mp4) for the guest detail hero; set/cleared with rail_video_url + video_effect. */
   video_url?: string | null;
   /** Pro dish motion video (480×360 mp4) for the guest recommended rail poster. */

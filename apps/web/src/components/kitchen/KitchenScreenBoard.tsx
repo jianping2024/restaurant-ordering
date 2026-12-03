@@ -144,6 +144,19 @@ export function KitchenScreenBoard(props: Props) {
   );
 }
 
+/** Same live kitchen rows (id + updated_at) — skip React replace when Realtime re-pulled identical board. */
+function kitchenBoardOrdersUnchanged(prev: Order[], next: Order[]): boolean {
+  if (prev === next) return true;
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i += 1) {
+    const a = prev[i];
+    const b = next[i];
+    if (!a || !b) return false;
+    if (a.id !== b.id || a.updated_at !== b.updated_at) return false;
+  }
+  return true;
+}
+
 function applyDemoPrep(
   orders: Order[],
   selections: Array<{ order_id: string; item_index: number }>,
@@ -205,7 +218,12 @@ function KitchenScreenBoardInner({
   const [printBusyStationId, setPrintBusyStationId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
+  /** Coalesce Realtime / focus doorbells into one in-flight board GET (+ one follow-up). */
+  const boardRefreshGate = useRef<{ inflight: Promise<void> | null; queued: boolean }>({
+    inflight: null,
+    queued: false,
+  });
 
   useEffect(() => {
     setSoundEnabled(loadKitchenSoundEnabled());
@@ -251,26 +269,18 @@ function KitchenScreenBoardInner({
           collectStationBoardLines({
             orders,
             printStationId: stationId,
-            nowMs,
-            readyAfterMinutes,
             lang,
           }),
         ]),
       ),
-    [paneStationIds, orders, nowMs, readyAfterMinutes, lang],
+    [paneStationIds, orders, lang],
   );
 
-  const refreshKitchenBoard = useCallback(async (opts?: { signal?: AbortSignal }) => {
-    if (isDemo) return;
-    try {
-      const board = await fetchKitchenBoardClient(restaurant.slug, {
-        signal: opts?.signal,
-      });
+  const applyKitchenBoard = useCallback(
+    (board: Awaited<ReturnType<typeof fetchKitchenBoardClient>>) => {
       const nextPending = collectScreenPendingLineKeys({
         orders: board.orders,
         stationIds: paneStationIds,
-        nowMs: Date.now(),
-        readyAfterMinutes: board.kitchen_ready_after_minutes,
         lang,
       });
       const prev = prevPendingLineKeys.current;
@@ -285,18 +295,62 @@ function KitchenScreenBoardInner({
         if (grew && soundEnabled) playStaffAlertChime();
         prevPendingLineKeys.current = nextPending;
       }
-      setOrders(board.orders);
+      setOrders((prevOrders) =>
+        kitchenBoardOrdersUnchanged(prevOrders, board.orders) ? prevOrders : board.orders,
+      );
       setMenuCatalogById(board.menu_catalog_by_id);
       setReadyAfterMinutes(board.kitchen_ready_after_minutes);
-    } catch (err) {
-      // Prep path awaits this with a signal — rethrow so spinner clears as prepFailed.
-      if (opts?.signal) throw err;
-      // Entry reconcile + Realtime call this via void — never throw (stale-while-revalidate).
-      const kind = classifyStaffBoardFetchFailure(err);
-      console.error('[kitchen-screen] board refresh failed', kind, err);
-      if (kind === 'unauthorized') void handleSignOut();
+    },
+    [lang, paneStationIds, soundEnabled],
+  );
+
+  const refreshKitchenBoard = useCallback(async (opts?: { signal?: AbortSignal }) => {
+    if (isDemo) return;
+
+    const pullOnce = async (signal?: AbortSignal) => {
+      const board = await fetchKitchenBoardClient(restaurant.slug, { signal });
+      applyKitchenBoard(board);
+    };
+
+    // Prep timeout path must own its AbortSignal — do not coalesce into the shared gate.
+    if (opts?.signal) {
+      try {
+        await pullOnce(opts.signal);
+      } catch (err) {
+        throw err;
+      }
+      return;
     }
-  }, [handleSignOut, isDemo, lang, paneStationIds, restaurant.slug, soundEnabled]);
+
+    const gate = boardRefreshGate.current;
+    if (gate.inflight) {
+      gate.queued = true;
+      try {
+        await gate.inflight;
+      } catch {
+        // Shared doorbell path never throws to callers.
+      }
+      return;
+    }
+
+    const run = (async () => {
+      try {
+        await pullOnce();
+      } catch (err) {
+        const kind = classifyStaffBoardFetchFailure(err);
+        console.error('[kitchen-screen] board refresh failed', kind, err);
+        if (kind === 'unauthorized') void handleSignOut();
+      } finally {
+        gate.inflight = null;
+        if (gate.queued) {
+          gate.queued = false;
+          void refreshKitchenBoard();
+        }
+      }
+    })();
+    gate.inflight = run;
+    await run;
+  }, [applyKitchenBoard, handleSignOut, isDemo, restaurant.slug]);
 
   const reconcileKitchenBoard = useCallback(() => {
     void refreshKitchenBoard();
@@ -458,6 +512,7 @@ function KitchenScreenBoardInner({
         stationName={getPrintStationDisplayName(station, lang)}
         lines={linesByStation.get(stationId) ?? []}
         nowMs={nowMs}
+        readyAfterMinutes={readyAfterMinutes}
         lang={lang}
         menuCatalogById={menuCatalogById}
         maximized={maximizedStationId === stationId}

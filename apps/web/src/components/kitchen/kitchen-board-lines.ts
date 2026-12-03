@@ -1,8 +1,8 @@
 import type { Order, OrderItem, OrderItemStatus } from '@/types';
 import { isMenuCatalogItem } from '@/lib/order-items';
 import {
-  effectiveItemStatus,
   isKitchenBoardOpenStatus,
+  normalizeOrderItemStatus,
 } from '@/lib/order-status';
 import { formatOnScreenMenuItemLabel, resolveMenuItemLocalizedName } from '@/lib/menu-item-display';
 import { resolveMenuItemCode } from '@/lib/menu-item-code';
@@ -22,10 +22,15 @@ export type KitchenBoardLine = {
   itemCode: string | null;
   /** Display name with optional code prefix — sole kitchen row title for the dish. */
   displayName: string;
+  /**
+   * Stored kitchen status for board membership (pending → workbench; cooking/ready → rail).
+   * Display-only cooking→ready uses `effectiveItemStatus` at render with the screen clock —
+   * do not rebuild this line model every clock tick.
+   */
   effectiveStatus: OrderItemStatus;
   /** Workbench: first prep only (pending). */
   prepEligible: boolean;
-  /** Bottom rail: reprint only (cooking or display-ready). */
+  /** Bottom rail: reprint only (cooking or stored ready). */
   printEligible: boolean;
   /** Ordered-at epoch ms (item.added_at || order.created_at). */
   orderedAtMs: number;
@@ -43,8 +48,6 @@ export function isKitchenWorkbenchStatus(status: OrderItemStatus): boolean {
 export function collectScreenPendingLineKeys(input: {
   orders: Order[];
   stationIds: string[];
-  nowMs: number;
-  readyAfterMinutes: number;
   lang: UILanguage;
 }): Set<string> {
   const keys = new Set<string>();
@@ -52,8 +55,6 @@ export function collectScreenPendingLineKeys(input: {
     for (const line of collectStationBoardLines({
       orders: input.orders,
       printStationId,
-      nowMs: input.nowMs,
-      readyAfterMinutes: input.readyAfterMinutes,
       lang: input.lang,
     })) {
       if (line.prepEligible) keys.add(line.key);
@@ -99,12 +100,14 @@ export function lineWaitMinutes(orderedAtMs: number, nowMs: number): number {
   return Math.max(0, Math.floor((nowMs - orderedAtMs) / 60_000));
 }
 
-/** Lines for one station pane: open statuses, dish stations include this pane. */
+/**
+ * Lines for one station pane: open stored statuses, dish stations include this pane.
+ * Clock-based cooking→ready is applied at render — not here — so the screen clock does not
+ * rebuild the whole board line model.
+ */
 export function collectStationBoardLines(input: {
   orders: Order[];
   printStationId: string;
-  nowMs: number;
-  readyAfterMinutes: number;
   lang: UILanguage;
 }): KitchenBoardLine[] {
   const lines: KitchenBoardLine[] = [];
@@ -114,12 +117,7 @@ export function collectStationBoardLines(input: {
       const item = items[itemIndex];
       if (!item || !isMenuCatalogItem(item)) continue;
       if (!orderItemMatchesPrintStation(item, input.printStationId)) continue;
-      const effectiveStatus = effectiveItemStatus({
-        item,
-        orderStatus: order.status,
-        nowMs: input.nowMs,
-        readyAfterMinutes: input.readyAfterMinutes,
-      });
+      const effectiveStatus = normalizeOrderItemStatus(item, order.status);
       if (!isKitchenBoardOpenStatus(effectiveStatus)) continue;
       const prepEligible = effectiveStatus === 'pending';
       const printEligible =

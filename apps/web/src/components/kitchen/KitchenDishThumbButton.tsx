@@ -8,12 +8,14 @@ import {
 /** Sole kitchen-board dish thumb control — opens read-only detail; never toggles row select. */
 export function KitchenDishThumbButton({
   imageUrl,
+  listImageUrl = null,
   emoji,
   ariaLabel,
   size = 56,
   onOpen,
 }: {
   imageUrl: string | null;
+  listImageUrl?: string | null;
   emoji: string;
   ariaLabel: string;
   size?: MenuItemListThumbSize;
@@ -33,7 +35,10 @@ export function KitchenDishThumbButton({
       onPointerUp={(e) => e.stopPropagation()}
       onPointerCancel={(e) => e.stopPropagation()}
     >
-      <MenuItemListThumb item={{ image_url: imageUrl, emoji }} size={size} />
+      <MenuItemListThumb
+        item={{ image_url: imageUrl, list_image_url: listImageUrl, emoji }}
+        size={size}
+      />
     </button>
   );
 }

@@ -3,6 +3,7 @@ import type { MenuCategory, MenuItem, PrintStation } from '@/types';
 import type { MenuNotePreset, MenuNotePresetGroup } from '@/lib/menu-note-presets';
 import { MAX_MENU_CATEGORY_DEPTH } from '@/lib/menu-admin';
 import { DISH_VIDEO_MIME, type DishVideoEffect } from '@/lib/menu-dish-video';
+import { compressMenuImageListVariant } from '@/lib/menu-image';
 
 type ApiError = { error: string; message?: string; referenced_item_count?: number };
 
@@ -300,7 +301,11 @@ export async function setMenuItemImageClient(
 ) {
   const form = new FormData();
   if (options.stripImage) form.set('strip_image', '1');
-  if (options.file) form.set('file', options.file);
+  if (options.file) {
+    form.set('file', options.file);
+    const listFile = await compressMenuImageListVariant(options.file);
+    form.set('list_file', listFile);
+  }
   if (options.stripVideo) form.set('strip_video', '1');
   if (options.video) {
     form.set('video', new File([options.video.detail], 'detail.mp4', { type: DISH_VIDEO_MIME }));

@@ -43,6 +43,9 @@ const ALLOWED_MIME = new Set([
 /** 压缩目标：略低于 bucket 1MB 限制，留出编码波动空间 */
 const MENU_IMAGE_TARGET_MB = 0.95;
 const MENU_IMAGE_MAX_DIMENSION = 1280;
+/** List/kitchen thumb longest edge (≈56–80 CSS px @2–3x). Sole list derivative size. */
+export const MENU_IMAGE_LIST_MAX_DIMENSION = 320;
+const MENU_IMAGE_LIST_TARGET_MB = 0.12;
 
 export function extensionForImageMime(mime: string): string {
   switch (mime) {
@@ -228,6 +231,50 @@ export async function compressMenuImageForUpload(file: File): Promise<File> {
   } catch {
     return file;
   }
+}
+
+/**
+ * Sole list-thumb derivative from an already-compressed detail photo (same aspect).
+ * GIF / failure → return the detail file (list_image_url may equal image_url).
+ */
+export async function compressMenuImageListVariant(detailFile: File): Promise<File> {
+  if (!ALLOWED_MIME.has(detailFile.type)) return detailFile;
+  if (detailFile.type === 'image/gif') return detailFile;
+
+  try {
+    const compressed = await imageCompression(detailFile, {
+      maxSizeMB: MENU_IMAGE_LIST_TARGET_MB,
+      maxWidthOrHeight: MENU_IMAGE_LIST_MAX_DIMENSION,
+      useWebWorker: true,
+      initialQuality: 0.8,
+      fileType: detailFile.type,
+    });
+    const base = detailFile.name.replace(/\.[^.]+$/, '') || 'dish';
+    return new File([compressed], `${base}-list.${extensionForImageMime(detailFile.type)}`, {
+      type: compressed.type || detailFile.type,
+      lastModified: Date.now(),
+    });
+  } catch {
+    return detailFile;
+  }
+}
+
+/**
+ * Sole display URL for catalog thumbs by well size.
+ * List wells (40 / 56) prefer `list_image_url`; larger wells (prep 160 / detail) use full `image_url`.
+ * Missing list → full image (legacy rows until next upload / backfill).
+ */
+export function resolveMenuImageThumbDisplayUrl(
+  item: { image_url?: string | null; list_image_url?: string | null },
+  sizePx: number,
+): string | null {
+  if (sizePx <= 56) {
+    return (
+      resolveMenuImageDisplayUrl(item.list_image_url) ??
+      resolveMenuImageDisplayUrl(item.image_url)
+    );
+  }
+  return resolveMenuImageDisplayUrl(item.image_url);
 }
 
 export function pathFromMenuImagePublicUrl(url: string): string | null {

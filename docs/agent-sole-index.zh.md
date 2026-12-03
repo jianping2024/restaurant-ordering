@@ -608,7 +608,7 @@ sole staff path `runStaffPrintFiscalInvoice` (enqueue `auto_issue` bill_sync_job
 
 ### On-prem pack after web/lib/font change
 
-`pack-release` only zips; **lint+typecheck gate is the pack-machine** `npm run build -w @mesa/web` on that commit — never treat store Docker `next build` as the typecheck. Store Docker (`DOCKER_BUILD=1`) must skip eslint/tsc (`ignoreDuringBuilds` / `ignoreBuildErrors` in `next.config.mjs`) and only compile standalone; Yummy 2026-12-02 SIGSEGV during "Linting and checking validity of types" with free RAM was this trap. `next/font/local` `adjustFontFallback` is `false|'Arial'|'Times New Roman'`, never `true` (Google-font boolean).
+`pack-release` only zips; **lint+typecheck gate is the pack-machine** `npm run build -w @mesa/web` on that commit — never treat store Docker `next build` as the typecheck. Store Docker (`DOCKER_BUILD=1`) must skip eslint/tsc (`ignoreDuringBuilds` / `ignoreBuildErrors` in `next.config.mjs`) and only compile standalone; Yummy 2026-12-02 SIGSEGV during "Linting and checking validity of types" with free RAM was this trap. Product `--font-jost` is sole `next/font/local` + vendored `apps/web/src/app/fonts/jost/` (not `next/font/google` — CI build must not fetch Google). `next/font/local` `adjustFontFallback` is `false|'Arial'|'Times New Roman'`, never `true` (Google-font boolean).
 
 ### Docs-only on-prem build advice is a mistake
 

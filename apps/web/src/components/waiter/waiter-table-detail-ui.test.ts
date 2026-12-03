@@ -95,30 +95,30 @@ test('page identity and ordered-items share one sticky chrome stack', () => {
   assert.doesNotMatch(waiterDetailLayout.orderedItemLabel, /font-mono/);
 });
 
-test('ordered-item row is receipt grid (narrow mid-right; sm+ mid+balance center)', () => {
-  assert.match(waiterDetailLayout.orderedItemRow, /grid/);
+test('ordered items share one receipt grid (code track = longest code; narrow mid-right; sm+ center)', () => {
+  assert.match(waiterDetailLayout.orderedItemsList, /^grid /);
   assert.match(
-    waiterDetailLayout.orderedItemRow,
-    /grid-cols-\[6ch_minmax\(0,1fr\)_auto\]/,
+    waiterDetailLayout.orderedItemsList,
+    /(^| )grid-cols-\[max-content_minmax\(0,1fr\)_auto\]/,
   );
   assert.match(
-    waiterDetailLayout.orderedItemRow,
-    /sm:grid-cols-\[6ch_minmax\(0,1fr\)_auto_minmax\(0,1fr\)\]/,
+    waiterDetailLayout.orderedItemsList,
+    /sm:grid-cols-\[max-content_minmax\(0,1fr\)_auto_minmax\(0,1fr\)\]/,
   );
-  assert.match(waiterDetailLayout.orderedItemRow, /items-center/);
-  assert.doesNotMatch(waiterDetailLayout.orderedItemRow, /justify-between/);
-  assert.doesNotMatch(waiterDetailLayout.orderedItemRow, /gap-8/);
-  assert.match(waiterDetailLayout.orderedItemRow, /text-lg/);
-  assert.match(waiterDetailLayout.orderedItemCode, /w-full/);
-  assert.match(waiterDetailLayout.orderedItemCode, /min-w-0/);
-  assert.match(waiterDetailLayout.orderedItemCode, /truncate/);
+  assert.match(waiterDetailLayout.orderedItemsList, /gap-x-1\.5/);
+  assert.match(waiterDetailLayout.orderedItemsList, /gap-y-2/);
+  assert.doesNotMatch(waiterDetailLayout.orderedItemsList, /\d+ch/);
+  assert.match(waiterDetailLayout.orderedItemLine, /col-span-full/);
+  assert.match(waiterDetailLayout.orderedItemLine, /grid-cols-subgrid/);
+  assert.match(waiterDetailLayout.orderedItemLine, /items-center/);
+  assert.doesNotMatch(waiterDetailLayout.orderedItemLine, /grid-cols-\[/);
+  assert.equal('orderedItemRow' in waiterDetailLayout, false);
+  assert.match(waiterDetailLayout.orderedItemCode, /col-start-1/);
   assert.match(waiterDetailLayout.orderedItemCode, /tabular-nums/);
-  assert.doesNotMatch(waiterDetailLayout.orderedItemCode, /min-w-\[2rem\]/);
-  assert.doesNotMatch(waiterDetailLayout.orderedItemCode, /w-\[5ch\]/);
-  assert.doesNotMatch(waiterDetailLayout.orderedItemCode, /w-\[6ch\]/);
-  assert.doesNotMatch(waiterDetailLayout.orderedItemCode, /w-\[10ch\]/);
-  assert.doesNotMatch(waiterDetailLayout.orderedItemRow, /5ch/);
-  assert.doesNotMatch(waiterDetailLayout.orderedItemRow, /10ch/);
+  assert.doesNotMatch(waiterDetailLayout.orderedItemCode, /truncate/);
+  assert.doesNotMatch(waiterDetailLayout.orderedItemCode, /w-\[|w-full/);
+  assert.match(waiterDetailLayout.orderedItemNote, /col-span-full/);
+  assert.match(waiterDetailLayout.orderedItemChargeableHint, /col-span-full/);
   assert.match(waiterDetailLayout.orderedItemNameLeader, /col-start-2/);
   assert.doesNotMatch(waiterDetailLayout.orderedItemLabel, /flex-1/);
   assert.match(waiterDetailLayout.orderedItemLabel, /truncate/);
@@ -150,7 +150,9 @@ test('ordered-items panel: mid cluster after name+leader (price · status · qty
   assert.doesNotMatch(panel, /orderedItemIdentity/);
   assert.match(panel, /waiterDetailLayout\.orderedItemCode/);
   assert.match(panel, /line\.itemCode/);
-  assert.match(panel, /title=\{line\.itemCode\}/);
+  assert.match(panel, /waiterDetailLayout\.orderedItemsList/);
+  assert.match(panel, /waiterDetailLayout\.orderedItemLine/);
+  assert.doesNotMatch(panel, /orderedItemRow/);
   assert.match(panel, /waiterDetailLayout\.orderedItemNameLeader/);
   assert.match(panel, /waiterDetailLayout\.orderedItemLeader/);
   assert.match(panel, /waiterDetailLayout\.orderedItemMid/);

@@ -770,41 +770,37 @@ export function WaiterTableOrderedItemsPanel({
             </p>
           ) : null}
         </div>
-        {lines.map((line) => {
-          const share = chargeableShareOf({
-            chargeableQty: line.chargeableQty ?? undefined,
-            chargeableUnitPrice: line.chargeableUnitPrice ?? undefined,
-          });
-          const chargeableHint =
-            showAmounts && formatChargeableHint && share
-              ? formatChargeableHint(share.qty, share.unitPrice)
-              : null;
-          const serveKey =
-            line.canServe && line.serveOrderId != null && line.serveItemIdx != null
-              ? orderLineKey(line.serveOrderId, line.serveItemIdx)
-              : null;
-          const thisDecrementBusy =
-            decrementingKey === orderLineKey(line.orderId, line.itemIdx);
-          const thisServeBusy = serveKey != null && servingKey === serveKey;
-          const showUnitPrice =
-            showAmounts && line.unitPrice != null && Number.isFinite(line.unitPrice);
-          const showMid =
-            showUnitPrice ||
-            Boolean(line.statusLabel) ||
-            Boolean(line.quantityLabel) ||
-            line.canDecrement ||
-            line.canServe;
+        <div className={waiterDetailLayout.orderedItemsList}>
+          {lines.map((line) => {
+            const share = chargeableShareOf({
+              chargeableQty: line.chargeableQty ?? undefined,
+              chargeableUnitPrice: line.chargeableUnitPrice ?? undefined,
+            });
+            const chargeableHint =
+              showAmounts && formatChargeableHint && share
+                ? formatChargeableHint(share.qty, share.unitPrice)
+                : null;
+            const serveKey =
+              line.canServe && line.serveOrderId != null && line.serveItemIdx != null
+                ? orderLineKey(line.serveOrderId, line.serveItemIdx)
+                : null;
+            const thisDecrementBusy =
+              decrementingKey === orderLineKey(line.orderId, line.itemIdx);
+            const thisServeBusy = serveKey != null && servingKey === serveKey;
+            const showUnitPrice =
+              showAmounts && line.unitPrice != null && Number.isFinite(line.unitPrice);
+            const showMid =
+              showUnitPrice ||
+              Boolean(line.statusLabel) ||
+              Boolean(line.quantityLabel) ||
+              line.canDecrement ||
+              line.canServe;
 
-          return (
-            <div key={line.catalogKey} className="min-w-0">
-              <div className={waiterDetailLayout.orderedItemRow}>
+            return (
+              <div key={line.catalogKey} className={waiterDetailLayout.orderedItemLine}>
                 {line.itemCode ? (
-                  <span className={waiterDetailLayout.orderedItemCode} title={line.itemCode}>
-                    {line.itemCode}
-                  </span>
-                ) : (
-                  <span className={waiterDetailLayout.orderedItemCode} aria-hidden="true" />
-                )}
+                  <span className={waiterDetailLayout.orderedItemCode}>{line.itemCode}</span>
+                ) : null}
                 <div className={waiterDetailLayout.orderedItemNameLeader}>
                   <p className={waiterDetailLayout.orderedItemLabel}>{line.label}</p>
                   {showMid ? (
@@ -856,16 +852,16 @@ export function WaiterTableOrderedItemsPanel({
                   </div>
                 ) : null}
                 <span className={waiterDetailLayout.orderedItemBalance} aria-hidden="true" />
+                {line.note ? (
+                  <p className={waiterDetailLayout.orderedItemNote}>{line.note}</p>
+                ) : null}
+                {chargeableHint ? (
+                  <p className={waiterDetailLayout.orderedItemChargeableHint}>{chargeableHint}</p>
+                ) : null}
               </div>
-              {line.note ? (
-                <p className={waiterDetailLayout.orderedItemNote}>{line.note}</p>
-              ) : null}
-              {chargeableHint ? (
-                <p className={waiterDetailLayout.orderedItemChargeableHint}>{chargeableHint}</p>
-              ) : null}
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </WaiterDetailCard>
   );

@@ -6,7 +6,7 @@ import {
   MENU_IMAGE_OBJECT_FIT_CLASS,
   MENU_IMAGE_UNOPTIMIZED,
   MENU_IMAGE_WELL_BG_CLASS,
-  resolveMenuImageThumbDisplayUrl,
+  resolveMenuImageDisplayUrl,
 } from '@/lib/menu-image';
 import type { MenuItem } from '@/types';
 
@@ -35,7 +35,7 @@ export function MenuItemListThumb({
   /** Dashboard menu list: corner ▶ when the dish has motion; label = effect name (a11y/title). */
   videoBadgeLabel?: string;
 }) {
-  const src = resolveMenuImageThumbDisplayUrl(item.image_url, size);
+  const src = resolveMenuImageDisplayUrl(item.image_url);
   const [photoFailed, setPhotoFailed] = useState(false);
   const classes = THUMB_SIZE_CLASS[size];
 

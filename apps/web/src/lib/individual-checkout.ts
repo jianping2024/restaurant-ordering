@@ -150,8 +150,8 @@ export function mergeIndividualTickets(params: {
   };
 
   return {
-    persons: mergeRows(params.existingPersons, params.myPersons, personTicketKey),
-    result: mergeRows(params.existingResult, params.myResult, splitResultTicketKey),
+    persons: mergeRows<SplitPerson>(params.existingPersons, params.myPersons, personTicketKey),
+    result: mergeRows<SplitResult>(params.existingResult, params.myResult, splitResultTicketKey),
     myKeys,
   };
 }

@@ -88,19 +88,22 @@ export const waiterDetailLayout = {
     'w-full text-center text-lg font-semibold text-brand-gold-dark tabular-nums sm:w-auto sm:text-right',
   orderedItemsPreBillAction: 'shrink-0 whitespace-nowrap',
   /**
-   * One dish = one horizontal receipt row (unique shape):
-   * Narrow (below sm): [code 6ch | name+dots 1fr | mid auto] — mid flush right (more room for name).
-   * sm+: [code | name+dots 1fr | mid auto | balance 1fr] — mid near center (unchanged desktop).
-   * Code track = fixed `6ch` on the row (`text-lg` so `ch` matches `listCode` / `listBody`);
-   * not tied to `MENU_ITEM_CODE_MAX_LENGTH` (storage still 10). Cell is `w-full min-w-0 truncate`
-   * (never a second wider `w-[6ch]` on the span). As stored, no zero-pad; phone + desktop
-   * share the same track width.
+   * Ordered dishes = one receipt grid for the whole list (unique shape). `orderedItemsList` owns
+   * the tracks; each dish is one `orderedItemLine` (`col-span-full` subgrid), so every line shares
+   * the same columns:
+   * Narrow (below sm): [code | name+dots 1fr | mid auto] — mid flush right (more room for name).
+   * sm+: [code | name+dots 1fr | mid auto | balance 1fr] — mid near center.
+   * Code track = `max-content` → as wide as the longest code in this list; names start one
+   * `gap-x-1.5` (≈ one space at `text-lg`) after it. Code as stored (≤ `MENU_ITEM_CODE_MAX_LENGTH`),
+   * no zero-pad, never truncated. Never a fixed `ch` code track or a per-line grid template.
    * Unit price is sole `orderedItemUnitPrice` from `WaiterOrderLine.unitPrice` (not in label).
-   * Secondary lines: wire `note` (choice + presets + free text), then rare chargeable hint.
+   * Secondary lines (full line width under the dish): wire `note` (choice + presets + free text),
+   * then rare chargeable hint.
    */
-  orderedItemRow:
-    'grid max-w-full min-w-0 grid-cols-[6ch_minmax(0,1fr)_auto] items-center gap-x-1.5 text-lg sm:grid-cols-[6ch_minmax(0,1fr)_auto_minmax(0,1fr)]',
-  orderedItemCode: `col-start-1 w-full min-w-0 truncate text-left ${waiterFloorType.listCode}`,
+  orderedItemsList:
+    'grid min-w-0 grid-cols-[max-content_minmax(0,1fr)_auto] gap-x-1.5 gap-y-2 sm:grid-cols-[max-content_minmax(0,1fr)_auto_minmax(0,1fr)]',
+  orderedItemLine: 'col-span-full grid min-w-0 grid-cols-subgrid items-center',
+  orderedItemCode: `col-start-1 text-left ${waiterFloorType.listCode}`,
   orderedItemNameLeader: 'col-start-2 flex min-w-0 items-baseline gap-1.5',
   orderedItemLabel: waiterFloorType.listBodyTruncate,
   orderedItemLeader:
@@ -111,8 +114,8 @@ export const waiterDetailLayout = {
     'shrink-0 text-lg font-semibold tabular-nums text-brand-gold leading-snug',
   orderedItemStatus:
     'shrink-0 rounded-md bg-amber-100 px-2 py-0.5 text-[13px] font-medium text-amber-950',
-  orderedItemNote: 'mt-0.5 text-sm leading-snug text-brand-text-muted',
-  orderedItemChargeableHint: 'mt-0.5 text-sm text-brand-text-muted',
+  orderedItemNote: 'col-span-full mt-0.5 text-sm leading-snug text-brand-text-muted',
+  orderedItemChargeableHint: 'col-span-full mt-0.5 text-sm text-brand-text-muted',
   orderedItemQty: waiterFloorType.listQty,
   orderedItemActions: 'flex shrink-0 items-center gap-2',
 } as const;

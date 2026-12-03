@@ -26,7 +26,7 @@
 
 :root {
   /*
-   * Latin body (--font-jost) is written only by next/font in layout.tsx.
+   * Latin body (--font-jost) is written only by next/font/local in layout.tsx.
    * Do not redeclare that name here — literal overrides leave next/font unloaded.
    */
   --font-cjk-sans: 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;

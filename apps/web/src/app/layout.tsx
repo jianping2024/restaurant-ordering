@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Jost } from "next/font/google";
+import localFont from "next/font/local";
 import { PRODUCT_NAME, PRODUCT_SITE_DESCRIPTION_ZH, PRODUCT_SITE_TITLE } from '@mesa/shared';
 import { PWA_BACKGROUND_COLOR, PWA_ICON_PATHS, PWA_THEME_COLOR } from '@/lib/pwa/site-manifest';
 import {
@@ -22,12 +22,15 @@ import { buildThemeInitScript } from '@/lib/theme';
 
 /**
  * Sole next/font writer: --font-jost (product body face).
+ * Vendored OFL variable latin under ./fonts/jost (CI/build must not fetch fonts from the network).
  * heading / .mesa-money / .mesa-status-vertical all consume this + --font-cjk-sans.
  * Do not redeclare --font-jost in globals.css (literal override leaves next/font unloaded).
+ * Do not set adjustFontFallback: true (localFont only allows false | 'Arial' | 'Times New Roman').
  */
-const jost = Jost({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+const jost = localFont({
+  src: "./fonts/jost/Jost-Variable-latin.woff2",
+  weight: "300 700",
+  style: "normal",
   variable: "--font-jost",
   display: "swap",
 });

@@ -9,10 +9,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 describe('product UI font wiring', () => {
   it('loads only Jost; heading / money / statusVertical share body face', () => {
     const layout = readFileSync(join(here, '../app/layout.tsx'), 'utf8');
-    assert.match(layout, /from "next\/font\/google"/);
-    assert.match(layout, /\bJost\b/);
+    assert.match(layout, /from "next\/font\/local"/);
+    assert.match(layout, /fonts\/jost\/Jost-Variable-latin\.woff2/);
     assert.match(layout, /--font-jost/);
+    assert.doesNotMatch(layout, /from\s+["']next\/font\/google["']/);
     assert.doesNotMatch(layout, /Cormorant|Noto_Serif|mesaMoneyFont|mesa-money-font/);
+
 
     const globals = readFileSync(join(here, '../app/globals.css'), 'utf8');
     assert.match(globals, /\.mesa-money\s*\{[\s\S]*?font-family:\s*var\(--font-jost\)/);

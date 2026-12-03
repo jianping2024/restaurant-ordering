@@ -124,7 +124,7 @@ Dashboard 在 `lg` 以下有**顶部汉堡栏 + 固定侧栏抽屉**；内容区
 | `brand-text-muted` | 次要说明、标签、**顶栏未选中导航与餐厅名**（ink-soft；与 `brand-ink` 选中态/字标拉开对比；菜品名/金额仍用 `brand-text`）。**不是**输入框空字段提示色 |
 | `brand-placeholder` | **唯一**输入框/文本域空字段提示色（`::placeholder`）；暗/亮各自弱于 `brand-text`。产品写法唯一：`FORM_CONTROL_PLACEHOLDER_CLASS`（`placeholder:text-brand-placeholder`）；react-select 等非 Tailwind 面用同一 CSS 变量 `--color-brand-placeholder` |
 | `brand-on-ink` | 靛青实心底上的文字 |
-| `font-heading` / `font-body` / `.mesa-money` / `.mesa-status-vertical` | **唯一产品正文字体** = `--font-jost`（`layout.tsx` 的 `next/font` Jost）+ `--font-cjk-sans`（系统无衬线）。`font-heading` 与 `font-body` 同栈；**欧元价码**仍走 `.mesa-money` 类名（同 body + `tabular-nums`），禁止再挂 Cormorant / 独立 money `@font-face`；看板 KPI 数值唯一写法为 `DASHBOARD_METRIC_TYPE`（`money` / `figure`）；竖排状态 `.mesa-status-vertical` 同 body。禁止在 `globals.css` 用字面量 `@font-face` 再写一份 Latin 字体。 |
+| `font-heading` / `font-body` / `.mesa-money` / `.mesa-status-vertical` | **唯一产品正文字体** = `--font-jost`（`layout.tsx` 的 `next/font/local`，仓库内 OFL Jost 可变字重）+ `--font-cjk-sans`（系统无衬线）。禁止再用 `next/font/google` 拉 Jost（CI/`next build` 不得依赖 Google）。`font-heading` 与 `font-body` 同栈；**欧元价码**仍走 `.mesa-money` 类名（同 body + `tabular-nums`），禁止再挂 Cormorant / 独立 money `@font-face`；看板 KPI 数值唯一写法为 `DASHBOARD_METRIC_TYPE`（`money` / `figure`）；竖排状态 `.mesa-status-vertical` 同 body。禁止在 `globals.css` 用字面量 `@font-face` 再写一份 Latin 字体。 |
 
 **可选 chip 选中态（唯一）**：`mesaSelectionChipStrongClass` / `mesaSelectionChipSoftClass` + `mesaSelectionChipShellClass`（`lib/mesa-selection-chip.ts`）。**强** = 换整页/整块内容（一级分类、列表筛选、分单模式）；**软** = 同组勾选项（备注芯片、过敏源、二级分类、周几）。禁止业务页再手写一套 `bg-brand-gold/20` 无金边当选中。对照图：`docs/design/mesa-chip-selected-strong-vs-soft.png`。
 

@@ -289,8 +289,6 @@ describe('collectStationBoardLines', () => {
     const lines = collectStationBoardLines({
       orders,
       printStationId: 'st1',
-      nowMs: Date.parse('2026-08-10T12:05:00.000Z'),
-      readyAfterMinutes: 8,
       lang: 'zh',
     });
     assert.equal(lines.length, 1);
@@ -336,19 +334,14 @@ describe('collectScreenPendingLineKeys', () => {
         total_amount: 4,
       },
     ];
-    const nowMs = Date.parse('2026-08-10T12:05:00.000Z');
     const first = collectScreenPendingLineKeys({
       orders: oneLine,
       stationIds: ['st1'],
-      nowMs,
-      readyAfterMinutes: 8,
       lang: 'en',
     });
     const second = collectScreenPendingLineKeys({
       orders: twoLines,
       stationIds: ['st1'],
-      nowMs,
-      readyAfterMinutes: 8,
       lang: 'en',
     });
     assert.equal(first.size, 1);

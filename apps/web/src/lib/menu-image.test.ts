@@ -10,6 +10,7 @@ import {
   menuItemImageUrlLookupFromRows,
   pathFromMenuImagePublicUrl,
   resolveMenuImageDisplayUrl,
+  resolveMenuImageThumbDisplayUrl,
   toMenuImagePublicRef,
 } from './menu-image';
 import {
@@ -155,6 +156,36 @@ describe('resolveMenuImageDisplayUrl', () => {
     const cloud =
       'https://abc.supabase.co/storage/v1/object/public/menu-images/r1/item.jpg';
     assert.equal(resolveMenuImageDisplayUrl(cloud), cloud);
+  });
+});
+
+describe('resolveMenuImageThumbDisplayUrl', () => {
+  const full = '/storage/v1/object/public/menu-images/r1/full.jpg';
+  const list = '/storage/v1/object/public/menu-images/r1/list.jpg';
+
+  it('prefers list_image_url for list wells', () => {
+    assert.equal(
+      resolveMenuImageThumbDisplayUrl({ image_url: full, list_image_url: list }, 56),
+      list,
+    );
+    assert.equal(
+      resolveMenuImageThumbDisplayUrl({ image_url: full, list_image_url: list }, 40),
+      list,
+    );
+  });
+
+  it('falls back to image_url when list is missing', () => {
+    assert.equal(
+      resolveMenuImageThumbDisplayUrl({ image_url: full, list_image_url: null }, 56),
+      full,
+    );
+  });
+
+  it('uses full image_url for prep-sized wells', () => {
+    assert.equal(
+      resolveMenuImageThumbDisplayUrl({ image_url: full, list_image_url: list }, 160),
+      full,
+    );
   });
 });
 

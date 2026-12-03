@@ -8,6 +8,8 @@ import type { Order, OrderItem } from '@/types';
 export type KitchenBoardMenuCatalogEntry = {
   id: string;
   image_url: string | null;
+  /** List thumb object; null → MenuItemListThumb falls back to image_url. */
+  list_image_url: string | null;
   emoji: string;
   name_pt: string;
   name_en?: string | null;
@@ -28,6 +30,7 @@ export type KitchenBoardMenuCatalogById = Record<string, KitchenBoardMenuCatalog
 export type KitchenBoardMenuCatalogDbRow = {
   id?: string | null;
   image_url?: string | null;
+  list_image_url?: string | null;
   emoji?: string | null;
   name_pt?: string | null;
   name_en?: string | null;
@@ -43,7 +46,7 @@ export type KitchenBoardMenuCatalogDbRow = {
 
 /** Sole select list for kitchen board catalog enrichment. */
 export const KITCHEN_BOARD_MENU_CATALOG_SELECT =
-  'id, image_url, emoji, name_pt, name_en, name_zh, description_pt, description_en, description_zh, item_code, allergen_codes, flavor_codes, is_vegetarian' as const;
+  'id, image_url, list_image_url, emoji, name_pt, name_en, name_zh, description_pt, description_en, description_zh, item_code, allergen_codes, flavor_codes, is_vegetarian' as const;
 
 /** Distinct non-buffet menu item ids present on kitchen board orders. */
 export function collectKitchenBoardMenuItemIds(orders: Order[]): string[] {
@@ -71,6 +74,10 @@ export function kitchenBoardMenuCatalogFromRows(
       image_url:
         typeof row.image_url === 'string' && row.image_url.trim()
           ? row.image_url.trim()
+          : null,
+      list_image_url:
+        typeof row.list_image_url === 'string' && row.list_image_url.trim()
+          ? row.list_image_url.trim()
           : null,
       emoji: typeof row.emoji === 'string' ? row.emoji : '',
       name_pt: typeof row.name_pt === 'string' ? row.name_pt : '',
@@ -120,6 +127,7 @@ export function resolveKitchenBoardDishCatalogEntry(input: {
   return {
     id: input.menuItemId,
     image_url: null,
+    list_image_url: null,
     emoji: input.orderItem.emoji || '',
     name_pt: input.orderItem.name_pt || input.orderItem.name || '',
     name_en: input.orderItem.name_en ?? null,
@@ -139,9 +147,13 @@ export function resolveKitchenBoardDishThumb(input: {
   menuItemId: string;
   catalogById: KitchenBoardMenuCatalogById;
   orderItem: OrderItemFallback;
-}): { imageUrl: string | null; emoji: string } {
+}): { imageUrl: string | null; listImageUrl: string | null; emoji: string } {
   const entry = resolveKitchenBoardDishCatalogEntry(input);
-  return { imageUrl: entry.image_url, emoji: entry.emoji || input.orderItem.emoji || '' };
+  return {
+    imageUrl: entry.image_url,
+    listImageUrl: entry.list_image_url,
+    emoji: entry.emoji || input.orderItem.emoji || '',
+  };
 }
 
 /** Build catalog map from full MenuItem-like rows (demo / tests). */
@@ -149,6 +161,7 @@ export function kitchenBoardMenuCatalogFromMenuItems(
   items: Array<{
     id: string;
     image_url?: string | null;
+    list_image_url?: string | null;
     emoji?: string;
     name_pt: string;
     name_en?: string | null;

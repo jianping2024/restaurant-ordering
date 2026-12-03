@@ -977,11 +977,15 @@ async function removeMenuStorageObject(
   return { ok: true };
 }
 
-type MenuItemMediaUrls = Pick<MenuItem, 'image_url' | 'video_url' | 'rail_video_url'>;
+type MenuItemMediaUrls = Pick<
+  MenuItem,
+  'image_url' | 'list_image_url' | 'video_url' | 'rail_video_url'
+>;
 
-/** Sole cleanup when a dish row goes away: photo + both dish videos. */
+/** Sole cleanup when a dish row goes away: photo + list thumb + both dish videos. */
 async function removeMenuItemStorageObjects(admin: SupabaseClient, item: MenuItemMediaUrls) {
   await removeMenuStorageObject(admin, item.image_url);
+  await removeMenuStorageObject(admin, item.list_image_url);
   await removeMenuStorageObject(admin, item.video_url);
   await removeMenuStorageObject(admin, item.rail_video_url);
 }
@@ -989,6 +993,8 @@ async function removeMenuItemStorageObjects(admin: SupabaseClient, item: MenuIte
 export type MenuItemMediaInput = {
   /** New compressed photo, or null to keep / strip. */
   file: File | null;
+  /** List-size derivative of `file` (same request); omitted → list_image_url mirrors image_url. */
+  listFile?: File | null;
   stripImage: boolean;
   /** New dish videos encoded in the staff browser from the final photo. */
   video: { detail: File; rail: File; effect: string } | null;
@@ -1016,7 +1022,7 @@ export async function setMenuItemImage(
   if (!id) {
     return { error: 'invalid_item_id', status: 400 };
   }
-  const { file, stripImage, video, stripVideo, canManageVideo } = input;
+  const { file, listFile = null, stripImage, video, stripVideo, canManageVideo } = input;
   if ((video || stripVideo) && !canManageVideo) {
     return { error: 'dish_video_forbidden', status: 403 };
   }
@@ -1024,6 +1030,12 @@ export async function setMenuItemImage(
     return { error: 'invalid_media_request', status: 400 };
   }
   if (file && (!ALLOWED_IMAGE_MIME.has(file.type) || file.size > MENU_IMAGE_MAX_BYTES)) {
+    return { error: 'invalid_image', status: 400 };
+  }
+  if (
+    listFile &&
+    (!ALLOWED_IMAGE_MIME.has(listFile.type) || listFile.size > MENU_IMAGE_MAX_BYTES)
+  ) {
     return { error: 'invalid_image', status: 400 };
   }
   if (
@@ -1049,11 +1061,14 @@ export async function setMenuItemImage(
 
   const previous = {
     image_url: trimmedUrl(existing.image_url),
+    list_image_url: trimmedUrl(existing.list_image_url),
     video_url: trimmedUrl(existing.video_url),
     rail_video_url: trimmedUrl(existing.rail_video_url),
     video_effect: trimmedUrl(existing.video_effect),
   };
-  const imageChanges = Boolean(file) || (stripImage && previous.image_url != null);
+  const imageChanges =
+    Boolean(file) ||
+    (stripImage && (previous.image_url != null || previous.list_image_url != null));
   const finalHasImage = file ? true : stripImage ? false : previous.image_url != null;
   if (video && !finalHasImage) {
     return { error: 'image_required_for_video', status: 400 };
@@ -1080,12 +1095,27 @@ export async function setMenuItemImage(
 
   const patch: Record<string, string | null> = {};
   if (file) {
-    const path = menuImageObjectPath(restaurantId, id, file.type, randomUUID());
+    const detailKey = randomUUID();
+    const path = menuImageObjectPath(restaurantId, id, file.type, detailKey);
     const failed = await upload(path, file);
     if (failed) return { error: 'upload_failed', message: failed, status: 500 };
     patch.image_url = toMenuImagePublicRef(path);
+    const listBody = listFile && listFile.size > 0 ? listFile : file;
+    const listPath = menuImageObjectPath(
+      restaurantId,
+      id,
+      listBody.type,
+      `${detailKey}-list`,
+    );
+    const listFailed = await upload(listPath, listBody);
+    if (listFailed) {
+      await rollbackUploads();
+      return { error: 'upload_failed', message: listFailed, status: 500 };
+    }
+    patch.list_image_url = toMenuImagePublicRef(listPath);
   } else if (imageChanges) {
     patch.image_url = null;
+    patch.list_image_url = null;
   }
   if (video) {
     const key = randomUUID();
@@ -1117,7 +1147,9 @@ export async function setMenuItemImage(
     return { error: 'update_failed', message: error.message, status: 500 };
   }
 
-  const obsolete = (['image_url', 'video_url', 'rail_video_url'] as const)
+  const obsolete = (
+    ['image_url', 'list_image_url', 'video_url', 'rail_video_url'] as const
+  )
     .filter((key) => key in patch && previous[key] && previous[key] !== patch[key])
     .map((key) => previous[key]);
   for (const url of obsolete) {

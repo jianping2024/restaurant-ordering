@@ -9,6 +9,7 @@ import {
 } from 'react-swipeable-list';
 import 'react-swipeable-list/dist/styles.css';
 import type { OrderItemStatus } from '@/types';
+import { effectiveItemStatus } from '@/lib/order-status';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { showToast } from '@/components/ui/Toast';
@@ -71,6 +72,8 @@ type Props = {
   /** This station's board lines (`collectStationBoardLines`, computed once by the screen). */
   lines: KitchenBoardLine[];
   nowMs: number;
+  /** Screen clock + ready-after: display-only cooking→ready (sole `effectiveItemStatus`). */
+  readyAfterMinutes: number;
   lang: UILanguage;
   /** Sole board catalog map for thumbs (may be empty; order fallback then). */
   menuCatalogById: KitchenBoardMenuCatalogById;
@@ -338,11 +341,13 @@ function KitchenBoardLineRow({
   checked,
   layout,
   nowMs,
+  readyAfterMinutes,
   t,
   prepBusy,
   printBusy,
   prepInFlight,
   thumbImageUrl,
+  thumbListImageUrl,
   thumbEmoji,
   onOpenDetail,
   onToggle,
@@ -352,12 +357,14 @@ function KitchenBoardLineRow({
   checked: boolean;
   layout: LineLayout;
   nowMs: number;
+  readyAfterMinutes: number;
   t: Labels;
   prepBusy: boolean;
   printBusy: boolean;
   /** Sole row-level prep in-flight (swipe or footer multi-prep). */
   prepInFlight: boolean;
   thumbImageUrl: string | null;
+  thumbListImageUrl: string | null;
   thumbEmoji: string;
   onOpenDetail: () => void;
   onToggle: () => void;
@@ -365,6 +372,12 @@ function KitchenBoardLineRow({
 }) {
   const note = lineNoteKey(line.item);
   const waitMin = lineWaitMinutes(line.orderedAtMs, nowMs);
+  const displayStatus = effectiveItemStatus({
+    item: line.item,
+    orderStatus: line.order.status,
+    nowMs,
+    readyAfterMinutes,
+  });
   const rowInteractive = line.prepEligible || line.printEligible;
   const stationLocked = prepBusy || printBusy || prepInFlight;
   const canSwipePrep = line.prepEligible && !stationLocked;
@@ -419,7 +432,7 @@ function KitchenBoardLineRow({
     >
       <div
         className={`flex min-w-0 w-full max-w-full items-center gap-3 py-2.5 ${KITCHEN_GROUP_ROW_INDENT_CLASS} ${kitchenRowSurfaceClass(
-          { layout, checked, status: line.effectiveStatus },
+          { layout, checked, status: displayStatus },
         )} ${rowInteractive ? '' : 'opacity-55'}`}
         data-kitchen-prep-in-flight={prepInFlight ? '' : undefined}
         aria-busy={prepInFlight || undefined}
@@ -439,6 +452,7 @@ function KitchenBoardLineRow({
         {layout === 'workbench-dish-l2' ? null : (
           <KitchenDishThumbButton
             imageUrl={thumbImageUrl}
+            listImageUrl={thumbListImageUrl}
             emoji={thumbEmoji}
             ariaLabel={t.dishThumbOpenDetail}
             onOpen={onOpenDetail}
@@ -475,9 +489,9 @@ function KitchenBoardLineRow({
             </span>
           ) : layout === 'ready' ? (
             <span
-              className={`shrink-0 rounded-md px-2 py-0.5 text-lg font-medium ${statusTone(line.effectiveStatus)}`}
+              className={`shrink-0 rounded-md px-2 py-0.5 text-lg font-medium ${statusTone(displayStatus)}`}
             >
-              {statusLabel(line.effectiveStatus, t)}
+              {statusLabel(displayStatus, t)}
             </span>
           ) : null}
         </div>
@@ -490,6 +504,7 @@ export function KitchenStationPane({
   stationName,
   lines: allLines,
   nowMs,
+  readyAfterMinutes,
   lang,
   menuCatalogById,
   maximized,
@@ -655,11 +670,13 @@ export function KitchenStationPane({
         checked={selected.has(line.key)}
         layout={layout}
         nowMs={nowMs}
+        readyAfterMinutes={readyAfterMinutes}
         t={t}
         prepBusy={prepLocked}
         printBusy={printBusy}
         prepInFlight={prepInFlightKeys.has(line.key)}
         thumbImageUrl={thumb.imageUrl}
+        thumbListImageUrl={thumb.listImageUrl}
         thumbEmoji={thumb.emoji}
         onOpenDetail={() => onOpenDishDetail(line.menuItemId, line.item)}
         onToggle={() => toggleLine(line)}
@@ -754,6 +771,7 @@ export function KitchenStationPane({
                   thumb={
                     <KitchenDishThumbButton
                       imageUrl={thumb.imageUrl}
+                      listImageUrl={thumb.listImageUrl}
                       emoji={thumb.emoji}
                       ariaLabel={t.dishThumbOpenDetail}
                       onOpen={() => onOpenDishDetail(dish.menuItemId, seedLine.item)}

@@ -506,7 +506,7 @@ sole expanded panel `KITCHEN_READY_RAIL_*` + by-table `groupLinesByTable` + same
 
 ### Kitchen board dish thumb/detail
 
-sole thumb `MenuItemListThumb` (56 on board / 160 prep tray) via `resolveMenuImageDisplayUrl` (same Storage object URL as detail — never rewrite list thumbs to `render/image`; emoji only when no photo / photo fails) + catalog map `menu_catalog_by_id` via `kitchen-board-menu-catalog`/`resolveKitchenBoardDishCatalogEntry`; sole modal `KitchenMenuItemDetailModal` (frozen at open; confirm close; same display URL) — never customer detail sheet, never a second board image map or inline kitchen `Image`. Prep write-path sole deadline `kitchenPrepRequestSignal` / `KITCHEN_PREP_REQUEST_TIMEOUT_MS` on POST prep + board refresh so the spinner cannot stick forever.
+sole thumb `MenuItemListThumb` (56 on board / 160 prep tray) via `resolveMenuImageThumbDisplayUrl` (list wells ≤56 prefer `list_image_url`, else `image_url`; prep/detail use full `image_url` — never `render/image`; emoji only when no photo / photo fails) + catalog map `menu_catalog_by_id` via `kitchen-board-menu-catalog`/`resolveKitchenBoardDishCatalogEntry`; sole modal `KitchenMenuItemDetailModal` (frozen at open; confirm close; full `image_url`) — never customer detail sheet, never a second board image map or inline kitchen `Image`. Prep write-path sole deadline `kitchenPrepRequestSignal` / `KITCHEN_PREP_REQUEST_TIMEOUT_MS` on POST prep + board refresh so the spinner cannot stick forever.
 
 ### Kitchen / checkout staff alert sound
 

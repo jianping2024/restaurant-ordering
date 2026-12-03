@@ -6,11 +6,11 @@ import {
   MENU_IMAGE_OBJECT_FIT_CLASS,
   MENU_IMAGE_UNOPTIMIZED,
   MENU_IMAGE_WELL_BG_CLASS,
-  resolveMenuImageDisplayUrl,
+  resolveMenuImageThumbDisplayUrl,
 } from '@/lib/menu-image';
 import type { MenuItem } from '@/types';
 
-type CatalogThumbItem = Pick<MenuItem, 'image_url' | 'emoji'>;
+type CatalogThumbItem = Pick<MenuItem, 'image_url' | 'list_image_url' | 'emoji'>;
 
 /** Sole staff/kitchen catalog thumb sizes (px). Default 40 = dashboard list; 56 = kitchen rows; 160 = kitchen prep tray hero. */
 export type MenuItemListThumbSize = 40 | 56 | 160;
@@ -35,7 +35,7 @@ export function MenuItemListThumb({
   /** Dashboard menu list: corner ▶ when the dish has motion; label = effect name (a11y/title). */
   videoBadgeLabel?: string;
 }) {
-  const src = resolveMenuImageDisplayUrl(item.image_url);
+  const src = resolveMenuImageThumbDisplayUrl(item, size);
   const [photoFailed, setPhotoFailed] = useState(false);
   const classes = THUMB_SIZE_CLASS[size];
 

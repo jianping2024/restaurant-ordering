@@ -36,7 +36,11 @@ type Props = {
   t: Labels;
   /** Parent board busy ∪ local in-flight (sole prep lock). */
   prepLocked: boolean;
-  thumbFor: (card: PrepTrayCard) => { imageUrl: string | null; emoji: string };
+  thumbFor: (card: PrepTrayCard) => {
+    imageUrl: string | null;
+    listImageUrl: string | null;
+    emoji: string;
+  };
   onOpenDetail: (card: PrepTrayCard) => void;
   onToggleChip: (key: string) => void;
   onSetCard: (keys: string[], on: boolean) => void;
@@ -95,6 +99,7 @@ export function KitchenPrepTray({
       >
         <KitchenDishThumbButton
           imageUrl={thumb.imageUrl}
+          listImageUrl={thumb.listImageUrl}
           emoji={thumb.emoji}
           size={160}
           ariaLabel={t.dishThumbOpenDetail}

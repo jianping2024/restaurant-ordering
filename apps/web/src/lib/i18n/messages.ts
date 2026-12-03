@@ -1035,11 +1035,13 @@ export const MESSAGES = {
       guestOrderStopDesc:
         '开启后，已开台堂食客人过了停止钟点不能再加菜（员工代点与外卖不拦）。生效范围：每段营业时间至关门后额外时长。',
       guestOrderStopTimes: '停止接单钟点',
-      guestOrderStopTimesDesc: '可设多个（如午市、晚市各一个）。落在某段营业时间内的钟点对该段生效；某段没有对应钟点时，按该段关门时间停止。',
+      guestOrderStopTimesDesc:
+        '可设多个，如午市、晚市各一个。钟点落在哪段就对该段生效；某段没有对应钟点则按该段关门时间。',
+      guestOrderStopTimesEmpty: '当前未设钟点，将按各段关门时间停止。',
       guestOrderStopAddTime: '添加钟点',
       guestOrderStopRemoveTime: '移除',
-      guestOrderStopAfterClose: '关门后再管多久',
-      guestOrderStopAfterCloseDesc: '每段营业关门后，仍按停止规则拦截加菜的时长（0–12 小时，默认 1 小时）。',
+      guestOrderStopAfterClose: '关门后继续拦截',
+      guestOrderStopAfterCloseDesc: '每段关门后仍拦截加菜的时长（0–12 小时，默认 1）。',
       guestOrderStopAfterCloseUnit: '小时',
       guestOrderStopInvalid: '停止接单设置无效，请检查钟点与时长后重试',
       takeawayCloseConfirmTitle: '关闭店内外卖？',
@@ -2780,12 +2782,13 @@ export const MESSAGES = {
         'When on, dine-in guests at an open table cannot add dishes after each stop time (staff-assisted and takeaway are not blocked). Applies from each business-hours window through close plus the extra duration below.',
       guestOrderStopTimes: 'Stop times',
       guestOrderStopTimesDesc:
-        'Add one or more times (e.g. lunch and dinner). A time applies to the business window that contains it; if a window has none, that window stops at its close time.',
+        'Add one or more (e.g. lunch and dinner). Each time applies to the window that contains it; a window with no matching time stops at close.',
+      guestOrderStopTimesEmpty: 'No times set yet — each window will stop at its close time.',
       guestOrderStopAddTime: 'Add time',
       guestOrderStopRemoveTime: 'Remove',
       guestOrderStopAfterClose: 'Keep enforcing after close',
       guestOrderStopAfterCloseDesc:
-        'How long after each window’s close the stop rule still blocks guest add-ons (0–12 hours, default 1).',
+        'How long after each window’s close guest add-ons stay blocked (0–12 hours, default 1).',
       guestOrderStopAfterCloseUnit: 'hours',
       guestOrderStopInvalid: 'Invalid stop-order settings — check times and duration.',
       takeawayCloseConfirmTitle: 'Turn off in-store takeaway?',
@@ -4270,12 +4273,13 @@ export const MESSAGES = {
         'Quando ativo, clientes de mesa aberta (sala) nao podem adicionar pratos apos cada hora de corte (staff e takeaway nao sao bloqueados). Vale em cada janela de horario ate ao fecho mais a duracao extra abaixo.',
       guestOrderStopTimes: 'Horas de corte',
       guestOrderStopTimesDesc:
-        'Pode definir varias (ex.: almoco e jantar). A hora aplica-se a janela de horario que a contem; se uma janela nao tiver hora, para no fecho dessa janela.',
+        'Pode definir varias (ex.: almoco e jantar). Cada hora aplica-se a janela que a contem; sem hora correspondente, a janela para no fecho.',
+      guestOrderStopTimesEmpty: 'Ainda sem horas — cada janela para no proprio fecho.',
       guestOrderStopAddTime: 'Adicionar hora',
       guestOrderStopRemoveTime: 'Remover',
       guestOrderStopAfterClose: 'Manter a regra apos o fecho',
       guestOrderStopAfterCloseDesc:
-        'Quanto tempo apos o fecho de cada janela a regra ainda bloqueia pedidos dos clientes (0–12 horas, padrao 1).',
+        'Quanto tempo apos o fecho de cada janela os pedidos dos clientes continuam bloqueados (0–12 horas, padrao 1).',
       guestOrderStopAfterCloseUnit: 'horas',
       guestOrderStopInvalid: 'Definicoes de corte invalidas — verifique horas e duracao.',
       takeawayOrderingDesc:

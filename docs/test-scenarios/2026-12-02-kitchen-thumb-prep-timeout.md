@@ -2,7 +2,7 @@
 
 ## 本次修改
 
-- 列表缩略图（后台 40 / 厨房行 56 / 备餐托盘 160）唯一走 `resolveMenuImageThumbDisplayUrl` → Storage `render/image?width=…`（店内 imgproxy）。
+- 列表缩略图曾走 `resolveMenuImageThumbDisplayUrl` → Storage `render/image`（**已于 2026-12-03 撤销**，改回 `resolveMenuImageDisplayUrl` 原图；见 `2026-12-03-kitchen-thumb-restore-object.md`）。本文件其余备餐超时结论仍有效。
 - 加载失败只显示 emoji，**不**改回原图。
 - 备餐：`POST …/prep` 与随后的 board refresh 共用 `kitchenPrepRequestSignal`（20s），超时停转圈并提示失败。
 - 文件：`menu-image.ts`、`MenuItemListThumb.tsx`、`kitchen-prep-request.ts`、`KitchenScreenBoard.tsx`、`staff-board-client.ts`。

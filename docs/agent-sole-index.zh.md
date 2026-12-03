@@ -261,6 +261,8 @@ sole `isBillableSessionRowOnPaper` / `buildPaperBillableSessionItems` (`billable
 
 ## 顾客菜单 / 菜卡 / sushi round
 
+sole 停止接单：`guest_order_stop_enabled` + `restaurants.guest_order_stop` + `resolveGuestOrderStop`（营业窗 + 关门后 grace；无 cron）；拦客人堂食加菜 `orders/append` / 寿司 submit·finalize；提示 sole `GuestOrderStopNoticeSheet`；编辑 sole `GuestOrderStopSettingsFields` in FeatureFlagsManager。
+
 ### 菜品按套餐取价
 
 sole unit price `menuItemUnitPriceForChannel({ item, channel, buffetId, buffetPrices })` (takeaway 不看套餐配置；堂食 = 当前套餐配置价 else 原价；人数 0 仍按当前套餐 id 取价，不因归零改套餐); table-priced rows sole `menuItemWithChannelDisplayPrice` → brand `TablePriced<MenuItem>` — `resolveCustomerMenuCatalogView` / cart (`cartLineUnitPrice`, `upsertCartItemQty`, `upsertCartLineByConfig`) only accept priced rows; pages price the catalog once (`MenuOrderingController` / `SushiMenuPage`); server `resolveAppendCartItems` + `loadMenuItemForRoundLine` price by `currentTableBuffet(sessionOrders)`; sushi free = `isSushiRoundFreeMenuPrice(priced price)`. Config table sole `menu_item_buffet_prices` (map `loadMenuItemBuffetPriceMap`, catalog `menuItemBuffetPrices`), dish form sole `MenuItemBuffetPricesField` → `replace_menu_item_buffet_prices`. Never read `menu_items.price` / `menu.price !== 0` to decide a unit price or free.

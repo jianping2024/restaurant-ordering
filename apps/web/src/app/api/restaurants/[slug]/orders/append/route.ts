@@ -23,6 +23,10 @@ import {
   assertSushiGuestFreeItemsRequireRound,
   loadRestaurantSushiRoundSettings,
 } from '@/lib/table-order-round/service';
+import {
+  evaluateGuestOrderStopForRestaurant,
+  guestOrderStopBlockResponse,
+} from '@/lib/guest-order-stop-server';
 
 export const runtime = 'nodejs';
 
@@ -126,6 +130,13 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   const { context } = writeContext;
   const sessionId = context.session.id as string;
   const displayName = tableRow.display_name as string;
+
+  if (!waiterFlow && context.session.ordering_channel !== 'takeaway') {
+    const stop = await evaluateGuestOrderStopForRestaurant(admin, rid);
+    if (stop.blocked) {
+      return NextResponse.json(guestOrderStopBlockResponse(stop), { status: 403 });
+    }
+  }
 
   const claim = await claimAppendIdempotency({
     admin,

@@ -48,6 +48,8 @@ import {
   ORDER_COOLDOWN_SECONDS_MIN,
 } from '@/lib/order-submit-cooldown-client';
 import { requireStoreRestaurantId } from '@/lib/restaurant-api-store';
+import { guestOrderStopToDbJson, parseGuestOrderStopPatch } from '@/lib/guest-order-stop';
+import { guestOrderStopSettingsFromRow } from '@/lib/guest-order-stop-server';
 
 export const runtime = 'nodejs';
 
@@ -60,6 +62,7 @@ function featureSettingsResponse(input: {
   orderCooldownSeconds: unknown;
   operationLogRetentionDays: unknown;
   takeawayVatRate: unknown;
+  guestOrderStop: unknown;
   printLocale: string | null | undefined;
   sushiRoundSettings: SushiRoundSettings;
 }) {
@@ -77,6 +80,9 @@ function featureSettingsResponse(input: {
     ),
     operationLogRetentionDays: resolveOperationLogRetentionDays(input.operationLogRetentionDays),
     takeawayVatRate: resolveTakeawayVatRate(input.takeawayVatRate),
+    guestOrderStop: guestOrderStopSettingsFromRow({
+      guest_order_stop: input.guestOrderStop,
+    }),
     printLocale: normalizePrintLocale(input.printLocale),
     ...sushiRoundSettingsToApiJson(input.sushiRoundSettings),
   };
@@ -146,7 +152,7 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
   const { data, error } = await admin
     .from('restaurants')
     .select(
-      `feature_flags, print_agent_config, order_cooldown_seconds, operation_log_retention_days, takeaway_vat_rate, print_locale, ${SUSHI_ROUND_SELECT}`,
+      `feature_flags, print_agent_config, order_cooldown_seconds, operation_log_retention_days, takeaway_vat_rate, guest_order_stop, print_locale, ${SUSHI_ROUND_SELECT}`,
     )
     .eq('id', auth.restaurantId)
     .maybeSingle();
@@ -165,6 +171,7 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
       orderCooldownSeconds: data?.order_cooldown_seconds,
       operationLogRetentionDays: data?.operation_log_retention_days,
       takeawayVatRate: data?.takeaway_vat_rate,
+      guestOrderStop: data?.guest_order_stop,
       printLocale: data?.print_locale,
       sushiRoundSettings: parseSushiRoundSettingsFromRestaurantRow(data ?? undefined),
     }),
@@ -189,6 +196,7 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
   const operationLogRetentionDays = parseOperationLogRetentionDaysPatch(body);
   const takeawayVatRate = parseTakeawayVatRatePatch(body);
   const printLocale = parsePrintLocalePatch(body);
+  const guestOrderStop = parseGuestOrderStopPatch(body);
   const sushiRoundParsed = parseSushiRoundSettingsPatch(body);
   if (!sushiRoundParsed.ok) {
     return NextResponse.json({ error: sushiRoundParsed.error }, { status: 400 });
@@ -203,6 +211,7 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
     takeawayVatRate === undefined &&
     printLocale === undefined &&
     kitchenReadyAfterMinutes === undefined &&
+    guestOrderStop === undefined &&
     !sushiRoundPatch
   ) {
     return NextResponse.json({ error: 'invalid_body' }, { status: 400 });
@@ -228,6 +237,9 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
   if (kitchenReadyAfterMinutes === null) {
     return NextResponse.json({ error: 'invalid_kitchen_ready_after_minutes' }, { status: 400 });
   }
+  if (guestOrderStop === null) {
+    return NextResponse.json({ error: 'invalid_guest_order_stop' }, { status: 400 });
+  }
 
   const needsPrintSettings =
     (patch != null && featureFlagsPatchTouchesPrintSettings(patch)) ||
@@ -240,6 +252,7 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
     orderCooldownSeconds !== undefined ||
     operationLogRetentionDays !== undefined ||
     takeawayVatRate !== undefined ||
+    guestOrderStop !== undefined ||
     Boolean(sushiRoundPatch);
 
   const loaded = await requireRestaurantPrincipal(storeId);
@@ -270,7 +283,7 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
   const { data: row, error: readError } = await admin
     .from('restaurants')
     .select(
-      `feature_flags, print_agent_config, order_cooldown_seconds, operation_log_retention_days, takeaway_vat_rate, print_locale, buffet_service_mode, suspended_at, plan, pro_valid_until, license_valid_until, ${SUSHI_ROUND_SELECT}`,
+      `feature_flags, print_agent_config, order_cooldown_seconds, operation_log_retention_days, takeaway_vat_rate, guest_order_stop, print_locale, buffet_service_mode, suspended_at, plan, pro_valid_until, license_valid_until, ${SUSHI_ROUND_SELECT}`,
     )
     .eq('id', loaded.restaurantId)
     .maybeSingle();
@@ -341,6 +354,7 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
     order_cooldown_seconds?: number;
     operation_log_retention_days?: number;
     takeaway_vat_rate?: number;
+    guest_order_stop?: ReturnType<typeof guestOrderStopToDbJson>;
     print_locale?: 'pt' | 'en' | 'zh';
     sushi_round_ordering_enabled?: boolean;
     sushi_per_person_per_round_cap?: number;
@@ -361,6 +375,9 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
   }
   if (takeawayVatRate !== undefined) {
     updatePayload.takeaway_vat_rate = takeawayVatRate;
+  }
+  if (guestOrderStop !== undefined) {
+    updatePayload.guest_order_stop = guestOrderStopToDbJson(guestOrderStop);
   }
   if (printLocale !== undefined && printLocale !== null) {
     updatePayload.print_locale = printLocale;
@@ -441,6 +458,10 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
       orderCooldownSeconds: nextOrderCooldownSeconds,
       operationLogRetentionDays: nextOperationLogRetentionDays,
       takeawayVatRate: takeawayVatRate ?? row?.takeaway_vat_rate,
+      guestOrderStop:
+        guestOrderStop !== undefined
+          ? guestOrderStopToDbJson(guestOrderStop)
+          : row?.guest_order_stop,
       printLocale: printLocale ?? row?.print_locale,
       sushiRoundSettings: nextSushiRound,
     }),

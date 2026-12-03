@@ -1031,6 +1031,17 @@ export const MESSAGES = {
       staffMenuDishSearch: '员工点餐菜品搜索',
       staffMenuDishSearchDesc:
         '开启后，员工代点/继续点餐菜单显示按编码或菜名定位的搜索框。客人扫码点餐不显示。默认关闭。',
+      guestOrderStop: '停止接单',
+      guestOrderStopDesc:
+        '开启后，已开台堂食客人过了停止钟点不能再加菜（员工代点与外卖不拦）。生效范围：每段营业时间至关门后额外时长。',
+      guestOrderStopTimes: '停止接单钟点',
+      guestOrderStopTimesDesc: '可设多个（如午市、晚市各一个）。落在某段营业时间内的钟点对该段生效；某段没有对应钟点时，按该段关门时间停止。',
+      guestOrderStopAddTime: '添加钟点',
+      guestOrderStopRemoveTime: '移除',
+      guestOrderStopAfterClose: '关门后再管多久',
+      guestOrderStopAfterCloseDesc: '每段营业关门后，仍按停止规则拦截加菜的时长（0–12 小时，默认 1 小时）。',
+      guestOrderStopAfterCloseUnit: '小时',
+      guestOrderStopInvalid: '停止接单设置无效，请检查钟点与时长后重试',
       takeawayCloseConfirmTitle: '关闭店内外卖？',
       takeawayCloseConfirmBody: '外卖组的桌台将变回堂食桌。',
       takeawayCloseConfirmCancel: '取消',
@@ -2764,6 +2775,19 @@ export const MESSAGES = {
       staffMenuDishSearch: 'Staff menu dish search',
       staffMenuDishSearchDesc:
         'When enabled, staff-assisted continue-order shows a search box to locate dishes by code or name. Guest QR menus never show it. Default off.',
+      guestOrderStop: 'Stop taking orders',
+      guestOrderStopDesc:
+        'When on, dine-in guests at an open table cannot add dishes after each stop time (staff-assisted and takeaway are not blocked). Applies from each business-hours window through close plus the extra duration below.',
+      guestOrderStopTimes: 'Stop times',
+      guestOrderStopTimesDesc:
+        'Add one or more times (e.g. lunch and dinner). A time applies to the business window that contains it; if a window has none, that window stops at its close time.',
+      guestOrderStopAddTime: 'Add time',
+      guestOrderStopRemoveTime: 'Remove',
+      guestOrderStopAfterClose: 'Keep enforcing after close',
+      guestOrderStopAfterCloseDesc:
+        'How long after each window’s close the stop rule still blocks guest add-ons (0–12 hours, default 1).',
+      guestOrderStopAfterCloseUnit: 'hours',
+      guestOrderStopInvalid: 'Invalid stop-order settings — check times and duration.',
       takeawayCloseConfirmTitle: 'Turn off in-store takeaway?',
       takeawayCloseConfirmBody: 'Tables in the takeaway group will open as dine-in again.',
       takeawayCloseConfirmCancel: 'Cancel',
@@ -4241,6 +4265,19 @@ export const MESSAGES = {
       staffMenuDishSearch: 'Pesquisa de pratos (staff)',
       staffMenuDishSearchDesc:
         'Quando ativo, o menu de continuar pedido do staff mostra pesquisa por codigo ou nome. O menu do cliente (QR) nunca mostra. Desligado por defeito.',
+      guestOrderStop: 'Parar de aceitar pedidos',
+      guestOrderStopDesc:
+        'Quando ativo, clientes de mesa aberta (sala) nao podem adicionar pratos apos cada hora de corte (staff e takeaway nao sao bloqueados). Vale em cada janela de horario ate ao fecho mais a duracao extra abaixo.',
+      guestOrderStopTimes: 'Horas de corte',
+      guestOrderStopTimesDesc:
+        'Pode definir varias (ex.: almoco e jantar). A hora aplica-se a janela de horario que a contem; se uma janela nao tiver hora, para no fecho dessa janela.',
+      guestOrderStopAddTime: 'Adicionar hora',
+      guestOrderStopRemoveTime: 'Remover',
+      guestOrderStopAfterClose: 'Manter a regra apos o fecho',
+      guestOrderStopAfterCloseDesc:
+        'Quanto tempo apos o fecho de cada janela a regra ainda bloqueia pedidos dos clientes (0–12 horas, padrao 1).',
+      guestOrderStopAfterCloseUnit: 'horas',
+      guestOrderStopInvalid: 'Definicoes de corte invalidas — verifique horas e duracao.',
       takeawayOrderingDesc:
         'Ativo: pode marcar um grupo takeaway, pratos takeaway e consumiveis de embalagem.',
       takeawayCloseConfirmTitle: 'Desligar takeaway na loja?',

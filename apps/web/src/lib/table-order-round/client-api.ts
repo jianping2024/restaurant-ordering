@@ -145,7 +145,10 @@ export async function submitRoundRequestClient(params: {
   settings: SushiRoundSettings;
   latitude?: number | null;
   longitude?: number | null;
-}): Promise<{ ok: true; snapshot: RoundApiSnapshot } | { ok: false; error: string; status: number }> {
+}): Promise<
+  | { ok: true; snapshot: RoundApiSnapshot }
+  | { ok: false; error: string; status: number; stopAt?: string; hoursLabel?: string }
+> {
   const res = await fetch(`/api/restaurants/${params.slug}/table-order-round/submit-request`, {
     method: 'POST',
     credentials: 'include',
@@ -163,6 +166,8 @@ export async function submitRoundRequestClient(params: {
       ok: false,
       error: typeof json.error === 'string' ? json.error : 'submit_failed',
       status: res.status,
+      ...(typeof json.stop_at === 'string' ? { stopAt: json.stop_at } : {}),
+      ...(typeof json.hours_label === 'string' ? { hoursLabel: json.hours_label } : {}),
     };
   }
   const snapshot = parseSnapshot(json, params.settings);

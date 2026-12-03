@@ -37,6 +37,7 @@ export type CustomerRestaurantRow = {
   order_cooldown_seconds?: number | null;
   buffet_service_mode?: string | null;
   business_hours?: unknown;
+  guest_order_stop?: unknown;
   storefront_intro?: unknown;
   guest_ordering_notice?: GuestOrderingNotice | null;
   /** Sushi round columns — SSR gate only; classic ignores. */

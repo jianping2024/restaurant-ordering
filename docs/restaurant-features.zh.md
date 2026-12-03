@@ -136,3 +136,12 @@ supabase db push
 ## 档口后厨
 
 店级「上桌」开关为 `kitchen_serve_to_table`；档口「后厨流程」在 `print_stations` 上配置。自动已出餐等待分钟 `kitchen_ready_after_minutes` 存在 `print_agent_config`（非布尔 flag），**唯一编辑**与上桌同一页：功能管理「后厨流程」+ `PATCH /api/restaurant/features`。权威产品方案：[`docs/product/station-kitchen-screens.zh.md`](./product/station-kitchen-screens.zh.md)。
+
+## 停止接单（已开台堂食加菜）
+
+- 开关：`guest_order_stop_enabled`（点餐模块，默认关）
+- 配置列：`restaurants.guest_order_stop` → `{ times: ["HH:mm",...], after_close_minutes }`（默认 `after_close_minutes=60`）
+- 判定 sole：`resolveGuestOrderStop`（当场用现在时间算；无 cron）
+- 范围：仅客人堂食已开台加菜（`orders/append` 非 `waiter_flow` 且非 takeaway；寿司 `submit-request` / `finalizeRound`）
+- 生效：落在某段营业时间、或该段关门后 `after_close_minutes` 内，且已过该段停止钟点（段内无配置钟点 → 用该段 `close`）
+- UI：功能管理展开编辑 + 客人 `GuestOrderStopNoticeSheet`

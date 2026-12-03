@@ -4,6 +4,7 @@ import type { PremiumKey } from './premium-tier';
 export type RestaurantFeatureKey =
   | 'bill_receipt_print'
   | 'bill_sync_to_fiscal'
+  | 'guest_order_stop_enabled'
   | 'kitchen_serve_to_table'
   | 'menu_dish_list_video_enabled'
   | 'menu_dish_video_enabled'
@@ -33,6 +34,7 @@ export type RestaurantFeatureDefinition = {
   labelKey:
     | 'billReceiptPrint'
     | 'billSyncToFiscal'
+    | 'guestOrderStop'
     | 'kitchenServeToTable'
     | 'menuDishListVideo'
     | 'menuDishVideo'
@@ -44,6 +46,7 @@ export type RestaurantFeatureDefinition = {
   descKey:
     | 'billReceiptPrintDesc'
     | 'billSyncToFiscalDesc'
+    | 'guestOrderStopDesc'
     | 'kitchenServeToTableDesc'
     | 'menuDishListVideoDesc'
     | 'menuDishVideoDesc'
@@ -147,6 +150,13 @@ export const RESTAURANT_FEATURE_DEFINITIONS: readonly RestaurantFeatureDefinitio
     defaultEnabled: false,
     labelKey: 'staffMenuDishSearch',
     descKey: 'staffMenuDishSearchDesc',
+  },
+  {
+    key: 'guest_order_stop_enabled',
+    moduleId: 'ordering',
+    defaultEnabled: false,
+    labelKey: 'guestOrderStop',
+    descKey: 'guestOrderStopDesc',
   },
 ] as const;
 

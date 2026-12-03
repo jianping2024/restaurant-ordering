@@ -38,6 +38,12 @@ import {
   ORDER_COOLDOWN_SECONDS_MIN,
 } from '@/lib/order-submit-cooldown-client';
 import { FEATURES_INTEGER_INPUT } from '@/components/dashboard/feature-settings-control-chrome';
+import { GuestOrderStopSettingsFields } from '@/components/dashboard/GuestOrderStopSettingsFields';
+import {
+  emptyGuestOrderStopConfig,
+  normalizeGuestOrderStopConfig,
+  type GuestOrderStopConfig,
+} from '@/lib/guest-order-stop';
 import { isSushiBuffetMode, type BuffetServiceMode } from '@mesa/shared';
 
 type Props = {
@@ -51,6 +57,7 @@ type Props = {
   initialOperationLogRetentionDays: number;
   initialKitchenReadyAfterMinutes: number;
   initialTakeawayVatRate: number;
+  initialGuestOrderStop?: GuestOrderStopConfig;
   initialSushiRoundOrderingEnabled: boolean;
   initialSushiPerPersonPerRoundCap: number;
   initialSushiRoundConfirmTimeoutSeconds: number;
@@ -68,6 +75,7 @@ export function FeatureFlagsManager({
   initialOperationLogRetentionDays,
   initialKitchenReadyAfterMinutes,
   initialTakeawayVatRate,
+  initialGuestOrderStop,
   initialSushiRoundOrderingEnabled,
   initialSushiPerPersonPerRoundCap,
   initialSushiRoundConfirmTimeoutSeconds,
@@ -90,6 +98,9 @@ export function FeatureFlagsManager({
     initialKitchenReadyAfterMinutes,
   );
   const [takeawayVatRate, setTakeawayVatRate] = useState(initialTakeawayVatRate);
+  const [guestOrderStop, setGuestOrderStop] = useState<GuestOrderStopConfig>(() =>
+    normalizeGuestOrderStopConfig(initialGuestOrderStop ?? emptyGuestOrderStopConfig()),
+  );
   const [sushiRoundOrderingEnabled, setSushiRoundOrderingEnabled] = useState(
     initialSushiRoundOrderingEnabled,
   );
@@ -135,6 +146,10 @@ export function FeatureFlagsManager({
           operationLogRetentionDays,
           kitchenReadyAfterMinutes,
           takeawayVatRate,
+          guestOrderStop: {
+            times: guestOrderStop.times,
+            afterCloseMinutes: guestOrderStop.afterCloseMinutes,
+          },
           ...(showSushiRoundSettings
             ? {
                 sushiRoundOrderingEnabled,
@@ -155,6 +170,7 @@ export function FeatureFlagsManager({
         operationLogRetentionDays?: number;
         kitchenReadyAfterMinutes?: number;
         takeawayVatRate?: number;
+        guestOrderStop?: { times?: string[]; afterCloseMinutes?: number };
         sushiRoundOrderingEnabled?: boolean;
         sushiPerPersonPerRoundCap?: number;
         sushiRoundConfirmTimeoutSeconds?: number;
@@ -173,6 +189,8 @@ export function FeatureFlagsManager({
           setError(t.operationLogRetentionDaysInvalid);
         } else if (json.error === 'invalid_takeaway_vat_rate') {
           setError(t.takeawayVatRateInvalid);
+        } else if (json.error === 'invalid_guest_order_stop') {
+          setError(t.guestOrderStopInvalid);
         } else if (json.error?.startsWith('invalid_sushi_')) setError(t.sushiRoundInvalid);
         else setError(t.saveFail);
         return;
@@ -187,6 +205,9 @@ export function FeatureFlagsManager({
         setKitchenReadyAfterMinutes(json.kitchenReadyAfterMinutes);
       }
       if (json.takeawayVatRate != null) setTakeawayVatRate(json.takeawayVatRate);
+      if (json.guestOrderStop) {
+        setGuestOrderStop(normalizeGuestOrderStopConfig(json.guestOrderStop));
+      }
       if (json.sushiRoundOrderingEnabled != null) {
         setSushiRoundOrderingEnabled(json.sushiRoundOrderingEnabled);
       }
@@ -312,6 +333,13 @@ export function FeatureFlagsManager({
                     </span>
                   </div>
                 </label>
+              ) : null}
+              {module.id === 'ordering' && flags.guest_order_stop_enabled ? (
+                <GuestOrderStopSettingsFields
+                  copy={t}
+                  value={guestOrderStop}
+                  onChange={setGuestOrderStop}
+                />
               ) : null}
             </div>
           </section>

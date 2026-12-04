@@ -82,7 +82,7 @@
 | 未开台 | 门禁关闭，提示需开台（`buffetRequired`） |
 | 会话 `billing` | 禁止点餐，提示去账单页 |
 | 餐厅 `suspended_at` | 维护页 |
-| 地理围栏超限 | 顾客点餐页不展示菜单（「请到店后再点餐」）；append / 寿司送厨仍拒绝 |
+| 地理围栏超限 | 菜单可自由浏览；堂食顾客点下单 / 寿司送厨时校验（外带桌与员工代点不拦），失败/超距弹出交互式引导弹窗（支持重试、开启步骤指引与切回自动复检；超距主文案「请到店后再点餐」）；append / 寿司送厨服务端复核 |
 | Demo | `isDemo` 跳过门禁 |
 
 ### 状态变化
@@ -150,7 +150,7 @@
 ### 正常流程
 
 1. `POST .../orders/append` 携带 `table_id`、购物车 items
-2. 校验：活跃会话 `open`、地理围栏、rate limit、`guestOrderingEnabled`
+2. 校验：活跃会话 `open`、地理围栏（仅堂食顾客流）、rate limit、`guestOrderingEnabled`
 3. `resolveAppendCartItems` 服务端解析价格、校验 `available`
 4. 合并入同会话已有订单或新建 `orders` 行；`deriveOrderStatusFromItems` 更新订单 status
 5. 触发出品联入队 `station_ticket`（`station-ticket-enqueue`）

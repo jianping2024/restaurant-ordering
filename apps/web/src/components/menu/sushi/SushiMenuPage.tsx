@@ -65,6 +65,7 @@ import {
   appendCartLinesFromCart,
   appendFailureNeedsSessionRefresh,
   executeMenuOrderSubmit,
+  geoFailureFromMenuOrderSubmitFailure,
   resolveAppendClientRequestId,
   type MenuOrderSubmitFailure,
 } from '@/lib/menu-order-submit';
@@ -75,10 +76,14 @@ import {
   dishNeedsOrderConfig,
 } from '@/lib/menu-dish-order-config';
 import {
+  clearWarmCustomerGeoSnapshot,
+  geoFailureFromAppendErrorCode,
   isCustomerGeoLocalDevHost,
+  prefetchCustomerGeoIfGranted,
   resolveCustomerGeoForOrder,
+  type CustomerGeoOrderFailureDetail,
 } from '@/lib/customer-geo-order';
-import { messageForCustomerGeoFailure } from '@/lib/customer-geo-menu-access';
+import { CustomerGeoPromptModal } from '@/components/menu/CustomerGeoPromptModal';
 import { guestOrderingEnabled } from '@/lib/guest-table-ordering';
 import {
   guestOrderGateFromCachedState,
@@ -215,8 +220,10 @@ export function SushiMenuPage({
   const [roundReviewOpen, setRoundReviewOpen] = useState(false);
   /** Ephemeral tip: paid qty from this submit (not the paid-sent list). */
   const [paidJustOrderedCount, setPaidJustOrderedCount] = useState(0);
-  /** Geo/send failure copy kept inside 核单 while it stays open. */
-  const [roundSendError, setRoundSendError] = useState<string | null>(null);
+  const [geoPrompt, setGeoPrompt] = useState<{
+    action: 'submit_cart' | 'send_round';
+    failure: CustomerGeoOrderFailureDetail;
+  } | null>(null);
   const [detailMenuItemId, setDetailMenuItemId] = useState<string | null>(null);
   const [draftChoicePicks, setDraftChoicePicks] = useState<Record<string, string>>({});
   const [draftToppingPicks, setDraftToppingPicks] = useState<
@@ -410,10 +417,19 @@ export function SushiMenuPage({
   const [initiatorConfirmOpen, setInitiatorConfirmOpen] = useState(false);
   const countdownActive = round.snapshot.round?.status === 'pending_confirm';
 
+  useEffect(() => {
+    if (isDemo) return;
+    void prefetchCustomerGeoIfGranted({
+      restaurant,
+      isWaiterFlow: false,
+      orderingChannel: 'dine_in',
+      isLocalDevHost: isCustomerGeoLocalDevHost(),
+    });
+  }, [isDemo, restaurant]);
+
   const closeRoundReview = useCallback(() => {
     setRoundReviewOpen(false);
     setPaidJustOrderedCount(0);
-    setRoundSendError(null);
   }, []);
 
   /** Sole open path for auto + footer「去送厨」(same sheet). */
@@ -422,7 +438,6 @@ export function SushiMenuPage({
     setOrderedOpen(false);
     setDetailMenuItemId(null);
     setInitiatorConfirmOpen(false);
-    setRoundSendError(null);
     const paid = Math.max(0, Math.floor(opts?.paidJustOrdered ?? 0));
     setPaidJustOrderedCount(paid);
     setRoundReviewOpen(true);
@@ -972,8 +987,12 @@ export function SushiMenuPage({
         );
         return;
       }
-      if (failure.kind === 'geo') {
-        showToast(messageForCustomerGeoFailure(lang, failure.reason), 'error');
+      const geoFailure = geoFailureFromMenuOrderSubmitFailure(failure);
+      if (geoFailure) {
+        if (failure.kind === 'append') {
+          clearWarmCustomerGeoSnapshot();
+        }
+        setGeoPrompt({ action: 'submit_cart', failure: geoFailure });
         return;
       }
       if (failure.kind === 'append') {
@@ -1001,11 +1020,7 @@ export function SushiMenuPage({
           showToast(t.billDisabledHint, 'info');
           return;
         }
-        if (failure.code === 'location_too_far') {
-          showToast(messageForCustomerGeoFailure(lang, 'too_far'), 'error');
-        } else if (failure.code === 'location_required') {
-          showToast(messageForCustomerGeoFailure(lang, 'permission_denied'), 'error');
-        } else if (failure.code === 'buffet_required') showToast(t.buffetRequired, 'info');
+        if (failure.code === 'buffet_required') showToast(t.buffetRequired, 'info');
         else if (
           failure.code === 'per_person_limit_exceeded' ||
           failure.code === 'limited_item_requires_headcount' ||
@@ -1199,6 +1214,7 @@ export function SushiMenuPage({
           resolveCustomerGeoForOrder({
             restaurant,
             isWaiterFlow: false,
+            orderingChannel: 'dine_in',
             isLocalDevHost: isCustomerGeoLocalDevHost(),
           }),
       });
@@ -1271,20 +1287,33 @@ export function SushiMenuPage({
       const geo = await resolveCustomerGeoForOrder({
         restaurant,
         isWaiterFlow: false,
+        orderingChannel: 'dine_in',
         isLocalDevHost: isCustomerGeoLocalDevHost(),
       });
       if (!geo.ok) {
         setInitiatorConfirmOpen(false);
-        setRoundSendError(messageForCustomerGeoFailure(lang, geo.reason));
-        setRoundReviewOpen(true);
+        setGeoPrompt({
+          action: 'send_round',
+          failure: {
+            reason: geo.reason,
+            distanceMeters: geo.distanceMeters,
+            maxRadiusMeters: geo.maxRadiusMeters,
+          },
+        });
         return;
       }
-      setRoundSendError(null);
       const result = await round.submitRequest({
         latitude: geo.latitude,
         longitude: geo.longitude,
       });
       if (!result.ok) {
+        const geoErr = geoFailureFromAppendErrorCode(result.error);
+        if (geoErr) {
+          clearWarmCustomerGeoSnapshot();
+          setInitiatorConfirmOpen(false);
+          setGeoPrompt({ action: 'send_round', failure: geoErr });
+          return;
+        }
         if (result.error === 'guest_order_stopped') {
           const stop = resolveGuestOrderStop({
             enabled: isRestaurantFeatureEnabled(
@@ -1724,7 +1753,6 @@ export function SushiMenuPage({
         tableQty={round.tableReviewQty}
         paidSentLines={roundPaidSentLines}
         guidance={sendGuidance}
-        sendError={roundSendError}
         lang={lang}
         canSend={canSendRound}
         sendBusy={roundBusy}
@@ -1779,6 +1807,20 @@ export function SushiMenuPage({
         cancelLabel={undefined}
         onConfirm={() => setRoundPeerNotifyOpen(false)}
         confirming={false}
+      />
+
+      <CustomerGeoPromptModal
+        open={!isDemo && geoPrompt != null}
+        failure={geoPrompt?.failure ?? null}
+        restaurant={restaurant}
+        orderingChannel="dine_in"
+        onClose={() => setGeoPrompt(null)}
+        onResolved={() => {
+          const action = geoPrompt?.action;
+          setGeoPrompt(null);
+          if (action === 'submit_cart') void submitCart();
+          else if (action === 'send_round') void handleConfirmSendRound();
+        }}
       />
 
       <CustomerOrderingIntroModal

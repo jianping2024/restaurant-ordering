@@ -40,9 +40,20 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
   locationPermissionDenied: string;
   locationCheckFailed: string;
   locationTooFar: string;
-  /** Shown while guest menu entry geo check is in flight (no menu yet). */
-  locationChecking: string;
-  locationBypassedLocal: string;
+  locationPromptModalTitle: string;
+  locationPromptRetryAction: string;
+  locationPromptRelocateAction: string;
+  locationPromptCancel: string;
+  locationPromptTooFarDetail: string;
+  locationPromptTooFarNoDetail: string;
+  locationPromptDeniedIntro: string;
+  locationPromptCheckFailedHint: string;
+  locationPromptAutoReturnHint: string;
+  locationPromptGuideIosSafari: string;
+  locationPromptGuideIosOther: string;
+  locationPromptGuideAndroidChrome: string;
+  locationPromptGuideWechat: string;
+  locationPromptGuideOther: string;
   printEnqueueNoStation: string;
   printEnqueueFailed: string;
   printEnqueueRateLimited: string;
@@ -157,10 +168,32 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     footerTotal: 'Total:',
     locationNotSupported: 'Este dispositivo nao suporta localizacao. Nao e possivel pedir aqui.',
     locationPermissionDenied: 'Permita o acesso a localizacao para pedir neste restaurante.',
-    locationCheckFailed: 'Nao foi possivel validar sua localizacao. Atualize a pagina e tente novamente.',
+    locationCheckFailed: 'Nao foi possivel obter a sua localizacao. Tente novamente.',
     locationTooFar: 'Volte ao restaurante para pedir.',
-    locationChecking: 'A confirmar se esta no restaurante…',
-    locationBypassedLocal: 'Ambiente local detectado: validacao de localizacao foi ignorada para testes.',
+    locationPromptModalTitle: 'Confirmar que esta no restaurante',
+    locationPromptRetryAction: 'Permitir localizacao e continuar',
+    locationPromptRelocateAction: 'Verificar localizacao novamente',
+    locationPromptCancel: 'Fechar',
+    locationPromptTooFarDetail:
+      'Distancia atual estimada: {distance} m (limite do restaurante: {radius} m). Se ja esta no restaurante, toque abaixo para verificar de novo.',
+    locationPromptTooFarNoDetail:
+      'Se ja esta no restaurante, toque abaixo para atualizar a sua localizacao.',
+    locationPromptDeniedIntro:
+      'Como o navegador guarda a recusa, atualizar a pagina nao volta a mostrar o aviso. Ative seguindo os passos abaixo — ao regressar, o pedido continua automaticamente:',
+    locationPromptCheckFailedHint:
+      'Confirme que os Servicos de Localizacao / GPS do telemovel estao ativos ou ligue-se ao Wi-Fi do restaurante e tente novamente.',
+    locationPromptAutoReturnHint:
+      'Depois de ativar nas definicoes, volte a esta pagina para validar e enviar o pedido automaticamente.',
+    locationPromptGuideIosSafari:
+      '1. Toque no icone a esquerda da barra de endereco (aA / icone de pagina)\n2. Entre em "Definicoes do website"\n3. Mude "Localizacao" para "Permitir" (se continuar bloqueado, ative em Definicoes do iPhone → Privacidade → Servicos de Localizacao → Sites do Safari)',
+    locationPromptGuideIosOther:
+      '1. Abra as Definicoes do iPhone → Privacidade e Seguranca → Servicos de Localizacao\n2. Permita a localizacao para este navegador\n3. Volte a esta pagina para continuar automaticamente',
+    locationPromptGuideAndroidChrome:
+      '1. Toque no icone a esquerda da barra de endereco\n2. Entre em "Permissoes" → "Localizacao"\n3. Ative a permissao e confirme que o GPS do telemovel esta ligado',
+    locationPromptGuideWechat:
+      '1. Toque em "..." no canto superior direito e escolha "Abrir no navegador"\n2. Ou ative a localizacao para a aplicacao nas definicoes do telemovel e volte aqui',
+    locationPromptGuideOther:
+      '1. Permita o acesso a localizacao nas definicoes do navegador (icone da barra de endereco) e do telemovel\n2. Volte a esta pagina ou toque abaixo para tentar de novo',
     printEnqueueNoStation:
       'Pedido guardado, mas nenhum talao de estacao: ligue uma estacao de impressao na categoria ou no prato (Menu nas definicoes).',
     printEnqueueFailed: 'Pedido guardado, mas o envio para impressao falhou. Verifique o assistente de impressao.',
@@ -267,10 +300,32 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     footerTotal: 'Total:',
     locationNotSupported: 'This device does not support location. Ordering is not available here.',
     locationPermissionDenied: 'Please allow location access to order at this restaurant.',
-    locationCheckFailed: 'Unable to verify your location. Refresh the page and try again.',
+    locationCheckFailed: 'Unable to get your location right now. Please try again.',
     locationTooFar: 'Please order when you are at the restaurant.',
-    locationChecking: 'Checking that you are at the restaurant…',
-    locationBypassedLocal: 'Local environment detected: location validation was skipped for testing.',
+    locationPromptModalTitle: 'Confirm you are at the restaurant',
+    locationPromptRetryAction: 'Allow location & continue',
+    locationPromptRelocateAction: 'Check location again',
+    locationPromptCancel: 'Close',
+    locationPromptTooFarDetail:
+      'Current distance is about {distance} m (allowed within {radius} m). If you are inside the restaurant, tap below to check again.',
+    locationPromptTooFarNoDetail:
+      'If you are inside the restaurant, tap below to refresh your location.',
+    locationPromptDeniedIntro:
+      'Browsers remember a denied decision, so refreshing will not prompt again. Enable location below — returning to this page continues automatically:',
+    locationPromptCheckFailedHint:
+      'Make sure Location Services / GPS is turned on for your phone, or connect to the restaurant Wi-Fi and try again.',
+    locationPromptAutoReturnHint:
+      'After turning location on in settings, switch back to this page to verify and submit automatically.',
+    locationPromptGuideIosSafari:
+      '1. Tap the icon on the left side of the address bar (aA / page settings)\n2. Tap "Website Settings"\n3. Set "Location" to "Allow" (also check iPhone Settings → Privacy & Security → Location Services → Safari Websites)',
+    locationPromptGuideIosOther:
+      '1. Open iPhone Settings → Privacy & Security → Location Services\n2. Enable location access for this browser\n3. Return to this page to continue automatically',
+    locationPromptGuideAndroidChrome:
+      '1. Tap the icon on the left side of the address bar\n2. Open "Permissions" → "Location"\n3. Turn location on and make sure your phone GPS toggle is enabled',
+    locationPromptGuideWechat:
+      '1. Tap "..." in the top-right corner and choose "Open in Browser"\n2. Or enable Location permission for this app in your phone settings and return here',
+    locationPromptGuideOther:
+      '1. Allow location access in your browser address bar settings and phone Location Services\n2. Switch back to this page or tap below to retry',
     printEnqueueNoStation:
       'Order saved, but no station ticket was queued. Assign a print station on the category or dish in Menu settings.',
     printEnqueueFailed: 'Order saved, but sending to the print queue failed. Check Print assistant.',
@@ -376,10 +431,32 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     footerTotal: '合计：',
     locationNotSupported: '当前设备不支持定位，无法点餐',
     locationPermissionDenied: '请允许定位权限后再点餐',
-    locationCheckFailed: '定位失败，请刷新页面后重试',
+    locationCheckFailed: '暂时无法获取当前位置，请重试',
     locationTooFar: '请到店后再点餐',
-    locationChecking: '正在确认是否在店内…',
-    locationBypassedLocal: '当前为本地环境，已跳过定位校验（仅用于调试）',
+    locationPromptModalTitle: '需要确认您在店内',
+    locationPromptRetryAction: '允许定位并继续下单',
+    locationPromptRelocateAction: '重新定位并下单',
+    locationPromptCancel: '关闭',
+    locationPromptTooFarDetail:
+      '当前距离门店约 {distance} 米，本店需在 {radius} 米范围内下单。如您已在店内，请点下方按钮重新定位。',
+    locationPromptTooFarNoDetail:
+      '如您已在店内，请点击下方按钮重新获取当前位置。',
+    locationPromptDeniedIntro:
+      '由于手机浏览器会记住拒绝选择，刷新不会再弹窗。请按下面步骤开启，切回本页会自动继续：',
+    locationPromptCheckFailedHint:
+      '请确认手机下拉栏里的「定位服务 / GPS」已打开，或连上店内 Wi-Fi 后点击重试。',
+    locationPromptAutoReturnHint:
+      '去设置打开定位后切回本页，会自动重新检测并提交订单。',
+    locationPromptGuideIosSafari:
+      '1. 点浏览器地址栏左侧的「大小 / 网站图标」\n2. 点「网站设置」\n3. 将「位置」改为「允许」（若仍不行，请检查手机「设置 → 隐私与安全性 → 定位服务 → Safari 网站」是否为「使用 App 期间」）',
+    locationPromptGuideIosOther:
+      '1. 打开手机「设置 → 隐私与安全性 → 定位服务」\n2. 找到当前使用的浏览器，开启定位权限\n3. 切回本页即可自动继续下单',
+    locationPromptGuideAndroidChrome:
+      '1. 点浏览器地址栏左侧的「锁 / 设置图标」\n2. 点「权限 → 位置信息」并开启\n3. 同时确认手机顶部下拉栏里的「位置信息 / GPS」总开关已打开',
+    locationPromptGuideWechat:
+      '1. 点右上角「…」选择「在默认浏览器中打开」\n2. 或在手机系统设置中开启微信定位权限后再回来点餐',
+    locationPromptGuideOther:
+      '1. 在浏览器地址栏图标中允许本站定位，并确认手机系统定位已开启\n2. 切回本页或点击下方按钮重试',
     printEnqueueNoStation:
       '订单已保存，但未打出品联：请在「菜单管理 → 出品档口」定义档口，并在分类或菜品上绑定。',
     printEnqueueFailed: '订单已保存，但送入打印队列失败，请检查打印助手与代理。',
@@ -486,11 +563,32 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     footerTotal: 'Total:',
     locationNotSupported: 'Este dispositivo no admite ubicación. No se puede pedir aquí.',
     locationPermissionDenied: 'Permite el acceso a la ubicación para pedir en este restaurante.',
-    locationCheckFailed: 'No se ha podido verificar tu ubicación. Actualiza la página e inténtalo de nuevo.',
+    locationCheckFailed: 'No se pudo obtener tu ubicación. Inténtalo de nuevo.',
     locationTooFar: 'Vuelve al restaurante para pedir.',
-    locationChecking: 'Comprobando si estás en el restaurante…',
-    locationBypassedLocal:
-      'Entorno local detectado: se ha omitido la validación de ubicación para pruebas.',
+    locationPromptModalTitle: 'Confirma que estás en el restaurante',
+    locationPromptRetryAction: 'Permitir ubicación y continuar',
+    locationPromptRelocateAction: 'Comprobar ubicación de nuevo',
+    locationPromptCancel: 'Cerrar',
+    locationPromptTooFarDetail:
+      'Tu distancia estimada es de {distance} m (límite del restaurante: {radius} m). Si ya estás dentro, pulsa abajo para comprobar de nuevo.',
+    locationPromptTooFarNoDetail:
+      'Si ya estás en el restaurante, pulsa abajo para actualizar tu ubicación.',
+    locationPromptDeniedIntro:
+      'El navegador recuerda el rechazo, así que recargar no volverá a pedir permiso. Actívalo abajo; al volver a esta página continuará automáticamente:',
+    locationPromptCheckFailedHint:
+      'Comprueba que el GPS / Ubicación del móvil esté activado o conéctate al Wi-Fi del restaurante e inténtalo de nuevo.',
+    locationPromptAutoReturnHint:
+      'Al activar la ubicación y volver a esta página, se comprobará y enviará el pedido automáticamente.',
+    locationPromptGuideIosSafari:
+      '1. Toca el icono a la izquierda de la barra de direcciones (aA / ajustes)\n2. Entra en "Ajustes del sitio web"\n3. Cambia "Ubicación" a "Permitir" (revisa también Ajustes del iPhone → Privacidad → Localización → Sitios web de Safari)',
+    locationPromptGuideIosOther:
+      '1. Abre Ajustes del iPhone → Privacidad y seguridad → Localización\n2. Permite el acceso a la ubicación para este navegador\n3. Vuelve a esta página para continuar automáticamente',
+    locationPromptGuideAndroidChrome:
+      '1. Toca el icono a la izquierda de la barra de direcciones\n2. Entra en "Permisos" → "Ubicación"\n3. Actívalo y verifica que el GPS del móvil esté encendido',
+    locationPromptGuideWechat:
+      '1. Toca "..." arriba a la derecha y elige "Abrir en el navegador"\n2. O activa la ubicación para la app en los ajustes del móvil y vuelve aquí',
+    locationPromptGuideOther:
+      '1. Permite la ubicación en los ajustes del navegador y del móvil\n2. Vuelve a esta página o pulsa abajo para reintentar',
     printEnqueueNoStation:
       'Pedido guardado, pero no se ha enviado ningún ticket de partida: asigna una impresora de partida a la categoría o al plato en Ajustes del menú.',
     printEnqueueFailed:
@@ -608,11 +706,32 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     locationPermissionDenied:
       'Autorisez l’accès à la localisation pour commander dans ce restaurant.',
     locationCheckFailed:
-      'Impossible de vérifier votre position. Actualisez la page et réessayez.',
+      'Impossible d’obtenir votre position. Veuillez réessayer.',
     locationTooFar: 'Venez au restaurant pour commander.',
-    locationChecking: 'Vérification de votre présence au restaurant…',
-    locationBypassedLocal:
-      'Environnement local détecté : la vérification de position a été ignorée pour les tests.',
+    locationPromptModalTitle: 'Confirmez votre présence au restaurant',
+    locationPromptRetryAction: 'Autoriser la position et continuer',
+    locationPromptRelocateAction: 'Vérifier la position',
+    locationPromptCancel: 'Fermer',
+    locationPromptTooFarDetail:
+      'Distance estimée : {distance} m (zone autorisée : {radius} m). Si vous êtes dans le restaurant, appuyez ci-dessous pour vérifier à nouveau.',
+    locationPromptTooFarNoDetail:
+      'Si vous êtes dans le restaurant, appuyez ci-dessous pour actualiser votre position.',
+    locationPromptDeniedIntro:
+      'Le navigateur mémorise le refus : recharger la page ne redemandera pas l’autorisation. Activez-la ci-dessous — au retour, la commande reprendra automatiquement :',
+    locationPromptCheckFailedHint:
+      'Vérifiez que la localisation / le GPS de votre téléphone est activé ou connectez-vous au Wi-Fi du restaurant et réessayez.',
+    locationPromptAutoReturnHint:
+      'Une fois la localisation activée, revenez sur cette page pour valider et envoyer automatiquement.',
+    locationPromptGuideIosSafari:
+      '1. Touchez l’icône à gauche de la barre d’adresse (aA / réglages)\n2. Touchez « Réglages du site web »\n3. Passez « Position » sur « Autoriser » (vérifiez aussi Réglages iPhone → Confidentialité → Service de localisation → Sites web Safari)',
+    locationPromptGuideIosOther:
+      '1. Ouvrez Réglages iPhone → Confidentialité → Service de localisation\n2. Autorisez la position pour ce navigateur\n3. Revenez sur cette page pour continuer automatiquement',
+    locationPromptGuideAndroidChrome:
+      '1. Touchez l’icône à gauche de la barre d’adresse\n2. Ouvrez « Autorisations » → « Position »\n3. Activez l’accès et vérifiez que le GPS du téléphone est allumé',
+    locationPromptGuideWechat:
+      '1. Touchez « ... » en haut à droite puis « Ouvrir dans le navigateur »\n2. Ou autorisez la localisation pour cette application dans les réglages du téléphone',
+    locationPromptGuideOther:
+      '1. Autorisez la localisation dans les réglages du navigateur et du téléphone\n2. Revenez sur cette page ou appuyez ci-dessous pour réessayer',
     printEnqueueNoStation:
       'Commande enregistrée, mais aucun bon de poste n’a été mis en file : associez un poste d’impression à la catégorie ou au plat dans les réglages du menu.',
     printEnqueueFailed:
@@ -729,11 +848,32 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     locationPermissionDenied:
       'Bitte Standortzugriff erlauben, um in diesem Restaurant zu bestellen.',
     locationCheckFailed:
-      'Ihr Standort konnte nicht geprüft werden. Bitte die Seite aktualisieren und erneut versuchen.',
+      'Ihr Standort konnte nicht ermittelt werden. Bitte versuchen Sie es erneut.',
     locationTooFar: 'Bitte bestellen Sie im Restaurant.',
-    locationChecking: 'Prüfung, ob Sie im Restaurant sind…',
-    locationBypassedLocal:
-      'Lokale Umgebung erkannt: Die Standortprüfung wurde zum Testen übersprungen.',
+    locationPromptModalTitle: 'Bestätigen Sie, dass Sie im Restaurant sind',
+    locationPromptRetryAction: 'Standort erlauben & fortfahren',
+    locationPromptRelocateAction: 'Standort erneut prüfen',
+    locationPromptCancel: 'Schließen',
+    locationPromptTooFarDetail:
+      'Geschätzte Entfernung: {distance} m (erlaubter Bereich: {radius} m). Wenn Sie bereits im Restaurant sind, tippen Sie unten auf Erneut prüfen.',
+    locationPromptTooFarNoDetail:
+      'Wenn Sie im Restaurant sind, tippen Sie unten, um Ihren Standort erneut abzurufen.',
+    locationPromptDeniedIntro:
+      'Der Browser merkt sich die Ablehnung, daher erscheint beim Neuladen kein Dialog. Aktivieren Sie den Standort unten — bei Rückkehr geht es automatisch weiter:',
+    locationPromptCheckFailedHint:
+      'Stellen Sie sicher, dass GPS / Standortdienste auf Ihrem Smartphone aktiviert sind, oder verbinden Sie sich mit dem Restaurant-WLAN.',
+    locationPromptAutoReturnHint:
+      'Nach dem Aktivieren in den Einstellungen einfach zu dieser Seite zurückkehren — die Prüfung startet automatisch.',
+    locationPromptGuideIosSafari:
+      '1. Tippen Sie links in der Adressleiste auf das Symbol (aA / Seiteneinstellungen)\n2. Öffnen Sie „Website-Einstellungen“\n3. Stellen Sie „Standort“ auf „Erlauben“ (prüfen Sie ggf. iPhone-Einstellungen → Datenschutz → Ortungsdienste → Safari-Websites)',
+    locationPromptGuideIosOther:
+      '1. Öffnen Sie iPhone-Einstellungen → Datenschutz & Sicherheit → Ortungsdienste\n2. Erlauben Sie den Standort für diesen Browser\n3. Kehren Sie zu dieser Seite zurück, um automatisch fortzufahren',
+    locationPromptGuideAndroidChrome:
+      '1. Tippen Sie links neben der Adressleiste auf das Symbol\n2. Öffnen Sie „Berechtigungen“ → „Standort“\n3. Aktivieren Sie den Zugriff und prüfen Sie, ob GPS am Telefon eingeschaltet ist',
+    locationPromptGuideWechat:
+      '1. Tippen Sie oben rechts auf „...“ und wählen Sie „Im Browser öffnen“\n2. Oder aktivieren Sie den Standort für diese App in den Telefoneinstellungen',
+    locationPromptGuideOther:
+      '1. Erlauben Sie den Standortzugriff im Browser (Symbol in der Adressleiste) und in den Telefoneinstellungen\n2. Kehren Sie zurück oder tippen Sie unten auf Erneut versuchen',
     printEnqueueNoStation:
       'Bestellung gespeichert, aber kein Stationsbon erstellt: Weisen Sie der Kategorie oder dem Gericht in den Menü-Einstellungen eine Druckstation zu.',
     printEnqueueFailed:

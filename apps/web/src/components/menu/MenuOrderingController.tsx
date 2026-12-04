@@ -75,14 +75,18 @@ import {
   appendFailureNeedsSessionRefresh,
   appendCartFingerprint,
   executeMenuOrderSubmit,
+  geoFailureFromMenuOrderSubmitFailure,
   resolveAppendClientRequestId,
   type MenuOrderSubmitFailure,
 } from '@/lib/menu-order-submit';
 import {
+  clearWarmCustomerGeoSnapshot,
   isCustomerGeoLocalDevHost,
+  prefetchCustomerGeoIfGranted,
   resolveCustomerGeoForOrder,
+  type CustomerGeoOrderFailureDetail,
 } from '@/lib/customer-geo-order';
-import { messageForCustomerGeoFailure } from '@/lib/customer-geo-menu-access';
+import { CustomerGeoPromptModal } from '@/components/menu/CustomerGeoPromptModal';
 import { guestOrderingEnabled } from '@/lib/guest-table-ordering';
 import {
   guestOrderGateFromCachedState,
@@ -264,6 +268,8 @@ export function MenuOrderingController({
   const [draftNotePresets, setDraftNotePresets] = useState<string[]>([]);
   const [draftConfigWarn, setDraftConfigWarn] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [geoPromptFailure, setGeoPromptFailure] =
+    useState<CustomerGeoOrderFailureDetail | null>(null);
   const [staffOverageDialog, setStaffOverageDialog] = useState<StaffOverageDialog | null>(null);
   const submittingRef = useRef(false);
   const pendingAppendIntentRef = useRef<{ clientRequestId: string; fingerprint: string } | null>(
@@ -359,6 +365,16 @@ export function MenuOrderingController({
       activeSession?.ordering_channel,
     ],
   );
+
+  useEffect(() => {
+    if (isDemo || staffAssisted) return;
+    void prefetchCustomerGeoIfGranted({
+      restaurant,
+      isWaiterFlow: false,
+      orderingChannel,
+      isLocalDevHost: isCustomerGeoLocalDevHost(),
+    });
+  }, [isDemo, orderingChannel, restaurant, staffAssisted]);
   const tableBuffetId = activeSession?.current_buffet_id ?? null;
   /** Sole priced catalog for this table — every list / cart / detail / limit read uses it. */
   const menuItems = useMemo(
@@ -812,8 +828,12 @@ export function MenuOrderingController({
         );
         return;
       }
-      if (failure.kind === 'geo') {
-        showToast(messageForCustomerGeoFailure(lang, failure.reason), 'error');
+      const geoFailure = geoFailureFromMenuOrderSubmitFailure(failure);
+      if (geoFailure) {
+        if (failure.kind === 'append') {
+          clearWarmCustomerGeoSnapshot();
+        }
+        setGeoPromptFailure(geoFailure);
         return;
       }
       if (failure.kind === 'append') {
@@ -841,11 +861,7 @@ export function MenuOrderingController({
           showToast(t.billDisabledHint, 'info');
           return;
         }
-        if (failure.code === 'location_too_far') {
-          showToast(messageForCustomerGeoFailure(lang, 'too_far'), 'error');
-        } else if (failure.code === 'location_required') {
-          showToast(messageForCustomerGeoFailure(lang, 'permission_denied'), 'error');
-        } else if (failure.code === 'buffet_required') showToast(t.buffetRequired, 'info');
+        if (failure.code === 'buffet_required') showToast(t.buffetRequired, 'info');
         else if (
           failure.code === 'per_person_limit_exceeded' ||
           failure.code === 'limited_item_requires_headcount' ||
@@ -972,6 +988,7 @@ export function MenuOrderingController({
           resolveCustomerGeoForOrder({
             restaurant,
             isWaiterFlow: waiterFlow,
+            orderingChannel,
             isLocalDevHost: isCustomerGeoLocalDevHost(),
           }),
       });
@@ -1418,6 +1435,18 @@ export function MenuOrderingController({
         cancelLabel={t.staffOverageCancel}
         onConfirm={handleStaffOverageConfirm}
         confirming={submitting}
+      />
+
+      <CustomerGeoPromptModal
+        open={!staffAssisted && !isDemo && geoPromptFailure != null}
+        failure={geoPromptFailure}
+        restaurant={restaurant}
+        orderingChannel={orderingChannel}
+        onClose={() => setGeoPromptFailure(null)}
+        onResolved={() => {
+          setGeoPromptFailure(null);
+          void performSubmit();
+        }}
       />
 
       <GuestOrderStopNoticeSheet

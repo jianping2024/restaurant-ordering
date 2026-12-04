@@ -37,8 +37,6 @@ type Props = {
   paidSentLines: RoundReviewPaidSentLine[];
   /** Same live guidance as the footer strip (unsent / countdown / failed). */
   guidance: SushiSendGuidance | null;
-  /** Geo / send failure shown inside the sheet (keep open). */
-  sendError: string | null;
   lang: Language;
   canSend: boolean;
   sendBusy: boolean;
@@ -72,7 +70,6 @@ export function SushiRoundReviewDrawer({
   tableQty,
   paidSentLines,
   guidance,
-  sendError,
   lang,
   canSend,
   sendBusy,
@@ -228,14 +225,6 @@ export function SushiRoundReviewDrawer({
             ))}
           </div>
         </section>
-      ) : null}
-      {sendError ? (
-        <div
-          role="alert"
-          className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800"
-        >
-          {sendError}
-        </div>
       ) : null}
     </CustomerMenuBottomSheet>
   );

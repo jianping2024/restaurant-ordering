@@ -34,6 +34,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     /** By-dish row: workbench portion total for this dish (between n/m and name). */
     portionBadge: string;
     waitMinutes: string;
+    preppedAt: string;
     expandGroup: string;
     collapseGroup: string;
     readyRailShow: string;
@@ -62,6 +63,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     /** Shared by group headers and the prep tray: distinct tables / longest wait / «已选 n/m» tally. */
     tableCount: string;
     longestWait: string;
+    latestPreppedAt: string;
     selectedOf: string;
     trayClear: string;
     trayRemoveDish: string;
@@ -109,6 +111,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     statusDone: KITCHEN_ITEM_STATUS_LABEL.zh.done,
     portionBadge: '共 {n} 份',
     waitMinutes: '等 {n} 分',
+    preppedAt: '备餐 {time}',
     expandGroup: '展开',
     collapseGroup: '收起',
     readyRailShow: '已备餐/已出餐 · {n}',
@@ -132,6 +135,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     trayEmpty: '从左侧勾选要备的菜',
     tableCount: '{n} 桌',
     longestWait: '最久 {n} 分',
+    latestPreppedAt: '最近备餐 {time}',
     selectedOf: '已选 {n}/{m}',
     trayClear: '清空',
     trayRemoveDish: '移出',
@@ -173,6 +177,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     statusDone: KITCHEN_ITEM_STATUS_LABEL.en.done,
     portionBadge: '{n} pcs',
     waitMinutes: '{n}m wait',
+    preppedAt: 'Prepped {time}',
     expandGroup: 'Expand',
     collapseGroup: 'Collapse',
     readyRailShow: 'Prepped / ready · {n}',
@@ -196,6 +201,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     trayEmpty: 'Select dishes on the left to prep',
     tableCount: 'Tables {n}',
     longestWait: 'Longest {n}m',
+    latestPreppedAt: 'Last prepped {time}',
     selectedOf: '{n}/{m} selected',
     trayClear: 'Clear',
     trayRemoveDish: 'Remove',
@@ -237,6 +243,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     statusDone: KITCHEN_ITEM_STATUS_LABEL.pt.done,
     portionBadge: '{n} un.',
     waitMinutes: '{n} min',
+    preppedAt: 'Prep. {time}',
     expandGroup: 'Expandir',
     collapseGroup: 'Recolher',
     readyRailShow: 'Preparado / pronto · {n}',
@@ -260,6 +267,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     trayEmpty: 'Selecione os pratos à esquerda',
     tableCount: 'Mesas {n}',
     longestWait: 'Máx. {n} min',
+    latestPreppedAt: 'Últ. prep. {time}',
     selectedOf: '{n}/{m} selecionados',
     trayClear: 'Limpar',
     trayRemoveDish: 'Remover',
@@ -301,6 +309,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     statusDone: KITCHEN_ITEM_STATUS_LABEL.es.done,
     portionBadge: '{n} uds',
     waitMinutes: '{n} min',
+    preppedAt: 'Prep. {time}',
     expandGroup: 'Expandir',
     collapseGroup: 'Cerrar',
     readyRailShow: 'Preparado / listo · {n}',
@@ -324,6 +333,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     trayEmpty: 'Seleccione platos a la izquierda',
     tableCount: 'Mesas {n}',
     longestWait: 'Máx. {n} min',
+    latestPreppedAt: 'Últ. prep. {time}',
     selectedOf: '{n}/{m} seleccionados',
     trayClear: 'Limpiar',
     trayRemoveDish: 'Quitar',
@@ -365,6 +375,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     statusDone: KITCHEN_ITEM_STATUS_LABEL.fr.done,
     portionBadge: '{n} pcs',
     waitMinutes: '{n} min',
+    preppedAt: 'Prép. {time}',
     expandGroup: 'Ouvrir',
     collapseGroup: 'Fermer',
     readyRailShow: 'Prepare / pret · {n}',
@@ -388,6 +399,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     trayEmpty: 'Sélectionnez les plats à gauche',
     tableCount: 'Tables {n}',
     longestWait: 'Max {n} min',
+    latestPreppedAt: 'Dern. prép. {time}',
     selectedOf: '{n}/{m} sélectionnés',
     trayClear: 'Vider',
     trayRemoveDish: 'Retirer',
@@ -429,6 +441,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     statusDone: KITCHEN_ITEM_STATUS_LABEL.de.done,
     portionBadge: '{n} Stk',
     waitMinutes: '{n} Min',
+    preppedAt: 'Vorb. {time}',
     expandGroup: 'Aufklappen',
     collapseGroup: 'Zuklappen',
     readyRailShow: 'Vorbereitet / fertig · {n}',
@@ -452,6 +465,7 @@ export const KITCHEN_SCREEN_TEXT: Record<
     trayEmpty: 'Gerichte links auswählen',
     tableCount: 'Tische {n}',
     longestWait: 'Max. {n} Min.',
+    latestPreppedAt: 'Zuletzt vorb. {time}',
     selectedOf: '{n}/{m} gewählt',
     trayClear: 'Leeren',
     trayRemoveDish: 'Entfernen',

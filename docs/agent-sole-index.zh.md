@@ -554,7 +554,7 @@ sole shell `NativeSelect` + `NativeSelectChevron` (`appearance-none` face + abso
 
 ### Dashboard list pagination
 
-sole Web footer is `ListPaginationBar` (icon first/prev/next/last + aria-labels; no visible prev/next text; no parallel pager in `TablesQrTable`); Ops sole `OpsListPagination` same four icons. MenuManager 菜品 tab：内存 `paginateList(visibleItems)` + 同脚；批量上下架/动图仍对筛选全集，拖排序用页偏移换绝对下标——禁止第二套页码或「仅本页」批量平行语义。
+sole Web footer is `ListPaginationBar` (icon first/prev/next/last + aria-labels; no visible prev/next text; no parallel pager in `TablesQrTable`); Ops sole `OpsListPagination` same four icons. MenuManager 菜品 tab 不分页，直接展示筛选排序后的全部 `visibleItems`（批量上下架/动图与拖拽排序均共用 `visibleItems`）。
 
 ### Value-analytics dish ranking
 

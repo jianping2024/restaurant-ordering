@@ -400,8 +400,8 @@ function KitchenBoardLineRow({
     readyAfterMinutes,
   });
   const rowInteractive = line.prepEligible || line.printEligible;
-  const stationLocked = prepBusy || printBusy || prepInFlight;
-  const canSwipePrep = line.prepEligible && !stationLocked;
+  const rowLocked = prepInFlight || (layout === 'ready' ? printBusy : prepBusy);
+  const canSwipePrep = line.prepEligible && !prepBusy && !prepInFlight;
 
   /** Primary truncates alone; note is sole second line via `KitchenLineNote` (never inline ·). */
   let title: ReactNode;
@@ -448,7 +448,7 @@ function KitchenBoardLineRow({
       maxSwipe={KITCHEN_SWIPE_MAX}
       swipeStartThreshold={KITCHEN_SWIPE_START_PX}
       scrollStartThreshold={KITCHEN_SCROLL_START_PX}
-      onClick={rowInteractive && !stationLocked ? onToggle : undefined}
+      onClick={rowInteractive && !rowLocked ? onToggle : undefined}
       className="border-b border-brand-border/50"
     >
       <div
@@ -464,7 +464,7 @@ function KitchenBoardLineRow({
             type="checkbox"
             className="h-6 w-6"
             checked={checked}
-            disabled={!rowInteractive || stationLocked}
+            disabled={!rowInteractive || rowLocked}
             onChange={onToggle}
             onClick={(e) => e.stopPropagation()}
             aria-label={line.displayName}
@@ -677,7 +677,7 @@ export function KitchenStationPane({
   };
 
   const handleSwipePrep = (line: KitchenBoardLine) => {
-    if (!line.prepEligible || prepLocked || printBusy) return;
+    if (!line.prepEligible || prepLocked) return;
     void onRunPrep([line], 'swipe');
   };
 
@@ -762,7 +762,7 @@ export function KitchenStationPane({
                     <KitchenGroupHeader
                       open={open}
                       frac={frac}
-                      selectDisabled={frac.total === 0 || prepLocked || printBusy}
+                      selectDisabled={frac.total === 0 || printBusy}
                       title={formatKitchenTableTitle(t, group.tableDisplay)}
                       countLabel={t.dishCount.replace('{n}', String(summary.dishCount))}
                       summary={summary}
@@ -813,7 +813,7 @@ export function KitchenStationPane({
                         <KitchenGroupHeader
                           open={open}
                           frac={frac}
-                          selectDisabled={frac.total === 0 || prepLocked || printBusy}
+                          selectDisabled={frac.total === 0 || prepLocked}
                           title={formatKitchenTableTitle(t, group.tableDisplay)}
                           countLabel={t.dishCount.replace('{n}', String(summary.dishCount))}
                           summary={summary}
@@ -838,7 +838,7 @@ export function KitchenStationPane({
                         <KitchenGroupHeader
                           open={open}
                           frac={frac}
-                          selectDisabled={frac.total === 0 || prepLocked || printBusy}
+                          selectDisabled={frac.total === 0 || prepLocked}
                           title={dish.name}
                           countLabel={t.tableCount.replace('{n}', String(summary.tableCount))}
                           summary={summary}
@@ -911,12 +911,16 @@ export function KitchenStationPane({
             variant="outline"
             size="sm"
             className={STATION_FOOTER_BTN}
-            disabled={selectedPrintCount === 0 || printBusy || prepLocked}
+            disabled={selectedPrintCount === 0 || printBusy}
             loading={printBusy}
             title={t.selectPrintLines}
             onClick={() => void handlePrint()}
           >
-            {printBusy ? t.printBusy : t.print}
+            {printBusy
+              ? t.printBusy
+              : selectedPrintCount > 0
+                ? `${t.print} · ${selectedPrintCount}`
+                : t.print}
           </Button>
         ) : null}
       </footer>

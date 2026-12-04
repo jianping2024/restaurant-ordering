@@ -1,18 +1,24 @@
 import { NextResponse } from 'next/server';
-import { applyKitchenPrep, parseKitchenLineSelections } from '@/lib/kitchen-prep-serve';
-import { loadStaffAuditActor } from '@/lib/audit';
+import {
+  applyKitchenPrep,
+  formatKitchenServerTimingHeader,
+  parseKitchenLineSelections,
+} from '@/lib/kitchen-prep-serve';
 import { staffAuthFromRequest } from '@/lib/staff-api-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export const runtime = 'nodejs';
 
 export async function POST(req: Request, { params }: { params: { slug: string } }) {
+  const tStart = performance.now();
   const slug = params.slug;
   if (!slug) {
     return NextResponse.json({ error: 'missing_slug' }, { status: 400 });
   }
 
+  const tAuthStart = performance.now();
   const ctx = await staffAuthFromRequest(req, slug, 'orders.kitchen_update');
+  const authMs = performance.now() - tAuthStart;
   if (!ctx) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
@@ -45,31 +51,16 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     return NextResponse.json({ error: 'server_misconfigured' }, { status: 503 });
   }
 
-  const { data: restaurant, error: rErr } = await admin
-    .from('restaurants')
-    .select('id, print_locale, print_agent_config')
-    .eq('id', ctx.restaurant_id)
-    .maybeSingle();
-
-  if (rErr || !restaurant) {
-    return NextResponse.json({ error: 'restaurant_not_found' }, { status: 404 });
-  }
-
-  const actor = await loadStaffAuditActor(admin, {
-    restaurantId: ctx.restaurant_id,
-    userId: ctx.user_id,
-    role: ctx.role,
-  });
   const result = await applyKitchenPrep({
     admin,
-    restaurant: {
-      id: restaurant.id as string,
-      print_locale: (restaurant.print_locale as string | null) ?? null,
-      print_agent_config: restaurant.print_agent_config,
-    },
+    restaurantId: ctx.restaurant_id,
     printStationId,
     selections,
-    actor,
+    actor: {
+      userId: ctx.user_id,
+      role: ctx.role,
+      fallbackEmail: ctx.user_email,
+    },
   });
 
   if (!result.ok) {
@@ -79,9 +70,19 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     );
   }
 
-  return NextResponse.json({
-    ok: true,
-    printed_tables: result.printed_tables,
-    ...(result.errors ? { errors: result.errors } : {}),
+  const serverTiming = formatKitchenServerTimingHeader({
+    authMs,
+    queryMs: result.timings.queryMs,
+    enqueueMs: result.timings.enqueueMs,
+    totalMs: performance.now() - tStart,
   });
+
+  return NextResponse.json(
+    {
+      ok: true,
+      printed_tables: result.printed_tables,
+      ...(result.errors ? { errors: result.errors } : {}),
+    },
+    { headers: { 'Server-Timing': serverTiming } },
+  );
 }

@@ -99,6 +99,26 @@ export async function insertStationTicketJob(
   return { ok: false, message: error.message };
 }
 
+/**
+ * Batch station_ticket insert for fresh `prep:*` batches (one slip per table, unique batch_id).
+ */
+export async function insertStationTicketJobsBatch(
+  admin: SupabaseClient,
+  restaurantId: string,
+  payloads: StationTicketJobPayload[],
+): Promise<{ ok: true; inserted: number } | { ok: false; message: string }> {
+  if (payloads.length === 0) return { ok: true, inserted: 0 };
+  const rows = payloads.map((payload) => ({
+    restaurant_id: restaurantId,
+    type: 'station_ticket',
+    payload,
+    status: 'pending',
+  }));
+  const { error } = await admin.from('print_jobs').insert(rows);
+  if (!error) return { ok: true, inserted: rows.length };
+  return { ok: false, message: error.message };
+}
+
 export type RestaurantEnqueueRow = {
   id: string;
   name?: string | null;
@@ -114,52 +134,115 @@ type OrderRowForGuestCount = {
   updated_at: string;
 };
 
-export async function resolveGuestCountForStationTicket(
+type GuestCountOrderInput = {
+  status: string;
+  items: OrderItem[] | null;
+  session_id: string | null;
+  table_id: string;
+  created_at: string;
+  updated_at: string;
+};
+
+/**
+ * Resolve buffet guest count for a batch of station-ticket orders.
+ * Orders that already carry `buffet_base` resolve in memory (0 DB queries);
+ * remaining orders share one batched `table_sessions` + `orders` lookup.
+ */
+export async function resolveGuestCountsForStationTickets(
   admin: SupabaseClient,
   restaurantId: string,
-  order: {
-    status: string;
-    items: OrderItem[] | null;
-    session_id: string | null;
-    table_id: string;
-    created_at: string;
-    updated_at: string;
-  },
-): Promise<number> {
-  const items = (order.items || []) as OrderItem[];
-  const currentRow: OrderRowForGuestCount = {
-    status: order.status as 'pending' | 'cooking' | 'done',
-    items,
-    created_at: order.created_at,
-    updated_at: order.updated_at,
-  };
-  const fromCurrent = guestCountFromTableOrders([currentRow]);
-  if (fromCurrent > 0) return fromCurrent;
+  orders: GuestCountOrderInput[],
+): Promise<number[]> {
+  const counts = orders.map((order) =>
+    guestCountFromTableOrders([
+      {
+        status: order.status as 'pending' | 'cooking' | 'done',
+        items: (order.items || []) as OrderItem[],
+        created_at: order.created_at,
+        updated_at: order.updated_at,
+      },
+    ]),
+  );
 
-  let sessionId = order.session_id;
-  if (!sessionId) {
-    const { data: activeSession } = await admin
-      .from('table_sessions')
-      .select('id')
-      .eq('restaurant_id', restaurantId)
-      .eq('table_id', order.table_id)
-      .in('status', ['open', 'billing'])
-      .maybeSingle();
-    sessionId = (activeSession?.id as string | undefined) ?? null;
+  const needIndices: number[] = [];
+  for (let i = 0; i < counts.length; i += 1) {
+    if (counts[i]! <= 0) needIndices.push(i);
   }
-  if (!sessionId) return 0;
+  if (needIndices.length === 0) return counts;
+
+  const missingSessionTableIds = Array.from(
+    new Set(
+      needIndices
+        .filter((i) => !orders[i]!.session_id)
+        .map((i) => orders[i]!.table_id)
+        .filter(Boolean),
+    ),
+  );
+
+  const activeSessionByTable = new Map<string, string>();
+  if (missingSessionTableIds.length > 0) {
+    const { data: activeSessions } = await admin
+      .from('table_sessions')
+      .select('id, table_id')
+      .eq('restaurant_id', restaurantId)
+      .in('table_id', missingSessionTableIds)
+      .in('status', ['open', 'billing']);
+
+    for (const s of activeSessions || []) {
+      const tableId = s.table_id as string | undefined;
+      const sessionId = s.id as string | undefined;
+      if (tableId && sessionId && !activeSessionByTable.has(tableId)) {
+        activeSessionByTable.set(tableId, sessionId);
+      }
+    }
+  }
+
+  const sessionIdByIndex = new Map<number, string>();
+  const uniqueSessionIds = new Set<string>();
+  for (const i of needIndices) {
+    const order = orders[i]!;
+    const sid = order.session_id || activeSessionByTable.get(order.table_id) || null;
+    if (sid) {
+      sessionIdByIndex.set(i, sid);
+      uniqueSessionIds.add(sid);
+    }
+  }
+  if (uniqueSessionIds.size === 0) return counts;
 
   const { data: sessionOrderRows, error } = await admin
     .from('orders')
-    .select('status, items, created_at, updated_at')
+    .select('session_id, status, items, created_at, updated_at')
     .eq('restaurant_id', restaurantId)
-    .eq('session_id', sessionId);
+    .in('session_id', Array.from(uniqueSessionIds));
 
   if (error) {
     throw new Error(error.message);
   }
 
-  return guestCountFromTableOrders((sessionOrderRows || []) as OrderRowForGuestCount[]);
+  const rowsBySession = new Map<string, OrderRowForGuestCount[]>();
+  for (const row of sessionOrderRows || []) {
+    const sid = row.session_id as string | null;
+    if (!sid) continue;
+    const list = rowsBySession.get(sid) || [];
+    list.push({
+      status: row.status as 'pending' | 'cooking' | 'done',
+      items: (row.items || []) as OrderItem[],
+      created_at: row.created_at as string,
+      updated_at: row.updated_at as string,
+    });
+    rowsBySession.set(sid, list);
+  }
+
+  for (const i of needIndices) {
+    const sid = sessionIdByIndex.get(i);
+    if (!sid) continue;
+    const rows = rowsBySession.get(sid);
+    if (rows && rows.length > 0) {
+      counts[i] = guestCountFromTableOrders(rows);
+    }
+  }
+
+  return counts;
 }
 
 export async function resolvePrintAgentConfig(
@@ -248,21 +331,23 @@ export async function enqueueStationTicketsForOrder(params: {
   let guestCount: number;
 
   try {
-    const [menuResult, categories, guestCountResult] = await Promise.all([
+    const [menuResult, categories, [guestCountResult]] = await Promise.all([
       admin
         .from('menu_items')
         .select('id, category_id, print_station_ids, item_code')
         .eq('restaurant_id', restaurantId)
         .in('id', menuIds),
       loadMenuCategoriesForEnqueue(restaurantId),
-      resolveGuestCountForStationTicket(admin, restaurantId, {
-        status: order.status as string,
-        items,
-        session_id: order.session_id as string | null,
-        table_id: order.table_id as string,
-        created_at: order.created_at as string,
-        updated_at: order.updated_at as string,
-      }),
+      resolveGuestCountsForStationTickets(admin, restaurantId, [
+        {
+          status: order.status as string,
+          items,
+          session_id: order.session_id as string | null,
+          table_id: order.table_id as string,
+          created_at: order.created_at as string,
+          updated_at: order.updated_at as string,
+        },
+      ]),
     ]);
 
     if (menuResult.error) {

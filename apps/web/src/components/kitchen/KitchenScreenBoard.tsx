@@ -215,7 +215,7 @@ function KitchenScreenBoardInner({
   const [readyAfterMinutes, setReadyAfterMinutes] = useState(initialReadyAfterMinutes);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [maximizedStationId, setMaximizedStationId] = useState<string | null>(null);
-  const [printBusyStationId, setPrintBusyStationId] = useState<string | null>(null);
+  const [printBusyStationIds, setPrintBusyStationIds] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const supabase = useMemo(() => createClient(), []);
@@ -467,11 +467,12 @@ function KitchenScreenBoardInner({
     selections: Array<{ order_id: string; item_index: number }>,
   ): Promise<boolean> => {
     setError(null);
-    setPrintBusyStationId(printStationId);
+    setPrintBusyStationIds((prev) => new Set(prev).add(printStationId));
     try {
       if (isDemo) {
         return true;
       }
+      const signal = kitchenPrepRequestSignal();
       const res = await fetch(
         `/api/restaurants/${encodeURIComponent(restaurant.slug)}/staff/kitchen/print`,
         {
@@ -479,6 +480,7 @@ function KitchenScreenBoardInner({
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ print_station_id: printStationId, selections }),
+          signal,
         },
       );
       if (!res.ok) {
@@ -487,15 +489,22 @@ function KitchenScreenBoardInner({
           return false;
         }
         setError(t.printFailed);
-        if (res.status === 409) await refreshKitchenBoard();
+        if (res.status === 409) await refreshKitchenBoard({ signal });
         return false;
       }
       return true;
-    } catch {
+    } catch (err) {
+      if (isKitchenPrepRequestTimeout(err)) {
+        console.warn('[kitchen-screen] print request timed out');
+      }
       setError(t.printFailed);
       return false;
     } finally {
-      setPrintBusyStationId(null);
+      setPrintBusyStationIds((prev) => {
+        const next = new Set(prev);
+        next.delete(printStationId);
+        return next;
+      });
     }
   };
 
@@ -529,7 +538,7 @@ function KitchenScreenBoardInner({
         onBottomRailOpenChange={(open) => prepTrays.setRailOpen(stationId, open)}
         onOpenDishDetail={openDishDetail}
         onPrint={(selections) => postPrint(stationId, selections)}
-        printBusy={printBusyStationId === stationId}
+        printBusy={printBusyStationIds.has(stationId)}
       />
     );
   };

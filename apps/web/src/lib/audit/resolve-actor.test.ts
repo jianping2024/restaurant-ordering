@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { resolveStaffOperatorDisplayName } from '@/lib/audit/resolve-actor';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  loadStaffAuditActor,
+  resolveStaffOperatorDisplayName,
+  usernameFromEmail,
+} from '@/lib/audit/resolve-actor';
 
 describe('resolveStaffOperatorDisplayName', () => {
   it('prefers display_name over login_name', () => {
@@ -41,5 +46,45 @@ describe('resolveStaffOperatorDisplayName', () => {
       }),
       '',
     );
+  });
+});
+
+describe('loadStaffAuditActor', () => {
+  it('uses fallbackEmail without calling auth.admin.getUserById when no staff row exists', async () => {
+    let getUserByIdCalls = 0;
+    const admin = {
+      from() {
+        return {
+          select() {
+            return this;
+          },
+          eq() {
+            return this;
+          },
+          async maybeSingle() {
+            return { data: null, error: null };
+          },
+        };
+      },
+      auth: {
+        admin: {
+          async getUserById() {
+            getUserByIdCalls += 1;
+            return { data: { user: { email: 'never@example.com' } } };
+          },
+        },
+      },
+    } as unknown as SupabaseClient;
+
+    const actor = await loadStaffAuditActor(admin, {
+      restaurantId: 'rest-1',
+      userId: 'user-1',
+      role: 'owner',
+      fallbackEmail: 'luckytea@gmail.com',
+    });
+
+    assert.equal(getUserByIdCalls, 0);
+    assert.deepEqual(actor, { kind: 'owner', userId: 'user-1', displayName: 'luckytea' });
+    assert.equal(usernameFromEmail('luckytea@gmail.com'), 'luckytea');
   });
 });

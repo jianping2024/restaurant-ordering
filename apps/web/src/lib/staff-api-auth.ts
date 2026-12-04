@@ -15,6 +15,7 @@ export type StaffAuthContext = {
   restaurant_id: string;
   slug: string;
   user_id: string;
+  user_email: string | null;
   as_owner: boolean;
   role_id: string | null;
   role_name: string;
@@ -37,6 +38,7 @@ export function staffAuthErrorStatus(error: StaffAuthLoadError): number {
 function staffAuthContextFromPrincipal(
   access: RestaurantPrincipal,
   slug: string,
+  userEmail: string | null,
 ): StaffAuthContext {
   const { principal } = access;
   const isOwner = principal.kind === 'owner';
@@ -44,6 +46,7 @@ function staffAuthContextFromPrincipal(
     restaurant_id: principal.restaurantId,
     slug,
     user_id: principal.userId,
+    user_email: userEmail,
     as_owner: isOwner,
     role_id: isOwner ? null : principal.roleId,
     role_name: isOwner ? 'owner' : principal.roleName,
@@ -60,25 +63,21 @@ function staffAuthContextFromPrincipal(
  * Callers must check `can(ctx.capabilities, permission)`.
  */
 export async function staffSessionForSlug(slug: string): Promise<StaffAuthContext | null> {
-  const auth = await loadAuthUserWithAdmin();
-  if (!auth) return null;
   let admin;
   try {
     admin = createAdminClient();
   } catch {
     return null;
   }
-  let restaurant;
-  try {
-    restaurant = await loadRestaurantRefBySlug(admin, slug);
-  } catch {
-    return null;
-  }
-  if (!restaurant) return null;
+  const [auth, restaurant] = await Promise.all([
+    loadAuthUserWithAdmin(),
+    loadRestaurantRefBySlug(admin, slug).catch(() => null),
+  ]);
+  if (!auth || !restaurant) return null;
 
   const access = await loadPrincipalForRestaurant(auth.user.id, restaurant.id);
   if (!access || isRestaurantSuspended(access.restaurant.suspended_at)) return null;
-  return staffAuthContextFromPrincipal(access, restaurant.slug);
+  return staffAuthContextFromPrincipal(access, restaurant.slug, auth.user.email);
 }
 
 export async function staffSessionForRestaurant(target: {

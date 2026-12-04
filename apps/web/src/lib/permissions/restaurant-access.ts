@@ -8,6 +8,7 @@ import { reconcileRestaurantLicense } from '@/lib/license-materialize';
 import { loadAuthUserWithAdmin } from '@/lib/staff-access';
 import {
   loadOwnerRestaurantForUser,
+  loadStaffMembership,
   loadStaffMembershipsForUser,
   resolvePrincipalForRestaurantWith,
 } from '@/lib/staff-gate-db';
@@ -124,12 +125,19 @@ export const listAuthorizedRestaurantIdsWithPermission = cache(
  * staff refused (plan §6.2).
  */
 export const loadPrincipalForRestaurant = cache(
-  async (userId: string, restaurantId: string): Promise<AuthorizedRestaurantPrincipal | null> =>
-    resolvePrincipalForRestaurantWith(createAdminClient(), {
+  async (userId: string, restaurantId: string): Promise<AuthorizedRestaurantPrincipal | null> => {
+    const admin = createAdminClient();
+    const [owned, membership] = await Promise.all([
+      loadOwnedRestaurant(userId),
+      loadStaffMembership(admin, userId, restaurantId),
+    ]);
+    return resolvePrincipalForRestaurantWith(admin, {
       userId,
       restaurantId,
-      owned: await loadOwnedRestaurant(userId),
-    }),
+      owned,
+      membership,
+    });
+  },
 );
 
 /**

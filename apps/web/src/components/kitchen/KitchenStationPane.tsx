@@ -288,10 +288,10 @@ const VERTICAL_ONLY_SCROLL =
 const STATION_FOOTER_BTN = 'min-h-9 px-4 text-lg';
 
 /**
- * Sole expanded bottom-rail panel chrome (recessive cool slate vs workbench paper).
- * Do not reuse workbench `bg-brand-card` row fill here — that is what made zones look continuous.
+ * Sole expanded ready-rail panel chrome (recessive cool slate vs workbench paper).
+ * Fills the full station pane body between header and footer while open; do not reuse workbench `bg-brand-card` row fill here.
  */
-const KITCHEN_READY_RAIL_PANEL_CLASS = `max-h-64 border-t-[3px] border-slate-400 bg-slate-200/90 ${VERTICAL_ONLY_SCROLL}`;
+const KITCHEN_READY_RAIL_PANEL_CLASS = `flex-1 bg-slate-200/90 ${VERTICAL_ONLY_SCROLL}`;
 const KITCHEN_READY_RAIL_HEADER_CLASS =
   'sticky top-0 z-[2] flex items-center gap-2 border-b border-slate-400/70 bg-slate-300/95 px-3 py-2 text-lg font-semibold text-slate-700 backdrop-blur-sm';
 
@@ -541,7 +541,7 @@ export function KitchenStationPane({
 
   const { workbench, bottomRail } = useMemo(() => partitionStationLines(allLines), [allLines]);
   const byTable = useMemo(() => groupLinesByTable(workbench), [workbench]);
-  /** Same helper + order as workbench by-table (Map insertion = first line order). */
+  /** Bottom rail is sorted newest-prepped first, so insertion order places latest-prepped tables on top. */
   const readyByTable = useMemo(() => groupLinesByTable(bottomRail), [bottomRail]);
   const byDish = useMemo(() => aggregateLinesByDish(workbench), [workbench]);
   const bottomRailQty = useMemo(() => sumLineQty(bottomRail), [bottomRail]);
@@ -706,185 +706,186 @@ export function KitchenStationPane({
         ) : null}
       </header>
 
-      <div className="mesa-kitchen-pane-host">
-      <div className="mesa-kitchen-pane-split" data-tray-shared={showTray ? undefined : ''}>
-      <div className="mesa-kitchen-pane-list flex flex-col">
-        <div className="shrink-0 border-b border-brand-border/70 px-3 py-2">
-          <div className="flex w-fit overflow-hidden rounded-lg border border-brand-border text-lg">
-            <button
-              type="button"
-              className={`px-3 py-1.5 ${view === 'table' ? 'bg-brand-gold/20 font-medium text-brand-text' : 'text-brand-text-muted'}`}
-              onClick={() => setView('table')}
-            >
-              {t.viewByTable}
-            </button>
-            <button
-              type="button"
-              className={`border-l border-brand-border px-3 py-1.5 ${view === 'dish' ? 'bg-brand-gold/20 font-medium text-brand-text' : 'text-brand-text-muted'}`}
-              onClick={() => setView('dish')}
-            >
-              {t.viewByDish}
-            </button>
-          </div>
-        </div>
-        <div className={`min-h-0 flex-1 ${VERTICAL_ONLY_SCROLL}`}>
-        {workbench.length === 0 ? (
-          <p className="py-16 text-center text-2xl text-brand-text-muted">{t.noLines}</p>
-        ) : view === 'table' ? (
-          byTable.map((group) => {
-            const open = !collapsedTables.has(group.tableId);
-            const frac = groupSelectionFrac(group.lines, selected);
-            const summary = summarizeKitchenGroup(group.lines, nowMs);
-            return (
-              <div key={group.tableId}>
-                <KitchenGroupHeader
-                  open={open}
-                  frac={frac}
-                  selectDisabled={frac.total === 0 || prepLocked || printBusy}
-                  title={formatKitchenTableTitle(t, group.tableDisplay)}
-                  countLabel={t.dishCount.replace('{n}', String(summary.dishCount))}
-                  summary={summary}
-                  t={t}
-                  onToggleOpen={() => toggleTableCollapsed(group.tableId)}
-                  onToggleSelect={() => toggleGroupSelect(group.lines)}
-                />
-                {open ? group.lines.map((line) => renderLine(line, 'workbench-table')) : null}
-              </div>
-            );
-          })
-        ) : (
-          byDish.map((dish) => {
-            const open = expandedDish === dish.menuItemId;
-            const seedLine = dish.lines[0];
-            const frac = groupSelectionFrac(dish.lines, selected);
-            const summary = summarizeKitchenGroup(dish.lines, nowMs);
-            const thumb = thumbForLine(seedLine);
-            return (
-              <div key={dish.menuItemId}>
-                <KitchenGroupHeader
-                  open={open}
-                  frac={frac}
-                  selectDisabled={frac.total === 0 || prepLocked || printBusy}
-                  title={dish.name}
-                  countLabel={t.tableCount.replace('{n}', String(summary.tableCount))}
-                  summary={summary}
-                  thumb={
-                    <KitchenDishThumbButton
-                      imageUrl={thumb.imageUrl}
-                      listImageUrl={thumb.listImageUrl}
-                      emoji={thumb.emoji}
-                      ariaLabel={t.dishThumbOpenDetail}
-                      onOpen={() => onOpenDishDetail(dish.menuItemId, seedLine.item)}
-                    />
-                  }
-                  t={t}
-                  onToggleOpen={() =>
-                    setExpandedDish((prev) => (prev === dish.menuItemId ? null : dish.menuItemId))
-                  }
-                  onToggleSelect={() => toggleGroupSelect(dish.lines)}
-                />
-                {open ? dish.lines.map((line) => renderLine(line, 'workbench-dish-l2')) : null}
-              </div>
-            );
-          })
-        )}
-        </div>
-      </div>
-      {showTray ? (
+      {bottomRailOpen ? (
         <div
-          className="mesa-kitchen-pane-tray border-brand-border"
-          data-empty={trayCards.length === 0 ? '' : undefined}
+          className={KITCHEN_READY_RAIL_PANEL_CLASS}
+          role="region"
+          aria-label={t.readyRailZoneTitle}
         >
-          <KitchenPrepTray
-            sections={[{ stationId: '', title: null, cards: trayCards }]}
-            t={t}
-            prepLocked={prepLocked}
-            thumbFor={(card: PrepTrayCard) => thumbForLine(card.seedLine)}
-            onOpenDetail={(card: PrepTrayCard) =>
-              onOpenDishDetail(card.menuItemId, card.seedLine.item)
-            }
-            onToggleChip={(key) => onTrayChange((prev) => toggleTrayChip(key, prev))}
-            onSetCard={(keys, on) => onTrayChange((prev) => setTrayKeysSelected(keys, on, prev))}
-            onRemoveKeys={(keys) => onTrayChange((prev) => removeTrayKeys(keys, prev))}
-            onPrep={handlePrep}
-          />
+          {bottomRail.length === 0 ? (
+            <p className="px-3 py-16 text-center text-2xl text-slate-500">{t.readyRailEmpty}</p>
+          ) : (
+            <>
+              <div className={KITCHEN_READY_RAIL_HEADER_CLASS}>
+                <span className="min-w-0 flex-1 truncate">{t.readyRailZoneTitle}</span>
+                <span className="shrink-0 text-base font-medium tabular-nums text-slate-500">
+                  {t.portionBadge.replace('{n}', String(bottomRailQty))}
+                </span>
+              </div>
+              {readyByTable.map((group) => {
+                const open = expandedReadyTables.has(group.tableId);
+                const frac = groupSelectionFrac(group.lines, selected, 'print');
+                const summary = summarizeKitchenGroup(group.lines, nowMs);
+                return (
+                  <div key={group.tableId}>
+                    <KitchenGroupHeader
+                      open={open}
+                      frac={frac}
+                      selectDisabled={frac.total === 0 || prepLocked || printBusy}
+                      title={formatKitchenTableTitle(t, group.tableDisplay)}
+                      countLabel={t.dishCount.replace('{n}', String(summary.dishCount))}
+                      summary={summary}
+                      surface="rail"
+                      t={t}
+                      onToggleOpen={() => toggleReadyTableExpanded(group.tableId)}
+                      onToggleSelect={() => toggleGroupSelect(group.lines, 'print')}
+                    />
+                    {open ? group.lines.map((line) => renderLine(line, 'ready')) : null}
+                  </div>
+                );
+              })}
+            </>
+          )}
         </div>
-      ) : null}
-      </div>
-      </div>
-
-      <footer className="flex shrink-0 flex-col border-t border-brand-border/70">
-        {bottomRailOpen ? (
-          <div
-            className={KITCHEN_READY_RAIL_PANEL_CLASS}
-            role="region"
-            aria-label={t.readyRailZoneTitle}
-          >
-            {bottomRail.length === 0 ? (
-              <p className="px-3 py-4 text-center text-xl text-slate-500">{t.readyRailEmpty}</p>
-            ) : (
-              <>
-                <div className={KITCHEN_READY_RAIL_HEADER_CLASS}>
-                  <span className="min-w-0 flex-1 truncate">{t.readyRailZoneTitle}</span>
-                  <span className="shrink-0 text-base font-medium tabular-nums text-slate-500">
-                    {t.portionBadge.replace('{n}', String(bottomRailQty))}
-                  </span>
+      ) : (
+        <div className="mesa-kitchen-pane-host">
+          <div className="mesa-kitchen-pane-split" data-tray-shared={showTray ? undefined : ''}>
+            <div className="mesa-kitchen-pane-list flex flex-col">
+              <div className="shrink-0 border-b border-brand-border/70 px-3 py-2">
+                <div className="flex w-fit overflow-hidden rounded-lg border border-brand-border text-lg">
+                  <button
+                    type="button"
+                    className={`px-3 py-1.5 ${view === 'table' ? 'bg-brand-gold/20 font-medium text-brand-text' : 'text-brand-text-muted'}`}
+                    onClick={() => setView('table')}
+                  >
+                    {t.viewByTable}
+                  </button>
+                  <button
+                    type="button"
+                    className={`border-l border-brand-border px-3 py-1.5 ${view === 'dish' ? 'bg-brand-gold/20 font-medium text-brand-text' : 'text-brand-text-muted'}`}
+                    onClick={() => setView('dish')}
+                  >
+                    {t.viewByDish}
+                  </button>
                 </div>
-                {readyByTable.map((group) => {
-                  const open = expandedReadyTables.has(group.tableId);
-                  const frac = groupSelectionFrac(group.lines, selected, 'print');
-                  const summary = summarizeKitchenGroup(group.lines, nowMs);
-                  return (
-                    <div key={group.tableId}>
-                      <KitchenGroupHeader
-                        open={open}
-                        frac={frac}
-                        selectDisabled={frac.total === 0 || prepLocked || printBusy}
-                        title={formatKitchenTableTitle(t, group.tableDisplay)}
-                        countLabel={t.dishCount.replace('{n}', String(summary.dishCount))}
-                        summary={summary}
-                        surface="rail"
-                        t={t}
-                        onToggleOpen={() => toggleReadyTableExpanded(group.tableId)}
-                        onToggleSelect={() => toggleGroupSelect(group.lines, 'print')}
-                      />
-                      {open ? group.lines.map((line) => renderLine(line, 'ready')) : null}
-                    </div>
-                  );
-                })}
-              </>
-            )}
+              </div>
+              <div className={`min-h-0 flex-1 ${VERTICAL_ONLY_SCROLL}`}>
+                {workbench.length === 0 ? (
+                  <p className="py-16 text-center text-2xl text-brand-text-muted">{t.noLines}</p>
+                ) : view === 'table' ? (
+                  byTable.map((group) => {
+                    const open = !collapsedTables.has(group.tableId);
+                    const frac = groupSelectionFrac(group.lines, selected);
+                    const summary = summarizeKitchenGroup(group.lines, nowMs);
+                    return (
+                      <div key={group.tableId}>
+                        <KitchenGroupHeader
+                          open={open}
+                          frac={frac}
+                          selectDisabled={frac.total === 0 || prepLocked || printBusy}
+                          title={formatKitchenTableTitle(t, group.tableDisplay)}
+                          countLabel={t.dishCount.replace('{n}', String(summary.dishCount))}
+                          summary={summary}
+                          t={t}
+                          onToggleOpen={() => toggleTableCollapsed(group.tableId)}
+                          onToggleSelect={() => toggleGroupSelect(group.lines)}
+                        />
+                        {open ? group.lines.map((line) => renderLine(line, 'workbench-table')) : null}
+                      </div>
+                    );
+                  })
+                ) : (
+                  byDish.map((dish) => {
+                    const open = expandedDish === dish.menuItemId;
+                    const seedLine = dish.lines[0];
+                    const frac = groupSelectionFrac(dish.lines, selected);
+                    const summary = summarizeKitchenGroup(dish.lines, nowMs);
+                    const thumb = thumbForLine(seedLine);
+                    return (
+                      <div key={dish.menuItemId}>
+                        <KitchenGroupHeader
+                          open={open}
+                          frac={frac}
+                          selectDisabled={frac.total === 0 || prepLocked || printBusy}
+                          title={dish.name}
+                          countLabel={t.tableCount.replace('{n}', String(summary.tableCount))}
+                          summary={summary}
+                          thumb={
+                            <KitchenDishThumbButton
+                              imageUrl={thumb.imageUrl}
+                              listImageUrl={thumb.listImageUrl}
+                              emoji={thumb.emoji}
+                              ariaLabel={t.dishThumbOpenDetail}
+                              onOpen={() => onOpenDishDetail(dish.menuItemId, seedLine.item)}
+                            />
+                          }
+                          t={t}
+                          onToggleOpen={() =>
+                            setExpandedDish((prev) =>
+                              prev === dish.menuItemId ? null : dish.menuItemId,
+                            )
+                          }
+                          onToggleSelect={() => toggleGroupSelect(dish.lines)}
+                        />
+                        {open ? dish.lines.map((line) => renderLine(line, 'workbench-dish-l2')) : null}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+            {showTray ? (
+              <div
+                className="mesa-kitchen-pane-tray border-brand-border"
+                data-empty={trayCards.length === 0 ? '' : undefined}
+              >
+                <KitchenPrepTray
+                  sections={[{ stationId: '', title: null, cards: trayCards }]}
+                  t={t}
+                  prepLocked={prepLocked}
+                  thumbFor={(card: PrepTrayCard) => thumbForLine(card.seedLine)}
+                  onOpenDetail={(card: PrepTrayCard) =>
+                    onOpenDishDetail(card.menuItemId, card.seedLine.item)
+                  }
+                  onToggleChip={(key) => onTrayChange((prev) => toggleTrayChip(key, prev))}
+                  onSetCard={(keys, on) => onTrayChange((prev) => setTrayKeysSelected(keys, on, prev))}
+                  onRemoveKeys={(keys) => onTrayChange((prev) => removeTrayKeys(keys, prev))}
+                  onPrep={handlePrep}
+                />
+              </div>
+            ) : null}
           </div>
-        ) : null}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
+        </div>
+      )}
+
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-brand-border/70 px-3 py-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className={STATION_FOOTER_BTN}
+          disabled={bottomRailQty === 0 && !bottomRailOpen}
+          onClick={toggleBottomRail}
+        >
+          {bottomRailOpen
+            ? t.readyRailHide
+            : t.readyRailShow.replace('{n}', String(bottomRailQty))}
+        </Button>
+        {/* Footer owns reprint only; the sole prep button lives in the prep tray. */}
+        {bottomRailOpen ? (
           <Button
             type="button"
             variant="outline"
             size="sm"
             className={STATION_FOOTER_BTN}
-            disabled={bottomRailQty === 0 && !bottomRailOpen}
-            onClick={toggleBottomRail}
+            disabled={selectedPrintCount === 0 || printBusy || prepLocked}
+            loading={printBusy}
+            title={t.selectPrintLines}
+            onClick={() => void handlePrint()}
           >
-            {bottomRailOpen
-              ? t.readyRailHide
-              : t.readyRailShow.replace('{n}', String(bottomRailQty))}
+            {printBusy ? t.printBusy : t.print}
           </Button>
-          {/* Footer owns reprint only; the sole prep button lives in the prep tray. */}
-          {bottomRailOpen ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={STATION_FOOTER_BTN}
-              disabled={selectedPrintCount === 0 || printBusy || prepLocked}
-              loading={printBusy}
-              title={t.selectPrintLines}
-              onClick={() => void handlePrint()}
-            >
-              {printBusy ? t.printBusy : t.print}
-            </Button>
-          ) : null}
-        </div>
+        ) : null}
       </footer>
     </section>
   );

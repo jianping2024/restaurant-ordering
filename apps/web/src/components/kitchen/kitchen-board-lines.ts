@@ -34,10 +34,12 @@ export type KitchenBoardLine = {
   printEligible: boolean;
   /** Ordered-at epoch ms (item.added_at || order.created_at). */
   orderedAtMs: number;
+  /** Prepped-at epoch ms (item.started_at || item.ready_at || orderedAtMs). */
+  preppedAtMs: number;
 };
 
 /** Workbench only: pending (not yet prepped). */
-export function isKitchenWorkbenchStatus(status: OrderItemStatus): boolean {
+function isKitchenWorkbenchStatus(status: OrderItemStatus): boolean {
   return status === 'pending';
 }
 
@@ -64,7 +66,7 @@ export function collectScreenPendingLineKeys(input: {
 }
 
 /** Bottom rail: prepped (cooking) + display-ready. */
-export function isKitchenBottomRailStatus(status: OrderItemStatus): boolean {
+function isKitchenBottomRailStatus(status: OrderItemStatus): boolean {
   return status === 'cooking' || status === 'ready';
 }
 
@@ -81,10 +83,18 @@ export function prepTrayCardKey(menuItemId: string, note: string): string {
   return `${menuItemId}\0${note}`;
 }
 
-export function lineOrderedAtMs(order: Order, item: OrderItem): number {
-  const raw = item.added_at || order.created_at;
+function parseEpochMs(raw: string | undefined | null): number {
+  if (!raw) return 0;
   const ms = new Date(raw).getTime();
   return Number.isFinite(ms) ? ms : 0;
+}
+
+function lineOrderedAtMs(order: Order, item: OrderItem): number {
+  return parseEpochMs(item.added_at || order.created_at);
+}
+
+function linePreppedAtMs(order: Order, item: OrderItem): number {
+  return parseEpochMs(item.started_at) || parseEpochMs(item.ready_at) || lineOrderedAtMs(order, item);
 }
 
 /** Sole «urgent wait» threshold (minutes) for row + group-header wait tint. */
@@ -139,6 +149,7 @@ export function collectStationBoardLines(input: {
         prepEligible,
         printEligible,
         orderedAtMs: lineOrderedAtMs(order, item),
+        preppedAtMs: linePreppedAtMs(order, item),
       });
     }
   }
@@ -146,7 +157,10 @@ export function collectStationBoardLines(input: {
   return lines;
 }
 
-/** Split board lines into workbench vs bottom rail — one line belongs to exactly one. */
+/**
+ * Split board lines into workbench (ordered-at asc) vs bottom rail (prepped-at desc) —
+ * one line belongs to exactly one.
+ */
 export function partitionStationLines(lines: KitchenBoardLine[]): {
   workbench: KitchenBoardLine[];
   bottomRail: KitchenBoardLine[];
@@ -157,6 +171,13 @@ export function partitionStationLines(lines: KitchenBoardLine[]): {
     if (isKitchenBottomRailStatus(line.effectiveStatus)) bottomRail.push(line);
     else if (isKitchenWorkbenchStatus(line.effectiveStatus)) workbench.push(line);
   }
+  bottomRail.sort(
+    (a, b) =>
+      b.preppedAtMs - a.preppedAtMs ||
+      b.orderedAtMs - a.orderedAtMs ||
+      a.orderId.localeCompare(b.orderId) ||
+      a.itemIndex - b.itemIndex,
+  );
   return { workbench, bottomRail };
 }
 

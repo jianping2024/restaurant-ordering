@@ -6,11 +6,15 @@ import {
   mapRecommendedMenuApiError,
 } from './dashboard-menu-client';
 import {
+  deleteMenuCategory,
+  deleteMenuItem,
   parseCategoryBody,
   parseCategoryParentId,
   parseMenuItemBody,
   parsePrintStationBody,
 } from './dashboard-menu-server';
+import { MESSAGES } from './i18n/messages';
+import type { AuthorizedRestaurantId } from './permissions/authorized-restaurant-id';
 
 const categoryLabels = {
   errCategoryCodeRequired: 'code required',
@@ -330,5 +334,175 @@ describe('mapRecommendedMenuApiError', () => {
     assert.equal(mapRecommendedMenuApiError('already_recommended', undefined, labels), 'already');
     assert.equal(mapRecommendedMenuApiError('recommended_limit', undefined, labels), 'max');
     assert.equal(mapRecommendedMenuApiError('recommended_not_found', undefined, labels), 'missing');
+  });
+});
+
+function createDeleteMockAdmin(options: {
+  itemRow?: Record<string, unknown> | null;
+  categories?: Array<Record<string, unknown>>;
+  menuItems?: Array<Record<string, unknown>>;
+  rpcResult: { data: unknown; error: { message: string } | null };
+}) {
+  const rpcCalls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+  const storageRemoves: string[][] = [];
+  let categoryDeleteCalled = false;
+
+  const makeSelectChain = (rows: Array<Record<string, unknown>>, singleRow: Record<string, unknown> | null) => {
+    const result = Promise.resolve({ data: rows, error: null });
+    const chain = {
+      eq() {
+        return chain;
+      },
+      order: async () => ({ data: rows, error: null }),
+      maybeSingle: async () => ({ data: singleRow, error: null }),
+      then: result.then.bind(result),
+    };
+    return chain;
+  };
+
+  const admin = {
+    from(table: string) {
+      if (table === 'menu_items') {
+        return {
+          select: () => makeSelectChain(options.menuItems ?? [], options.itemRow ?? null),
+        };
+      }
+      if (table === 'menu_categories') {
+        return {
+          select: () => makeSelectChain(options.categories ?? [], null),
+          delete() {
+            categoryDeleteCalled = true;
+            const res = Promise.resolve({ error: null });
+            const chain = {
+              eq() {
+                return chain;
+              },
+              then: res.then.bind(res),
+            };
+            return chain;
+          },
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    },
+    async rpc(fn: string, args: Record<string, unknown>) {
+      rpcCalls.push({ fn, args });
+      return options.rpcResult;
+    },
+    storage: {
+      from() {
+        return {
+          async remove(paths: string[]) {
+            storageRemoves.push(paths);
+            return { error: null };
+          },
+        };
+      },
+    },
+  };
+
+  return {
+    admin: admin as unknown as Parameters<typeof deleteMenuItem>[0],
+    rpcCalls,
+    storageRemoves,
+    wasCategoryDeleted: () => categoryDeleteCalled,
+  };
+}
+
+describe('deleteMenuItem and deleteMenuCategory active-round guard', () => {
+  const restaurantId = '11111111-1111-4111-8111-111111111111' as AuthorizedRestaurantId;
+  const itemId = '22222222-2222-4222-8222-222222222222';
+  const categoryId = '33333333-3333-4333-8333-333333333333';
+
+  it('returns 409 menu_item_in_use and preserves storage when active round holds the dish', async () => {
+    const mock = createDeleteMockAdmin({
+      itemRow: {
+        id: itemId,
+        image_url: 'https://example.supabase.co/storage/v1/object/public/menu-images/a/b.jpg',
+        list_image_url: null,
+        video_url: null,
+        rail_video_url: null,
+      },
+      rpcResult: { data: { ok: false, error: 'menu_item_in_use' }, error: null },
+    });
+
+    const result = await deleteMenuItem(mock.admin, restaurantId, itemId);
+    assert.deepEqual(result, { error: 'menu_item_in_use', status: 409 });
+    assert.deepEqual(mock.rpcCalls, [
+      {
+        fn: 'delete_menu_items',
+        args: { p_restaurant_id: restaurantId, p_item_ids: [itemId] },
+      },
+    ]);
+    assert.equal(mock.storageRemoves.length, 0);
+  });
+
+  it('returns 500 delete_failed without touching storage when delete_menu_items RPC fails', async () => {
+    const mock = createDeleteMockAdmin({
+      itemRow: {
+        id: itemId,
+        image_url: 'https://example.supabase.co/storage/v1/object/public/menu-images/a/b.jpg',
+        list_image_url: null,
+        video_url: null,
+        rail_video_url: null,
+      },
+      rpcResult: { data: null, error: { message: 'rpc failed' } },
+    });
+
+    const result = await deleteMenuItem(mock.admin, restaurantId, itemId);
+    assert.deepEqual(result, { error: 'delete_failed', message: 'rpc failed', status: 500 });
+    assert.equal(mock.storageRemoves.length, 0);
+  });
+
+  it('blocks category delete_all with 409 menu_item_in_use without deleting categories or storage', async () => {
+    const mock = createDeleteMockAdmin({
+      categories: [
+        {
+          id: categoryId,
+          restaurant_id: restaurantId,
+          parent_id: null,
+          name_pt: 'Sushi',
+          name_en: 'Sushi',
+          name_zh: '寿司',
+          sort_order: 0,
+          active: true,
+        },
+      ],
+      menuItems: [
+        {
+          id: itemId,
+          restaurant_id: restaurantId,
+          category_id: categoryId,
+          image_url: 'https://example.supabase.co/storage/v1/object/public/menu-images/a/b.jpg',
+          list_image_url: null,
+          video_url: null,
+          rail_video_url: null,
+        },
+      ],
+      rpcResult: { data: { ok: false, error: 'menu_item_in_use' }, error: null },
+    });
+
+    const result = await deleteMenuCategory(mock.admin, restaurantId, {
+      category_id: categoryId,
+      mode: 'delete_all',
+    });
+    assert.deepEqual(result, { error: 'menu_item_in_use', status: 409 });
+    assert.equal(mock.wasCategoryDeleted(), false);
+    assert.equal(mock.storageRemoves.length, 0);
+  });
+
+  it('maps menu_item_in_use across locales to active-unsent-round copy', () => {
+    assert.ok(MESSAGES.zh.menuManager.errDeleteItemInUse.includes('未送厨'));
+    assert.ok(!MESSAGES.zh.menuManager.errDeleteItemInUse.includes('点单记录'));
+    assert.ok(MESSAGES.en.menuManager.errDeleteItemInUse.includes('unsent round'));
+    assert.ok(MESSAGES.pt.menuManager.errDeleteItemInUse.includes('ronda ativa'));
+    assert.equal(
+      mapMenuItemApiError('menu_item_in_use', undefined, MESSAGES.zh.menuManager),
+      MESSAGES.zh.menuManager.errDeleteItemInUse,
+    );
+    assert.equal(
+      mapMenuCategoryApiError('menu_item_in_use', undefined, MESSAGES.zh.menuManager),
+      MESSAGES.zh.menuManager.errDeleteCategoryItemsInUse,
+    );
   });
 });

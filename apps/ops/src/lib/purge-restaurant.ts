@@ -5,6 +5,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { retireAccountsWithoutStoreLeft } from '@mesa/shared';
+import { createMenuMediaStorage } from '@mesa/shared/menu-media-storage';
 import { loadRestaurantInstallContexts } from '@/lib/ops-restaurant-install-context';
 import {
   isOpsRestaurantDeletable,
@@ -39,16 +40,11 @@ async function removeMenuImagesPrefix(
   admin: SupabaseClient,
   restaurantId: string,
 ): Promise<void> {
-  const { data: entries, error } = await admin.storage
-    .from('menu-images')
-    .list(restaurantId, { limit: 1000 });
-  if (error || !entries?.length) return;
-
-  const paths = entries
-    .filter((e) => e.name && !e.name.endsWith('/'))
-    .map((e) => `${restaurantId}/${e.name}`);
-  if (paths.length === 0) return;
-  await admin.storage.from('menu-images').remove(paths);
+  // Sole storage entry (Supabase or R2 per MENU_MEDIA_STORAGE); list recurses nested keys.
+  const storage = createMenuMediaStorage({ admin });
+  const keys = await storage.list(`${restaurantId}/`);
+  if (keys.length === 0) return;
+  await storage.remove(keys);
 }
 
 export async function purgeRestaurantForOps(
@@ -137,7 +133,10 @@ export async function purgeRestaurantForOps(
     },
   });
 
-  await removeMenuImagesPrefix(admin, restaurant.id);
+  // Media cleanup is best-effort (as before): a storage outage must not block the DB purge.
+  await removeMenuImagesPrefix(admin, restaurant.id).catch((error) => {
+    console.error('[ops purge] menu media cleanup failed', restaurant.id, error);
+  });
 
   // Clear staff first so role_id ON DELETE RESTRICT cannot block restaurant CASCADE.
   if ((staffRows || []).length > 0) {

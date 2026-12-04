@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   isLocalHttpMenuImageOrigin,
   menuImageSameOriginEnabled,
+  menuMediaKeyFromPublicRef,
   toMenuImagePublicRef,
 } from './menu-image-public-ref';
 
@@ -77,5 +78,45 @@ describe('toMenuImagePublicRef', () => {
       toMenuImagePublicRef('/rid/item.png', { sameOrigin: true, publishedOrigin: '' }),
       '/storage/v1/object/public/menu-images/rid/item.png',
     );
+  });
+});
+
+describe('toMenuImagePublicRef (R2)', () => {
+  it('writes absolute under the R2 public base', () => {
+    assert.equal(
+      toMenuImagePublicRef('/rid/item/obj.jpg', { r2PublicBase: 'https://media.farvoo.com/' }),
+      'https://media.farvoo.com/rid/item/obj.jpg',
+    );
+  });
+});
+
+describe('menuMediaKeyFromPublicRef', () => {
+  const base = 'https://media.farvoo.com';
+
+  it('reads Supabase refs (absolute, root-relative, encoded, query)', () => {
+    assert.equal(
+      menuMediaKeyFromPublicRef('https://abc.supabase.co/storage/v1/object/public/menu-images/r/i/a.jpg'),
+      'r/i/a.jpg',
+    );
+    assert.equal(menuMediaKeyFromPublicRef('/storage/v1/object/public/menu-images/r/a%20b.jpg?v=1'), 'r/a b.jpg');
+  });
+
+  it('reads R2 refs only when the base is given', () => {
+    assert.equal(menuMediaKeyFromPublicRef(`${base}/r/i/a-list.webp`, base), 'r/i/a-list.webp');
+    assert.equal(menuMediaKeyFromPublicRef(`${base}/r/i/a-list.webp`), null);
+  });
+
+  it('keeps reading legacy Supabase refs under an R2 deployment', () => {
+    assert.equal(
+      menuMediaKeyFromPublicRef('/storage/v1/object/public/menu-images/r/a.jpg', base),
+      'r/a.jpg',
+    );
+  });
+
+  it('returns null for empty / foreign refs', () => {
+    assert.equal(menuMediaKeyFromPublicRef(null, base), null);
+    assert.equal(menuMediaKeyFromPublicRef('  ', base), null);
+    assert.equal(menuMediaKeyFromPublicRef('https://example.com/a.jpg', base), null);
+    assert.equal(menuMediaKeyFromPublicRef(`${base}evil/a.jpg`, base), null);
   });
 });

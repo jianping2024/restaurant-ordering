@@ -3,12 +3,9 @@ import type { AuthorizedRestaurantId } from '@/lib/permissions/authorized-restau
 
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import {
-  MENU_IMAGE_MAX_BYTES,
-  MENU_STORAGE_CACHE_CONTROL,
-  pathFromMenuImagePublicUrl,
-  toMenuImagePublicRef,
-} from '@/lib/menu-image';
+import type { MenuMediaStorage } from '@mesa/shared/menu-media-storage';
+import { MENU_IMAGE_MAX_BYTES } from '@/lib/menu-image';
+import { menuMediaStorage } from '@/lib/menu-media-storage-server';
 import {
   STOREFRONT_IMAGE_MAX_BYTES,
   storefrontImageObjectPath,
@@ -39,15 +36,17 @@ export type StorefrontImageMutationOk = {
 };
 
 async function removeStorefrontImageObject(
-  admin: SupabaseClient,
+  storage: MenuMediaStorage,
   publicUrl: string | null | undefined,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (!publicUrl?.trim()) return { ok: true };
-  const path = pathFromMenuImagePublicUrl(publicUrl);
-  if (!path) return { ok: true };
-  const { error } = await admin.storage.from('menu-images').remove([path]);
-  if (error) return { ok: false, message: error.message };
-  return { ok: true };
+  const key = storage.keyFromPublicRef(publicUrl);
+  if (!key) return { ok: true };
+  try {
+    await storage.remove([key]);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 /** Sole write path: cover_url / logo_url via menu-images storefront objects. */
@@ -75,6 +74,7 @@ export async function setRestaurantStorefrontImage(
       ? String((existing as Record<string, unknown>)[column]).trim()
       : null;
 
+  const storage = menuMediaStorage(admin);
   let nextUrl: string | null | undefined;
   let uploadedPath: string | null = null;
 
@@ -86,17 +86,17 @@ export async function setRestaurantStorefrontImage(
       return { error: 'invalid_image', status: 400 };
     }
     const path = storefrontImageObjectPath(restaurantId, kind, file.type, randomUUID());
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const { error: uploadError } = await admin.storage.from('menu-images').upload(path, buffer, {
-      upsert: false,
-      contentType: file.type,
-      cacheControl: MENU_STORAGE_CACHE_CONTROL,
-    });
-    if (uploadError) {
-      return { error: 'upload_failed', message: uploadError.message, status: 500 };
+    try {
+      await storage.put(path, new Uint8Array(await file.arrayBuffer()), file.type);
+    } catch (error) {
+      return {
+        error: 'upload_failed',
+        message: error instanceof Error ? error.message : String(error),
+        status: 500,
+      };
     }
     uploadedPath = path;
-    nextUrl = toMenuImagePublicRef(path);
+    nextUrl = storage.publicRef(path);
   }
 
   if (nextUrl === undefined) {
@@ -109,17 +109,17 @@ export async function setRestaurantStorefrontImage(
     .eq('id', restaurantId);
   if (updateErr) {
     if (uploadedPath) {
-      await admin.storage.from('menu-images').remove([uploadedPath]);
+      await storage.remove([uploadedPath]).catch(() => undefined);
     }
     return { error: 'update_failed', message: updateErr.message, status: 500 };
   }
 
   if (previousUrl && previousUrl !== nextUrl) {
-    const removed = await removeStorefrontImageObject(admin, previousUrl);
+    const removed = await removeStorefrontImageObject(storage, previousUrl);
     if (!removed.ok) {
       await admin.from('restaurants').update({ [column]: previousUrl }).eq('id', restaurantId);
       if (uploadedPath) {
-        await admin.storage.from('menu-images').remove([uploadedPath]);
+        await storage.remove([uploadedPath]).catch(() => undefined);
       }
       return { error: 'cleanup_failed', message: removed.message, status: 500 };
     }

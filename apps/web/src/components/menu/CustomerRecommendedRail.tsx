@@ -9,7 +9,7 @@ import {
   MENU_IMAGE_OBJECT_FIT_CLASS,
   MENU_IMAGE_UNOPTIMIZED,
   MENU_IMAGE_WELL_BG_CLASS,
-  resolveMenuImageDisplayUrl,
+  resolveMenuImageThumbDisplayUrl,
 } from '@/lib/menu-image';
 import { formatMenuCatalogItemLabel, formatMenuItemOpenDetailAria } from '@/lib/menu-item-display';
 import { formatCustomerMenuItemPrice } from '@/lib/menu-item-price-display';
@@ -64,7 +64,7 @@ export function CustomerRecommendedRail({
       {/* py gives room so hover lift / shadow is not clipped by mesa-chip-scroll */}
       <div className="mesa-chip-scroll mt-1.5 flex min-w-0 items-start gap-2 py-2">
         {items.map((item) => {
-          const imageSrc = resolveMenuImageDisplayUrl(item.image_url);
+          const imageSrc = resolveMenuImageThumbDisplayUrl(item, POSTER_WIDTH_PX);
           const label = formatMenuCatalogItemLabel(item, lang);
           const priceText = formatCustomerMenuItemPrice(item.price, {
             freeLabel: t.itemFree,

@@ -58,7 +58,7 @@ import { requestCheckoutConfirmPayment } from '@/lib/request-checkout-confirm-pa
 import { collectAttemptFingerprint, createCollectAttemptIds } from '@/lib/collect-attempt-ids';
 import { writePendingCheckoutPrintAsk } from '@/lib/checkout-print-ask-store';
 import { distinctMenuItemIdsFromOrders, menuItemCodeLookupFromRows } from '@/lib/menu-item-code';
-import { menuItemImageUrlLookupFromRows } from '@/lib/menu-image';
+import { menuItemThumbRefLookupFromRows } from '@/lib/menu-image';
 import { sumBillableSessionTotal } from '@/lib/billable-session-lines';
 import { isEvenSplitEditLocked } from '@/lib/checkout-split-continuation';
 import { allocateEvenAmounts } from '@/lib/money-allocation';
@@ -375,11 +375,11 @@ export function CheckoutRequestDetailHost({
     if (menuItemIds.length > 0) {
       const { data: menuRows } = await supabase
         .from('menu_items')
-        .select('id, item_code, image_url')
+        .select('id, item_code, image_url, list_image_url')
         .eq('restaurant_id', restaurantId)
         .in('id', menuItemIds);
       codes = menuItemCodeLookupFromRows(menuRows ?? []);
-      images = menuItemImageUrlLookupFromRows(menuRows ?? []);
+      images = menuItemThumbRefLookupFromRows(menuRows ?? []);
     }
 
     setSessionOrders(orders);

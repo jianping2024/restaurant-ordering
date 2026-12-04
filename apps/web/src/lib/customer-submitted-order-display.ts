@@ -48,7 +48,7 @@ type BatchBucket = {
   lines: CustomerSubmittedOrderLine[];
 };
 
-type OrderedMenuThumb = Pick<MenuItem, 'id' | 'image_url' | 'emoji'>;
+type OrderedMenuThumb = Pick<MenuItem, 'id' | 'image_url' | 'list_image_url' | 'emoji'>;
 
 export type BuildCustomerSubmittedDisplayOptions = {
   kitchenProgress?: CustomerKitchenProgress | null;

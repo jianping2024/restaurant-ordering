@@ -7,7 +7,10 @@ import {
 import { isKitchenRemakeItem, isMenuCatalogItem } from '@/lib/order-items';
 import type { Language, MenuItem, Order } from '@/types';
 
-type RoundReviewMenuThumb = Pick<MenuItem, 'id' | 'image_url' | 'emoji' | 'name_pt' | 'name_en' | 'name_zh'>;
+type RoundReviewMenuThumb = Pick<
+  MenuItem,
+  'id' | 'image_url' | 'list_image_url' | 'emoji' | 'name_pt' | 'name_en' | 'name_zh'
+>;
 
 export type RoundReviewLine = {
   key: string;

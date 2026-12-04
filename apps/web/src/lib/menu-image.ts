@@ -1,20 +1,8 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import imageCompression from 'browser-image-compression';
-import {
-  isLocalHttpMenuImageOrigin,
-  toMenuImagePublicRef as formatMenuImagePublicRef,
-} from '@mesa/shared';
-import { getPublishedSupabaseUrl, isSupabaseBrowserSameOrigin } from '@/lib/supabase/url';
+import { menuMediaKeyFromPublicRef } from '@mesa/shared';
 
 /** 与 storage bucket file_size_limit 一致（1MB） */
 export const MENU_IMAGE_MAX_BYTES = 1048576;
-
-/**
- * Sole Cache-Control for every `menu-images` upload (dish photo, dish videos, storefront
- * logo/cover): three years. Safe because each upload gets a new random object key, so a
- * replaced file is a new URL and a cached copy can never go stale.
- */
-export const MENU_STORAGE_CACHE_CONTROL = '94608000';
 
 export const MENU_IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif';
 
@@ -43,9 +31,15 @@ const ALLOWED_MIME = new Set([
 /** 压缩目标：略低于 bucket 1MB 限制，留出编码波动空间 */
 const MENU_IMAGE_TARGET_MB = 0.95;
 const MENU_IMAGE_MAX_DIMENSION = 1280;
-/** List/kitchen thumb longest edge (≈56–80 CSS px @2–3x). Sole list derivative size. */
+/** Sole list-thumb derivative longest edge (server `renderMenuImageListVariant`). */
 export const MENU_IMAGE_LIST_MAX_DIMENSION = 320;
-const MENU_IMAGE_LIST_TARGET_MB = 0.12;
+
+/**
+ * Largest thumb well (CSS px) served by the list derivative: 320px source = 2× DPR at 160
+ * (guest card 88/112, recommended rail, cart/bill/checkout rows, kitchen prep 160).
+ * Bigger wells (dish detail hero / modal) use the full photo.
+ */
+export const MENU_IMAGE_LIST_WELL_MAX_PX = MENU_IMAGE_LIST_MAX_DIMENSION / 2;
 
 export function extensionForImageMime(mime: string): string {
   switch (mime) {
@@ -181,19 +175,6 @@ async function letterboxMenuImageFileToAspect(file: File): Promise<File> {
   }
 }
 
-/**
- * Sole app writer for `menu_items.image_url` after a Storage upload.
- * Algorithm: `@mesa/shared` `toMenuImagePublicRef` — do not call `getPublicUrl` for persist.
- * Mode B same-origin + local HTTP Storage → root-relative; cloud → https absolute.
- */
-export function toMenuImagePublicRef(objectPath: string): string {
-  const publishedOrigin = getPublishedSupabaseUrl();
-  return formatMenuImagePublicRef(objectPath, {
-    sameOrigin: isSupabaseBrowserSameOrigin() || isLocalHttpMenuImageOrigin(publishedOrigin),
-    publishedOrigin,
-  });
-}
-
 /** 返回错误文案 key（由调用方用 i18n 解析）或 null */
 export function validateMenuImageFile(
   file: File,
@@ -234,52 +215,29 @@ export async function compressMenuImageForUpload(file: File): Promise<File> {
 }
 
 /**
- * Sole list-thumb derivative from an already-compressed detail photo (same aspect).
- * GIF / failure → return the detail file (list_image_url may equal image_url).
+ * Sole thumb ref picker: list derivative first, full photo when the row has none yet
+ * (legacy rows until the list backfill reaches them). Raw persisted ref, not display-resolved.
  */
-export async function compressMenuImageListVariant(detailFile: File): Promise<File> {
-  if (!ALLOWED_MIME.has(detailFile.type)) return detailFile;
-  if (detailFile.type === 'image/gif') return detailFile;
-
-  try {
-    const compressed = await imageCompression(detailFile, {
-      maxSizeMB: MENU_IMAGE_LIST_TARGET_MB,
-      maxWidthOrHeight: MENU_IMAGE_LIST_MAX_DIMENSION,
-      useWebWorker: true,
-      initialQuality: 0.8,
-      fileType: detailFile.type,
-    });
-    const base = detailFile.name.replace(/\.[^.]+$/, '') || 'dish';
-    return new File([compressed], `${base}-list.${extensionForImageMime(detailFile.type)}`, {
-      type: compressed.type || detailFile.type,
-      lastModified: Date.now(),
-    });
-  } catch {
-    return detailFile;
-  }
+export function menuItemThumbRef(item: {
+  image_url?: string | null;
+  list_image_url?: string | null;
+}): string | null {
+  return item.list_image_url?.trim() || item.image_url?.trim() || null;
 }
 
 /**
- * Sole display URL for catalog thumbs by well size.
- * List wells (40 / 56) prefer `list_image_url`; larger wells (prep 160 / detail) use full `image_url`.
- * Missing list → full image (legacy rows until next upload / backfill).
+ * Sole display URL for catalog photos by well size (CSS px).
+ * Wells up to {@link MENU_IMAGE_LIST_WELL_MAX_PX} use {@link menuItemThumbRef};
+ * larger wells (dish detail hero / modal) use the full `image_url`.
  */
 export function resolveMenuImageThumbDisplayUrl(
   item: { image_url?: string | null; list_image_url?: string | null },
   sizePx: number,
 ): string | null {
-  if (sizePx <= 56) {
-    return (
-      resolveMenuImageDisplayUrl(item.list_image_url) ??
-      resolveMenuImageDisplayUrl(item.image_url)
-    );
+  if (sizePx <= MENU_IMAGE_LIST_WELL_MAX_PX) {
+    return resolveMenuImageDisplayUrl(menuItemThumbRef(item));
   }
   return resolveMenuImageDisplayUrl(item.image_url);
-}
-
-export function pathFromMenuImagePublicUrl(url: string): string | null {
-  const m = /\/object\/public\/menu-images\/(.+)$/.exec(url.trim());
-  return m ? decodeURIComponent(m[1]) : null;
 }
 
 /**
@@ -288,14 +246,17 @@ export function pathFromMenuImagePublicUrl(url: string): string | null {
  */
 export const MENU_IMAGE_UNOPTIMIZED = true;
 
-/** Sole catalog image_url map for staff checkout pool thumbs (menu_items rows → id → url). */
-export function menuItemImageUrlLookupFromRows(
-  rows: Array<{ id: string; image_url?: string | null }>,
+/**
+ * Sole id → thumb ref map for dish rows shown as small thumbs (bill page, review list,
+ * guest claim lines, staff checkout pool). Rows must select `image_url, list_image_url`.
+ */
+export function menuItemThumbRefLookupFromRows(
+  rows: Array<{ id: string; image_url?: string | null; list_image_url?: string | null }>,
 ): Record<string, string> {
   const map: Record<string, string> = {};
   for (const row of rows) {
-    const url = row.image_url?.trim();
-    if (url) map[row.id] = url;
+    const ref = menuItemThumbRef(row);
+    if (ref) map[row.id] = ref;
   }
   return map;
 }
@@ -314,7 +275,8 @@ export function resolveMenuImageDisplayUrl(url: string | null | undefined): stri
     return trimmed;
   }
 
-  const storagePath = pathFromMenuImagePublicUrl(trimmed);
+  // Supabase Storage refs only; R2 / foreign https refs pass through unchanged.
+  const storagePath = menuMediaKeyFromPublicRef(trimmed);
   if (!storagePath) return trimmed;
   if (/^https:\/\//i.test(trimmed)) return trimmed;
   return `/storage/v1/object/public/menu-images/${storagePath}`;
@@ -322,11 +284,16 @@ export function resolveMenuImageDisplayUrl(url: string | null | undefined): stri
 
 /**
  * Normalize catalog rows through {@link resolveMenuImageDisplayUrl} (sole display shape) —
- * photo plus the dish motion videos stored in the same bucket.
+ * photo, list thumb, plus the dish motion videos stored in the same bucket.
  */
 export function mapCustomerMenuCatalogImageUrls<
   T extends {
-    menuItems: Array<{ image_url?: string | null; video_url?: string | null; rail_video_url?: string | null }>;
+    menuItems: Array<{
+      image_url?: string | null;
+      list_image_url?: string | null;
+      video_url?: string | null;
+      rail_video_url?: string | null;
+    }>;
   },
 >(catalog: T): T {
   return {
@@ -334,20 +301,13 @@ export function mapCustomerMenuCatalogImageUrls<
     menuItems: catalog.menuItems.map((item) => ({
       ...item,
       image_url: resolveMenuImageDisplayUrl(item.image_url),
+      ...(item.list_image_url !== undefined
+        ? { list_image_url: resolveMenuImageDisplayUrl(item.list_image_url) }
+        : {}),
       ...(item.video_url !== undefined ? { video_url: resolveMenuImageDisplayUrl(item.video_url) } : {}),
       ...(item.rail_video_url !== undefined
         ? { rail_video_url: resolveMenuImageDisplayUrl(item.rail_video_url) }
         : {}),
     })),
   };
-}
-
-export async function removeMenuImageFromStorage(
-  supabase: SupabaseClient,
-  publicUrl: string | null | undefined,
-): Promise<void> {
-  if (!publicUrl) return;
-  const path = pathFromMenuImagePublicUrl(publicUrl);
-  if (!path) return;
-  await supabase.storage.from('menu-images').remove([path]);
 }

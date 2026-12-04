@@ -25,7 +25,7 @@ interface CartDrawerProps {
   /** Live catalog — thumbs + topping name/price resolve from here. */
   menuItems: readonly Pick<
     MenuItem,
-    'id' | 'image_url' | 'emoji' | 'name_pt' | 'name_en' | 'name_zh' | 'price'
+    'id' | 'image_url' | 'list_image_url' | 'emoji' | 'name_pt' | 'name_en' | 'name_zh' | 'price'
   >[];
   menuItemCodeById: Record<string, string>;
   notePresetCatalog: MenuNotePresetCatalog;

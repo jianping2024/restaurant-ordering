@@ -2,9 +2,13 @@
 /**
  * Copy menu (categories, items, images) from 巨好吃 / Restaurante Pirata → 白云餐厅.
  *
- * Usage: node scripts/copy-menu-to-baiyun.mjs [--env .env.local] [--dry-run]
+ * Usage: npx tsx scripts/copy-menu-to-baiyun.mjs [--env .env.local] [--dry-run]
+ * Media via the sole storage entry (`@mesa/shared/menu-media-storage`); copied rows get
+ * list_image_url = null and the `/api/cron/menu-list-images` catch-up renders their thumbs.
  */
 import { createClient } from '@supabase/supabase-js';
+import { menuImageSameOriginEnabled } from '@mesa/shared';
+import { createMenuMediaStorage } from '@mesa/shared/menu-media-storage';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -13,7 +17,6 @@ const SOURCE_ID = '19ad30c9-6c10-4845-8c89-583f3898274d';
 const TARGET_ID = '88064a0b-1d36-4633-aa21-c928039e4f57';
 const BAR_SRC = '9afa3554-ca41-412b-acde-064cef735cd9';
 const BAR_TGT = 'fb0d1333-fdf4-4e55-92e9-ca1c9b984198';
-const BUCKET = 'menu-images';
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
@@ -37,21 +40,18 @@ function remapStation(id) {
   return id;
 }
 
-function storagePathFromUrl(imageUrl) {
-  const marker = `/storage/v1/object/public/${BUCKET}/`;
-  const idx = imageUrl.indexOf(marker);
-  if (idx === -1) return null;
-  return decodeURIComponent(imageUrl.slice(idx + marker.length));
-}
-
-function publicUrl(baseUrl, path) {
-  return `${baseUrl}/storage/v1/object/public/${BUCKET}/${path}`;
-}
-
 async function main() {
   const env = loadEnv(envFile);
   const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false },
+  });
+  const storage = createMenuMediaStorage({
+    admin,
+    env,
+    supabasePublicRef: {
+      sameOrigin: menuImageSameOriginEnabled(env),
+      publishedOrigin: (env.SUPABASE_PUBLIC_URL || env.NEXT_PUBLIC_SUPABASE_URL).trim(),
+    },
   });
 
   const [{ count: targetItems }, { data: categories, error: catErr }, { data: items, error: itemErr }] =
@@ -124,7 +124,7 @@ async function main() {
   let failed = 0;
   for (const item of items) {
     if (!item.image_url) continue;
-    const srcPath = storagePathFromUrl(item.image_url);
+    const srcPath = storage.keyFromPublicRef(item.image_url);
     if (!srcPath) {
       failed += 1;
       continue;
@@ -133,17 +133,23 @@ async function main() {
     const newId = itemMap.get(item.id);
     const dstPath = `${TARGET_ID}/${newId}.${ext}`;
 
-    const { error: copyErr } = await admin.storage.from(BUCKET).copy(srcPath, dstPath);
+    const copyErr = await storage.get(srcPath).then(
+      (object) =>
+        object
+          ? storage.put(dstPath, object.body, object.contentType || 'image/jpeg').then(() => null)
+          : new Error('source missing'),
+      (error) => error,
+    ).catch((error) => error);
     if (copyErr) {
-      console.warn(`copy failed ${srcPath} → ${dstPath}: ${copyErr.message}`);
+      console.warn(`copy failed ${srcPath} → ${dstPath}: ${copyErr.message ?? copyErr}`);
       failed += 1;
       continue;
     }
 
-    const newUrl = publicUrl(env.NEXT_PUBLIC_SUPABASE_URL, dstPath);
+    const newUrl = storage.publicRef(dstPath);
     const { error: updErr } = await admin
       .from('menu_items')
-      .update({ image_url: newUrl })
+      .update({ image_url: newUrl, list_image_url: null })
       .eq('id', newId);
     if (updErr) {
       console.warn(`url update failed for ${newId}: ${updErr.message}`);

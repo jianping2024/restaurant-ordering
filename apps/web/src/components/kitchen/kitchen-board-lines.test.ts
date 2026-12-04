@@ -11,6 +11,7 @@ import {
   toggleTrayChip,
   collectStationBoardLines,
   collectScreenPendingLineKeys,
+  groupLinesByTable,
   groupSelectionFrac,
   isKitchenWaitHot,
   lineWaitMinutes,
@@ -58,6 +59,7 @@ function stubLine(partial: {
     prepEligible: true,
     printEligible: false,
     orderedAtMs: Date.parse('2026-08-10T12:00:00.000Z'),
+    preppedAtMs: Date.parse('2026-08-10T12:00:00.000Z'),
   };
 }
 
@@ -254,6 +256,176 @@ describe('partitionStationLines', () => {
     assert.equal(workbench.length, 1);
     assert.equal(workbench[0]?.effectiveStatus, 'pending');
     assert.equal(bottomRail.length, 2);
+  });
+
+  it('sorts bottom rail and its grouped tables by latest prepped time descending while workbench stays ordered-at asc', () => {
+    const orders: Order[] = [
+      {
+        id: 'o-early',
+        restaurant_id: 'r1',
+        table_id: 't1',
+        display_name: '01',
+        session_id: 's1',
+        status: 'cooking',
+        created_at: '2026-08-10T12:00:00.000Z',
+        items: [
+          {
+            id: 'm1',
+            name: 'Early Prepped First',
+            name_pt: 'Early Prepped First',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'cooking',
+            started_at: '2026-08-10T12:05:00.000Z',
+            print_station_ids: ['st1'],
+          },
+          {
+            id: 'm2',
+            name: 'Early Prepped Latest',
+            name_pt: 'Early Prepped Latest',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'cooking',
+            started_at: '2026-08-10T12:20:00.000Z',
+            print_station_ids: ['st1'],
+          },
+          {
+            id: 'm3',
+            name: 'Pending Early',
+            name_pt: 'Pending Early',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'pending',
+            print_station_ids: ['st1'],
+          },
+        ],
+      },
+      {
+        id: 'o-late',
+        restaurant_id: 'r1',
+        table_id: 't2',
+        display_name: '02',
+        session_id: 's2',
+        status: 'cooking',
+        created_at: '2026-08-10T12:10:00.000Z',
+        items: [
+          {
+            id: 'm4',
+            name: 'Late Prepped Mid',
+            name_pt: 'Late Prepped Mid',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'cooking',
+            started_at: '2026-08-10T12:15:00.000Z',
+            print_station_ids: ['st1'],
+          },
+          {
+            id: 'm5',
+            name: 'Pending Late',
+            name_pt: 'Pending Late',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'pending',
+            print_station_ids: ['st1'],
+          },
+        ],
+      },
+      {
+        id: 'o-legacy',
+        restaurant_id: 'r1',
+        table_id: 't3',
+        display_name: '03',
+        session_id: 's3',
+        status: 'cooking',
+        created_at: '2026-08-10T12:01:00.000Z',
+        items: [
+          {
+            id: 'm6',
+            name: 'Legacy Ready Fallback',
+            name_pt: 'Legacy Ready Fallback',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'ready',
+            print_station_ids: ['st1'],
+          },
+        ],
+      },
+    ];
+
+    const lines = collectStationBoardLines({ orders, printStationId: 'st1', lang: 'pt' });
+    const { workbench, bottomRail } = partitionStationLines(lines);
+
+    assert.deepEqual(
+      workbench.map((l) => l.key),
+      ['o-early:2', 'o-late:1'],
+    );
+    assert.deepEqual(
+      bottomRail.map((l) => l.key),
+      ['o-early:1', 'o-late:0', 'o-early:0', 'o-legacy:0'],
+    );
+
+    const readyTables = groupLinesByTable(bottomRail);
+    assert.deepEqual(
+      readyTables.map((g) => ({
+        table: g.tableDisplay,
+        keys: g.lines.map((l) => l.key),
+      })),
+      [
+        { table: '01', keys: ['o-early:1', 'o-early:0'] },
+        { table: '02', keys: ['o-late:0'] },
+        { table: '03', keys: ['o-legacy:0'] },
+      ],
+    );
+  });
+
+  it('keeps deterministic ticket order within a simultaneous prep batch', () => {
+    const orders: Order[] = [
+      {
+        id: 'o1',
+        restaurant_id: 'r1',
+        table_id: 't1',
+        display_name: '05',
+        session_id: 's1',
+        status: 'cooking',
+        created_at: '2026-08-10T12:00:00.000Z',
+        items: [
+          {
+            id: 'm1',
+            name: 'First',
+            name_pt: 'First',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'cooking',
+            started_at: '2026-08-10T12:05:00.000Z',
+            print_station_ids: ['st1'],
+          },
+          {
+            id: 'm2',
+            name: 'Second',
+            name_pt: 'Second',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'cooking',
+            started_at: '2026-08-10T12:05:00.000Z',
+            print_station_ids: ['st1'],
+          },
+        ],
+      },
+    ];
+    const lines = collectStationBoardLines({ orders, printStationId: 'st1', lang: 'pt' });
+    const { bottomRail } = partitionStationLines(lines);
+    assert.deepEqual(
+      bottomRail.map((l) => l.key),
+      ['o1:0', 'o1:1'],
+    );
   });
 });
 

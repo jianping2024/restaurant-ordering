@@ -12,10 +12,17 @@ export const STOREFRONT_IMAGE_MAX_BYTES = 1048576;
 /** Sole guest default cover when `restaurants.cover_url` is empty (public static). */
 export const DEFAULT_STOREFRONT_COVER_URL = '/storefront/default-cover.jpg';
 
+const STOREFRONT_DEFAULT_COVER_MOTION_CLASS = 'mesa-storefront-default-cover';
+
 /** Sole cover display URL: uploaded public ref, else default asset. */
 export function resolveStorefrontCoverUrl(coverUrl: string | null | undefined): string {
   const uploaded = resolveMenuImageDisplayUrl(coverUrl);
   return uploaded || DEFAULT_STOREFRONT_COVER_URL;
+}
+
+/** Sole default-cover motion gate: animate only the static default cover, never custom uploads. */
+export function storefrontDefaultCoverMotionClass(displayUrl: string | null | undefined): string {
+  return displayUrl === DEFAULT_STOREFRONT_COVER_URL ? STOREFRONT_DEFAULT_COVER_MOTION_CLASS : '';
 }
 
 const TARGET_MB = 0.95;

@@ -22,6 +22,7 @@ import {
   STOREFRONT_IMAGE_ACCEPT,
   compressStorefrontImageFile,
   resolveStorefrontCoverUrl,
+  storefrontDefaultCoverMotionClass,
   type StorefrontImageKind,
 } from '@/lib/restaurant-storefront-image';
 import {
@@ -166,7 +167,7 @@ export function RestaurantStorefrontSettingsSection({
       : 'cursor-pointer hover:bg-brand-bg';
     const thumbClass =
       kind === 'cover'
-        ? `h-20 w-full max-w-sm overflow-hidden rounded-lg border border-brand-border bg-brand-bg sm:h-24 ${pickClass}`
+        ? `relative block h-20 w-full max-w-sm overflow-hidden rounded-lg border border-brand-border bg-brand-bg sm:h-24 ${storefrontDefaultCoverMotionClass(display)} ${pickClass}`
         : `h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-brand-border bg-brand-bg ${pickClass}`;
     return (
       <div className="min-w-0 space-y-2">

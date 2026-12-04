@@ -4,6 +4,7 @@ import {
   aggregateLinesByDish,
   buildPrepTrayCards,
   collectStationPrepBatches,
+  formatKitchenPrepTime,
   groupLineKeysByStation,
   removeTrayKeys,
   setTrayKeysSelected,
@@ -59,7 +60,7 @@ function stubLine(partial: {
     prepEligible: true,
     printEligible: false,
     orderedAtMs: Date.parse('2026-08-10T12:00:00.000Z'),
-    preppedAtMs: Date.parse('2026-08-10T12:00:00.000Z'),
+    preppedAtMs: null,
   };
 }
 
@@ -207,25 +208,53 @@ describe('lineWaitMinutes', () => {
 });
 
 describe('summarizeKitchenGroup', () => {
-  it('counts distinct dishes/tables, sums portions, takes the longest wait', () => {
+  it('counts distinct dishes/tables, sums portions, takes the longest wait and latest preppedAtMs', () => {
     const now = Date.parse('2026-08-10T13:00:00.000Z');
     const old = Date.parse('2026-08-10T12:00:00.000Z');
     const fresh = Date.parse('2026-08-10T12:50:00.000Z');
+    const preppedEarly = Date.parse('2026-08-10T12:15:00.000Z');
+    const preppedLatest = Date.parse('2026-08-10T12:55:00.000Z');
     const lines = [
-      { ...stubLine({ key: 'a', tableId: 't1', tableDisplay: '90', menuItemId: 'm1', qty: 4, name: 'X' }), orderedAtMs: old },
-      { ...stubLine({ key: 'b', tableId: 't1', tableDisplay: '90', menuItemId: 'm2', qty: 3, name: 'Y' }), orderedAtMs: fresh },
-      { ...stubLine({ key: 'c', tableId: 't2', tableDisplay: '91', menuItemId: 'm1', qty: 1, name: 'X' }), orderedAtMs: fresh },
+      { ...stubLine({ key: 'a', tableId: 't1', tableDisplay: '90', menuItemId: 'm1', qty: 4, name: 'X' }), orderedAtMs: old, preppedAtMs: preppedEarly },
+      { ...stubLine({ key: 'b', tableId: 't1', tableDisplay: '90', menuItemId: 'm2', qty: 3, name: 'Y' }), orderedAtMs: fresh, preppedAtMs: preppedLatest },
+      { ...stubLine({ key: 'c', tableId: 't2', tableDisplay: '91', menuItemId: 'm1', qty: 1, name: 'X' }), orderedAtMs: fresh, preppedAtMs: null },
     ];
     assert.deepEqual(summarizeKitchenGroup(lines, now), {
       dishCount: 2,
       tableCount: 2,
       qty: 8,
       longestWaitMin: 60,
+      latestPreppedAtMs: preppedLatest,
     });
+  });
+  it('returns latestPreppedAtMs null when no line has a recorded prep timestamp', () => {
+    const now = Date.parse('2026-08-10T13:00:00.000Z');
+    const lines = [stubLine({ key: 'a', tableId: 't1', tableDisplay: '90', menuItemId: 'm1', qty: 2 })];
+    assert.equal(summarizeKitchenGroup(lines, now).latestPreppedAtMs, null);
   });
   it('flags waits at or above the hot threshold', () => {
     assert.equal(isKitchenWaitHot(14), false);
     assert.equal(isKitchenWaitHot(15), true);
+  });
+});
+
+describe('formatKitchenPrepTime', () => {
+  it('formats same-day Europe/Lisbon 24h HH:mm (DST UTC+1 in summer)', () => {
+    const now = Date.parse('2026-08-10T13:00:00.000Z');
+    const prepped = Date.parse('2026-08-10T12:42:00.000Z');
+    assert.equal(formatKitchenPrepTime(prepped, now), '13:42');
+  });
+
+  it('prepends MM/DD when prepped on an earlier Lisbon calendar day', () => {
+    const now = Date.parse('2026-08-11T01:10:00.000Z');
+    const prepped = Date.parse('2026-08-10T22:45:00.000Z');
+    assert.equal(formatKitchenPrepTime(prepped, now), '08/10 23:45');
+  });
+
+  it('returns null when unrecorded so order time is never disguised as prep time', () => {
+    const now = Date.parse('2026-08-10T13:00:00.000Z');
+    assert.equal(formatKitchenPrepTime(null, now), null);
+    assert.equal(formatKitchenPrepTime(0, now), null);
   });
 });
 
@@ -382,6 +411,8 @@ describe('partitionStationLines', () => {
         { table: '03', keys: ['o-legacy:0'] },
       ],
     );
+    const legacyLine = bottomRail.find((l) => l.key === 'o-legacy:0');
+    assert.equal(legacyLine?.preppedAtMs, null);
   });
 
   it('keeps deterministic ticket order within a simultaneous prep batch', () => {

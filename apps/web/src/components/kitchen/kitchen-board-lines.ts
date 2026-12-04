@@ -7,7 +7,9 @@ import {
 import { formatOnScreenMenuItemLabel, resolveMenuItemLocalizedName } from '@/lib/menu-item-display';
 import { resolveMenuItemCode } from '@/lib/menu-item-code';
 import type { UILanguage } from '@/lib/i18n';
+import { DASHBOARD_DISPLAY_TZ } from '@/lib/format-dashboard-date';
 import { orderItemMatchesPrintStation } from '@/lib/print-station-resolve';
+import { getZonedCalendarParts } from '@/lib/zoned-time';
 
 export type KitchenBoardLine = {
   key: string;
@@ -34,8 +36,8 @@ export type KitchenBoardLine = {
   printEligible: boolean;
   /** Ordered-at epoch ms (item.added_at || order.created_at). */
   orderedAtMs: number;
-  /** Prepped-at epoch ms (item.started_at || item.ready_at || orderedAtMs). */
-  preppedAtMs: number;
+  /** Recorded prepped-at epoch ms (item.started_at || item.ready_at); null when unrecorded. */
+  preppedAtMs: number | null;
 };
 
 /** Workbench only: pending (not yet prepped). */
@@ -93,8 +95,27 @@ function lineOrderedAtMs(order: Order, item: OrderItem): number {
   return parseEpochMs(item.added_at || order.created_at);
 }
 
-function linePreppedAtMs(order: Order, item: OrderItem): number {
-  return parseEpochMs(item.started_at) || parseEpochMs(item.ready_at) || lineOrderedAtMs(order, item);
+function linePreppedAtMs(item: OrderItem): number | null {
+  return parseEpochMs(item.started_at) || parseEpochMs(item.ready_at) || null;
+}
+
+/**
+ * Sole wall-clock formatter for kitchen prep times (`Europe/Lisbon`, 24h `HH:mm`;
+ * prepends `MM/DD` when prepped on an earlier Lisbon day). Null when unrecorded.
+ */
+export function formatKitchenPrepTime(
+  preppedAtMs: number | null,
+  nowMs: number,
+): string | null {
+  if (preppedAtMs == null || !Number.isFinite(preppedAtMs) || preppedAtMs <= 0) {
+    return null;
+  }
+  const prepped = getZonedCalendarParts(new Date(preppedAtMs), DASHBOARD_DISPLAY_TZ);
+  const hhmm = `${String(prepped.hour).padStart(2, '0')}:${String(prepped.minute).padStart(2, '0')}`;
+  const today = getZonedCalendarParts(new Date(nowMs), DASHBOARD_DISPLAY_TZ);
+  if (prepped.dateKey === today.dateKey) return hhmm;
+  const [, month = '', day = ''] = prepped.dateKey.split('-');
+  return month && day ? `${month}/${day} ${hhmm}` : hhmm;
 }
 
 /** Sole «urgent wait» threshold (minutes) for row + group-header wait tint. */
@@ -149,7 +170,7 @@ export function collectStationBoardLines(input: {
         prepEligible,
         printEligible,
         orderedAtMs: lineOrderedAtMs(order, item),
-        preppedAtMs: linePreppedAtMs(order, item),
+        preppedAtMs: linePreppedAtMs(item),
       });
     }
   }
@@ -173,7 +194,7 @@ export function partitionStationLines(lines: KitchenBoardLine[]): {
   }
   bottomRail.sort(
     (a, b) =>
-      b.preppedAtMs - a.preppedAtMs ||
+      (b.preppedAtMs ?? b.orderedAtMs) - (a.preppedAtMs ?? a.orderedAtMs) ||
       b.orderedAtMs - a.orderedAtMs ||
       a.orderId.localeCompare(b.orderId) ||
       a.itemIndex - b.itemIndex,
@@ -191,6 +212,7 @@ export type KitchenGroupSummary = {
   tableCount: number;
   qty: number;
   longestWaitMin: number;
+  latestPreppedAtMs: number | null;
 };
 
 export function summarizeKitchenGroup(
@@ -200,16 +222,24 @@ export function summarizeKitchenGroup(
   const dishes = new Set<string>();
   const tables = new Set<string>();
   let longestWaitMin = 0;
+  let latestPreppedAtMs: number | null = null;
   for (const line of lines) {
     dishes.add(line.menuItemId);
     tables.add(line.tableId);
     longestWaitMin = Math.max(longestWaitMin, lineWaitMinutes(line.orderedAtMs, nowMs));
+    if (line.preppedAtMs != null) {
+      latestPreppedAtMs =
+        latestPreppedAtMs == null
+          ? line.preppedAtMs
+          : Math.max(latestPreppedAtMs, line.preppedAtMs);
+    }
   }
   return {
     dishCount: dishes.size,
     tableCount: tables.size,
     qty: sumLineQty([...lines]),
     longestWaitMin,
+    latestPreppedAtMs,
   };
 }
 

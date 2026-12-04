@@ -19,6 +19,7 @@ import { KitchenPrepTray } from '@/components/kitchen/KitchenPrepTray';
 import {
   aggregateLinesByDish,
   buildPrepTrayCards,
+  formatKitchenPrepTime,
   groupLinesByTable,
   groupSelectionFrac,
   isKitchenWaitHot,
@@ -158,6 +159,7 @@ function KitchenGroupHeader({
   title,
   countLabel,
   summary,
+  nowMs,
   thumb,
   surface = 'workbench',
   t,
@@ -171,27 +173,30 @@ function KitchenGroupHeader({
   /** Distinct-count part of the summary (`dishCount` for tables, `tableCount` for dishes). */
   countLabel: string;
   summary: KitchenGroupSummary;
+  nowMs: number;
   thumb?: ReactNode;
   surface?: 'workbench' | 'rail';
   t: Labels;
   onToggleOpen: () => void;
   onToggleSelect: () => void;
 }) {
-  const hot = isKitchenWaitHot(summary.longestWaitMin);
+  const isRail = surface === 'rail';
+  const hot = !isRail && isKitchenWaitHot(summary.longestWaitMin);
+  const railPreppedTime = isRail ? formatKitchenPrepTime(summary.latestPreppedAtMs, nowMs) : null;
   const sticky =
-    surface === 'rail'
+    isRail
       ? 'sticky top-11 z-[1] border-b border-slate-400/55'
       : 'sticky top-0 z-[1] border-b border-brand-border/60';
   const titleClass =
-    surface === 'rail'
+    isRail
       ? 'w-full truncate text-2xl font-medium leading-tight text-slate-800'
       : 'w-full truncate text-2xl font-medium leading-tight text-brand-text';
   const summaryClass =
-    surface === 'rail'
+    isRail
       ? 'mesa-kitchen-group-summary w-full text-base leading-tight text-slate-500'
       : 'mesa-kitchen-group-summary w-full text-base leading-tight text-brand-text-muted';
   const fracClass =
-    surface === 'rail'
+    isRail
       ? 'shrink-0 text-base tabular-nums text-slate-500'
       : 'shrink-0 text-base tabular-nums text-brand-text-muted';
   return (
@@ -239,13 +244,27 @@ function KitchenGroupHeader({
         <span className={titleClass}>{title}</span>
         <span className={summaryClass}>
           <span className="mesa-kitchen-group-count">{countLabel} · </span>
-          {t.portionBadge.replace('{n}', String(summary.qty))} ·{' '}
-          <span
-            className={hot ? 'font-semibold text-red-700' : undefined}
-            suppressHydrationWarning
-          >
-            {t.longestWait.replace('{n}', String(summary.longestWaitMin))}
-          </span>
+          {t.portionBadge.replace('{n}', String(summary.qty))}
+          {isRail ? (
+            railPreppedTime ? (
+              <>
+                {' · '}
+                <span suppressHydrationWarning>
+                  {t.latestPreppedAt.replace('{time}', railPreppedTime)}
+                </span>
+              </>
+            ) : null
+          ) : (
+            <>
+              {' · '}
+              <span
+                className={hot ? 'font-semibold text-red-700' : undefined}
+                suppressHydrationWarning
+              >
+                {t.longestWait.replace('{n}', String(summary.longestWaitMin))}
+              </span>
+            </>
+          )}
         </span>
       </button>
       <span data-kitchen-group-frac="" className={fracClass}>
@@ -371,7 +390,9 @@ function KitchenBoardLineRow({
   onSwipePrep: () => void;
 }) {
   const note = lineNoteKey(line.item);
-  const waitMin = lineWaitMinutes(line.orderedAtMs, nowMs);
+  const isReadyLayout = layout === 'ready';
+  const prepTimeLabel = isReadyLayout ? formatKitchenPrepTime(line.preppedAtMs, nowMs) : null;
+  const waitMin = isReadyLayout ? 0 : lineWaitMinutes(line.orderedAtMs, nowMs);
   const displayStatus = effectiveItemStatus({
     item: line.item,
     orderStatus: line.order.status,
@@ -462,23 +483,32 @@ function KitchenBoardLineRow({
           {title}
           <span
             className={`shrink-0 text-xl font-semibold tabular-nums ${
-              layout === 'ready' ? 'text-amber-900/70' : 'text-brand-gold'
+              isReadyLayout ? 'text-amber-900/70' : 'text-brand-gold'
             }`}
           >
             × {Number(line.item.qty) || 0}
           </span>
-          <span
-            className={`shrink-0 text-lg tabular-nums ${
-              layout === 'ready'
-                ? 'text-slate-500'
-                : isKitchenWaitHot(waitMin)
+          {isReadyLayout ? (
+            prepTimeLabel ? (
+              <span
+                className="shrink-0 text-lg tabular-nums text-slate-500"
+                suppressHydrationWarning
+              >
+                {t.preppedAt.replace('{time}', prepTimeLabel)}
+              </span>
+            ) : null
+          ) : (
+            <span
+              className={`shrink-0 text-lg tabular-nums ${
+                isKitchenWaitHot(waitMin)
                   ? 'font-semibold text-red-700'
                   : 'text-brand-text-muted'
-            }`}
-            suppressHydrationWarning
-          >
-            {t.waitMinutes.replace('{n}', String(waitMin))}
-          </span>
+              }`}
+              suppressHydrationWarning
+            >
+              {t.waitMinutes.replace('{n}', String(waitMin))}
+            </span>
+          )}
           {prepInFlight ? (
             <span
               className="inline-flex shrink-0 items-center gap-2 text-lg font-medium text-brand-gold"
@@ -487,7 +517,7 @@ function KitchenBoardLineRow({
               <Spinner className="h-5 w-5" />
               <span>{t.prepBusy}</span>
             </span>
-          ) : layout === 'ready' ? (
+          ) : isReadyLayout ? (
             <span
               className={`shrink-0 rounded-md px-2 py-0.5 text-lg font-medium ${statusTone(displayStatus)}`}
             >
@@ -706,12 +736,13 @@ export function KitchenStationPane({
         ) : null}
       </header>
 
-      {bottomRailOpen ? (
-        <div
-          className={KITCHEN_READY_RAIL_PANEL_CLASS}
-          role="region"
-          aria-label={t.readyRailZoneTitle}
-        >
+      <div className="mesa-kitchen-pane-host">
+        {bottomRailOpen ? (
+          <div
+            className={KITCHEN_READY_RAIL_PANEL_CLASS}
+            role="region"
+            aria-label={t.readyRailZoneTitle}
+          >
           {bottomRail.length === 0 ? (
             <p className="px-3 py-16 text-center text-2xl text-slate-500">{t.readyRailEmpty}</p>
           ) : (
@@ -735,6 +766,7 @@ export function KitchenStationPane({
                       title={formatKitchenTableTitle(t, group.tableDisplay)}
                       countLabel={t.dishCount.replace('{n}', String(summary.dishCount))}
                       summary={summary}
+                      nowMs={nowMs}
                       surface="rail"
                       t={t}
                       onToggleOpen={() => toggleReadyTableExpanded(group.tableId)}
@@ -746,9 +778,8 @@ export function KitchenStationPane({
               })}
             </>
           )}
-        </div>
-      ) : (
-        <div className="mesa-kitchen-pane-host">
+          </div>
+        ) : (
           <div className="mesa-kitchen-pane-split" data-tray-shared={showTray ? undefined : ''}>
             <div className="mesa-kitchen-pane-list flex flex-col">
               <div className="shrink-0 border-b border-brand-border/70 px-3 py-2">
@@ -786,6 +817,7 @@ export function KitchenStationPane({
                           title={formatKitchenTableTitle(t, group.tableDisplay)}
                           countLabel={t.dishCount.replace('{n}', String(summary.dishCount))}
                           summary={summary}
+                          nowMs={nowMs}
                           t={t}
                           onToggleOpen={() => toggleTableCollapsed(group.tableId)}
                           onToggleSelect={() => toggleGroupSelect(group.lines)}
@@ -810,6 +842,7 @@ export function KitchenStationPane({
                           title={dish.name}
                           countLabel={t.tableCount.replace('{n}', String(summary.tableCount))}
                           summary={summary}
+                          nowMs={nowMs}
                           thumb={
                             <KitchenDishThumbButton
                               imageUrl={thumb.imageUrl}
@@ -855,8 +888,8 @@ export function KitchenStationPane({
               </div>
             ) : null}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-brand-border/70 px-3 py-1.5">
         <Button

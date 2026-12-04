@@ -2,7 +2,6 @@ import { randomUUID } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OrderItem } from '@/types';
 import { isBuffetBaseItem } from '@/lib/order-items';
-import { loadMenuCategoriesForEnqueue } from '@/lib/menu-categories-server';
 import { normalizeOrderItemStatus } from '@/lib/order-status';
 import { resolveEffectivePrintStationIds } from '@/lib/print-station-resolve';
 import { normalizePrintLocale } from '@/lib/i18n';
@@ -21,9 +20,8 @@ import {
   formatStationTicketOrderTime,
 } from '@/lib/table-guest-count';
 import {
-  insertStationTicketJob,
-  resolveGuestCountForStationTicket,
-  resolvePrintAgentConfig,
+  insertStationTicketJobsBatch,
+  resolveGuestCountsForStationTickets,
   stationLabelForLocale,
   type RestaurantEnqueueRow,
   type StationRow,
@@ -36,7 +34,7 @@ export type PrepSelection = {
   itemIndex: number;
 };
 
-type OrderRow = {
+export type PrepEnqueueOrderRow = {
   id: string;
   restaurant_id: string;
   table_id: string;
@@ -48,8 +46,23 @@ type OrderRow = {
   updated_at: string;
 };
 
+export type PrepEnqueueMenuRow = MenuItemForPrint & {
+  print_station_ids?: string[] | null;
+};
+
+export type PrepEnqueueCategoryRow = MenuCategoryForStationTicket & {
+  print_station_id: string | null;
+};
+
+export type PrepEnqueuePreloaded = {
+  station: StationRow;
+  orders: PrepEnqueueOrderRow[];
+  menuRows: PrepEnqueueMenuRow[];
+  categories: PrepEnqueueCategoryRow[];
+};
+
 type PrepLine = {
-  order: OrderRow;
+  order: PrepEnqueueOrderRow;
   itemIndex: number;
   item: OrderItem;
 };
@@ -57,12 +70,14 @@ type PrepLine = {
 /**
  * Enqueue station_ticket jobs for chef prep / remake:
  * only selected lines, grouped by table_id (one slip per table).
+ * Consumes preloaded station/orders/menu/categories from `loadKitchenStationActionContext`.
  */
 export async function enqueueStationTicketsForPrepSelection(params: {
   admin: SupabaseClient;
   restaurant: RestaurantEnqueueRow;
   printStationId: string;
   selections: PrepSelection[];
+  preloaded: PrepEnqueuePreloaded;
 }): Promise<
   | {
       ok: true;
@@ -72,7 +87,7 @@ export async function enqueueStationTicketsForPrepSelection(params: {
     }
   | { ok: false; status: number; code: string; message?: string }
 > {
-  const { admin, restaurant, selections } = params;
+  const { admin, restaurant, selections, preloaded } = params;
   const restaurantId = restaurant.id;
   const locale = normalizePrintLocale(restaurant.print_locale);
   const printStationId = parseTableIdParam(params.printStationId);
@@ -87,63 +102,21 @@ export async function enqueueStationTicketsForPrepSelection(params: {
   const seen = new Set<string>();
   const normalized: PrepSelection[] = [];
   for (const sel of selections) {
-    if (typeof sel?.orderId !== 'string' || typeof sel?.itemIndex !== 'number') {
-      return { ok: false, status: 400, code: 'invalid_selection' };
-    }
-    if (!Number.isInteger(sel.itemIndex) || sel.itemIndex < 0) {
-      return { ok: false, status: 400, code: 'invalid_item_index' };
-    }
-    const orderId = parseTableIdParam(sel.orderId);
-    if (!orderId) {
-      return { ok: false, status: 400, code: 'invalid_order_id' };
-    }
-    const key = `${orderId}:${sel.itemIndex}`;
+    const key = `${sel.orderId}:${sel.itemIndex}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    normalized.push({ orderId, itemIndex: sel.itemIndex });
+    normalized.push(sel);
   }
 
-  if (normalized.length === 0) {
-    return { ok: false, status: 400, code: 'selections_required' };
-  }
-
-  const { data: station, error: stErr } = await admin
-    .from('print_stations')
-    .select('id, name_pt, name_en, name_zh, kitchen_enabled')
-    .eq('id', printStationId)
-    .eq('restaurant_id', restaurantId)
-    .maybeSingle();
-
-  if (stErr) {
-    return { ok: false, status: 500, code: 'stations_lookup_failed', message: stErr.message };
-  }
-  if (!station) {
-    return { ok: false, status: 404, code: 'station_not_found' };
-  }
-
-  const stMeta = station as StationRow;
-  const orderIds = Array.from(new Set(normalized.map((s) => s.orderId)));
-
-  const { data: orderRows, error: oErr } = await admin
-    .from('orders')
-    .select(
-      'id, restaurant_id, table_id, display_name, status, items, session_id, created_at, updated_at',
-    )
-    .eq('restaurant_id', restaurantId)
-    .in('id', orderIds);
-
-  if (oErr) {
-    return { ok: false, status: 500, code: 'order_lookup_failed', message: oErr.message };
-  }
-
-  const orderById = new Map((orderRows || []).map((row) => [row.id as string, row as OrderRow]));
-  if (orderById.size !== orderIds.length) {
-    return { ok: false, status: 404, code: 'order_not_found' };
-  }
+  const stMeta = preloaded.station;
+  const orderById = new Map(preloaded.orders.map((row) => [row.id, row]));
 
   const prepLines: PrepLine[] = [];
   for (const sel of normalized) {
-    const order = orderById.get(sel.orderId)!;
+    const order = orderById.get(sel.orderId);
+    if (!order) {
+      return { ok: false, status: 404, code: 'order_not_found' };
+    }
     const items = (order.items || []) as OrderItem[];
     const item = items[sel.itemIndex];
     if (!item) {
@@ -163,49 +136,24 @@ export async function enqueueStationTicketsForPrepSelection(params: {
   if (menuIds.length === 0) {
     return { ok: false, status: 400, code: 'no_printable_lines' };
   }
+  const neededMenuIds = new Set(menuIds);
+  const showCategoryGroup = isStationSlipShowCategoryGroupEnabled(restaurant.print_agent_config);
+  const categoryList = preloaded.categories;
 
-  let printAgentConfig: unknown;
-  try {
-    printAgentConfig = await resolvePrintAgentConfig(admin, restaurant);
-  } catch (e) {
-    const message = e instanceof Error ? e.message : 'restaurant_lookup_failed';
-    return { ok: false, status: 500, code: 'restaurant_lookup_failed', message };
-  }
-  const showCategoryGroup = isStationSlipShowCategoryGroupEnabled(printAgentConfig);
-
-  const [menuResult, categoryList] = await Promise.all([
-    admin
-      .from('menu_items')
-      .select('id, category_id, print_station_ids, item_code')
-      .eq('restaurant_id', restaurantId)
-      .in('id', menuIds),
-    loadMenuCategoriesForEnqueue(restaurantId),
-  ]);
-
-  if (menuResult.error) {
-    return {
-      ok: false,
-      status: 500,
-      code: 'menu_lookup_failed',
-      message: menuResult.error.message,
-    };
-  }
-
-  type CategoryRow = MenuCategoryForStationTicket & { print_station_id: string | null };
-  const categoryById = new Map(categoryList.map((c) => [c.id, c as CategoryRow]));
+  const categoryById = new Map(categoryList.map((c) => [c.id, c]));
   const menuById = new Map<string, MenuItemForPrint>();
   const resolveMap = new Map<string, string[]>();
 
-  for (const row of menuResult.data || []) {
-    const r = row as MenuItemForPrint & { print_station_ids?: string[] | null };
-    menuById.set(r.id, {
-      id: r.id,
-      category_id: r.category_id,
-      item_code: r.item_code ?? null,
+  for (const row of preloaded.menuRows) {
+    if (!neededMenuIds.has(row.id)) continue;
+    menuById.set(row.id, {
+      id: row.id,
+      category_id: row.category_id,
+      item_code: row.item_code ?? null,
     });
     resolveMap.set(
-      r.id,
-      resolveEffectivePrintStationIds(r.print_station_ids, r.category_id, categoryList),
+      row.id,
+      resolveEffectivePrintStationIds(row.print_station_ids, row.category_id, categoryList),
     );
   }
 
@@ -235,28 +183,35 @@ export async function enqueueStationTicketsForPrepSelection(params: {
     byTable.set(tableId, list);
   }
 
+  const tableEntries = Array.from(byTable.entries());
+  let guestCounts: number[];
+  try {
+    guestCounts = await resolveGuestCountsForStationTickets(
+      admin,
+      restaurantId,
+      tableEntries.map(([, tableLines]) => {
+        const primary = tableLines[0]!.order;
+        return {
+          status: primary.status,
+          items: primary.items,
+          session_id: primary.session_id,
+          table_id: primary.table_id,
+          created_at: primary.created_at,
+          updated_at: primary.updated_at,
+        };
+      }),
+    );
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'guest_count_failed';
+    return { ok: false, status: 500, code: 'session_orders_lookup_failed', message };
+  }
+
   const batchId = `prep:${randomUUID()}`;
-  let inserted = 0;
-  const stationNames: string[] = [];
-
-  for (const [, tableLines] of Array.from(byTable.entries())) {
+  const nowIso = new Date().toISOString();
+  const payloads: StationTicketJobPayload[] = tableEntries.map(([, tableLines], idx) => {
     const primary = tableLines[0]!.order;
-    let guestCount = 0;
-    try {
-      guestCount = await resolveGuestCountForStationTicket(admin, restaurantId, {
-        status: primary.status,
-        items: primary.items,
-        session_id: primary.session_id,
-        table_id: primary.table_id,
-        created_at: primary.created_at,
-        updated_at: primary.updated_at,
-      });
-    } catch (e) {
-      const message = e instanceof Error ? e.message : 'guest_count_failed';
-      return { ok: false, status: 500, code: 'session_orders_lookup_failed', message };
-    }
-
-    const orderFallback = primary.created_at || new Date().toISOString();
+    const guestCount = guestCounts[idx] ?? 0;
+    const orderFallback = primary.created_at || nowIso;
     const orderTime = formatStationTicketOrderTime(
       earliestOrderItemAddedAtIso(
         tableLines.map((l) => l.item),
@@ -264,7 +219,7 @@ export async function enqueueStationTicketsForPrepSelection(params: {
       ),
     );
 
-    const payload: StationTicketJobPayload = {
+    return {
       order_id: primary.id,
       batch_id: batchId,
       print_station_id: printStationId,
@@ -291,22 +246,19 @@ export async function enqueueStationTicketsForPrepSelection(params: {
         };
       }),
     };
+  });
 
-    const ins = await insertStationTicketJob(admin, restaurantId, payload);
-    if (!ins.ok) {
-      return { ok: false, status: 500, code: 'insert_failed', message: ins.message };
-    }
-    if (!ins.duplicate) inserted += 1;
+  const ins = await insertStationTicketJobsBatch(admin, restaurantId, payloads);
+  if (!ins.ok) {
+    return { ok: false, status: 500, code: 'insert_failed', message: ins.message };
   }
 
-  if (inserted > 0) {
-    stationNames.push(stationLabelForLocale(stMeta, locale));
-  }
+  const stationNames = ins.inserted > 0 ? [stationLabelForLocale(stMeta, locale)] : [];
 
   return {
     ok: true,
     batch_id: batchId,
-    inserted,
+    inserted: ins.inserted,
     station_names: stationNames,
   };
 }

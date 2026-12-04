@@ -128,12 +128,19 @@ export async function loadStaffMembership(
  */
 export async function resolvePrincipalForRestaurantWith(
   admin: ReturnType<typeof createAdminClient>,
-  input: { userId: string; restaurantId: string; owned: RestaurantRef | null },
+  input: {
+    userId: string;
+    restaurantId: string;
+    owned: RestaurantRef | null;
+    membership?: StaffMembershipRow | null;
+  },
 ): Promise<AuthorizedRestaurantPrincipal | null> {
   const membership =
     input.owned?.id === input.restaurantId
       ? null
-      : await loadStaffMembership(admin, input.userId, input.restaurantId);
+      : input.membership !== undefined
+        ? input.membership
+        : await loadStaffMembership(admin, input.userId, input.restaurantId);
   const access = resolveRestaurantMembershipPrincipal({
     userId: input.userId,
     restaurantId: input.restaurantId,

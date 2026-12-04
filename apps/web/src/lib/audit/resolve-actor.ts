@@ -25,18 +25,28 @@ export function resolveStaffOperatorDisplayName(account: {
   return '';
 }
 
+export function usernameFromEmail(email: string | null | undefined): string {
+  return email?.split('@')[0]?.trim() || '';
+}
+
 /** Auth email local-part — last resort when staff row has no display/login name. */
 export async function resolveOperatorUsernameFromAuthUser(
   admin: SupabaseClient,
   userId: string,
 ): Promise<string> {
   const { data } = await admin.auth.admin.getUserById(userId);
-  return data.user?.email?.split('@')[0]?.trim() || '';
+  return usernameFromEmail(data.user?.email);
 }
 
 export async function loadStaffAuditActor(
   admin: SupabaseClient,
-  params: { restaurantId: string; userId: string; role: string },
+  params: {
+    restaurantId: string;
+    userId: string;
+    role: string;
+    /** When known from the request auth user, skips `auth.admin.getUserById` fallback RTT. */
+    fallbackEmail?: string | null;
+  },
 ): Promise<AuditActor> {
   const { data: account } = await admin
     .from('restaurant_staff_accounts')
@@ -54,7 +64,10 @@ export async function loadStaffAuditActor(
     display_name: account?.display_name as string | null | undefined,
   });
   if (!displayName) {
-    displayName = await resolveOperatorUsernameFromAuthUser(admin, params.userId);
+    displayName =
+      params.fallbackEmail !== undefined
+        ? usernameFromEmail(params.fallbackEmail)
+        : await resolveOperatorUsernameFromAuthUser(admin, params.userId);
   }
   if (!displayName) displayName = '—';
 
@@ -81,7 +94,7 @@ export function resolveOwnerOperatorName(
   restaurantName: string,
   email: string | undefined,
 ): string {
-  const fromEmail = email?.split('@')[0]?.trim();
+  const fromEmail = usernameFromEmail(email);
   if (fromEmail) return fromEmail;
   return restaurantName.trim() || 'Owner';
 }

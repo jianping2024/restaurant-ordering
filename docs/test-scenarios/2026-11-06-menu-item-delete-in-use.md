@@ -1,5 +1,7 @@
 # 菜品删除：有点单记录时提示不能删
 
+> **已于 2026-12-04 更新口径：** 仅活跃未送厨轮次（`collecting` / `pending_confirm` / `finalize_failed` 且开台中）才拦截删菜；已 `closed` 历史轮次改由外键 `ON DELETE CASCADE` 自动清理，见 [`2026-12-04-menu-item-delete-closed-rounds.md`](./2026-12-04-menu-item-delete-closed-rounds.md)。
+
 日期：2026-11-06  
 范围：后台菜单删除菜品 / 分类连菜删除时的占用提示与 Storage 清理顺序
 

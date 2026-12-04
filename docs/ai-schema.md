@@ -88,7 +88,7 @@ table_sessions (id: uuid PK, restaurant_id: uuid FK -> restaurants.id, status: t
 
 table_order_rounds (id: uuid PK, restaurant_id: uuid FK -> restaurants.id, session_id: uuid FK -> table_sessions.id, table_id: uuid FK -> restaurant_tables.id, status: text [collecting|pending_confirm|cooldown|closed|finalize_failed] [cooldown legacy only — finalize now closes + session clock], guest_count_snapshot: integer not null, per_person_cap: integer not null, submit_request_id: uuid nullable, submit_requested_at: timestamptz nullable, submit_deadline_at: timestamptz nullable, cooldown_until: timestamptz nullable, append_client_request_id: uuid nullable, created_at: timestamptz, updated_at: timestamptz; partial unique active round per session — see migration; contract: docs/product/sushi-round-ordering.zh.md; trigger closes non-closed rounds when table_sessions.status → billing|closed; REPLICA IDENTITY FULL for filtered Realtime on session_id; anon/authenticated SELECT via table_session_is_open_or_billing(session_id) SECURITY DEFINER — do not EXISTS-read table_sessions under nested RLS)
 
-table_order_round_lines (id: uuid PK, round_id: uuid FK -> table_order_rounds.id, menu_item_id: uuid FK -> menu_items.id, qty: integer not null, guest_client_id: uuid not null, note: text not null default '', added_at: timestamptz, UNIQUE(round_id, menu_item_id, guest_client_id, note))
+table_order_round_lines (id: uuid PK, round_id: uuid FK -> table_order_rounds.id, menu_item_id: uuid FK -> menu_items.id ON DELETE CASCADE, qty: integer not null, guest_client_id: uuid not null, note: text not null default '', added_at: timestamptz, UNIQUE(round_id, menu_item_id, guest_client_id, note))
 
 table_order_round_clients (session_id: uuid FK -> table_sessions.id, guest_client_id: uuid, restaurant_id: uuid FK -> restaurants.id, registered_at: timestamptz; PK(session_id, guest_client_id))
 
@@ -118,7 +118,7 @@ table_sessions.table_id -> restaurant_tables.id
 table_order_rounds.session_id -> table_sessions.id  
 table_order_rounds.table_id -> restaurant_tables.id  
 table_order_round_lines.round_id -> table_order_rounds.id  
-table_order_round_lines.menu_item_id -> menu_items.id  
+table_order_round_lines.menu_item_id -> menu_items.id (ON DELETE CASCADE; active unsent rounds guarded by `delete_menu_items`)  
 table_order_round_clients.session_id -> table_sessions.id  
 table_order_round_clients.restaurant_id -> restaurants.id  
 table_sessions.merge_into_session_id -> table_sessions.id  
@@ -219,6 +219,7 @@ EXECUTE (since `20261124150000`): anon only `table_session_is_open_or_billing` +
 | `buffet_openable_ids(restaurant_id, at?)` | service_role | Sole「可开台」: active buffets with an active in-date rule in the store's current slot (nearest of all today's slots) for today's calendar kind. Gate for cold open + buffet switch (409 `buffet_not_available_now`). GET `…/staff/waiter/buffet` full body (version or slot miss only) returns those ids plus their adult/child prices; unchanged ensure does not re-resolve |
 | `buffet_current_slot_id(restaurant_id, at?)` | service_role | Sole「当前时段」id (same nearest-slot ladder as `buffet_openable_ids`); staff openable ensure pairs with `buffet_config_version` |
 | `replace_menu_item_buffet_prices(restaurant_id, menu_item_id, prices jsonb)` | service_role | Atomic replace of one dish's `menu_item_buffet_prices` set (`[{buffet_id, price≥0}]`, no duplicates); dish form save |
+| `delete_menu_items(restaurant_id, item_ids[])` | service_role | Sole atomic dish deletion: locks rows `FOR UPDATE`, rejects (`menu_item_in_use`) only when an `open` session has an active unsent round (`collecting`/`pending_confirm`/`finalize_failed`) holding the dish, then deletes so `ON DELETE CASCADE` clears closed round lines |
 | `table_session_current_buffet_id(table_sessions)` | service_role | Sole SQL「这桌当前套餐」: newest non-voided `buffet_base` line with `buffet_id` in the session's orders (NULL = none). Also a PostgREST computed column (`current_buffet_id:table_session_current_buffet_id`, guest gate session). TS twin `currentTableBuffetLine`; parity test `buffet-current-parity.test.ts` |
 | `get_active_restaurant_table(restaurant_id, table_id)` | — | Resolve non-deleted table row |
 | `auth_owned_restaurant_ids()` | authenticated (RLS), service_role | SECURITY DEFINER helper for owner RLS |

@@ -503,10 +503,11 @@ export const MESSAGES = {
       limitRequiresOveragePrice: '设置每人限量时必须同时填写超额单价',
       deleteConfirm: '确定删除',
       deleteBlockedTitle: '无法删除',
-      errDeleteItemInUse: '这道菜已有点单记录，不能删除。如需对顾客隐藏，请先下架。',
+      errDeleteItemInUse:
+        '这道菜正在被餐桌本轮点单中（尚未送厨），暂不能删除。可先下架，或等该桌送厨/关台后再删。',
       errDeleteFail: '删除失败，请重试',
       errDeleteCategoryItemsInUse:
-        '分类下有菜品已有点单记录，不能一并删除。请先下架相关菜品，或把菜迁移到其他分类后再删分类。',
+        '分类下有菜品正在被餐桌本轮点单中（尚未送厨），暂不能一并删除。可先下架相关菜品，或等该桌送厨/关台/把菜迁出后再删分类。',
       deleteCategoryTitle: '删除分类',
       deleteCategoryWithDishes:
         '分类「{name}」及其 {childCount} 个子分类下共有 {count} 道菜。可迁移到其他分类后删除整棵分类树，或一并删除全部菜品与子分类。',
@@ -2445,10 +2446,10 @@ export const MESSAGES = {
       deleteConfirm: 'Delete',
       deleteBlockedTitle: 'Cannot delete',
       errDeleteItemInUse:
-        'This dish already has order records and cannot be deleted. To hide it from guests, unpublish it first.',
+        'This dish is currently in an open table’s unsent round and cannot be deleted yet. Unpublish it first, or delete it after the table sends the round or closes.',
       errDeleteFail: 'Delete failed, please retry',
       errDeleteCategoryItemsInUse:
-        'Some dishes in this category already have order records, so they cannot be deleted together. Unpublish those dishes first, or move them to another category before deleting this one.',
+        'Some dishes in this category are currently in an open table’s unsent round and cannot be deleted together. Unpublish them first, move them to another category, or wait until the table sends or closes.',
       deleteCategoryTitle: 'Delete category',
       deleteCategoryWithDishes:
         'Category "{name}" and {childCount} subcategory(ies) contain {count} dish(es). Move them elsewhere, or delete the whole subtree.',
@@ -3931,10 +3932,10 @@ export const MESSAGES = {
       deleteConfirm: 'Eliminar',
       deleteBlockedTitle: 'Nao e possivel eliminar',
       errDeleteItemInUse:
-        'Este prato ja tem registos de pedido e nao pode ser eliminado. Para o ocultar dos clientes, desative-o primeiro.',
+        'Este prato está numa ronda ativa ainda não enviada para a cozinha e não pode ser eliminado agora. Desative-o primeiro, ou elimine após o envio ou fecho da mesa.',
       errDeleteFail: 'Falha ao eliminar, tente novamente',
       errDeleteCategoryItemsInUse:
-        'Ha pratos nesta categoria com registos de pedido; nao e possivel elimina-los em conjunto. Desative esses pratos primeiro, ou mova-os para outra categoria antes de eliminar esta.',
+        'Há pratos nesta categoria numa ronda ativa ainda não enviada para a cozinha; não é possível eliminá-los em conjunto. Desative-os primeiro, mova-os para outra categoria ou aguarde o envio ou fecho da mesa.',
       deleteCategoryTitle: 'Eliminar categoria',
       deleteCategoryWithDishes:
         'A categoria «{name}» e {childCount} subcategoria(s) têm {count} prato(s). Mova ou elimine toda a árvore.',

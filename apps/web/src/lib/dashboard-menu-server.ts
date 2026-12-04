@@ -99,28 +99,42 @@ function menuItemWriteError(
   return { error: fallback, message: error?.message, status: 500 };
 }
 
-/** Round lines keep `menu_item_id` with no ON DELETE — hard delete is blocked while any row remains. */
-const MENU_ITEM_ROUND_LINE_FK = 'table_order_round_lines_menu_item_id_fkey';
-
-function isMenuItemRoundLineFkError(error: { code?: string; message?: string } | null): boolean {
-  return (
-    error?.code === '23503' && (error.message ?? '').includes(MENU_ITEM_ROUND_LINE_FK)
-  );
-}
-
-async function countRoundLinesForMenuItems(
+/** Sole atomic dish delete: blocks active unsent rounds in DB, cascades closed rounds, then clears Storage. */
+async function deleteMenuItemsChecked(
   admin: SupabaseClient,
-  menuItemIds: string[],
-): Promise<{ ok: true; count: number } | MenuMutationError> {
-  if (menuItemIds.length === 0) return { ok: true, count: 0 };
-  const { count, error } = await admin
-    .from('table_order_round_lines')
-    .select('id', { count: 'exact', head: true })
-    .in('menu_item_id', menuItemIds);
+  restaurantId: AuthorizedRestaurantId,
+  itemsToDelete: Array<{ id: string } & MenuItemMediaUrls>,
+  fallbackError: 'delete_failed' | 'delete_items_failed',
+): Promise<{ ok: true; deletedIds: string[] } | MenuMutationError> {
+  if (itemsToDelete.length === 0) return { ok: true, deletedIds: [] };
+  const { data, error } = await admin.rpc('delete_menu_items', {
+    p_restaurant_id: restaurantId,
+    p_item_ids: itemsToDelete.map((item) => item.id),
+  });
   if (error) {
-    return { error: 'item_query_failed', message: error.message, status: 500 };
+    return { error: fallbackError, message: error.message, status: 500 };
   }
-  return { ok: true, count: count ?? 0 };
+  const payload = data as { ok?: boolean; error?: string; deleted_ids?: unknown } | null;
+  if (!payload || payload.ok !== true) {
+    if (payload?.error === 'menu_item_in_use') {
+      return { error: 'menu_item_in_use', status: 409 };
+    }
+    return {
+      error: fallbackError,
+      message: typeof payload?.error === 'string' ? payload.error : undefined,
+      status: 500,
+    };
+  }
+  const deletedIds = Array.isArray(payload.deleted_ids)
+    ? payload.deleted_ids.filter((id): id is string => typeof id === 'string')
+    : [];
+  const deletedSet = new Set(deletedIds);
+  for (const item of itemsToDelete) {
+    if (deletedSet.has(item.id)) {
+      await removeMenuItemStorageObjects(admin, item);
+    }
+  }
+  return { ok: true, deletedIds };
 }
 
 function categoryDepth(categoryId: string, categories: MenuCategory[]): number {
@@ -436,28 +450,13 @@ export async function deleteMenuCategory(
     if (input.mode !== 'delete_all') {
       return { error: 'category_has_linked_items', status: 409 };
     }
-    const refs = await countRoundLinesForMenuItems(
+    const deleted = await deleteMenuItemsChecked(
       admin,
-      linkedInSubtree.map((item) => item.id),
+      restaurantId,
+      linkedInSubtree,
+      'delete_items_failed',
     );
-    if ('error' in refs) return refs;
-    if (refs.count > 0) {
-      return { error: 'menu_item_in_use', status: 409 };
-    }
-    const { error: dishDeleteError } = await admin
-      .from('menu_items')
-      .delete()
-      .eq('restaurant_id', restaurantId)
-      .in('category_id', subtreeIds);
-    if (dishDeleteError) {
-      if (isMenuItemRoundLineFkError(dishDeleteError)) {
-        return { error: 'menu_item_in_use', status: 409 };
-      }
-      return { error: 'delete_items_failed', message: dishDeleteError.message, status: 500 };
-    }
-    for (const item of linkedInSubtree) {
-      await removeMenuItemStorageObjects(admin, item);
-    }
+    if ('error' in deleted) return deleted;
   }
 
   for (const cid of sortCategoryIdsLeavesFirst(subtreeIds, categories)) {
@@ -905,7 +904,7 @@ export async function deleteMenuItem(
 
   const { data: item, error: queryError } = await admin
     .from('menu_items')
-    .select('id, image_url, video_url, rail_video_url')
+    .select('id, image_url, list_image_url, video_url, rail_video_url')
     .eq('id', id)
     .eq('restaurant_id', restaurantId)
     .maybeSingle();
@@ -916,20 +915,11 @@ export async function deleteMenuItem(
     return { error: 'item_not_found', status: 404 };
   }
 
-  const refs = await countRoundLinesForMenuItems(admin, [id]);
-  if ('error' in refs) return refs;
-  if (refs.count > 0) {
-    return { error: 'menu_item_in_use', status: 409 };
+  const deleted = await deleteMenuItemsChecked(admin, restaurantId, [item], 'delete_failed');
+  if ('error' in deleted) return deleted;
+  if (deleted.deletedIds.length === 0) {
+    return { error: 'item_not_found', status: 404 };
   }
-
-  const { error } = await admin.from('menu_items').delete().eq('id', id).eq('restaurant_id', restaurantId);
-  if (error) {
-    if (isMenuItemRoundLineFkError(error)) {
-      return { error: 'menu_item_in_use', status: 409 };
-    }
-    return { error: 'delete_failed', message: error.message, status: 500 };
-  }
-  await removeMenuItemStorageObjects(admin, item);
   await invalidateCustomerMenuCatalog(restaurantId);
   return { ok: true };
 }

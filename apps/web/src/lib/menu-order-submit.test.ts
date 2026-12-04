@@ -6,6 +6,7 @@ import {
   appendCartLinesFromCart,
   appendFailureNeedsSessionRefresh,
   executeMenuOrderSubmit,
+  geoFailureFromMenuOrderSubmitFailure,
   mapAppendErrorCode,
   postMenuOrderAppend,
   resolveAppendClientRequestId,
@@ -239,5 +240,41 @@ describe('menu-order-submit', () => {
       },
     });
     assert.deepEqual(result, { kind: 'network', clientRequestId: REQUEST_ID });
+  });
+
+  it('geoFailureFromMenuOrderSubmitFailure maps client geo and append location errors', () => {
+    assert.deepEqual(
+      geoFailureFromMenuOrderSubmitFailure({
+        kind: 'geo',
+        reason: 'too_far',
+        distanceMeters: 620,
+        maxRadiusMeters: 500,
+      }),
+      { reason: 'too_far', distanceMeters: 620, maxRadiusMeters: 500 },
+    );
+    assert.deepEqual(
+      geoFailureFromMenuOrderSubmitFailure({
+        kind: 'append',
+        code: 'location_too_far',
+        clientRequestId: REQUEST_ID,
+      }),
+      { reason: 'too_far' },
+    );
+    assert.deepEqual(
+      geoFailureFromMenuOrderSubmitFailure({
+        kind: 'append',
+        code: 'location_required',
+        clientRequestId: REQUEST_ID,
+      }),
+      { reason: 'permission_denied' },
+    );
+    assert.equal(
+      geoFailureFromMenuOrderSubmitFailure({
+        kind: 'append',
+        code: 'buffet_required',
+        clientRequestId: REQUEST_ID,
+      }),
+      null,
+    );
   });
 });

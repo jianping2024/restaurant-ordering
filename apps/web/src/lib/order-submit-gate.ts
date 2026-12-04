@@ -1,6 +1,5 @@
-import type { StaffAuthContext } from '@/lib/staff-api-auth';
-import { verifyOpenTableStaffAuth } from '@/lib/staff-api-auth';
 import { distanceMeters } from '@/lib/geo-distance';
+import { normalizeOrderingChannel, type OrderingChannel } from '@/lib/instore-takeaway';
 import type { OrderRestaurantContext } from '@/lib/order-restaurant-context';
 
 const isDevBypassHost = (host: string) =>
@@ -11,31 +10,20 @@ export type OrderAppendGateBody = {
   longitude?: unknown;
 };
 
-export type OrderAppendGateResult =
-  | { ok: true; staffAuth: StaffAuthContext | null }
+export type OrderAppendGeoGateResult =
+  | { ok: true }
   | { ok: false; status: number; error: string };
 
-/** Guest geo fence + staff assisted auth for orders/append. */
-export async function verifyOrderAppendGate(params: {
+/** Guest geo fence for orders/append + sushi submit-request (dine-in only; takeaway exempt). */
+export function verifyGuestOrderGeoGate(params: {
   req: Request;
   restaurant: OrderRestaurantContext;
-  waiterFlow: boolean;
+  orderingChannel?: OrderingChannel | string | null;
   body: OrderAppendGateBody;
-}): Promise<OrderAppendGateResult> {
-  const { req, restaurant, waiterFlow, body } = params;
+}): OrderAppendGeoGateResult {
+  const { req, restaurant, orderingChannel, body } = params;
 
-  if (waiterFlow) {
-    const staffAuth = await verifyOpenTableStaffAuth(req, {
-      slug: restaurant.slug,
-      restaurantId: restaurant.restaurantId,
-    });
-    if (!staffAuth) {
-      return { ok: false, status: 401, error: 'unauthorized' };
-    }
-    return { ok: true, staffAuth };
-  }
-
-  if (restaurant.geo) {
+  if (restaurant.geo && normalizeOrderingChannel(orderingChannel) !== 'takeaway') {
     const lat = Number(body.latitude);
     const lon = Number(body.longitude);
     const host = req.headers.get('host') || '';
@@ -51,5 +39,5 @@ export async function verifyOrderAppendGate(params: {
     }
   }
 
-  return { ok: true, staffAuth: null };
+  return { ok: true };
 }

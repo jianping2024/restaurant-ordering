@@ -15,7 +15,7 @@
 2. **结账中不可加单**：`session.status = billing` → `session_billing`（409）。
 3. **自助餐行不可经 append 创建**：请求体不得含 `kind: buffet_base`、`buffet:` 前缀或客户端价格字段；自助餐仅走 `POST .../staff/waiter/buffet`。
 4. **同餐次合并写单**：session 内若已有「最新一条」order，新批次 **merge 进该 order**（追加 `items`、重算 `total_amount` 与 `status`）；否则 **insert** 新 order。首单与加单由响应 `is_first_order` / `had_done_before` 区分。**写库唯一入口**为 SQL `append_order_items`（会话 advisory lock + 最新订单行 `FOR UPDATE` 后再拼 `items`）；禁止在应用层对 `orders.items` 无锁读改写（并发会丢菜仍回成功）。
-5. **地理围栏仅顾客流**：餐厅配置了 `geo_latitude/longitude` 时，**非** `waiter_flow` 须带合法 `latitude/longitude` 且在 `order_radius_meters` 内（本地 dev host 可 bypass）。
+5. **地理围栏仅堂食顾客流**：餐厅配置了 `geo_latitude/longitude` 且未关闭围栏开关时，**非** `waiter_flow` 且会话 `ordering_channel !== 'takeaway'` 须带合法 `latitude/longitude` 且在 `order_radius_meters` 内（本地 dev host 可 bypass）。
 6. **服务员代点须鉴权**：`waiter_flow: true` 时须通过 `verifyOpenTableStaffAuth`（owner / waiter / frontdesk）；否则 `unauthorized`（401）。
 7. **出品联自动入队**：append 成功后返回短期 `enqueue_token`；客户端再调 `station-tickets/auto` 按档口分组入队（无手动「打印」按钮）。
 8. **下单冷却（本机 UI）**：功能管理配置 `order_cooldown_seconds`（5–1800）。菜单页每次 **提交成功** 后，**当前设备** 购物车提交按钮倒计时该秒数（灰、不可点）；同桌其他设备互不影响。服务端 append **不** 按桌 session 冷却；仅保留 IP 限流防滥用。
@@ -33,11 +33,8 @@
 
 ② 解析   table_id（UUID）、client_request_id（UUID，必填）、items[]、waiter_flow?、latitude/longitude?
 
-③ 租户   resolveOrderRestaurant(slug, guest|staff)
-         verifyOrderAppendGate（waiter 鉴权 / 顾客 geo）
-         → restaurant_tables 校验 table_id 属于该店且未删除
-
-④ 上下文 loadAppendWriteContext（合并原 ⑥⑦⑨ 读路径）
+③ 上下文 loadAppendWriteContext（合并原 ⑥⑦⑨ 读路径；先验表有效且已开台）
+         verifyOrderAppendGate（waiter 鉴权在前；顾客 geo 在拿到 session.ordering_channel 后校验，外带豁免）
          session + session orders（pending/cooking/done）
          → guestOrderingEnabled 扫全 session orders
          写单 merge 目标 = created_at 最新一条
@@ -157,7 +154,7 @@ append 与入队 **解耦**：入队凭 token，不重复走 staff 密码。
 ① 限量预检  车内有限量菜且 session 不新鲜 → 一次 refresh('full')；否则用缓存 recent_orders
          （整段在 submitting=true 下；无限量菜不为此拉 full）
 ② 门禁     ensureGuestCanPlaceOrder（缓存可跳过网络）
-③ 定位     餐厅有 geo → resolveCustomerGeoForOrder（warm / 高精度优先；非 waiter_flow）
+③ 定位     餐厅有 geo 且非 takeaway/waiter_flow → resolveCustomerGeoForOrder（warm / 已授权静默预热 / 粗定位秒放行或高精度复核；失败弹引导弹窗）
 ④ 请求     POST append { table_id, items, latitude?, longitude?, client_request_id }
 ⑤ 后置     scheduleMenuOrderPostSubmitEffects（入队 + session 刷新，不阻塞 UI）
 ⑥ 反馈     completeGuestOrderSubmit（清车 + 底栏 ✓ 提示，不弹 toast）

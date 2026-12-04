@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { verifyOrderAppendGate } from '@/lib/order-submit-gate';
+import { verifyGuestOrderGeoGate } from '@/lib/order-submit-gate';
 import { armTableOrderRoundDeadlineFinalize } from '@/lib/table-order-round/deadline-finalize-runtime';
 import { submitRequest } from '@/lib/table-order-round/service';
 import {
@@ -35,10 +35,10 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   if (!loaded.ok) return loaded.response;
   const { ctx } = loaded;
 
-  const gate = await verifyOrderAppendGate({
+  const gate = verifyGuestOrderGeoGate({
     req,
     restaurant: ctx.restaurant,
-    waiterFlow: false,
+    orderingChannel: ctx.writeContext.session.ordering_channel,
     body,
   });
   if (!gate.ok) {

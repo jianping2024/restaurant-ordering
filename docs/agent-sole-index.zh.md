@@ -269,7 +269,7 @@ sole unit price `menuItemUnitPriceForChannel({ item, channel, buffetId, buffetPr
 
 ### Guest geo fence browser position
 
-sole `getBrowserPositionForGeoFence` (high accuracy then coarse) for settings anchor + `resolveCustomerGeoForOrder`; default `order_radius_meters` 500 — never a parallel guest-only coarse `PositionOptions` beside settings.
+sole `getBrowserPositionForGeoFence` (permission pre-check + stop immediately on `PERMISSION_DENIED`; settings anchor prefers high accuracy, guest checks coarse-within-fence first then high-accuracy refinement) for settings anchor + `resolveCustomerGeoForOrder`; default `order_radius_meters` 500; guest menu browse is unblocked (gate runs at order/round send via sole `CustomerGeoPromptModal`, `takeaway` channel exempt, silent warm-up only when `permissions === 'granted'`); dynamic guest HTML navigations (`/{slug}/menu`, `/{slug}/bill`) use `networkFirst` in `shell-sw.ts`. Never a parallel guest-only `PositionOptions` beside `getBrowserPositionForGeoFence`.
 
 ### Menu dish list row
 

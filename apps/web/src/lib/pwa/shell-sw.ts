@@ -7,8 +7,10 @@
  * - Build id: **only** `getWebAppBuildInfo().version` from callers (health / settings /
  *   layout / SW route share that getter). Empty → cache label `dev`. No MESA_PWA_* twin.
  *
- * Not offline POS: never caches `/api/*`. Navigations use cache-then-network
- * (instant repeat cold-start paint; network updates the shell).
+ * Not offline POS: never caches `/api/*`. Static shell navigations use
+ * cache-then-network; dynamic tenant guest pages (`/{slug}/menu`, `/{slug}/bill`)
+ * use network-first so restaurant setting updates (e.g. geo fence) take effect
+ * on the first refresh.
  */
 import { PWA_ICON_PATHS } from '@/lib/pwa/site-manifest';
 
@@ -17,6 +19,19 @@ export const PWA_SHELL_SW_PATH = '/mesa-pwa-shell-sw.js';
 
 /** Cache key prefix — activate deletes other `mesa-pwa-shell:*` entries. */
 export const PWA_SHELL_CACHE_PREFIX = 'mesa-pwa-shell';
+
+/**
+ * Sole regex source matching tenant guest HTML routes that carry live store
+ * config/session state (`/{slug}/menu`, `/{slug}/bill`). Embedded into the SW script.
+ */
+const DYNAMIC_CUSTOMER_NAV_PATH_REGEX_SOURCE =
+  '^\\/(?!demo(?:\\/|$)|preview(?:\\/|$)|dashboard(?:\\/|$)|auth(?:\\/|$)|api(?:\\/|$)|setup(?:\\/|$))[^/]+\\/(?:menu|bill)(?:\\/|$)';
+
+const DYNAMIC_CUSTOMER_NAV_PATH_REGEX = new RegExp(DYNAMIC_CUSTOMER_NAV_PATH_REGEX_SOURCE);
+
+export function isPwaDynamicCustomerNavigationPath(pathname: string): boolean {
+  return DYNAMIC_CUSTOMER_NAV_PATH_REGEX.test(pathname);
+}
 
 export function normalizePwaShellSwVersion(version: string | null | undefined): string {
   const trimmed = version?.trim();
@@ -65,12 +80,14 @@ export function buildPwaShellServiceWorkerScript(version: string | null | undefi
   const cacheName = JSON.stringify(pwaShellCacheName(version));
   const prefix = JSON.stringify(`${PWA_SHELL_CACHE_PREFIX}:`);
   const precache = JSON.stringify(pwaShellPrecacheUrls());
+  const dynamicCustomerNavRegexLiteral = `/${DYNAMIC_CUSTOMER_NAV_PATH_REGEX_SOURCE}/`;
 
   return `/* mesa-pwa-shell — generated; do not edit */
 (() => {
   const CACHE = ${cacheName};
   const PREFIX = ${prefix};
   const PRECACHE = ${precache};
+  const DYNAMIC_CUSTOMER_NAV_RE = ${dynamicCustomerNavRegexLiteral};
 
   self.addEventListener('install', (event) => {
     event.waitUntil((async () => {
@@ -109,6 +126,10 @@ export function buildPwaShellServiceWorkerScript(version: string | null | undefi
       url.pathname.startsWith('/_next/static/') ||
       PRECACHE.indexOf(url.pathname) !== -1
     );
+  }
+
+  function isDynamicCustomerNav(url) {
+    return DYNAMIC_CUSTOMER_NAV_RE.test(url.pathname);
   }
 
   function canPut(response) {
@@ -186,6 +207,10 @@ export function buildPwaShellServiceWorkerScript(version: string | null | undefi
 
     const acceptsHtml = (request.headers.get('accept') || '').includes('text/html');
     if (request.mode === 'navigate' || acceptsHtml) {
+      if (isDynamicCustomerNav(url)) {
+        event.respondWith(networkFirst(request));
+        return;
+      }
       event.respondWith(navigateCacheThenNetwork(request));
       return;
     }

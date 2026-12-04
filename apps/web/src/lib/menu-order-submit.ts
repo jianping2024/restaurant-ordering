@@ -1,6 +1,11 @@
 import type { AppendCartLineInput, CartItem, Language } from '@/types';
 import { coerceCartQty } from '@/lib/cart-totals';
-import type { CustomerGeoOrderFailure, CustomerGeoOrderResult } from '@/lib/customer-geo-order';
+import {
+  geoFailureFromAppendErrorCode,
+  type CustomerGeoOrderFailure,
+  type CustomerGeoOrderFailureDetail,
+  type CustomerGeoOrderResult,
+} from '@/lib/customer-geo-order';
 import type { GuestOrderGateResult } from '@/lib/customer-menu-order-gate';
 import type { SessionStatus } from '@/types';
 import { logJsonConsoleEvent } from '@/lib/json-console-log';
@@ -45,7 +50,12 @@ export type MenuOrderSubmitSuccess = {
 
 export type MenuOrderSubmitFailure =
   | { kind: 'gate'; sessionStatus: SessionStatus | null; individualHold?: boolean }
-  | { kind: 'geo'; reason: CustomerGeoOrderFailure }
+  | {
+      kind: 'geo';
+      reason: CustomerGeoOrderFailure;
+      distanceMeters?: number;
+      maxRadiusMeters?: number;
+    }
   | {
       kind: 'append';
       code: AppendOrderFailureCode;
@@ -54,6 +64,22 @@ export type MenuOrderSubmitFailure =
       hoursLabel?: string;
     }
   | { kind: 'network'; clientRequestId: string };
+
+export function geoFailureFromMenuOrderSubmitFailure(
+  failure: MenuOrderSubmitFailure,
+): CustomerGeoOrderFailureDetail | null {
+  if (failure.kind === 'geo') {
+    return {
+      reason: failure.reason,
+      ...(failure.distanceMeters != null ? { distanceMeters: failure.distanceMeters } : {}),
+      ...(failure.maxRadiusMeters != null ? { maxRadiusMeters: failure.maxRadiusMeters } : {}),
+    };
+  }
+  if (failure.kind === 'append') {
+    return geoFailureFromAppendErrorCode(failure.code);
+  }
+  return null;
+}
 
 type AppendApiResponse = {
   error?: string;
@@ -300,7 +326,12 @@ export async function executeMenuOrderSubmit(params: {
 
   const geo = await params.resolveGeo();
   if (!geo.ok) {
-    return { kind: 'geo', reason: geo.reason };
+    return {
+      kind: 'geo',
+      reason: geo.reason,
+      ...(geo.distanceMeters != null ? { distanceMeters: geo.distanceMeters } : {}),
+      ...(geo.maxRadiusMeters != null ? { maxRadiusMeters: geo.maxRadiusMeters } : {}),
+    };
   }
 
   const lineCount = params.cart.length;

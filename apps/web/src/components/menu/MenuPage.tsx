@@ -17,7 +17,6 @@ import {
   MenuOrderingController,
   type MenuOrderingRestaurant,
 } from '@/components/menu/MenuOrderingController';
-import { CustomerGeoMenuAccessGate } from '@/components/menu/CustomerGeoMenuAccessGate';
 import { SushiMenuPage } from '@/components/menu/sushi/SushiMenuPage';
 import { CustomerMenuCatalogRealtimeLazy } from '@/components/menu/CustomerMenuCatalogRealtimeLazy';
 import { useRestaurantStaffEntryReconcile } from '@/lib/use-restaurant-staff-entry-reconcile';
@@ -146,8 +145,6 @@ export function MenuPage({
     sessionChannel: initialSessionContext?.active_session?.ordering_channel,
   });
 
-  const geoGateEnabled = !isDemo && !staffAssisted;
-
   const menuBody =
     orderingChannel !== 'takeaway' &&
     shouldRenderSushiRoundMenuPage({
@@ -198,11 +195,11 @@ export function MenuPage({
     );
 
   return (
-    <CustomerGeoMenuAccessGate restaurant={restaurant} enabled={geoGateEnabled}>
+    <>
       {standaloneTitle}
       {catalogRealtime}
       {menuBody}
-    </CustomerGeoMenuAccessGate>
+    </>
   );
 }
 

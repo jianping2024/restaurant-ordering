@@ -2,8 +2,14 @@ import {
   resolveActiveGeoOrderCoords,
   type GeoOrderRestrictionFields,
 } from '@mesa/shared';
-import { getBrowserPositionForGeoFence } from '@/lib/browser-geolocation';
+import {
+  getBrowserPositionForGeoFence,
+  isGeoPermissionDeniedError,
+  queryBrowserGeoPermissionState,
+  type GeoPermissionState,
+} from '@/lib/browser-geolocation';
 import { distanceMeters } from '@/lib/geo-distance';
+import { normalizeOrderingChannel, type OrderingChannel } from '@/lib/instore-takeaway';
 import { normalizeOrderRadiusMeters } from '@/lib/order-radius';
 
 export type CustomerGeoOrderFailure =
@@ -12,9 +18,15 @@ export type CustomerGeoOrderFailure =
   | 'check_failed'
   | 'too_far';
 
+export type CustomerGeoOrderFailureDetail = {
+  reason: CustomerGeoOrderFailure;
+  distanceMeters?: number;
+  maxRadiusMeters?: number;
+};
+
 export type CustomerGeoOrderResult =
   | { ok: true; latitude?: number; longitude?: number }
-  | { ok: false; reason: CustomerGeoOrderFailure };
+  | ({ ok: false } & CustomerGeoOrderFailureDetail);
 
 type RestaurantGeoConfig = GeoOrderRestrictionFields & {
   order_radius_meters?: number | null;
@@ -36,6 +48,10 @@ type WarmGeoSnapshot = {
 };
 
 let warmGeoSnapshot: WarmGeoSnapshot | null = null;
+
+export function clearWarmCustomerGeoSnapshot(): void {
+  warmGeoSnapshot = null;
+}
 
 function storeWarmGeoSnapshot(latitude: number, longitude: number): void {
   warmGeoSnapshot = { latitude, longitude, fetchedAt: Date.now() };
@@ -64,9 +80,8 @@ function coordsWithinFence(
 }
 
 function classifyGeoError(error: unknown): CustomerGeoOrderFailure {
-  const geoError = error as GeolocationPositionError | Error;
-  if ('code' in geoError && geoError.code === 1) return 'permission_denied';
-  if (geoError.message === 'not-supported') return 'not_supported';
+  if (isGeoPermissionDeniedError(error)) return 'permission_denied';
+  if (error instanceof Error && error.message === 'not-supported') return 'not_supported';
   return 'check_failed';
 }
 
@@ -82,14 +97,26 @@ function resolveWarmCoordsForAnchor(
   return warm;
 }
 
-/** Resolve optional customer coordinates before menu access / append; skips when restriction is off or waiter flow. */
+export function geoFailureFromAppendErrorCode(
+  code: string | undefined,
+): CustomerGeoOrderFailureDetail | null {
+  if (code === 'location_too_far') return { reason: 'too_far' };
+  if (code === 'location_required') return { reason: 'permission_denied' };
+  return null;
+}
+
+/** Resolve optional customer coordinates before append/round-send; skips waiter, takeaway, or disabled fence. */
 export async function resolveCustomerGeoForOrder(params: {
   restaurant: RestaurantGeoConfig;
   isWaiterFlow: boolean;
+  orderingChannel?: OrderingChannel | string | null;
   isLocalDevHost: boolean;
+  getPosition?: typeof getBrowserPositionForGeoFence;
 }): Promise<CustomerGeoOrderResult> {
-  const { restaurant, isWaiterFlow, isLocalDevHost } = params;
-  if (isWaiterFlow) return { ok: true };
+  const { restaurant, isWaiterFlow, orderingChannel, isLocalDevHost } = params;
+  if (isWaiterFlow || normalizeOrderingChannel(orderingChannel) === 'takeaway') {
+    return { ok: true };
+  }
 
   const anchor = resolveActiveGeoOrderCoords(restaurant);
   if (!anchor) return { ok: true };
@@ -99,9 +126,18 @@ export async function resolveCustomerGeoForOrder(params: {
     return { ok: true, latitude: warm.latitude, longitude: warm.longitude };
   }
 
+  const maxRadiusMeters = normalizeOrderRadiusMeters(restaurant.order_radius_meters);
+  const locate = params.getPosition ?? getBrowserPositionForGeoFence;
+
   let position: GeolocationPosition;
   try {
-    position = await getBrowserPositionForGeoFence();
+    position = await locate({
+      acceptWithinFence: {
+        latitude: anchor.latitude,
+        longitude: anchor.longitude,
+        maxMeters: maxRadiusMeters,
+      },
+    });
   } catch (error) {
     if (isLocalDevHost) {
       return {
@@ -115,14 +151,50 @@ export async function resolveCustomerGeoForOrder(params: {
 
   const latitude = position.coords.latitude;
   const longitude = position.coords.longitude;
+  const dist = distanceMeters(latitude, longitude, anchor.latitude, anchor.longitude);
 
-  if (!coordsWithinFence(latitude, longitude, anchor, restaurant.order_radius_meters)) {
+  if (dist > maxRadiusMeters) {
     if (isLocalDevHost) {
       return { ok: true, latitude, longitude };
     }
-    return { ok: false, reason: 'too_far' };
+    return {
+      ok: false,
+      reason: 'too_far',
+      distanceMeters: Math.round(dist),
+      maxRadiusMeters,
+    };
   }
 
   storeWarmGeoSnapshot(latitude, longitude);
   return { ok: true, latitude, longitude };
+}
+
+/**
+ * Silent entry warm-up: only pre-populates warm coords when browser permission is
+ * already granted, so prompt/denied phones are never disturbed on menu open.
+ */
+export async function prefetchCustomerGeoIfGranted(params: {
+  restaurant: RestaurantGeoConfig;
+  isWaiterFlow: boolean;
+  orderingChannel?: OrderingChannel | string | null;
+  isLocalDevHost: boolean;
+  queryPermission?: () => Promise<GeoPermissionState>;
+  resolveGeo?: typeof resolveCustomerGeoForOrder;
+}): Promise<void> {
+  if (params.isWaiterFlow || normalizeOrderingChannel(params.orderingChannel) === 'takeaway') {
+    return;
+  }
+  const anchor = resolveActiveGeoOrderCoords(params.restaurant);
+  if (!anchor) return;
+  if (resolveWarmCoordsForAnchor(params.restaurant, anchor)) return;
+
+  const state = await (params.queryPermission ?? queryBrowserGeoPermissionState)();
+  if (state !== 'granted') return;
+
+  await (params.resolveGeo ?? resolveCustomerGeoForOrder)({
+    restaurant: params.restaurant,
+    isWaiterFlow: params.isWaiterFlow,
+    orderingChannel: params.orderingChannel,
+    isLocalDevHost: params.isLocalDevHost,
+  });
 }

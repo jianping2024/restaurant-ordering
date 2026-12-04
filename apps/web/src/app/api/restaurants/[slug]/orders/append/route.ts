@@ -7,7 +7,8 @@ import { clientIpFromRequest } from '@/lib/request-client-ip';
 import { resolveAppendCartItems } from '@/lib/resolve-append-cart-items';
 import { parseTableIdParam } from '@/lib/restaurant-tables';
 import { resolveOrderRestaurant } from '@/lib/order-restaurant-context';
-import { verifyOrderAppendGate } from '@/lib/order-submit-gate';
+import { verifyGuestOrderGeoGate } from '@/lib/order-submit-gate';
+import { verifyOpenTableStaffAuth, type StaffAuthContext } from '@/lib/staff-api-auth';
 import { loadAppendWriteContext } from '@/lib/append-write-context';
 import { parseGuestClientId } from '@/lib/table-order-round/guest-client';
 import { writeAppendBatch } from '@/lib/append-write-batch';
@@ -99,14 +100,15 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   const restaurant = resolvedRestaurant.restaurant;
   const rid = restaurant.restaurantId;
 
-  const gate = await verifyOrderAppendGate({
-    req,
-    restaurant,
-    waiterFlow,
-    body,
-  });
-  if (!gate.ok) {
-    return NextResponse.json({ error: gate.error }, { status: gate.status });
+  let staffAuth: StaffAuthContext | null = null;
+  if (waiterFlow) {
+    staffAuth = await verifyOpenTableStaffAuth(req, {
+      slug: restaurant.slug,
+      restaurantId: rid,
+    });
+    if (!staffAuth) {
+      return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+    }
   }
 
   const { data: tableRow, error: tableErr } = await admin
@@ -128,6 +130,18 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     return NextResponse.json({ error: writeContext.error }, { status: writeContext.status });
   }
   const { context } = writeContext;
+
+  if (!waiterFlow) {
+    const guestGate = verifyGuestOrderGeoGate({
+      req,
+      restaurant,
+      orderingChannel: context.session.ordering_channel,
+      body,
+    });
+    if (!guestGate.ok) {
+      return NextResponse.json({ error: guestGate.error }, { status: guestGate.status });
+    }
+  }
   const sessionId = context.session.id as string;
   const displayName = tableRow.display_name as string;
 
@@ -285,11 +299,11 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     });
   }
 
-  if (waiterFlow && gate.staffAuth && resolved.items.length > 0) {
+  if (waiterFlow && staffAuth && resolved.items.length > 0) {
     scheduleStaffRecordAudit(admin, AUDIT_EVENT.ORDER_APPENDED, {
       restaurantId: rid,
-      userId: gate.staffAuth.user_id,
-      role: gate.staffAuth.role,
+      userId: staffAuth.user_id,
+      role: staffAuth.role,
       context: {
         orderId: writeResult.orderId,
         sessionId,

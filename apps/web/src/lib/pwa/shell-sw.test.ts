@@ -8,6 +8,7 @@ import {
   PWA_SHELL_CACHE_PREFIX,
   PWA_SHELL_SW_PATH,
   buildPwaShellServiceWorkerScript,
+  isPwaDynamicCustomerNavigationPath,
   normalizePwaShellSwVersion,
   pwaShellCacheName,
   pwaShellPrecacheUrls,
@@ -42,10 +43,11 @@ describe('pwa shell sw — one representation', () => {
     assert.deepEqual(pwaShellPrecacheUrls(), [...Object.values(PWA_ICON_PATHS)]);
   });
 
-  it('generated script never caches /api and uses cache-then-network for navigations', () => {
+  it('generated script never caches /api, uses networkFirst for customer menu/bill, and cache-then-network for other navigations', () => {
     const script = buildPwaShellServiceWorkerScript('test-build');
     assert.match(script, /mesa-pwa-shell:test-build/);
     assert.match(script, /pathname\.startsWith\('\/api\/'\)/);
+    assert.match(script, /isDynamicCustomerNav/);
     assert.match(script, /navigateCacheThenNetwork/);
     assert.match(script, /skipWaiting/);
     assert.match(script, /clients\.claim/);
@@ -56,6 +58,13 @@ describe('pwa shell sw — one representation', () => {
     for (const icon of Object.values(PWA_ICON_PATHS)) {
       assert.match(script, new RegExp(icon.replace(/\//g, '\\/')));
     }
+
+    assert.equal(isPwaDynamicCustomerNavigationPath('/lucky-tea/menu'), true);
+    assert.equal(isPwaDynamicCustomerNavigationPath('/lucky-tea/bill'), true);
+    assert.equal(isPwaDynamicCustomerNavigationPath('/demo/menu'), false);
+    assert.equal(isPwaDynamicCustomerNavigationPath('/preview/menu'), false);
+    assert.equal(isPwaDynamicCustomerNavigationPath('/dashboard/menu'), false);
+    assert.equal(isPwaDynamicCustomerNavigationPath('/dashboard/r/lucky-tea'), false);
   });
 
   it('layout/route/register/middleware wire the sole builder and path (no public/*.js twin)', () => {

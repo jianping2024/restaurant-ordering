@@ -10,7 +10,10 @@ import { Input } from '@/components/ui/Input';
 import type { RestaurantSettingsProfile } from '@/types';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { getMessages } from '@/lib/i18n/messages';
-import { getBrowserPositionForGeoFence } from '@/lib/browser-geolocation';
+import {
+  getBrowserPositionForGeoFence,
+  isGeoPermissionDeniedError,
+} from '@/lib/browser-geolocation';
 import {
   MAX_ORDER_RADIUS_METERS,
   MIN_ORDER_RADIUS_METERS,
@@ -311,8 +314,8 @@ export function SettingsForm({
                       geo_latitude: position.coords.latitude.toFixed(6),
                       geo_longitude: position.coords.longitude.toFixed(6),
                     }));
-                  } catch {
-                    setError(t.geoLocateFail);
+                  } catch (err) {
+                    setError(isGeoPermissionDeniedError(err) ? t.geoLocateDenied : t.geoLocateFail);
                   } finally {
                     setLocating(false);
                   }

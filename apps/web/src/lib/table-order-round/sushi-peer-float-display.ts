@@ -1,25 +1,26 @@
 import { resolveMenuItemLocalizedName } from '@/lib/menu-item-display';
+import { menuItemThumbRef } from '@/lib/menu-image';
 import type { Language, MenuItem } from '@/types';
 
-/** Sole peer-float dish identity: catalog photo else that dish's emoji. */
+/** Sole peer-float dish identity: catalog thumb photo else that dish's emoji. */
 export type PeerFloatThumb = {
   imageUrl: string | null | undefined;
   emoji: string;
 };
 
 /**
- * Sole peer-float thumb resolve: live catalog row when present (photo + emoji),
+ * Sole peer-float thumb resolve: live catalog row when present (list thumb + emoji),
  * else order-line emoji fallback. Never mint a second emoji into label text.
  */
 export function resolvePeerFloatThumb(params: {
-  menu: Pick<MenuItem, 'image_url' | 'emoji'> | undefined;
+  menu: Pick<MenuItem, 'image_url' | 'list_image_url' | 'emoji'> | undefined;
   fallbackEmoji?: string | null;
 }): PeerFloatThumb {
   const fromMenu = typeof params.menu?.emoji === 'string' ? params.menu.emoji.trim() : '';
   const fromFallback =
     typeof params.fallbackEmoji === 'string' ? params.fallbackEmoji.trim() : '';
   return {
-    imageUrl: params.menu?.image_url,
+    imageUrl: params.menu ? menuItemThumbRef(params.menu) : undefined,
     emoji: fromMenu || fromFallback || '🍽️',
   };
 }

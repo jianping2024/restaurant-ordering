@@ -5,28 +5,23 @@
  * Does NOT run supabase db reset.
  *
  * Usage:
- *   node scripts/pull-restaurant-setup-to-local.mjs \
+ *   npx tsx scripts/pull-restaurant-setup-to-local.mjs \
  *     --restaurant-id 43e5feb1-2c23-4f59-90b0-da78b8a9c7e6 \
  *     --cloud-env .env.local \
  *     --local-env .env.local.dev \
  *     [--dry-run] [--skip-storage] [--skip-auth]
+ *
+ * Media: cloud side read via the sole storage entry (`@mesa/shared/menu-media-storage`,
+ * Supabase or R2 per MENU_MEDIA_STORAGE in --cloud-env); local side is always local
+ * Supabase Storage. All 6 media columns are copied and rewritten to local refs.
  */
 import { createClient } from '@supabase/supabase-js';
+import { isLocalHttpMenuImageOrigin, menuImageSameOriginEnabled } from '@mesa/shared';
+import { createMenuMediaStorage } from '@mesa/shared/menu-media-storage';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-/** Inline local public ref (same contract as @mesa/shared toMenuImagePublicRef for HTTP local). */
-function toLocalMenuImagePublicRef(objectPath, publishedOrigin) {
-  const clean = String(objectPath || '').replace(/^\/+/, '');
-  const origin = String(publishedOrigin || '').replace(/\/$/, '');
-  if (!origin || /^https?:\/\/(127\.0\.0\.1|localhost|0\.0\.0\.0)(:|\/|$)/i.test(origin)) {
-    return `/storage/v1/object/public/${BUCKET}/${clean}`;
-  }
-  return `${origin}/storage/v1/object/public/${BUCKET}/${clean}`;
-}
-
-const BUCKET = 'menu-images';
 const LOCAL_DB_URL = 'postgresql://postgres:postgres@host.docker.internal:54322/postgres';
 const SYNC_DIR = resolve(process.cwd(), '.sync-tmp/restaurant-setup-pull');
 
@@ -261,26 +256,20 @@ function insertSql(table, rows, columnMeta) {
   return `INSERT INTO public."${table}" (${colList}) VALUES\n${values.join(',\n')}\nON CONFLICT ${conflict} DO UPDATE SET ${updates};\n`;
 }
 
-function storagePathFromUrl(imageUrl) {
-  if (!imageUrl || typeof imageUrl !== 'string') return null;
-  const marker = `/storage/v1/object/public/${BUCKET}/`;
-  const idx = imageUrl.indexOf(marker);
-  if (idx !== -1) return decodeURIComponent(imageUrl.slice(idx + marker.length));
-  // root-relative
-  const rel = `/storage/v1/object/public/${BUCKET}/`;
-  if (imageUrl.startsWith(rel)) return decodeURIComponent(imageUrl.slice(rel.length));
-  if (imageUrl.startsWith(`${BUCKET}/`)) return imageUrl.slice(BUCKET.length + 1);
-  return null;
+const ITEM_MEDIA_COLUMNS = ['image_url', 'list_image_url', 'video_url', 'rail_video_url'];
+const RESTAURANT_MEDIA_COLUMNS = ['logo_url', 'cover_url'];
+
+/** Cloud ref → object key (Supabase or R2 shape, via the cloud adapter). */
+function storagePathFromUrl(cloudStorage, url) {
+  if (!url || typeof url !== 'string') return null;
+  return cloudStorage.keyFromPublicRef(url);
 }
 
-function rewritePublicUrl(url, localEnv) {
+function rewritePublicUrl(url, cloudStorage, localStorage) {
   if (!url || typeof url !== 'string') return url;
-  const path = storagePathFromUrl(url);
+  const path = storagePathFromUrl(cloudStorage, url);
   if (!path) return url;
-  return toLocalMenuImagePublicRef(
-    path,
-    (localEnv.SUPABASE_PUBLIC_URL || localEnv.NEXT_PUBLIC_SUPABASE_URL || '').trim(),
-  );
+  return localStorage.publicRef(path);
 }
 
 function cloudAuthDump(restaurantId) {
@@ -663,61 +652,36 @@ async function checkConflicts(local, pack) {
   return conflicts;
 }
 
-async function copyStorage(cloud, local, localEnv, pack) {
+async function copyStorage(cloudStorage, localStorage, pack) {
   const paths = new Set();
   for (const item of pack.items) {
-    for (const key of ['image_url', 'video_url', 'rail_video_url']) {
-      const p = storagePathFromUrl(item[key]);
+    for (const key of ITEM_MEDIA_COLUMNS) {
+      const p = storagePathFromUrl(cloudStorage, item[key]);
       if (p) paths.add(p);
     }
   }
-  for (const key of ['logo_url', 'cover_url']) {
-    const p = storagePathFromUrl(pack.restaurant[key]);
+  for (const key of RESTAURANT_MEDIA_COLUMNS) {
+    const p = storagePathFromUrl(cloudStorage, pack.restaurant[key]);
     if (p) paths.add(p);
   }
-
-  // Also list storefront prefix if present
-  const prefix = `${pack.restaurant.id}/`;
-  const { data: storefront } = await cloud.storage
-    .from(BUCKET)
-    .list(`${pack.restaurant.id}/storefront`, { limit: 100 });
-  for (const obj of storefront || []) {
-    // folders have id null / metadata null in storage list
-    if (obj?.name && obj.metadata) {
-      paths.add(`${pack.restaurant.id}/storefront/${obj.name}`);
-    }
-  }
-  void prefix;
+  // Also every storefront object (older covers / logos still referenced by drafts).
+  for (const key of await cloudStorage.list(`${pack.restaurant.id}/storefront`)) paths.add(key);
 
   let ok = 0;
   let fail = 0;
   for (const path of paths) {
-    const { data, error } = await cloud.storage.from(BUCKET).download(path);
-    if (error || !data) {
-      console.warn(`  storage download fail ${path}: ${error?.message || 'empty'}`);
-      fail += 1;
-      continue;
-    }
-    const buf = Buffer.from(await data.arrayBuffer());
-    const ext = path.split('.').pop()?.toLowerCase() || 'bin';
-    const contentType =
-      ext === 'png'
-        ? 'image/png'
-        : ext === 'webp'
-          ? 'image/webp'
-          : ext === 'mp4'
-            ? 'video/mp4'
-            : ext === 'gif'
-              ? 'image/gif'
-              : 'image/jpeg';
-    const { error: upErr } = await local.storage.from(BUCKET).upload(path, buf, {
-      contentType,
-      upsert: true,
-    });
-    if (upErr) {
-      console.warn(`  storage upload fail ${path}: ${upErr.message}`);
-      fail += 1;
-      continue;
+    try {
+      const object = await cloudStorage.get(path);
+      if (!object) throw new Error('missing on cloud');
+      await localStorage.put(path, object.body, object.contentType || 'application/octet-stream');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // Re-pull: keys are immutable, an existing local copy is the same object.
+      if (!/already exists|duplicate/i.test(message)) {
+        console.warn(`  storage copy fail ${path}: ${message}`);
+        fail += 1;
+        continue;
+      }
     }
     ok += 1;
     if (ok % 25 === 0) console.log(`  storage ${ok}…`);
@@ -726,13 +690,14 @@ async function copyStorage(cloud, local, localEnv, pack) {
   return { ok, fail, paths: [...paths] };
 }
 
-function rewritePackUrls(pack, localEnv) {
-  pack.restaurant.logo_url = rewritePublicUrl(pack.restaurant.logo_url, localEnv);
-  pack.restaurant.cover_url = rewritePublicUrl(pack.restaurant.cover_url, localEnv);
+function rewritePackUrls(pack, cloudStorage, localStorage) {
+  for (const key of RESTAURANT_MEDIA_COLUMNS) {
+    pack.restaurant[key] = rewritePublicUrl(pack.restaurant[key], cloudStorage, localStorage);
+  }
   for (const item of pack.items) {
-    item.image_url = rewritePublicUrl(item.image_url, localEnv);
-    if (item.video_url) item.video_url = rewritePublicUrl(item.video_url, localEnv);
-    if (item.rail_video_url) item.rail_video_url = rewritePublicUrl(item.rail_video_url, localEnv);
+    for (const key of ITEM_MEDIA_COLUMNS) {
+      if (item[key]) item[key] = rewritePublicUrl(item[key], cloudStorage, localStorage);
+    }
   }
 }
 
@@ -817,6 +782,17 @@ async function main() {
   const localEnv = loadEnv(localEnvPath);
   const cloud = adminClient(cloudEnv);
   const local = adminClient(localEnv);
+  const cloudStorage = createMenuMediaStorage({ admin: cloud, env: cloudEnv });
+  const localPublished = (localEnv.SUPABASE_PUBLIC_URL || localEnv.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+  const localStorage = createMenuMediaStorage({
+    admin: local,
+    env: localEnv,
+    provider: 'supabase',
+    supabasePublicRef: {
+      sameOrigin: menuImageSameOriginEnabled(localEnv) || isLocalHttpMenuImageOrigin(localPublished),
+      publishedOrigin: localPublished,
+    },
+  });
 
   mkdirSync(SYNC_DIR, { recursive: true });
 
@@ -875,10 +851,10 @@ async function main() {
 
   if (!skipStorage) {
     console.log('Copying menu-images / storefront…');
-    await copyStorage(cloud, local, localEnv, pack);
+    await copyStorage(cloudStorage, localStorage, pack);
   }
 
-  rewritePackUrls(pack, localEnv);
+  rewritePackUrls(pack, cloudStorage, localStorage);
 
   const insertPath = join(SYNC_DIR, 'insert-setup.sql');
   const insertSqlText = await buildInsertSql(local, pack);

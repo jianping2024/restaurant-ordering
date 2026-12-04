@@ -4,6 +4,8 @@
 #   2) local_backup   → scripts/backup-local.sh
 #   3) host_load_peak → scripts/record-host-load-peak.sh compare (non-fatal;
 #                       sole high-water mark: $MESA_HOME/logs/host-load-peak-record.json)
+#   4) menu_list_images → GET /api/cron/menu-list-images (non-fatal; dish list-thumb
+#                       catch-up, loops while remaining=true, max 20 calls)
 # Scheduled by mesa-daily-cutover.timer (Europe/Lisbon ~05:05).
 # policy=always: caller owns schedule (timer + manual systemctl start); skip Lisbon due gate.
 set -euo pipefail
@@ -132,6 +134,24 @@ if [[ -x "$PEAK_SCRIPT" ]]; then
 else
   echo "Phase 3 skipped: record-host-load-peak.sh missing"
   DETAIL="${DETAIL};host_load_peak_script_missing"
+fi
+
+echo "Phase 4: menu_list_images (non-fatal)"
+THUMB_URL="${BASE_URL}/api/cron/menu-list-images"
+THUMB_OK=0
+for _i in $(seq 1 20); do
+  if ! THUMB_BODY="$(curl -fsS --max-time 90 "${auth_hdr[@]}" "$THUMB_URL" 2>&1)"; then
+    break
+  fi
+  echo "Phase 4 run ${_i}: ${THUMB_BODY}"
+  if ! grep -q '"remaining"[[:space:]]*:[[:space:]]*true' <<<"$THUMB_BODY"; then
+    THUMB_OK=1
+    break
+  fi
+done
+if [[ "$THUMB_OK" != 1 ]]; then
+  echo "Phase 4 WARN: menu_list_images incomplete (cutover continues)" >&2
+  DETAIL="${DETAIL};menu_list_images_incomplete"
 fi
 
 write_result "$CLOSE_STATUS" "$BACKUP_STATUS" "$DETAIL"

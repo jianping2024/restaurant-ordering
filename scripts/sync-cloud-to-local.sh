@@ -83,6 +83,10 @@ else
   echo "    reusing $SYNC_DIR/cloud_data.sql (pass --fresh to re-dump)"
 fi
 
+# Media: copies the cloud Supabase `menu-images` bucket only. Once cloud runs on R2
+# (MENU_MEDIA_STORAGE=r2, docs/menu-media-r2.zh.md), copied rows keep their public
+# media.farvoo.com refs and load from R2 directly; for a self-contained local copy of one
+# store use scripts/pull-restaurant-setup-to-local.mjs (reads R2 via the sole adapter).
 echo "==> 2/5 Download menu-images from cloud (optional)"
 rm -rf "$SYNC_DIR/storage-menu-images"
 mkdir -p "$SYNC_DIR/storage-menu-images"

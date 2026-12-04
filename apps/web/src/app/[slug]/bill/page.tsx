@@ -6,6 +6,7 @@ import { resolveCustomerTableContext } from '@/lib/customer-session-context';
 import { RestaurantMaintenancePage } from '@/components/customer/RestaurantMaintenancePage';
 import { BillPage } from '@/components/menu/BillPage';
 import { distinctMenuItemIdsFromOrders, menuItemCodeLookupFromRows } from '@/lib/menu-item-code';
+import { menuItemThumbRefLookupFromRows } from '@/lib/menu-image';
 import { resolveCheckoutRequestCaller } from '@/lib/checkout-request-auth';
 import {
   resolveStaffAssistedFlow,
@@ -76,17 +77,15 @@ export default async function BillRoute({ params, searchParams }: Props) {
 
   const menuItemIds = distinctMenuItemIdsFromOrders(bill.orders);
   let itemCodeByMenuId: Record<string, string> = {};
-  const imageUrlByMenuId: Record<string, string> = {};
+  let imageUrlByMenuId: Record<string, string> = {};
   if (menuItemIds.length > 0) {
     const { data: menuRows } = await admin
       .from('menu_items')
-      .select('id, item_code, image_url')
+      .select('id, item_code, image_url, list_image_url')
       .eq('restaurant_id', restaurant.id)
       .in('id', menuItemIds);
     itemCodeByMenuId = menuItemCodeLookupFromRows(menuRows ?? []);
-    for (const row of menuRows ?? []) {
-      if (row.image_url) imageUrlByMenuId[row.id] = row.image_url;
-    }
+    imageUrlByMenuId = menuItemThumbRefLookupFromRows(menuRows ?? []);
   }
 
   let initialFeedbackSubmitted = false;

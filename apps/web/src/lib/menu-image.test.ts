@@ -7,16 +7,11 @@ import {
   mapCustomerMenuCatalogImageUrls,
   menuImageLetterboxLayout,
   menuImageObjectPath,
-  menuItemImageUrlLookupFromRows,
-  pathFromMenuImagePublicUrl,
+  menuItemThumbRefLookupFromRows,
   resolveMenuImageDisplayUrl,
   resolveMenuImageThumbDisplayUrl,
-  toMenuImagePublicRef,
 } from './menu-image';
-import {
-  isLocalHttpMenuImageOrigin,
-  toMenuImagePublicRef as sharedToMenuImagePublicRef,
-} from '@mesa/shared';
+import { menuMediaKeyFromPublicRef } from '@mesa/shared';
 
 describe('menuImageObjectPath', () => {
   it('nests a unique object key under restaurant and item', () => {
@@ -33,92 +28,24 @@ describe('menuImageObjectPath', () => {
   it('round-trips through public URL path extraction', () => {
     const path = menuImageObjectPath('rid', 'item', 'image/png', 'abc');
     const url = `/storage/v1/object/public/menu-images/${path}`;
-    assert.equal(pathFromMenuImagePublicUrl(url), path);
+    assert.equal(menuMediaKeyFromPublicRef(url), path);
   });
 });
 
-describe('menuItemImageUrlLookupFromRows', () => {
-  it('maps non-empty image_url by menu item id', () => {
+describe('menuItemThumbRefLookupFromRows', () => {
+  it('prefers list thumb, falls back to image_url, skips empty', () => {
     assert.deepEqual(
-      menuItemImageUrlLookupFromRows([
-        { id: 'a', image_url: ' /storage/v1/object/public/menu-images/a.jpg ' },
-        { id: 'b', image_url: null },
+      menuItemThumbRefLookupFromRows([
+        { id: 'a', image_url: ' /storage/v1/object/public/menu-images/a.jpg ', list_image_url: null },
+        { id: 'b', image_url: null, list_image_url: null },
         { id: 'c', image_url: '   ' },
-        { id: 'd', image_url: 'http://127.0.0.1:54321/storage/v1/object/public/menu-images/d.jpg' },
+        { id: 'd', image_url: '/x/d.jpg', list_image_url: ' /x/d-list.webp ' },
       ]),
       {
         a: '/storage/v1/object/public/menu-images/a.jpg',
-        d: 'http://127.0.0.1:54321/storage/v1/object/public/menu-images/d.jpg',
+        d: '/x/d-list.webp',
       },
     );
-  });
-});
-
-describe('toMenuImagePublicRef (app binder)', () => {
-  it('delegates to shared formatter under cloud env', () => {
-    const prevSame = process.env.NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN;
-    const prevPub = process.env.SUPABASE_PUBLIC_URL;
-    const prevNext = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    try {
-      delete process.env.NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN;
-      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://abc.supabase.co';
-      delete process.env.SUPABASE_PUBLIC_URL;
-      assert.equal(
-        toMenuImagePublicRef('r1/item.jpg'),
-        sharedToMenuImagePublicRef('r1/item.jpg', {
-          sameOrigin: false,
-          publishedOrigin: 'https://abc.supabase.co',
-        }),
-      );
-      assert.equal(
-        toMenuImagePublicRef('r1/item.jpg'),
-        'https://abc.supabase.co/storage/v1/object/public/menu-images/r1/item.jpg',
-      );
-    } finally {
-      if (prevSame === undefined) delete process.env.NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN;
-      else process.env.NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN = prevSame;
-      if (prevPub === undefined) delete process.env.SUPABASE_PUBLIC_URL;
-      else process.env.SUPABASE_PUBLIC_URL = prevPub;
-      if (prevNext === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-      else process.env.NEXT_PUBLIC_SUPABASE_URL = prevNext;
-    }
-  });
-
-  it('writes root-relative when same-origin flag is set', () => {
-    const prevSame = process.env.NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN;
-    const prevNext = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    try {
-      process.env.NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN = '1';
-      process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://ignored.supabase.co';
-      assert.equal(toMenuImagePublicRef('r1/item.jpg'), '/storage/v1/object/public/menu-images/r1/item.jpg');
-    } finally {
-      if (prevSame === undefined) delete process.env.NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN;
-      else process.env.NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN = prevSame;
-      if (prevNext === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-      else process.env.NEXT_PUBLIC_SUPABASE_URL = prevNext;
-    }
-  });
-
-  it('writes root-relative for local HTTP published origin without same-origin flag', () => {
-    const prevSame = process.env.NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN;
-    const prevPub = process.env.SUPABASE_PUBLIC_URL;
-    const prevNext = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    try {
-      delete process.env.NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN;
-      delete process.env.SUPABASE_PUBLIC_URL;
-      process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:54321';
-      assert.equal(isLocalHttpMenuImageOrigin('http://127.0.0.1:54321'), true);
-      assert.equal(toMenuImagePublicRef('r1/item.jpg'), '/storage/v1/object/public/menu-images/r1/item.jpg');
-      process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://172.20.10.2:54321';
-      assert.equal(toMenuImagePublicRef('r1/item.jpg'), '/storage/v1/object/public/menu-images/r1/item.jpg');
-    } finally {
-      if (prevSame === undefined) delete process.env.NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN;
-      else process.env.NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN = prevSame;
-      if (prevPub === undefined) delete process.env.SUPABASE_PUBLIC_URL;
-      else process.env.SUPABASE_PUBLIC_URL = prevPub;
-      if (prevNext === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
-      else process.env.NEXT_PUBLIC_SUPABASE_URL = prevNext;
-    }
   });
 });
 
@@ -130,6 +57,11 @@ describe('resolveMenuImageDisplayUrl', () => {
   it('returns null for empty url', () => {
     assert.equal(resolveMenuImageDisplayUrl(null), null);
     assert.equal(resolveMenuImageDisplayUrl(''), null);
+  });
+
+  it('keeps R2 public CDN refs unchanged', () => {
+    const r2 = 'https://media.farvoo.com/r1/item/obj.jpg';
+    assert.equal(resolveMenuImageDisplayUrl(r2), r2);
   });
 
   it('keeps root-relative storage paths', () => {
@@ -181,9 +113,16 @@ describe('resolveMenuImageThumbDisplayUrl', () => {
     );
   });
 
-  it('uses full image_url for prep-sized wells', () => {
+  it('uses list thumb up to 160 CSS px (320 px thumb covers DPR 2)', () => {
     assert.equal(
       resolveMenuImageThumbDisplayUrl({ image_url: full, list_image_url: list }, 160),
+      list,
+    );
+  });
+
+  it('uses full image_url above 160 CSS px (detail hero)', () => {
+    assert.equal(
+      resolveMenuImageThumbDisplayUrl({ image_url: full, list_image_url: list }, 161),
       full,
     );
   });

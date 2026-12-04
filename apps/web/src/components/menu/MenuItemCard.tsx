@@ -13,7 +13,7 @@ import {
   MENU_IMAGE_OBJECT_FIT_CLASS,
   MENU_IMAGE_UNOPTIMIZED,
   MENU_IMAGE_WELL_BG_CLASS,
-  resolveMenuImageDisplayUrl,
+  resolveMenuImageThumbDisplayUrl,
 } from '@/lib/menu-image';
 import { formatMenuCatalogItemLabel, formatMenuItemOpenDetailAria } from '@/lib/menu-item-display';
 import { formatCustomerMenuItemPrice } from '@/lib/menu-item-price-display';
@@ -215,7 +215,7 @@ export function MenuItemCard({
   onDecrement,
 }: Props) {
   const label = formatMenuCatalogItemLabel(item, lang);
-  const imageSrc = resolveMenuImageDisplayUrl(item.image_url);
+  const imageSrc = resolveMenuImageThumbDisplayUrl(item, MENU_ITEM_CARD_THUMB_PX);
   const listMotionSrc =
     listMotionEnabled && item.rail_video_url ? item.rail_video_url : null;
   const t = MENU_PAGE_MESSAGES[lang];

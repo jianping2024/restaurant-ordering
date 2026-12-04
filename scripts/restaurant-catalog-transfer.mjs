@@ -3,25 +3,28 @@
  * Export / import restaurant catalog (buffet, menu+images, tables+groups, print stations).
  *
  * Export (Mac local Docker Pirata):
- *   node scripts/restaurant-catalog-transfer.mjs export \
+ *   npx tsx scripts/restaurant-catalog-transfer.mjs export \
  *     --env .env.local.dev \
  *     --restaurant-id 19ad30c9-6c10-4845-8c89-583f3898274d \
  *     --out dist/pirata-catalog
  *
  * Import (on store, after scp pack):
- *   node scripts/restaurant-catalog-transfer.mjs import \
+ *   npx tsx scripts/restaurant-catalog-transfer.mjs import \
  *     --env /opt/mesa/current/.env \
  *     --target-id cc376f44-e9a9-445f-a5b1-11c725eda5f2 \
  *     --pack dist/pirata-catalog \
  *     --replace-tables
  *
  * Options: --dry-run  --force (allow non-empty menu/buffet on target)
+ * Media goes through the sole storage entry (`@mesa/shared/menu-media-storage`, Supabase or
+ * R2 per MENU_MEDIA_STORAGE in --env). Imported rows get list_image_url = null; the
+ * `/api/cron/menu-list-images` catch-up (daily cutover) renders their list thumbs.
  */
 import { createClient } from '@supabase/supabase-js';
-import { menuImageSameOriginEnabled, toMenuImagePublicRef } from '@mesa/shared';
+import { menuImageSameOriginEnabled } from '@mesa/shared';
+import { createMenuMediaStorage } from '@mesa/shared/menu-media-storage';
 import { randomUUID } from 'node:crypto';
 import {
-  createWriteStream,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -29,10 +32,7 @@ import {
   readdirSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pipeline } from 'node:stream/promises';
-import { Readable } from 'node:stream';
 
-const BUCKET = 'menu-images';
 
 const args = process.argv.slice(2);
 const command = args[0];
@@ -72,20 +72,15 @@ function adminClient(env) {
   });
 }
 
-function storagePathFromUrl(imageUrl) {
-  const marker = `/storage/v1/object/public/${BUCKET}/`;
-  const idx = imageUrl.indexOf(marker);
-  if (idx === -1) return null;
-  return decodeURIComponent(imageUrl.slice(idx + marker.length));
-}
-
-/** Same contract as apps/web `toMenuImagePublicRef` — shared formatter only. */
-function menuImagePublicRefForEnv(env, objectPath) {
-  const publishedOrigin =
-    (env.SUPABASE_PUBLIC_URL || env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
-  return toMenuImagePublicRef(objectPath, {
-    sameOrigin: menuImageSameOriginEnabled(env),
-    publishedOrigin,
+/** Sole media adapter for this env (Supabase or R2 per MENU_MEDIA_STORAGE). */
+function mediaStorageForEnv(env, admin) {
+  return createMenuMediaStorage({
+    admin,
+    env,
+    supabasePublicRef: {
+      sameOrigin: menuImageSameOriginEnabled(env),
+      publishedOrigin: (env.SUPABASE_PUBLIC_URL || env.NEXT_PUBLIC_SUPABASE_URL || '').trim(),
+    },
   });
 }
 
@@ -110,6 +105,7 @@ async function exportCatalog() {
 
   const env = loadEnv(envPath);
   const admin = adminClient(env);
+  const storage = mediaStorageForEnv(env, admin);
 
   const restaurant = await must(
     'restaurant',
@@ -226,21 +222,23 @@ async function exportCatalog() {
   let imagesFail = 0;
   for (const item of items) {
     if (!item.image_url) continue;
-    const srcPath = storagePathFromUrl(item.image_url);
+    const srcPath = storage.keyFromPublicRef(item.image_url);
     if (!srcPath) {
       imagesFail += 1;
       continue;
     }
-    const { data, error } = await admin.storage.from(BUCKET).download(srcPath);
-    if (error || !data) {
-      console.warn(`image download failed ${srcPath}: ${error?.message ?? 'empty'}`);
+    const object = await storage.get(srcPath).catch((error) => {
+      console.warn(`image download failed ${srcPath}: ${error?.message ?? error}`);
+      return null;
+    });
+    if (!object) {
       imagesFail += 1;
       continue;
     }
     const ext = srcPath.split('.').pop() || 'jpg';
     const filePath = join(imagesDir, `${item.id}.${ext}`);
     if (!dryRun) {
-      await pipeline(Readable.fromWeb(data.stream()), createWriteStream(filePath));
+      writeFileSync(filePath, object.body);
     }
     imagesOk += 1;
     if (imagesOk % 25 === 0) console.log(`  images ${imagesOk}…`);
@@ -266,6 +264,7 @@ async function importCatalog() {
 
   const env = loadEnv(envPath);
   const admin = adminClient(env);
+  const storage = mediaStorageForEnv(env, admin);
   const manifest = readJson(packDir, 'manifest.json');
 
   const target = await must(
@@ -558,19 +557,24 @@ async function importCatalog() {
       }
       const dstPath = `${targetId}/${newId}.${ext}`;
       const body = readFileSync(join(imagesDir, file));
-      const { error: upErr } = await admin.storage.from(BUCKET).upload(dstPath, body, {
-        contentType: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg',
-        upsert: true,
-      });
+      const upErr = dryRun
+        ? null
+        : await storage
+            .put(
+              dstPath,
+              new Uint8Array(body),
+              ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : 'image/jpeg',
+            )
+            .then(() => null, (error) => error);
       if (upErr) {
-        console.warn(`upload ${file}: ${upErr.message}`);
+        console.warn(`upload ${file}: ${upErr?.message ?? upErr}`);
         imagesFail += 1;
         continue;
       }
-      const url = menuImagePublicRefForEnv(env, dstPath);
+      const url = storage.publicRef(dstPath);
       const { error: updErr } = await admin
         .from('menu_items')
-        .update({ image_url: url })
+        .update({ image_url: url, list_image_url: null })
         .eq('id', newId);
       if (updErr) {
         console.warn(`image_url update ${newId}: ${updErr.message}`);

@@ -20,7 +20,7 @@ type Labels = {
 type Props = {
   open: boolean;
   orders: Order[];
-  menuItems: readonly Pick<MenuItem, 'id' | 'image_url' | 'emoji'>[];
+  menuItems: readonly Pick<MenuItem, 'id' | 'image_url' | 'list_image_url' | 'emoji'>[];
   lang: Language;
   sessionResolved: boolean;
   kitchenProgress?: CustomerKitchenProgress | null;

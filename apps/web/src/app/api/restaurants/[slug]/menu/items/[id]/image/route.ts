@@ -34,7 +34,6 @@ export async function POST(req: Request, { params }: Props) {
   const stripImage = form.get('strip_image') === '1';
   const stripVideo = form.get('strip_video') === '1';
   const file = formFile(form, 'file');
-  const listFile = formFile(form, 'list_file');
   const videoDetail = formFile(form, 'video');
   const videoRail = formFile(form, 'rail_video');
   const videoEffect = form.get('video_effect');
@@ -64,7 +63,6 @@ export async function POST(req: Request, { params }: Props) {
 
   const result = await setMenuItemImage(ctx.admin, ctx.restaurantId, id, {
     file,
-    listFile,
     stripImage,
     video,
     stripVideo,

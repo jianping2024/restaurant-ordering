@@ -8,6 +8,10 @@
     {
       "path": "/api/cron/nightly-close-sessions",
       "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/menu-list-images",
+      "schedule": "30 4 * * *"
     }
   ]
 }

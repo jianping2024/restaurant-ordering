@@ -10,13 +10,14 @@ import {
   sortCategoryIdsLeavesFirst,
 } from '@/lib/menu-admin';
 import { menuItemHasDuplicateCode, siblingCategoryHasDuplicateCode } from '@/lib/menu-code-uniqueness';
+import type { MenuMediaStorage } from '@mesa/shared/menu-media-storage';
+import { MENU_IMAGE_MAX_BYTES, menuImageObjectPath } from '@/lib/menu-image';
 import {
-  MENU_IMAGE_MAX_BYTES,
-  MENU_STORAGE_CACHE_CONTROL,
-  menuImageObjectPath,
-  pathFromMenuImagePublicUrl,
-  toMenuImagePublicRef,
-} from '@/lib/menu-image';
+  MENU_IMAGE_LIST_MIME,
+  menuImageListObjectKey,
+  renderMenuImageListVariant,
+} from '@/lib/menu-image-list-variant';
+import { menuMediaStorage } from '@/lib/menu-media-storage-server';
 import { normalizeMenuItemCode } from '@/lib/menu-print-label';
 import {
   isAllowedMenuVatRate,
@@ -129,9 +130,10 @@ async function deleteMenuItemsChecked(
     ? payload.deleted_ids.filter((id): id is string => typeof id === 'string')
     : [];
   const deletedSet = new Set(deletedIds);
+  const storage = menuMediaStorage(admin);
   for (const item of itemsToDelete) {
     if (deletedSet.has(item.id)) {
-      await removeMenuItemStorageObjects(admin, item);
+      await removeMenuItemStorageObjects(storage, item);
     }
   }
   return { ok: true, deletedIds };
@@ -947,24 +949,20 @@ export async function batchSetMenuItemsAvailable(
   return { ok: true };
 }
 
-/** Remove one public `menu-images` object (photo or dish video) by its stored URL. */
+/** Remove one menu media object (photo / list thumb / dish video) by its stored ref. */
 async function removeMenuStorageObject(
-  admin: SupabaseClient,
+  storage: MenuMediaStorage,
   publicUrl: string | null | undefined,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (!publicUrl) return { ok: true };
-  const path = pathFromMenuImagePublicUrl(publicUrl);
-  if (!path) return { ok: true };
-  const { error } = await admin.storage.from('menu-images').remove([path]);
-  if (error) {
-    const msg = error.message.toLowerCase();
-    // Already gone (legacy URL / other env) — nothing left to delete.
-    if (msg.includes('not found') || msg.includes('does not exist') || msg.includes('404')) {
-      return { ok: true };
-    }
-    return { ok: false, message: error.message };
+  const key = storage.keyFromPublicRef(publicUrl);
+  if (!key) return { ok: true };
+  try {
+    // Missing objects (legacy ref / other env) are fine — nothing left to delete.
+    await storage.remove([key]);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
   }
-  return { ok: true };
 }
 
 type MenuItemMediaUrls = Pick<
@@ -973,18 +971,16 @@ type MenuItemMediaUrls = Pick<
 >;
 
 /** Sole cleanup when a dish row goes away: photo + list thumb + both dish videos. */
-async function removeMenuItemStorageObjects(admin: SupabaseClient, item: MenuItemMediaUrls) {
-  await removeMenuStorageObject(admin, item.image_url);
-  await removeMenuStorageObject(admin, item.list_image_url);
-  await removeMenuStorageObject(admin, item.video_url);
-  await removeMenuStorageObject(admin, item.rail_video_url);
+async function removeMenuItemStorageObjects(storage: MenuMediaStorage, item: MenuItemMediaUrls) {
+  await removeMenuStorageObject(storage, item.image_url);
+  await removeMenuStorageObject(storage, item.list_image_url);
+  await removeMenuStorageObject(storage, item.video_url);
+  await removeMenuStorageObject(storage, item.rail_video_url);
 }
 
 export type MenuItemMediaInput = {
-  /** New compressed photo, or null to keep / strip. */
+  /** New compressed photo (browser letterbox + compress), or null to keep / strip. */
   file: File | null;
-  /** List-size derivative of `file` (same request); omitted → list_image_url mirrors image_url. */
-  listFile?: File | null;
   stripImage: boolean;
   /** New dish videos encoded in the staff browser from the final photo. */
   video: { detail: File; rail: File; effect: string } | null;
@@ -1012,7 +1008,7 @@ export async function setMenuItemImage(
   if (!id) {
     return { error: 'invalid_item_id', status: 400 };
   }
-  const { file, listFile = null, stripImage, video, stripVideo, canManageVideo } = input;
+  const { file, stripImage, video, stripVideo, canManageVideo } = input;
   if ((video || stripVideo) && !canManageVideo) {
     return { error: 'dish_video_forbidden', status: 403 };
   }
@@ -1020,12 +1016,6 @@ export async function setMenuItemImage(
     return { error: 'invalid_media_request', status: 400 };
   }
   if (file && (!ALLOWED_IMAGE_MIME.has(file.type) || file.size > MENU_IMAGE_MAX_BYTES)) {
-    return { error: 'invalid_image', status: 400 };
-  }
-  if (
-    listFile &&
-    (!ALLOWED_IMAGE_MIME.has(listFile.type) || listFile.size > MENU_IMAGE_MAX_BYTES)
-  ) {
     return { error: 'invalid_image', status: 400 };
   }
   if (
@@ -1068,41 +1058,51 @@ export async function setMenuItemImage(
     return { item: existing as MenuItem };
   }
 
-  const uploadedPaths: string[] = [];
+  const storage = menuMediaStorage(admin);
+  const uploadedKeys: string[] = [];
   const rollbackUploads = async () => {
-    if (uploadedPaths.length > 0) await admin.storage.from('menu-images').remove(uploadedPaths);
+    if (uploadedKeys.length === 0) return;
+    await storage.remove(uploadedKeys).catch(() => undefined);
   };
-  const upload = async (path: string, body: File) => {
-    const { error } = await admin.storage.from('menu-images').upload(path, Buffer.from(await body.arrayBuffer()), {
-      upsert: false,
-      contentType: body.type,
-      cacheControl: MENU_STORAGE_CACHE_CONTROL,
-    });
-    if (error) return error.message;
-    uploadedPaths.push(path);
+  const upload = async (key: string, body: Uint8Array, contentType: string) => {
+    try {
+      await storage.put(key, body, contentType);
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+    uploadedKeys.push(key);
     return null;
   };
 
   const patch: Record<string, string | null> = {};
   if (file) {
-    const detailKey = randomUUID();
-    const path = menuImageObjectPath(restaurantId, id, file.type, detailKey);
-    const failed = await upload(path, file);
-    if (failed) return { error: 'upload_failed', message: failed, status: 500 };
-    patch.image_url = toMenuImagePublicRef(path);
-    const listBody = listFile && listFile.size > 0 ? listFile : file;
-    const listPath = menuImageObjectPath(
-      restaurantId,
-      id,
-      listBody.type,
-      `${detailKey}-list`,
-    );
-    const listFailed = await upload(listPath, listBody);
-    if (listFailed) {
-      await rollbackUploads();
-      return { error: 'upload_failed', message: listFailed, status: 500 };
+    const detailBody = new Uint8Array(await file.arrayBuffer());
+    let listBody: Uint8Array | null;
+    try {
+      listBody = await renderMenuImageListVariant(detailBody, file.type);
+    } catch (error) {
+      return {
+        error: 'invalid_image',
+        message: error instanceof Error ? error.message : String(error),
+        status: 400,
+      };
     }
-    patch.list_image_url = toMenuImagePublicRef(listPath);
+    const detailKey = menuImageObjectPath(restaurantId, id, file.type, randomUUID());
+    const failed = await upload(detailKey, detailBody, file.type);
+    if (failed) return { error: 'upload_failed', message: failed, status: 500 };
+    patch.image_url = storage.publicRef(detailKey);
+    if (listBody) {
+      const listKey = menuImageListObjectKey(detailKey);
+      const listFailed = await upload(listKey, listBody, MENU_IMAGE_LIST_MIME);
+      if (listFailed) {
+        await rollbackUploads();
+        return { error: 'upload_failed', message: listFailed, status: 500 };
+      }
+      patch.list_image_url = storage.publicRef(listKey);
+    } else {
+      // GIF: the animated detail object doubles as its own list thumb.
+      patch.list_image_url = patch.image_url;
+    }
   } else if (imageChanges) {
     patch.image_url = null;
     patch.list_image_url = null;
@@ -1111,12 +1111,16 @@ export async function setMenuItemImage(
     const key = randomUUID();
     for (const variant of ['detail', 'rail'] as const) {
       const path = dishVideoObjectPath(restaurantId, id, variant, key);
-      const failed = await upload(path, video[variant]);
+      const failed = await upload(
+        path,
+        new Uint8Array(await video[variant].arrayBuffer()),
+        video[variant].type,
+      );
       if (failed) {
         await rollbackUploads();
         return { error: 'upload_failed', message: failed, status: 500 };
       }
-      patch[variant === 'detail' ? 'video_url' : 'rail_video_url'] = toMenuImagePublicRef(path);
+      patch[variant === 'detail' ? 'video_url' : 'rail_video_url'] = storage.publicRef(path);
     }
     patch.video_effect = video.effect;
   } else if (videoClears) {
@@ -1137,13 +1141,15 @@ export async function setMenuItemImage(
     return { error: 'update_failed', message: error.message, status: 500 };
   }
 
-  const obsolete = (
-    ['image_url', 'list_image_url', 'video_url', 'rail_video_url'] as const
-  )
-    .filter((key) => key in patch && previous[key] && previous[key] !== patch[key])
-    .map((key) => previous[key]);
+  const obsolete = Array.from(
+    new Set(
+      (['image_url', 'list_image_url', 'video_url', 'rail_video_url'] as const)
+        .filter((key) => key in patch && previous[key] && previous[key] !== patch[key])
+        .map((key) => previous[key]),
+    ),
+  );
   for (const url of obsolete) {
-    const removed = await removeMenuStorageObject(admin, url);
+    const removed = await removeMenuStorageObject(storage, url);
     if (!removed.ok) {
       await admin.from('menu_items').update(previous).eq('id', id).eq('restaurant_id', restaurantId);
       await rollbackUploads();

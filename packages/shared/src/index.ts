@@ -250,8 +250,11 @@ export {
 export {
   isLocalHttpMenuImageOrigin,
   menuImageSameOriginEnabled,
+  menuMediaKeyFromPublicRef,
   toMenuImagePublicRef,
   type MenuImagePublicRefOptions,
+  type MenuImageR2RefOptions,
+  type MenuImageSupabaseRefOptions,
 } from './menu-image-public-ref';
 export { restaurantCityFromAddress, storeMatchesSearch } from './restaurant-city';
 export {

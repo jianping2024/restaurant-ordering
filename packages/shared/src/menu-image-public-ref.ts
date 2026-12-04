@@ -59,13 +59,28 @@ export function isLocalHttpMenuImageOrigin(publishedOrigin: string): boolean {
   return false;
 }
 
-export type MenuImagePublicRefOptions = {
+/** Supabase Storage refs (local dev / on-prem store hosts / legacy cloud rows). */
+export type MenuImageSupabaseRefOptions = {
   sameOrigin: boolean;
   /** Required when sameOrigin is false. Trailing slash optional. */
   publishedOrigin: string;
 };
 
-/** Persistable public ref for a `menu-images` object path (`{restaurantId}/{itemId}.ext`). */
+/** Cloudflare R2 refs (cloud SaaS): `${r2PublicBase}/${key}`. */
+export type MenuImageR2RefOptions = {
+  /** Public custom domain of the R2 bucket, e.g. `https://media.farvoo.com`. */
+  r2PublicBase: string;
+};
+
+export type MenuImagePublicRefOptions = MenuImageSupabaseRefOptions | MenuImageR2RefOptions;
+
+const SUPABASE_MENU_MEDIA_MARKER = '/storage/v1/object/public/menu-images/';
+
+function trimPublicBase(raw: string): string {
+  return raw.trim().replace(/\/+$/, '');
+}
+
+/** Persistable public ref for a `menu-images` object key (`{restaurantId}/{itemId}/{uuid}.ext`). */
 export function toMenuImagePublicRef(
   objectPath: string,
   options: MenuImagePublicRefOptions,
@@ -74,12 +89,47 @@ export function toMenuImagePublicRef(
   if (!path) {
     throw new Error('menu_image_object_path_empty');
   }
-  if (options.sameOrigin) {
-    return `/storage/v1/object/public/menu-images/${path}`;
+  if ('r2PublicBase' in options) {
+    const r2Base = trimPublicBase(options.r2PublicBase || '');
+    if (!r2Base) {
+      throw new Error('menu_image_r2_public_base_required');
+    }
+    return `${r2Base}/${path}`;
   }
-  const base = (options.publishedOrigin || '').trim().replace(/\/$/, '');
+  if (options.sameOrigin) {
+    return `${SUPABASE_MENU_MEDIA_MARKER}${path}`;
+  }
+  const base = trimPublicBase(options.publishedOrigin || '');
   if (!base) {
     throw new Error('menu_image_published_origin_required');
   }
-  return `${base}/storage/v1/object/public/menu-images/${path}`;
+  return `${base}${SUPABASE_MENU_MEDIA_MARKER}${path}`;
+}
+
+/**
+ * Sole parser: object key inside a persisted menu media ref.
+ * Accepts Supabase Storage public refs (absolute or root-relative) and, when `r2PublicBase`
+ * is given, refs under that R2 public domain. Anything else (emoji, foreign URL) → null.
+ */
+export function menuMediaKeyFromPublicRef(
+  ref: string | null | undefined,
+  r2PublicBase?: string | null,
+): string | null {
+  const value = ref?.trim();
+  if (!value) return null;
+  let raw: string | null = null;
+  const r2Base = r2PublicBase ? trimPublicBase(r2PublicBase) : '';
+  if (r2Base && value.startsWith(`${r2Base}/`)) {
+    raw = value.slice(r2Base.length + 1);
+  } else {
+    const at = value.indexOf(SUPABASE_MENU_MEDIA_MARKER);
+    if (at >= 0) raw = value.slice(at + SUPABASE_MENU_MEDIA_MARKER.length);
+  }
+  if (!raw) return null;
+  const key = raw.split(/[?#]/, 1)[0] ?? '';
+  try {
+    return decodeURIComponent(key) || null;
+  } catch {
+    return key || null;
+  }
 }

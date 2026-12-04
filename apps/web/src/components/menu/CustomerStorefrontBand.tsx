@@ -5,6 +5,7 @@ import { useId, useState } from 'react';
 import type { Language } from '@/types';
 import { CUSTOMER_MENU_SHELL_WIDTH_CLASS } from '@/lib/customer-menu-chrome-layout';
 import { MENU_IMAGE_UNOPTIMIZED } from '@/lib/menu-image';
+import { storefrontDefaultCoverMotionClass } from '@/lib/restaurant-storefront-image';
 
 /** Display cover height — locked product range 150–180px. */
 export const CUSTOMER_STOREFRONT_COVER_HEIGHT_CLASS = 'h-[168px]';
@@ -221,7 +222,7 @@ export function CustomerStorefrontBand({ model, lang }: Props) {
   return (
     <section className="relative w-full bg-brand-bg" aria-label={model.name}>
       <div
-        className={`relative w-full overflow-hidden bg-brand-ink/90 ${CUSTOMER_STOREFRONT_COVER_HEIGHT_CLASS}`}
+        className={`relative w-full overflow-hidden bg-brand-ink/90 ${CUSTOMER_STOREFRONT_COVER_HEIGHT_CLASS} ${storefrontDefaultCoverMotionClass(model.coverUrl)}`}
       >
         {model.coverUrl ? (
           <Image

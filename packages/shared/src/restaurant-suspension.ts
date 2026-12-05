@@ -57,6 +57,14 @@ export type MaterializeDecision =
 const CLOCK_REGRESSION_TOLERANCE_MS = 5 * 60 * 1000;
 
 /**
+ * TEMPORARY (cloud Supabase egress restriction, Dec 2026): platform check-in cannot renew
+ * leases, so an expired *offline grace* alone does not suspend until this instant.
+ * Signature / force-suspend / valid_until / clock-regression gates still apply.
+ * Self-expires; remove with the next on-prem package once the cloud is back.
+ */
+export const LICENSE_OFFLINE_GRACE_WAIVER_UNTIL = '2026-12-31T23:59:59.999Z';
+
+/**
  * Relative extend on the Lisbon civil calendar; result is always that day's
  * Lisbon 23:59:59.999 (sole Ops representation for a license calendar day).
  */
@@ -168,7 +176,11 @@ export function decideLicenseMaterialize(input: {
 
     const leaseUntilMs = Date.parse(claims.lease_until);
     if (!Number.isFinite(leaseUntilMs) || now.getTime() > leaseUntilMs) {
-      return { action: 'suspend', reason: SUSPENSION_REASON_LICENSE_OFFLINE_GRACE_EXCEEDED };
+      const waiverActive =
+        Number.isFinite(leaseUntilMs) && now.getTime() <= Date.parse(LICENSE_OFFLINE_GRACE_WAIVER_UNTIL);
+      if (!waiverActive) {
+        return { action: 'suspend', reason: SUSPENSION_REASON_LICENSE_OFFLINE_GRACE_EXCEEDED };
+      }
     }
 
     // Healthy lease + no force → clear any prior materialize / platform suspend.

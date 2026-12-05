@@ -31,6 +31,59 @@ describe('isRestaurantSuspended', () => {
   });
 });
 
+describe('temporary offline-grace waiver (LICENSE_OFFLINE_GRACE_WAIVER_UNTIL)', () => {
+  const secret = 'test-lease-secret';
+  const rid = '22222222-2222-2222-2222-222222222222';
+  const decide = (now: string, opts: { force?: boolean; validUntil?: string; suspended?: boolean } = {}) => {
+    const serverTime = new Date('2026-12-04T22:33:18.566Z');
+    const claims = buildLicenseLeaseClaims({
+      restaurantId: rid,
+      licenseValidUntil: opts.validUntil ?? '2027-12-31T23:59:59.999Z',
+      serverTime,
+      forceSuspended: Boolean(opts.force),
+      suspensionReason: opts.force ? 'platform_suspended' : null,
+      graceMs: offlineGraceDaysToMs(1),
+    });
+    return decideLicenseMaterialize({
+      now: new Date(now),
+      restaurantId: rid,
+      currentlySuspended: Boolean(opts.suspended),
+      forceSuspended: false,
+      forceReason: opts.suspended ? SUSPENSION_REASON_LICENSE_OFFLINE_GRACE_EXCEEDED : null,
+      licenseValidUntil: claims.valid_until,
+      licenseCheckedAt: claims.server_time,
+      licenseLeaseUntil: claims.lease_until,
+      leaseToken: signLicenseLease(claims, secret),
+      leaseSecret: secret,
+      deploymentMode: 'on_prem',
+    });
+  };
+
+  it('keeps an expired lease serving until the waiver end', () => {
+    assert.deepEqual(decide('2026-12-10T12:00:00.000Z'), { action: 'none' });
+    assert.deepEqual(decide('2026-12-31T23:00:00.000Z'), { action: 'none' });
+  });
+
+  it('clears an offline-grace suspension inside the waiver', () => {
+    assert.deepEqual(decide('2026-12-10T12:00:00.000Z', { suspended: true }), { action: 'clear' });
+  });
+
+  it('suspends again after the waiver end', () => {
+    assert.deepEqual(decide('2027-01-01T00:00:01.000Z'), {
+      action: 'suspend',
+      reason: SUSPENSION_REASON_LICENSE_OFFLINE_GRACE_EXCEEDED,
+    });
+  });
+
+  it('never waives platform force-suspend or license expiry', () => {
+    assert.equal(decide('2026-12-10T12:00:00.000Z', { force: true }).action, 'suspend');
+    assert.deepEqual(decide('2026-12-10T12:00:00.000Z', { validUntil: '2026-12-08T00:00:00.000Z' }), {
+      action: 'suspend',
+      reason: SUSPENSION_REASON_LICENSE_EXPIRED,
+    });
+  });
+});
+
 describe('license lease + materialize', () => {
   const secret = 'test-lease-secret';
   const rid = '11111111-1111-1111-1111-111111111111';
@@ -73,10 +126,10 @@ describe('license lease + materialize', () => {
   });
 
   it('on_prem suspends when past lease_until', () => {
-    const serverTime = new Date('2026-07-01T00:00:00.000Z');
+    const serverTime = new Date('2027-02-01T00:00:00.000Z');
     const claims = buildLicenseLeaseClaims({
       restaurantId: rid,
-      licenseValidUntil: '2027-01-01T00:00:00.000Z',
+      licenseValidUntil: '2028-01-01T00:00:00.000Z',
       serverTime,
       forceSuspended: false,
       suspensionReason: null,

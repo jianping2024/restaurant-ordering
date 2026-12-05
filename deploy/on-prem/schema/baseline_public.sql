@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict obNF9AW7xqBvjpIj2kIPiOf1vjTNvo4NnmyL4BxauWlxHavUANpfHTtVpejJ8Va
+\restrict 3eNrsy3watOZJbGK626tcTkrmLUHhq8D839DX2iZHUZ3Jwb00vxlKtFnLbY57eK
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -1768,6 +1768,69 @@ CREATE FUNCTION public.dashboard_overview_revenue_bundles(p_restaurant_ids uuid[
     '{}'::jsonb
   )
     FROM (SELECT DISTINCT unnest(coalesce(p_restaurant_ids, '{}'::uuid[])) AS rid) ids;
+$$;
+
+
+--
+-- Name: delete_menu_items(uuid, uuid[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.delete_menu_items(p_restaurant_id uuid, p_item_ids uuid[]) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_target_ids uuid[];
+  v_deleted_ids uuid[];
+BEGIN
+  IF p_restaurant_id IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'invalid_restaurant_id');
+  END IF;
+
+  IF p_item_ids IS NULL OR coalesce(array_length(p_item_ids, 1), 0) = 0 THEN
+    RETURN jsonb_build_object('ok', true, 'deleted_ids', '[]'::jsonb);
+  END IF;
+
+  SELECT array_agg(id)
+  INTO v_target_ids
+  FROM (
+    SELECT id
+    FROM public.menu_items
+    WHERE restaurant_id = p_restaurant_id
+      AND id = ANY(p_item_ids)
+    ORDER BY id
+    FOR UPDATE
+  ) locked;
+
+  IF v_target_ids IS NULL OR coalesce(array_length(v_target_ids, 1), 0) = 0 THEN
+    RETURN jsonb_build_object('ok', true, 'deleted_ids', '[]'::jsonb);
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.table_order_round_lines l
+    JOIN public.table_order_rounds r ON r.id = l.round_id
+    JOIN public.table_sessions s ON s.id = r.session_id
+    WHERE l.menu_item_id = ANY(v_target_ids)
+      AND r.restaurant_id = p_restaurant_id
+      AND r.status IN ('collecting', 'pending_confirm', 'finalize_failed')
+      AND s.status = 'open'
+  ) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'menu_item_in_use');
+  END IF;
+
+  WITH deleted AS (
+    DELETE FROM public.menu_items
+    WHERE restaurant_id = p_restaurant_id
+      AND id = ANY(v_target_ids)
+    RETURNING id
+  )
+  SELECT coalesce(array_agg(id), ARRAY[]::uuid[])
+  INTO v_deleted_ids
+  FROM deleted;
+
+  RETURN jsonb_build_object('ok', true, 'deleted_ids', to_jsonb(v_deleted_ids));
+END;
 $$;
 
 
@@ -6548,6 +6611,7 @@ CREATE TABLE public.menu_items (
     video_effect text,
     choice_bindings jsonb DEFAULT '[]'::jsonb NOT NULL,
     topping_binding jsonb,
+    list_image_url text,
     CONSTRAINT menu_items_choice_bindings_is_array CHECK ((jsonb_typeof(choice_bindings) = 'array'::text)),
     CONSTRAINT menu_items_item_code_max_len_10 CHECK ((char_length(btrim((item_code)::text)) <= 10)),
     CONSTRAINT menu_items_item_code_not_blank CHECK ((btrim((item_code)::text) <> ''::text)),
@@ -6680,6 +6744,13 @@ COMMENT ON COLUMN public.menu_items.choice_bindings IS 'Order-time choice bindin
 --
 
 COMMENT ON COLUMN public.menu_items.topping_binding IS 'Optional topping link: {category_id, item_ids[] (empty=all in category), required}. Null = no topping step.';
+
+
+--
+-- Name: COLUMN menu_items.list_image_url; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.menu_items.list_image_url IS 'Smaller menu-images object for list/kitchen thumbs; null → use image_url';
 
 
 --
@@ -7247,6 +7318,7 @@ CREATE TABLE public.restaurants (
     storefront_intro jsonb DEFAULT jsonb_build_object('pt', '', 'en', '', 'zh', '') NOT NULL,
     takeaway_vat_rate numeric DEFAULT 13 NOT NULL,
     buffet_config_version integer DEFAULT 0 NOT NULL,
+    guest_order_stop jsonb DEFAULT '{"times": [], "after_close_minutes": 60}'::jsonb NOT NULL,
     CONSTRAINT restaurants_buffet_service_mode_check CHECK ((buffet_service_mode = ANY (ARRAY['classic'::text, 'sushi'::text]))),
     CONSTRAINT restaurants_cloud_owner_required CHECK (((deployment_mode <> 'cloud'::text) OR (owner_id IS NOT NULL))),
     CONSTRAINT restaurants_country_code_check CHECK ((country_code ~ '^[A-Z]{2}$'::text)),
@@ -7453,6 +7525,13 @@ COMMENT ON COLUMN public.restaurants.takeaway_vat_rate IS 'IVA percent points fo
 --
 
 COMMENT ON COLUMN public.restaurants.buffet_config_version IS 'Monotonic counter bumped when staff buffet config changes (buffets, slots, price rules, calendar, friday policy). Staff clients compare before re-fetching openable buffet ids.';
+
+
+--
+-- Name: COLUMN restaurants.guest_order_stop; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.guest_order_stop IS 'Guest dine-in open-table append stop: {times:["HH:mm",...], after_close_minutes:int default 60}. Active during each business-hours window through close+grace; past stop (or close if no times in window) blocks guest append.';
 
 
 --
@@ -10123,7 +10202,7 @@ ALTER TABLE ONLY public.table_order_round_clients
 --
 
 ALTER TABLE ONLY public.table_order_round_lines
-    ADD CONSTRAINT table_order_round_lines_menu_item_id_fkey FOREIGN KEY (menu_item_id) REFERENCES public.menu_items(id);
+    ADD CONSTRAINT table_order_round_lines_menu_item_id_fkey FOREIGN KEY (menu_item_id) REFERENCES public.menu_items(id) ON DELETE CASCADE;
 
 
 --
@@ -11547,7 +11626,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict obNF9AW7xqBvjpIj2kIPiOf1vjTNvo4NnmyL4BxauWlxHavUANpfHTtVpejJ8Va
+\unrestrict 3eNrsy3watOZJbGK626tcTkrmLUHhq8D839DX2iZHUZ3Jwb00vxlKtFnLbY57eK
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

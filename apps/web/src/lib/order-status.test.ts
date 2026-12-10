@@ -3,6 +3,8 @@ import { describe, it } from 'node:test';
 import {
   deriveOrderStatusFromItems,
   effectiveItemStatus,
+  isKitchenBoardOpenStatus,
+  isKitchenReadyRailStatus,
   normalizeOrderItemStatus,
 } from '@/lib/order-status';
 import type { OrderItem } from '@/types';
@@ -99,5 +101,25 @@ describe('deriveOrderStatusFromItems with ready', () => {
 
   it('normalizes unknown status from order fallback', () => {
     assert.equal(normalizeOrderItemStatus(baseItem({}), 'cooking'), 'cooking');
+  });
+});
+
+describe('isKitchenBoardOpenStatus', () => {
+  it('treats done as open on kitchen board and voided as closed', () => {
+    assert.equal(isKitchenBoardOpenStatus('pending'), true);
+    assert.equal(isKitchenBoardOpenStatus('cooking'), true);
+    assert.equal(isKitchenBoardOpenStatus('ready'), true);
+    assert.equal(isKitchenBoardOpenStatus('done'), true);
+    assert.equal(isKitchenBoardOpenStatus('voided'), false);
+  });
+});
+
+describe('isKitchenReadyRailStatus', () => {
+  it('allows cooking, ready, and done for bottom rail and reprints', () => {
+    assert.equal(isKitchenReadyRailStatus('pending'), false);
+    assert.equal(isKitchenReadyRailStatus('cooking'), true);
+    assert.equal(isKitchenReadyRailStatus('ready'), true);
+    assert.equal(isKitchenReadyRailStatus('done'), true);
+    assert.equal(isKitchenReadyRailStatus('voided'), false);
   });
 });

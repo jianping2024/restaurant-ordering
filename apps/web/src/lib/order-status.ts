@@ -77,5 +77,15 @@ export function effectiveItemStatus(input: EffectiveItemStatusInput): OrderItemS
 }
 
 export function isKitchenBoardOpenStatus(status: OrderItemStatus): boolean {
-  return status === 'pending' || status === 'cooking' || status === 'ready';
+  return (
+    status === 'pending' ||
+    status === 'cooking' ||
+    status === 'ready' ||
+    status === 'done'
+  );
+}
+
+/** Bottom ready/reprint rail statuses: prepped (cooking), ready, and served (done). */
+export function isKitchenReadyRailStatus(status: OrderItemStatus): boolean {
+  return status === 'cooking' || status === 'ready' || status === 'done';
 }

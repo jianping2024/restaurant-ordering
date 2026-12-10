@@ -94,7 +94,7 @@
 - 备餐：勾选行 `pending → cooking`，并出票。
 - **出票：只打勾选的菜；没勾的不打。一桌一张纸。**
 - 开了后厨：下单不自动打；关了后厨：维持现网下单就打。
-- 已备餐可再点备餐 = 补打（仍只打勾选的；不改状态、不重置计时）。
+- 已备餐 / 已出餐 / 已上桌可再点打印 = 补打（仍只打勾选的；不改状态、不重置计时）。
 
 ---
 
@@ -112,14 +112,14 @@
 - **最大化（唯一写法）**：单档口占满视口（`h-dvh` 作业面）；藏厨用顶条（返回/大屏名/账号）；格内扁平行列表。**不是**网格内拉高卡片或 `min-h` 伪满屏。复原后回到分格 + 薄顶条（无店员全量导航）。
 - **行呈现（唯一写法）**：工作台扁平行 = **一条订单行**（`order_id:item_index`，**禁止**同桌同菜合并）；勾选 · **菜品缩略图**（目录图否则 emoji；点开只读详情） · 编号+菜名[+备注截断] · ×本行份数 · 等待（自 `added_at`/下单） · 状态。**整行点按**切换勾选（缩略图与勾选框除外）；**右滑备餐（唯一手势层）**：`react-swipeable-list` `Type.ANDROID`（sole `SwipeableListItem` + `LeadingActions`/`SwipeAction`；**禁止**自研 Pointer/`dragX`/`finishRowGesture` 平行手势机）；过阈值松手后**立刻备餐并弹回**（行保留；`destructive={false}`）；跟手时可短暂露出金色「备餐」提示底（sole cue：铺满露出条、`bg-brand-gold` + `text-brand-on-gold`，最大露出须两字完整可见；禁止 `min-w` 大于露出宽、禁止金底配 `brand-ink`），松手收回（非常驻揭示条）；**备餐进行中（唯一写法）**：sole `prepInFlightKeys`（右滑 = 该行键；备餐区「备餐」= 所选可备行键）→ 集合内行显示 sole `Spinner` +「备餐中…」（不乐观改状态）；集合非空锁再滑/再备；备餐区「备餐」`loading` 读同一集合；请求结束清键；禁止只底栏转、当行无反馈。竖滚仍由工作台列表端口负责（库 `scrollStartThreshold` / `swipeStartThreshold` 仲裁轴）。备餐区多选备餐仍保留。禁止桌卡套菜卡、禁止状态另起块级行。字号按厨用远距可读（约原后台表单 2×）。
 - **菜品缩略图 / 详情（唯一写法）**：缩略图 sole `MenuItemListThumb`（厨用 56px；取图 sole `resolveMenuImageThumbDisplayUrl`：有 `list_image_url` 用列表图，否则 `image_url`）；图源 sole board 载荷 `menu_catalog_by_id`（`kitchen-board-menu-catalog`；缺目录则订单行 emoji+菜名 fallback）。点缩略图打开 sole `KitchenMenuItemDetailModal`（打开时冻结条目；确认关闭；详情用全图 `image_url`；非顾客加购 sheet）。按菜一级：缩略图与展开热区拆开，禁止嵌套 button。备餐区 160 井用全图。
-- **工作台 / 补打底栏（唯一分区）**：`effectiveItemStatus` 为 `pending` → **只**在工作台；为 `cooking`（已备餐）或展示态 `ready`（已出餐）→ **必须离开工作台**，**只**进底栏补打区。禁止主列表再挂已备餐/已出餐徽章同时又在底栏列一份。分区纯展示计算，不为进栏写库；底栏同样按订单行列出，不合并。
-- **底栏视觉（唯一写法）**：点「已备餐/已出餐 · n」展开后，sole 冷灰次级面板（`KITCHEN_READY_RAIL_*`）**铺满当前档口主体高度**（与工作台互斥切换，不再底部小块限高）+ 区标题 `readyRailZoneTitle` + 份数用同一 `portionBadge`；`bottomRail` 在 `partitionStationLines` 内按备菜时间降序（`preppedAtMs`：`started_at` → `ready_at` → `orderedAtMs`），栏内 **sole 按桌**分组（复用同一 `groupLinesByTable`，使**最新备餐的桌与桌内最新备餐的菜均排在最上面**），组头复用 sole `KitchenGroupHeader`（`surface="rail"`；折叠 · 整组勾选 `mode:'print'` ·「N 桌」·「N 道 · 共 N 份 · 最久 N 分」·「已选 n/m」）；**进入底栏时桌 section 默认全部收起**（sole `expandedReadyTables`，成员=展开）；行壳 sole `kitchenRowSurfaceClass`（slate + 左色条）+ 行上状态徽章，**禁止**再用「已备餐/已出餐」作列表组头，**禁止**行标题再写「· N 桌」，**禁止**底栏行再套工作台 `bg-brand-card` 当未区分表面。点底栏「收起」切回工作台（保留待备餐选择与视图态）。
-- Realtime **单通道** → debounce → **一次** board GET → 前端分格；工作台未备餐行一直留到备餐或会话不再活跃；底栏行留至上桌/关台离开看板。
+- **工作台 / 补打底栏（唯一分区）**：`effectiveItemStatus` 为 `pending` → **只**在工作台；为 `cooking`（已备餐）、展示态 `ready`（已出餐）或 `done`（已上桌）→ **必须离开工作台**，**只**进底栏补打区（均允许补打）。禁止主列表再挂已备餐/已出餐/已上桌徽章同时又在底栏列一份。分区纯展示计算，不为进栏写库；底栏同样按订单行列出，不合并。
+- **底栏视觉（唯一写法）**：点「已备餐/已出餐 · n」展开后，sole 冷灰次级面板（`KITCHEN_READY_RAIL_*`）**铺满当前档口主体高度**（与工作台互斥切换，不再底部小块限高）+ 区标题 `readyRailZoneTitle` + 份数用同一 `portionBadge`；`bottomRail` 在 `partitionStationLines` 内按备菜时间降序（`preppedAtMs`：`started_at` → `ready_at` → `done_at` → `orderedAtMs`），栏内 **sole 按桌**分组（复用同一 `groupLinesByTable`，使**最新备餐的桌与桌内最新备餐的菜均排在最上面**），组头复用 sole `KitchenGroupHeader`（`surface="rail"`；折叠 · 整组勾选 `mode:'print'` ·「N 桌」·「N 道 · 共 N 份 · 最久 N 分」·「已选 n/m」）；**进入底栏时桌 section 默认全部收起**（sole `expandedReadyTables`，成员=展开）；行壳 sole `kitchenRowSurfaceClass`（slate + 左色条）+ 行上状态徽章，**禁止**再用「已备餐/已出餐」作列表组头，**禁止**行标题再写「· N 桌」，**禁止**底栏行再套工作台 `bg-brand-card` 当未区分表面。点底栏「收起」切回工作台（保留待备餐选择与视图态）。
+- Realtime **单通道** → debounce → **一次** board GET → 前端分格；看板（工作台与底栏）**仅**保留活跃未关台会话（`open`/`billing`）的菜品，已上桌（`done`）继续留在底栏并支持补打；关台后自然离开看板（无额外日期截断）。
 - **关台后不关心餐品状态**（会话关闭后自然离开看板）。
 
 ### 7.1 档口格子内两种视图（可切换）
 
-同一份 board 数据，前端两种呈现，**禁止各拉各的接口**。两种视图的数据源都是 **工作台行**（仅 `pending`；不含底栏已备餐/已出餐）。
+同一份 board 数据，前端两种呈现，**禁止各拉各的接口**。两种视图的数据源都是 **工作台行**（仅 `pending`；不含底栏已备餐/已出餐/已上桌）。
 
 | 视图 | 用途 | 内容 |
 |------|------|------|

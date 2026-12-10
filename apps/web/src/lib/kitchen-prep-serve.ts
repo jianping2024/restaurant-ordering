@@ -7,6 +7,7 @@ import { orderItemAuditLabel } from '@/lib/audit/order-item-audit-label';
 import { persistOrderItemsUpdate } from '@/lib/order-item-void/persist-order-items-update';
 import {
   effectiveItemStatus,
+  isKitchenReadyRailStatus,
   normalizeOrderItemStatus,
 } from '@/lib/order-status';
 import { kitchenReadyAfterMinutesFromConfig } from '@/lib/print-agent-config';
@@ -402,9 +403,6 @@ export async function applyKitchenPrint(params: {
     if (stored === 'voided') {
       return { ok: false, status: 400, error: 'item_voided' };
     }
-    if (stored === 'done') {
-      return { ok: false, status: 400, error: 'item_already_done' };
-    }
     if (stored === 'pending') {
       return { ok: false, status: 409, error: 'item_not_prepped' };
     }
@@ -415,7 +413,7 @@ export async function applyKitchenPrint(params: {
       nowMs,
       readyAfterMinutes,
     });
-    if (effective !== 'cooking' && effective !== 'ready') {
+    if (!isKitchenReadyRailStatus(effective)) {
       return { ok: false, status: 409, error: 'item_not_printable' };
     }
 

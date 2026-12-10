@@ -387,7 +387,11 @@ describe('partitionStationLines', () => {
       },
     ];
 
-    const lines = collectStationBoardLines({ orders, printStationId: 'st1', lang: 'pt' });
+    const lines = collectStationBoardLines({
+      orders,
+      printStationId: 'st1',
+      lang: 'pt',
+    });
     const { workbench, bottomRail } = partitionStationLines(lines);
 
     assert.deepEqual(
@@ -451,12 +455,88 @@ describe('partitionStationLines', () => {
         ],
       },
     ];
-    const lines = collectStationBoardLines({ orders, printStationId: 'st1', lang: 'pt' });
+    const lines = collectStationBoardLines({
+      orders,
+      printStationId: 'st1',
+      lang: 'pt',
+    });
     const { bottomRail } = partitionStationLines(lines);
     assert.deepEqual(
       bottomRail.map((l) => l.key),
       ['o1:0', 'o1:1'],
     );
+  });
+
+  it('keeps served done lines in bottomRail as printEligible and sorts with prepped/done time', () => {
+    const orders: Order[] = [
+      {
+        id: 'o-done',
+        restaurant_id: 'r1',
+        table_id: 't1',
+        display_name: '08',
+        session_id: 's1',
+        status: 'done',
+        created_at: '2026-08-10T12:00:00.000Z',
+        items: [
+          {
+            id: 'm1',
+            name: 'Prepped Dish',
+            name_pt: 'Prepped Dish',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'cooking',
+            started_at: '2026-08-10T12:05:00.000Z',
+            print_station_ids: ['st1'],
+          },
+          {
+            id: 'm2',
+            name: 'Served Dish',
+            name_pt: 'Served Dish',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'done',
+            started_at: '2026-08-10T12:08:00.000Z',
+            done_at: '2026-08-10T12:18:00.000Z',
+            print_station_ids: ['st1'],
+          },
+          {
+            id: 'm3',
+            name: 'Served Legacy No Started',
+            name_pt: 'Served Legacy No Started',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'done',
+            done_at: '2026-08-10T12:20:00.000Z',
+            print_station_ids: ['st1'],
+          },
+          {
+            id: 'm4',
+            name: 'Voided Dish',
+            name_pt: 'Voided Dish',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'voided',
+            print_station_ids: ['st1'],
+          },
+        ],
+      },
+    ];
+    const lines = collectStationBoardLines({
+      orders,
+      printStationId: 'st1',
+      lang: 'pt',
+    });
+    const { workbench, bottomRail } = partitionStationLines(lines);
+    assert.equal(workbench.length, 0);
+    assert.deepEqual(
+      bottomRail.map((l) => l.key),
+      ['o-done:2', 'o-done:1', 'o-done:0'],
+    );
+    assert.ok(bottomRail.every((l) => l.printEligible && !l.prepEligible));
   });
 });
 
@@ -496,6 +576,84 @@ describe('collectStationBoardLines', () => {
     });
     assert.equal(lines.length, 1);
     assert.equal(lines[0]?.displayName, '001 矿泉水');
+  });
+
+  it('keeps active open lines across dates without cutoff and keeps done reprintable', () => {
+    const orders: Order[] = [
+      {
+        id: 'o-mix',
+        restaurant_id: 'r1',
+        table_id: 't1',
+        display_name: '01',
+        session_id: 's1',
+        status: 'done',
+        created_at: '2026-08-01T12:00:00.000Z',
+        items: [
+          {
+            id: 'm1',
+            name: 'Earlier Pending',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'pending',
+            added_at: '2026-08-01T12:05:00.000Z',
+            print_station_ids: ['st1'],
+          },
+          {
+            id: 'm2',
+            name: 'Earlier Cooking',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'cooking',
+            added_at: '2026-08-02T12:00:00.000Z',
+            started_at: '2026-08-02T12:05:00.000Z',
+            print_station_ids: ['st1'],
+          },
+          {
+            id: 'm3',
+            name: 'Served Done',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'done',
+            added_at: '2026-08-10T10:00:00.000Z',
+            started_at: '2026-08-10T10:05:00.000Z',
+            done_at: '2026-08-10T10:20:00.000Z',
+            print_station_ids: ['st1'],
+          },
+          {
+            id: 'm4',
+            name: 'Voided Item',
+            qty: 1,
+            price: 5,
+            emoji: '🍣',
+            item_status: 'voided',
+            added_at: '2026-08-10T11:00:00.000Z',
+            print_station_ids: ['st1'],
+          },
+        ],
+      },
+    ];
+    const lines = collectStationBoardLines({
+      orders,
+      printStationId: 'st1',
+      lang: 'en',
+    });
+    assert.deepEqual(
+      lines.map((l) => l.key),
+      ['o-mix:0', 'o-mix:1', 'o-mix:2'],
+    );
+    assert.equal(lines[2]?.printEligible, true);
+    const { workbench, bottomRail } = partitionStationLines(lines);
+    assert.deepEqual(
+      workbench.map((l) => l.key),
+      ['o-mix:0'],
+    );
+    assert.deepEqual(
+      bottomRail.map((l) => l.key),
+      ['o-mix:2', 'o-mix:1'],
+    );
   });
 });
 

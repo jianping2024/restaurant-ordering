@@ -162,14 +162,8 @@ export async function fetchKitchenBoard(
   admin: SupabaseClient,
   restaurantId: string,
 ): Promise<KitchenBoardData> {
-  const [{ data: orderRows }, { data: sessions }, { data: tableRows }, { data: restaurant }] =
+  const [{ data: sessions }, { data: tableRows }, { data: restaurant }] =
     await Promise.all([
-      admin
-        .from('orders')
-        .select('*')
-        .eq('restaurant_id', restaurantId)
-        .in('status', ['pending', 'cooking'])
-        .order('created_at', { ascending: true }),
       admin
         .from('table_sessions')
         .select('id, table_id')
@@ -187,10 +181,20 @@ export async function fetchKitchenBoard(
         .maybeSingle(),
     ]);
 
-  const activeIds = new Set((sessions || []).map((s) => s.id as string));
-  const rawOrders = ((orderRows || []) as Order[]).filter(
-    (o) => !o.session_id || activeIds.has(o.session_id as string),
+  const activeSessionIds = Array.from(
+    new Set((sessions || []).map((s) => s.id as string).filter(Boolean)),
   );
+  let rawOrders: Order[] = [];
+  if (activeSessionIds.length > 0) {
+    const { data } = await admin
+      .from('orders')
+      .select('*')
+      .eq('restaurant_id', restaurantId)
+      .in('session_id', activeSessionIds)
+      .in('status', ['pending', 'cooking', 'done'])
+      .order('created_at', { ascending: true });
+    rawOrders = (data || []) as Order[];
+  }
   const orders = await enrichKitchenOrdersWithStations(admin, restaurantId, rawOrders);
   const menuItemIds = collectKitchenBoardMenuItemIds(orders);
   let menu_catalog_by_id: KitchenBoardMenuCatalogById = {};

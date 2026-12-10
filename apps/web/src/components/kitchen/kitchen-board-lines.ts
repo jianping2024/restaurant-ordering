@@ -2,6 +2,7 @@ import type { Order, OrderItem, OrderItemStatus } from '@/types';
 import { isMenuCatalogItem } from '@/lib/order-items';
 import {
   isKitchenBoardOpenStatus,
+  isKitchenReadyRailStatus,
   normalizeOrderItemStatus,
 } from '@/lib/order-status';
 import { formatOnScreenMenuItemLabel, resolveMenuItemLocalizedName } from '@/lib/menu-item-display';
@@ -25,14 +26,14 @@ export type KitchenBoardLine = {
   /** Display name with optional code prefix — sole kitchen row title for the dish. */
   displayName: string;
   /**
-   * Stored kitchen status for board membership (pending → workbench; cooking/ready → rail).
+   * Stored kitchen status for board membership (pending → workbench; cooking/ready/done → rail).
    * Display-only cooking→ready uses `effectiveItemStatus` at render with the screen clock —
    * do not rebuild this line model every clock tick.
    */
   effectiveStatus: OrderItemStatus;
   /** Workbench: first prep only (pending). */
   prepEligible: boolean;
-  /** Bottom rail: reprint only (cooking or stored ready). */
+  /** Bottom rail: reprintable (cooking, stored ready, or served done). */
   printEligible: boolean;
   /** Ordered-at epoch ms (item.added_at || order.created_at). */
   orderedAtMs: number;
@@ -67,11 +68,6 @@ export function collectScreenPendingLineKeys(input: {
   return keys;
 }
 
-/** Bottom rail: prepped (cooking) + display-ready. */
-function isKitchenBottomRailStatus(status: OrderItemStatus): boolean {
-  return status === 'cooking' || status === 'ready';
-}
-
 export function lineSelectionKey(orderId: string, itemIndex: number): string {
   return `${orderId}:${itemIndex}`;
 }
@@ -97,6 +93,10 @@ function lineOrderedAtMs(order: Order, item: OrderItem): number {
 
 function linePreppedAtMs(item: OrderItem): number | null {
   return parseEpochMs(item.started_at) || parseEpochMs(item.ready_at) || null;
+}
+
+function lineRailSortAtMs(line: KitchenBoardLine): number {
+  return line.preppedAtMs ?? (parseEpochMs(line.item.done_at) || line.orderedAtMs);
 }
 
 /**
@@ -151,8 +151,7 @@ export function collectStationBoardLines(input: {
       const effectiveStatus = normalizeOrderItemStatus(item, order.status);
       if (!isKitchenBoardOpenStatus(effectiveStatus)) continue;
       const prepEligible = effectiveStatus === 'pending';
-      const printEligible =
-        effectiveStatus === 'cooking' || effectiveStatus === 'ready';
+      const printEligible = isKitchenReadyRailStatus(effectiveStatus);
       const name = resolveMenuItemLocalizedName(item, input.lang) || item.id;
       const itemCode = resolveMenuItemCode(item);
       lines.push({
@@ -189,12 +188,12 @@ export function partitionStationLines(lines: KitchenBoardLine[]): {
   const workbench: KitchenBoardLine[] = [];
   const bottomRail: KitchenBoardLine[] = [];
   for (const line of lines) {
-    if (isKitchenBottomRailStatus(line.effectiveStatus)) bottomRail.push(line);
+    if (isKitchenReadyRailStatus(line.effectiveStatus)) bottomRail.push(line);
     else if (isKitchenWorkbenchStatus(line.effectiveStatus)) workbench.push(line);
   }
   bottomRail.sort(
     (a, b) =>
-      (b.preppedAtMs ?? b.orderedAtMs) - (a.preppedAtMs ?? a.orderedAtMs) ||
+      lineRailSortAtMs(b) - lineRailSortAtMs(a) ||
       b.orderedAtMs - a.orderedAtMs ||
       a.orderId.localeCompare(b.orderId) ||
       a.itemIndex - b.itemIndex,

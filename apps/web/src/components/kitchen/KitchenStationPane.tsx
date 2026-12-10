@@ -324,12 +324,14 @@ function statusLabel(status: OrderItemStatus, t: Labels): string {
 function statusTone(status: OrderItemStatus): string {
   if (status === 'ready') return 'text-emerald-800 bg-emerald-100';
   if (status === 'cooking') return 'text-amber-900 bg-amber-100';
+  if (status === 'done') return 'text-slate-700 bg-slate-200';
   return 'text-red-800 bg-red-100';
 }
 
-/** Sole bottom-rail row left accent (cooking amber / ready emerald) — pairs with status chip. */
+/** Sole bottom-rail row left accent (cooking amber / ready emerald / done slate) — pairs with status chip. */
 function readyRailAccentClass(status: OrderItemStatus): string {
   if (status === 'ready') return 'shadow-[inset_3px_0_0_#059669]';
+  if (status === 'done') return 'shadow-[inset_3px_0_0_#64748b]';
   return 'shadow-[inset_3px_0_0_#d97706]';
 }
 

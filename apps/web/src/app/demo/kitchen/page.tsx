@@ -15,7 +15,7 @@ export default function DemoKitchenPage() {
       restaurant={DEMO_RESTAURANT}
       screen={DEMO_KITCHEN_SCREEN}
       stations={DEMO_PRINT_STATIONS}
-      initialOrders={DEMO_ORDERS.filter((order) => order.status !== 'done')}
+      initialOrders={DEMO_ORDERS}
       isDemo
     />
   );

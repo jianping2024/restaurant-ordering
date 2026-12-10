@@ -318,7 +318,8 @@ export function DashboardOverviewPrimaryClient({
             />
           ) : null}
           {revenueAvailable ? (
-            <div className="flex flex-row flex-wrap items-end gap-x-2.5 gap-y-2">
+            <>
+            <div className="flex flex-row flex-wrap items-baseline gap-x-2.5 gap-y-2">
               <div className="min-w-0">
                 <p className={`${moneyClass} text-3xl sm:text-4xl text-brand-gold`}>
                   €{displayTodayCollected.toFixed(2)}
@@ -326,18 +327,11 @@ export function DashboardOverviewPrimaryClient({
                 <p className="mt-1.5 text-[12px] text-brand-text-muted">
                   {i18n.todayRevenueCollected}
                 </p>
-                {revenueByChannel && revenueChannel === 'all' ? (
-                  <p className="mt-1 text-[11px] text-brand-text-muted tabular-nums">
-                    {i18n.revenueChannelCompare
-                      .replace('{dineIn}', revenueByChannel.dine_in.toFixed(2))
-                      .replace('{takeaway}', revenueByChannel.takeaway.toFixed(2))}
-                  </p>
-                ) : null}
               </div>
               {diningUncollectedAmount > 0 ? (
                 <>
                   <span
-                    className={`${moneyClass} text-3xl sm:text-4xl text-brand-gold/35 leading-none pb-[1.375rem]`}
+                    className={`${moneyClass} text-3xl sm:text-4xl text-brand-gold/35`}
                     aria-hidden
                   >
                     +
@@ -353,6 +347,14 @@ export function DashboardOverviewPrimaryClient({
                 </>
               ) : null}
             </div>
+            {revenueByChannel && revenueChannel === 'all' ? (
+              <p className="mt-2 text-[11px] text-brand-text-muted tabular-nums">
+                {i18n.revenueChannelCompare
+                  .replace('{dineIn}', revenueByChannel.dine_in.toFixed(2))
+                  .replace('{takeaway}', revenueByChannel.takeaway.toFixed(2))}
+              </p>
+            ) : null}
+            </>
           ) : (
             <p className={`${moneyClass} text-3xl sm:text-4xl text-brand-text-muted`}>
               {i18n.todayRevenueUnavailable}

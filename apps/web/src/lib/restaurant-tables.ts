@@ -1,7 +1,7 @@
 /** Max active tables per restaurant in settings. */
 export const RESTAURANT_TABLE_LIST_MAX = 200;
 
-/** Max length for display_name (letters, digits, - _). */
+/** Max length for display_name, in characters (code points). */
 export const RESTAURANT_TABLE_LABEL_MAX_LEN = 16;
 
 export const DEFAULT_TABLE_COUNT = 10;
@@ -11,8 +11,8 @@ export const TABLE_SEAT_MAX = 99;
 export const DEFAULT_TABLE_SEAT_MIN = 2;
 export const DEFAULT_TABLE_SEAT_MAX = 4;
 
-/** Alphanumeric table labels: letter or digit first, then letters/digits/_/- */
-export const TABLE_DISPLAY_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+/** Display-only table label (identity is `table_id`): any script, no control characters. */
+export const TABLE_DISPLAY_NAME_PATTERN = new RegExp('^[^\\p{Cc}\\p{Cf}]+$', 'u');
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -65,9 +65,10 @@ export function normalizeTableDisplayName(raw: string): string {
 
 export function isValidTableDisplayName(value: string): boolean {
   const t = normalizeTableDisplayName(value);
+  const len = Array.from(t).length;
   return (
-    t.length >= 1
-    && t.length <= RESTAURANT_TABLE_LABEL_MAX_LEN
+    len >= 1
+    && len <= RESTAURANT_TABLE_LABEL_MAX_LEN
     && TABLE_DISPLAY_NAME_PATTERN.test(t)
   );
 }

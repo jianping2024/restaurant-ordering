@@ -18,6 +18,8 @@ export type CheckoutPrintAsk = {
   personName: string;
   /** Atomic by-item ticket id when present — prefer for fiscal scope_id. */
   partyId?: string;
+  /** Remaining even-split party ids collected together in one batch. */
+  batchPartyIds?: string[];
   obligation: number;
   paymentMethod: BillSyncPaymentMethod;
   payment_lines?: import('@/lib/bill-sync-payload').BillSyncPaymentLine[];

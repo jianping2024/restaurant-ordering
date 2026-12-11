@@ -4,6 +4,7 @@ import { parseAppendClientRequestId } from '@/lib/append-idempotency';
 import { authorizeCheckoutConfirmPayment } from '@/lib/checkout-confirm-payment-auth';
 import {
   confirmBillSplitPayment,
+  confirmBillSplitRemainingPayments,
   shouldHoldCheckoutSessionOpen,
 } from '@/lib/checkout-confirm-payment';
 import {
@@ -27,6 +28,7 @@ export async function POST(
   let body: {
     bill_split_id?: unknown;
     party_id?: unknown;
+    collect_remaining?: unknown;
     collected_amount?: unknown;
     payment_method?: unknown;
     payment_lines?: unknown;
@@ -48,8 +50,9 @@ export async function POST(
     return checkoutErrorResponse('invalid_client_request_id');
   }
 
-  const partyId = parseOptionalPartyId(body.party_id);
-  if (!partyId) {
+  const collectRemaining = body.collect_remaining === true;
+  const partyId = collectRemaining ? '' : parseOptionalPartyId(body.party_id);
+  if (!collectRemaining && !partyId) {
     return checkoutErrorResponse('invalid_party_id');
   }
 
@@ -67,19 +70,20 @@ export async function POST(
   if (!paymentMethod) {
     return checkoutErrorResponse('invalid_payment_method');
   }
+  if (collectRemaining && paymentMethod === 'MIXED') {
+    return checkoutErrorResponse('invalid_payment_method');
+  }
 
   const paymentLines =
-    body.payment_lines === undefined || body.payment_lines === null
+    collectRemaining || body.payment_lines === undefined || body.payment_lines === null
       ? null
       : parseBillSyncPaymentLines(body.payment_lines);
-  if (body.payment_lines != null && paymentLines === null) {
+  if (!collectRemaining && body.payment_lines != null && paymentLines === null) {
     return checkoutErrorResponse('invalid_payment_lines');
   }
-  const linesErr = validatePaymentLinesForMethod(
-    paymentMethod,
-    paymentLines,
-    collectedAmount ?? 0,
-  );
+  const linesErr = collectRemaining
+    ? null
+    : validatePaymentLinesForMethod(paymentMethod, paymentLines, collectedAmount ?? 0);
   if (linesErr) {
     return NextResponse.json({ error: linesErr }, { status: 400 });
   }
@@ -89,18 +93,48 @@ export async function POST(
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
+  if (collectRemaining) {
+    const batchResult = await confirmBillSplitRemainingPayments({
+      admin: auth.admin,
+      restaurantId: auth.restaurantId,
+      billSplitId,
+      paymentMethod,
+      collectedAmount,
+      clientRequestId,
+      createdByUserId: auth.actor.userId,
+      actor: auth.actor,
+    });
+    if (!batchResult.ok) {
+      return NextResponse.json(
+        { error: batchResult.code, message: batchResult.message },
+        { status: batchResult.status },
+      );
+    }
+    return NextResponse.json({
+      ok: true,
+      all_paid: batchResult.all_paid,
+      result: batchResult.result,
+      final_amount: batchResult.final_amount,
+      collected_total: batchResult.collected_total,
+      collected_count: batchResult.collected_count,
+      collected_party_ids: batchResult.collected_party_ids,
+      collection: batchResult.collection,
+      collections: batchResult.collections,
+    });
+  }
+
   const holdSessionOpen = await shouldHoldCheckoutSessionOpen({
     admin: auth.admin,
     restaurantId: auth.restaurantId,
     billSplitId,
-    partyId,
+    partyId: partyId!,
   });
 
   const result = await confirmBillSplitPayment({
     admin: auth.admin,
     restaurantId: auth.restaurantId,
     billSplitId,
-    partyId,
+    partyId: partyId!,
     paymentMethod,
     paymentLines,
     collectedAmount,

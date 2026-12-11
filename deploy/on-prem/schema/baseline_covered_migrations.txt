@@ -188,3 +188,4 @@
 20261203140000_menu_items_list_image_url.sql
 20261204190000_menu_items_delete_cascade_closed_rounds.sql
 20261210120000_restaurant_timezone.sql
+20261211120000_drop_fiscal_clear_jobs.sql

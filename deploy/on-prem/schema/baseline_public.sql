@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict fvV1fuaQjuuOX7nkVNVWYUIvca7YJKLrsaBlK07k2WcaFw3xtMi6aiOvFGvgfJD
+\restrict sHYiZsUOxOrUsLLsEnmacOvBBAtBgR4qoJbAQ4gEtEdjYQoFfWygAl86CHUbaIv
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -751,7 +751,6 @@ BEGIN
   DELETE FROM public.cash_drawer_jobs WHERE restaurant_id = p_restaurant_id;
   DELETE FROM public.print_jobs WHERE restaurant_id = p_restaurant_id;
   DELETE FROM public.bill_sync_jobs WHERE restaurant_id = p_restaurant_id;
-  DELETE FROM public.fiscal_clear_jobs WHERE restaurant_id = p_restaurant_id;
   DELETE FROM public.abnormal_operations WHERE restaurant_id = p_restaurant_id;
   DELETE FROM public.operation_logs WHERE restaurant_id = p_restaurant_id;
   DELETE FROM public.analytics_daily_restaurant_stats WHERE restaurant_id = p_restaurant_id;
@@ -794,7 +793,7 @@ $$;
 -- Name: FUNCTION clear_restaurant_business_data(p_restaurant_id uuid); Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.clear_restaurant_business_data(p_restaurant_id uuid) IS 'Owner pre-delivery wipe: runtime sessions/orders/checkout/print/analytics/logs/party groups. Keeps menu, tables, staff, print stations, devices, fiscal signing install.';
+COMMENT ON FUNCTION public.clear_restaurant_business_data(p_restaurant_id uuid) IS 'Owner pre-delivery wipe: runtime sessions/orders/checkout/print/analytics/logs/party groups. Keeps menu, tables, staff, print stations, devices, fiscal signing install. Never touches fiscal invoices.';
 
 
 --
@@ -6355,31 +6354,6 @@ CREATE TABLE public.feedback_sessions (
 
 
 --
--- Name: fiscal_clear_jobs; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.fiscal_clear_jobs (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    restaurant_id uuid NOT NULL,
-    status text DEFAULT 'pending'::text NOT NULL,
-    created_by uuid,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    expires_at timestamp with time zone NOT NULL,
-    error_code text,
-    error_message text,
-    CONSTRAINT fiscal_clear_jobs_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'succeeded'::text, 'failed'::text, 'expired'::text])))
-);
-
-
---
--- Name: TABLE fiscal_clear_jobs; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.fiscal_clear_jobs IS 'Hang-queue: Agent wipes local test fiscal sales (invoices/drafts) then acks. Pre-delivery clear only.';
-
-
---
 -- Name: fiscal_signing_installations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -7974,14 +7948,6 @@ ALTER TABLE ONLY public.feedback_sessions
 
 
 --
--- Name: fiscal_clear_jobs fiscal_clear_jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.fiscal_clear_jobs
-    ADD CONSTRAINT fiscal_clear_jobs_pkey PRIMARY KEY (id);
-
-
---
 -- Name: fiscal_signing_installations fiscal_signing_installations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8570,13 +8536,6 @@ CREATE INDEX idx_dish_feedback_vote ON public.dish_feedback USING btree (restaur
 --
 
 CREATE INDEX idx_feedback_sessions_restaurant_created ON public.feedback_sessions USING btree (restaurant_id, created_at DESC);
-
-
---
--- Name: idx_fiscal_clear_jobs_restaurant_status_created; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_fiscal_clear_jobs_restaurant_status_created ON public.fiscal_clear_jobs USING btree (restaurant_id, status, created_at DESC);
 
 
 --
@@ -9676,14 +9635,6 @@ ALTER TABLE ONLY public.feedback_sessions
 
 
 --
--- Name: fiscal_clear_jobs fiscal_clear_jobs_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.fiscal_clear_jobs
-    ADD CONSTRAINT fiscal_clear_jobs_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
-
-
---
 -- Name: fiscal_signing_installations fiscal_signing_installations_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10704,12 +10655,6 @@ ALTER TABLE public.dish_feedback ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.feedback_sessions ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: fiscal_clear_jobs; Type: ROW SECURITY; Schema: public; Owner: -
---
-
-ALTER TABLE public.fiscal_clear_jobs ENABLE ROW LEVEL SECURITY;
-
---
 -- Name: fiscal_signing_installations; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -11656,7 +11601,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict fvV1fuaQjuuOX7nkVNVWYUIvca7YJKLrsaBlK07k2WcaFw3xtMi6aiOvFGvgfJD
+\unrestrict sHYiZsUOxOrUsLLsEnmacOvBBAtBgR4qoJbAQ4gEtEdjYQoFfWygAl86CHUbaIv
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

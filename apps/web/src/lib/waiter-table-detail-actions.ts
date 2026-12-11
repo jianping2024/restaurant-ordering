@@ -1,9 +1,25 @@
 import type { FloorBoardCapabilities } from '@/lib/floor-board-capabilities';
 
+/**
+ * Buffet package fact for the live session:
+ * - `locked` — an order line carries the session's buffet package
+ * - `pending` — open session, authoritative lines not loaded yet
+ * - `none` — no open session, or open session whose loaded lines carry no package
+ *   (takeaway open / à-la-carte session)
+ */
+export type WaiterSessionBuffetState = 'locked' | 'pending' | 'none';
+
+/**
+ * Buffet panel slot: `shown` (open-table picker, or locked package headcount),
+ * `pending` (open session waiting for its package — skeleton, never unlocked multi-pick),
+ * `hidden` (no buffet config / demo / checkout / session without a package).
+ */
+export type WaiterBuffetPanelState = 'shown' | 'pending' | 'hidden';
+
 /** Which table-detail controls are available for the current session context. */
 export type WaiterTableDetailActionFlags = {
   /** Buffet open / guest-count panel (production only, not during checkout). */
-  showBuffetPanel: boolean;
+  buffetPanel: WaiterBuffetPanelState;
   /**
    * Takeaway desk / takeaway session: show headcount UI but steppers frozen;
    * open uses open-takeaway; no buffet autosave.
@@ -39,6 +55,8 @@ export function resolveWaiterTableDetailActions(input: {
   isCheckoutPending: boolean;
   hasOpenSession: boolean;
   hasActiveBuffets: boolean;
+  /** Sole buffet-package fact for the open session (ignored when no session). */
+  sessionBuffet: WaiterSessionBuffetState;
   /** Feature quick_table_close — mutual with call-checkout button. */
   quickTableClose?: boolean;
   /**
@@ -53,17 +71,21 @@ export function resolveWaiterTableDetailActions(input: {
     isCheckoutPending,
     hasOpenSession,
     hasActiveBuffets,
+    sessionBuffet,
     quickTableClose = false,
     takeawayHeadcountLock = false,
   } = input;
   const openAndEditable = hasOpenSession && !isCheckoutPending;
   const mayDeskCheckout = caps.canCallCheckout && openAndEditable;
-  const showBuffetPanel =
-    hasActiveBuffets && !isDemo && !isCheckoutPending && caps.canOpenTableSession;
+  const buffetPanel = resolveBuffetPanel({
+    eligible: hasActiveBuffets && !isDemo && !isCheckoutPending && caps.canOpenTableSession,
+    hasOpenSession,
+    sessionBuffet,
+  });
 
   return {
-    showBuffetPanel,
-    buffetHeadcountLocked: showBuffetPanel && takeawayHeadcountLock,
+    buffetPanel,
+    buffetHeadcountLocked: buffetPanel === 'shown' && takeawayHeadcountLock,
     showOccupiedToolbar: hasOpenSession,
     showTransfer: caps.canTransfer && openAndEditable,
     showMerge: caps.canMerge && openAndEditable,
@@ -71,4 +93,16 @@ export function resolveWaiterTableDetailActions(input: {
     showCheckoutClose: mayDeskCheckout && quickTableClose,
     showForceClose: caps.canForceClose && hasOpenSession,
   };
+}
+
+function resolveBuffetPanel(input: {
+  eligible: boolean;
+  hasOpenSession: boolean;
+  sessionBuffet: WaiterSessionBuffetState;
+}): WaiterBuffetPanelState {
+  if (!input.eligible) return 'hidden';
+  if (!input.hasOpenSession) return 'shown';
+  if (input.sessionBuffet === 'locked') return 'shown';
+  if (input.sessionBuffet === 'pending') return 'pending';
+  return 'hidden';
 }

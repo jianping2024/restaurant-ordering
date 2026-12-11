@@ -966,6 +966,7 @@ function WaiterTableDetailInner({
     isCheckoutPending,
     hasOpenSession,
     hasActiveBuffets: activeBuffets.length > 0,
+    sessionBuffet: buffetPackageLocked ? 'locked' : paintPhase === 'ready' ? 'none' : 'pending',
     quickTableClose,
     takeawayHeadcountLock,
   });
@@ -1007,7 +1008,7 @@ function WaiterTableDetailInner({
     guestRule: buffetGuestRuleForDraft(buffetDraft, buffetOptions, resolvedByBuffetId),
     onGuestCountRejected: resetDraftToAligned,
     autosave:
-      detailActions.showBuffetPanel
+      detailActions.buffetPanel === 'shown'
       && hasOpenSession
       && !detailSessionBusy
       && !detailActions.buffetHeadcountLocked,
@@ -1216,11 +1217,10 @@ function WaiterTableDetailInner({
           <div className={`space-y-4${detailActionsArmed ? '' : ' pointer-events-none'}`}>
             {isCheckoutPending ? <WaiterCheckoutPendingBanner message={t.checkoutPendingBanner} /> : null}
 
-            {detailActions.showBuffetPanel ? (
-              /* Open session without known package: never paint unlocked multi-pick. */
-              hasOpenSession && !buffetPackageLocked ? (
-                <WaiterTableDetailContentSkeleton label={t.tableDetailLoading} />
-              ) : (
+            {detailActions.buffetPanel === 'pending' ? (
+              /* Open session before its package is known: never paint unlocked multi-pick. */
+              <WaiterTableDetailContentSkeleton label={t.tableDetailLoading} />
+            ) : detailActions.buffetPanel === 'shown' ? (
               <WaiterTableBuffetPanel
                 lang={lang}
                 buffetOptions={buffetOptions}
@@ -1286,7 +1286,6 @@ function WaiterTableDetailInner({
                       }
                 }
               />
-              )
             ) : null}
 
             {detailActions.showOccupiedToolbar ? (

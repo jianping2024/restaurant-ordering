@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 1jxou5gRdh2h3w0aLOZSohnD0KBiqbcQ574YXvL2F2P3K37pBhVEKHANgKwmbpb
+\restrict REWEeiiNiYGPxHlYiYGJBhuDRvQQecn5r2MtmeP0x483m7FnygGFAYZygN6OyMq
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -6940,7 +6940,7 @@ CREATE TABLE public.menu_items (
     CONSTRAINT menu_items_limit_requires_overage_price CHECK ((((per_person_qty_limit IS NULL) AND (over_limit_unit_price IS NULL)) OR ((per_person_qty_limit IS NOT NULL) AND (over_limit_unit_price IS NOT NULL)))),
     CONSTRAINT menu_items_over_limit_unit_price_check CHECK (((over_limit_unit_price IS NULL) OR (over_limit_unit_price >= (0)::numeric))),
     CONSTRAINT menu_items_per_person_qty_limit_check CHECK (((per_person_qty_limit IS NULL) OR (per_person_qty_limit >= 1))),
-    CONSTRAINT menu_items_takeaway_price_when_takeaway_menu CHECK (((takeaway_role <> ALL (ARRAY['sellable'::text, 'takeaway_only'::text])) OR ((takeaway_price IS NOT NULL) AND (takeaway_price > (0)::numeric)))),
+    CONSTRAINT menu_items_takeaway_price_when_takeaway_menu CHECK (((takeaway_role <> ALL (ARRAY['sellable'::text, 'takeaway_only'::text])) OR ((takeaway_price IS NOT NULL) AND (takeaway_price >= (0)::numeric)))),
     CONSTRAINT menu_items_takeaway_role_check CHECK ((takeaway_role = ANY (ARRAY['none'::text, 'sellable'::text, 'takeaway_only'::text, 'packaging'::text]))),
     CONSTRAINT menu_items_topping_binding_object_or_null CHECK (((topping_binding IS NULL) OR (jsonb_typeof(topping_binding) = 'object'::text))),
     CONSTRAINT menu_items_vat_rate_range CHECK (((vat_rate >= (0)::numeric) AND (vat_rate <= (100)::numeric))),
@@ -7030,7 +7030,7 @@ COMMENT ON COLUMN public.menu_items.takeaway_role IS 'none=dine-in only; sellabl
 -- Name: COLUMN menu_items.takeaway_price; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.menu_items.takeaway_price IS 'Unit price when takeaway_role is sellable or takeaway_only; ignored otherwise.';
+COMMENT ON COLUMN public.menu_items.takeaway_price IS 'Unit price (>= 0) when takeaway_role is sellable or takeaway_only; ignored otherwise.';
 
 
 --
@@ -11929,7 +11929,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 1jxou5gRdh2h3w0aLOZSohnD0KBiqbcQ574YXvL2F2P3K37pBhVEKHANgKwmbpb
+\unrestrict REWEeiiNiYGPxHlYiYGJBhuDRvQQecn5r2MtmeP0x483m7FnygGFAYZygN6OyMq
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

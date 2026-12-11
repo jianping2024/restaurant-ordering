@@ -7,7 +7,7 @@ import { requireStoreRestaurantId } from '@/lib/restaurant-api-store';
 export const runtime = 'nodejs';
 
 /**
- * Owner-only pre-delivery wipe of runtime/test business data (+ fiscal hang-queue).
+ * Owner-only pre-delivery wipe of runtime/test ordering business data.
  * Body: { confirmSlug: string, confirmPhrase: string }
  * confirmPhrase must equal the restaurant slug a second time (二次确认).
  */
@@ -56,25 +56,22 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   const result = await clearRestaurantBusinessData({
     admin,
     restaurantId,
-    actorUserId: loaded.principal.userId,
   });
 
   if (!result.ok) {
-    const status =
-      result.error === 'fiscal_clear_timeout'
-        ? 504
-        : result.error === 'fiscal_clear_failed' || result.error === 'fiscal_clear_enqueue_failed'
-          ? 502
-          : 500;
+    console.error('clear-business-data failed', {
+      restaurantId,
+      error: result.error,
+      detail: result.detail,
+    });
     return NextResponse.json(
       { error: result.error, detail: result.detail },
-      { status },
+      { status: 500 },
     );
   }
 
   return NextResponse.json({
     ok: true,
     restaurantId: result.restaurantId,
-    fiscal: result.fiscal,
   });
 }

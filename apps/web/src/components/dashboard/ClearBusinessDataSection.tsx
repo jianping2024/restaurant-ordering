@@ -21,8 +21,6 @@ export type ClearBusinessDataCopy = {
   fail: string;
   slugMismatch: string;
   ownerOnly: string;
-  fiscalTimeout: string;
-  fiscalFail: string;
 };
 
 export function ClearBusinessDataSection({
@@ -65,13 +63,7 @@ export function ClearBusinessDataSection({
       if (!res.ok) {
         if (json.error === 'slug_mismatch') setError(copy.slugMismatch);
         else if (json.error === 'owner_only') setError(copy.ownerOnly);
-        else if (json.error === 'fiscal_clear_timeout') setError(copy.fiscalTimeout);
-        else if (
-          json.error === 'fiscal_clear_failed' ||
-          json.error === 'fiscal_clear_enqueue_failed'
-        ) {
-          setError(copy.fiscalFail);
-        } else setError(copy.fail);
+        else setError(copy.fail);
         setConfirmOpen(false);
         return;
       }

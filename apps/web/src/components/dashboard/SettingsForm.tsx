@@ -426,8 +426,6 @@ export function SettingsForm({
           fail: t.clearBusinessDataFail,
           slugMismatch: t.clearBusinessDataSlugMismatch,
           ownerOnly: t.clearBusinessDataOwnerOnly,
-          fiscalTimeout: t.clearBusinessDataFiscalTimeout,
-          fiscalFail: t.clearBusinessDataFiscalFail,
         }}
       />
     </div>

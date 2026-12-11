@@ -421,7 +421,6 @@ BEGIN;
 DELETE FROM public.cash_drawer_jobs WHERE restaurant_id = ${id};
 DELETE FROM public.print_jobs WHERE restaurant_id = ${id};
 DELETE FROM public.bill_sync_jobs WHERE restaurant_id = ${id};
-DELETE FROM public.fiscal_clear_jobs WHERE restaurant_id = ${id};
 DELETE FROM public.abnormal_operations WHERE restaurant_id = ${id};
 DELETE FROM public.operation_logs WHERE restaurant_id = ${id};
 DELETE FROM public.analytics_daily_restaurant_stats WHERE restaurant_id = ${id};

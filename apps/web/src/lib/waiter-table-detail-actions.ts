@@ -5,14 +5,15 @@ import type { FloorBoardCapabilities } from '@/lib/floor-board-capabilities';
  * - `locked` — an order line carries the session's buffet package
  * - `pending` — open session, authoritative lines not loaded yet
  * - `none` — no open session, or open session whose loaded lines carry no package
- *   (takeaway open / à-la-carte session)
+ *   (e.g. à-la-carte dine-in session)
  */
 export type WaiterSessionBuffetState = 'locked' | 'pending' | 'none';
 
 /**
- * Buffet panel slot: `shown` (open-table picker, or locked package headcount),
- * `pending` (open session waiting for its package — skeleton, never unlocked multi-pick),
- * `hidden` (no buffet config / demo / checkout / session without a package).
+ * Buffet panel slot: `shown` (open-table picker, locked package headcount, or a takeaway
+ * session — same panel as dine-in from the first paint, headcount frozen at 0),
+ * `pending` (dine-in open session waiting for its package — skeleton, never unlocked multi-pick),
+ * `hidden` (no buffet config / demo / checkout / dine-in session without a package).
  */
 export type WaiterBuffetPanelState = 'shown' | 'pending' | 'hidden';
 
@@ -81,6 +82,7 @@ export function resolveWaiterTableDetailActions(input: {
     eligible: hasActiveBuffets && !isDemo && !isCheckoutPending && caps.canOpenTableSession,
     hasOpenSession,
     sessionBuffet,
+    takeaway: takeawayHeadcountLock,
   });
 
   return {
@@ -99,9 +101,11 @@ function resolveBuffetPanel(input: {
   eligible: boolean;
   hasOpenSession: boolean;
   sessionBuffet: WaiterSessionBuffetState;
+  /** Takeaway never carries a package; its panel is known from session meta, not lines. */
+  takeaway: boolean;
 }): WaiterBuffetPanelState {
   if (!input.eligible) return 'hidden';
-  if (!input.hasOpenSession) return 'shown';
+  if (!input.hasOpenSession || input.takeaway) return 'shown';
   if (input.sessionBuffet === 'locked') return 'shown';
   if (input.sessionBuffet === 'pending') return 'pending';
   return 'hidden';

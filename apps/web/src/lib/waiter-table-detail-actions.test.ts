@@ -21,8 +21,9 @@ describe('resolveWaiterTableDetailActions', () => {
       isCheckoutPending: false,
       hasOpenSession: true,
       hasActiveBuffets: true,
+      sessionBuffet: 'locked',
     });
-    assert.equal(flags.showBuffetPanel, true);
+    assert.equal(flags.buffetPanel, 'shown');
     assert.equal(flags.buffetHeadcountLocked, false);
     assert.equal(flags.showOccupiedToolbar, true);
     assert.equal(flags.showTransfer, true);
@@ -32,16 +33,17 @@ describe('resolveWaiterTableDetailActions', () => {
     assert.equal(flags.showForceClose, true);
   });
 
-  it('locks buffet headcount on takeaway without hiding the panel', () => {
+  it('locks buffet headcount on an idle takeaway desk without hiding the panel', () => {
     const flags = resolveWaiterTableDetailActions({
       caps: desk,
       isDemo: false,
       isCheckoutPending: false,
-      hasOpenSession: true,
+      hasOpenSession: false,
       hasActiveBuffets: true,
+      sessionBuffet: 'none',
       takeawayHeadcountLock: true,
     });
-    assert.equal(flags.showBuffetPanel, true);
+    assert.equal(flags.buffetPanel, 'shown');
     assert.equal(flags.buffetHeadcountLocked, true);
   });
 
@@ -52,6 +54,7 @@ describe('resolveWaiterTableDetailActions', () => {
       isCheckoutPending: false,
       hasOpenSession: true,
       hasActiveBuffets: false,
+      sessionBuffet: 'locked',
       quickTableClose: true,
     });
     assert.equal(flags.showCallCheckout, false);
@@ -66,8 +69,9 @@ describe('resolveWaiterTableDetailActions', () => {
         isCheckoutPending: true,
         hasOpenSession: true,
         hasActiveBuffets: true,
-      }).showBuffetPanel,
-      false,
+        sessionBuffet: 'locked',
+      }).buffetPanel,
+      'hidden',
     );
     assert.equal(
       resolveWaiterTableDetailActions({
@@ -76,8 +80,9 @@ describe('resolveWaiterTableDetailActions', () => {
         isCheckoutPending: false,
         hasOpenSession: true,
         hasActiveBuffets: true,
-      }).showBuffetPanel,
-      false,
+        sessionBuffet: 'locked',
+      }).buffetPanel,
+      'hidden',
     );
   });
 
@@ -88,6 +93,7 @@ describe('resolveWaiterTableDetailActions', () => {
       isCheckoutPending: false,
       hasOpenSession: true,
       hasActiveBuffets: true,
+      sessionBuffet: 'locked',
     });
     assert.equal(waiterFlags.showOccupiedToolbar, true);
     assert.equal(waiterFlags.showTransfer, true);
@@ -101,6 +107,7 @@ describe('resolveWaiterTableDetailActions', () => {
       isCheckoutPending: false,
       hasOpenSession: false,
       hasActiveBuffets: true,
+      sessionBuffet: 'locked',
     });
     assert.equal(idle.showOccupiedToolbar, false);
     assert.equal(idle.showTransfer, false);
@@ -116,6 +123,7 @@ describe('resolveWaiterTableDetailActions', () => {
       isCheckoutPending: false,
       hasOpenSession: true,
       hasActiveBuffets: false,
+      sessionBuffet: 'locked',
     });
     assert.equal(flags.showCallCheckout, true);
     assert.equal(flags.showForceClose, true);
@@ -130,6 +138,7 @@ describe('resolveWaiterTableDetailActions', () => {
       isCheckoutPending: true,
       hasOpenSession: true,
       hasActiveBuffets: false,
+      sessionBuffet: 'locked',
     });
     assert.equal(flags.showCallCheckout, false);
     assert.equal(flags.showForceClose, true);
@@ -145,6 +154,7 @@ describe('resolveWaiterTableDetailActions', () => {
       isCheckoutPending: false,
       hasOpenSession: true,
       hasActiveBuffets: false,
+      sessionBuffet: 'locked',
     });
     assert.equal(flags.showTransfer, false);
     assert.equal(flags.showMerge, false);
@@ -159,8 +169,37 @@ describe('resolveWaiterTableDetailActions', () => {
       isCheckoutPending: false,
       hasOpenSession: true,
       hasActiveBuffets: true,
+      sessionBuffet: 'none',
     });
     assert.equal(flags.showOccupiedToolbar, true);
-    assert.equal(flags.showBuffetPanel, true);
+    assert.equal(flags.buffetPanel, 'hidden');
+    assert.equal(flags.buffetHeadcountLocked, false);
+  });
+
+  it('hides buffet panel on an open takeaway session (no package line)', () => {
+    const flags = resolveWaiterTableDetailActions({
+      caps: desk,
+      isDemo: false,
+      isCheckoutPending: false,
+      hasOpenSession: true,
+      hasActiveBuffets: true,
+      sessionBuffet: 'none',
+      takeawayHeadcountLock: true,
+    });
+    assert.equal(flags.buffetPanel, 'hidden');
+    assert.equal(flags.buffetHeadcountLocked, false);
+  });
+
+  it('holds the buffet slot as pending until an open session package is known', () => {
+    const flags = resolveWaiterTableDetailActions({
+      caps: desk,
+      isDemo: false,
+      isCheckoutPending: false,
+      hasOpenSession: true,
+      hasActiveBuffets: true,
+      sessionBuffet: 'pending',
+    });
+    assert.equal(flags.buffetPanel, 'pending');
+    assert.equal(flags.buffetHeadcountLocked, false);
   });
 });

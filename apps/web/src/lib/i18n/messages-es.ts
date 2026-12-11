@@ -617,7 +617,7 @@ export const MESSAGES_ES = {
     "savedTables": "Mesas guardadas",
     "saveFailed": "No se ha podido guardar, inténtalo de nuevo",
     "duplicateTableNumber": "Los números de mesa deben ser únicos",
-    "invalidTableNumber": "La etiqueta de mesa debe tener entre 1 y 16 letras o dígitos (se admiten - y _); debe empezar por letra o dígito",
+    "invalidTableNumber": "La etiqueta de mesa debe tener entre 1 y 16 caracteres",
     "cannotRemoveWithSession": "No se puede eliminar una mesa con un servicio activo; transfiérela o ciérrala primero",
     "confirmDeleteTitle": "Eliminar mesas",
     "confirmDeleteBodySingle": "La mesa {name} se desactivará. Su código QR dejará de funcionar. Esta acción no se puede deshacer.",

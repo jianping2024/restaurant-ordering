@@ -617,7 +617,7 @@ export const MESSAGES_DE = {
     "savedTables": "Tische gespeichert",
     "saveFailed": "Speichern fehlgeschlagen, bitte erneut versuchen",
     "duplicateTableNumber": "Tischnummern müssen eindeutig sein",
-    "invalidTableNumber": "Die Tischbezeichnung muss 1–16 Buchstaben oder Ziffern enthalten (optional - _) und mit einem Buchstaben oder einer Ziffer beginnen",
+    "invalidTableNumber": "Die Tischbezeichnung muss 1–16 Zeichen lang sein",
     "cannotRemoveWithSession": "Ein Tisch mit laufender Sitzung kann nicht entfernt werden; buchen Sie ihn zuerst um oder schließen Sie ihn ab",
     "confirmDeleteTitle": "Tische löschen",
     "confirmDeleteBodySingle": "Tisch {name} wird deaktiviert. Sein QR-Code funktioniert dann nicht mehr. Dies kann nicht rückgängig gemacht werden.",

@@ -617,7 +617,7 @@ export const MESSAGES_FR = {
     "savedTables": "Tables enregistrées",
     "saveFailed": "L'enregistrement a échoué, veuillez réessayer",
     "duplicateTableNumber": "Les numéros de table doivent être uniques",
-    "invalidTableNumber": "Le libellé de table doit comporter de 1 à 16 lettres ou chiffres (- _ facultatifs) ; il doit commencer par une lettre ou un chiffre",
+    "invalidTableNumber": "Le libellé de table doit comporter de 1 à 16 caractères",
     "cannotRemoveWithSession": "Impossible de supprimer une table qui a encore un service en cours ; transférez-la ou clôturez-la d'abord",
     "confirmDeleteTitle": "Supprimer des tables",
     "confirmDeleteBodySingle": "La table {name} sera désactivée. Son QR code cessera de fonctionner. Cette action est irréversible.",

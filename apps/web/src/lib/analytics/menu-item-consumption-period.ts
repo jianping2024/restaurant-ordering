@@ -93,7 +93,7 @@ export function isValidConsumptionPeriod(
   return YEAR_RE.test(period);
 }
 
-/** Inclusive Lisbon calendar window for one ranking query; end capped at today. */
+/** Inclusive restaurant-zone calendar window for one ranking query; end capped at today. */
 export function resolveConsumptionPeriodWindow(
   grain: MenuItemConsumptionGrain,
   period: string,

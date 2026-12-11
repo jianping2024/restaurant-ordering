@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { resolveTodayLisbonWindow } from '@/lib/analytics/date-window';
+import { resolveTodayZonedWindow } from '@/lib/analytics/date-window';
 import { writeAppendBatch } from '@/lib/append-write-batch';
 import { isBuffetBaseItem, isKitchenRemakeItem, isMenuCatalogItem } from '@/lib/order-items';
 import { normalizeOrderItemStatus } from '@/lib/order-status';
@@ -90,6 +90,7 @@ function itemMatchesQuery(item: OrderItem, q: string): boolean {
 export async function listDishHistory(params: {
   admin: SupabaseClient;
   restaurantId: string;
+  timeZone: string;
   q: string | null;
   tableIdsRaw: string | null;
   pageRaw: string | null;
@@ -102,7 +103,7 @@ export async function listDishHistory(params: {
   const page = parseListPage(params.pageRaw);
   const pageSize = parseListPageSizeParam(params.pageSizeRaw);
   const tableIdFilter = new Set(parseCommaSeparatedTableIds(params.tableIdsRaw));
-  const { startUtc, endExclusiveUtc } = resolveTodayLisbonWindow();
+  const { startUtc, endExclusiveUtc } = resolveTodayZonedWindow(params.timeZone);
 
   const orderRows: DishHistoryOrderRow[] = [];
   for (let from = 0; ; from += ORDERS_FETCH_PAGE) {

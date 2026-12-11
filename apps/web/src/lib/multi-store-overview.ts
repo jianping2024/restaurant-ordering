@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { isRestaurantSuspended, restaurantCityFromAddress } from '@mesa/shared';
-import { resolveTodayLisbonWindow } from '@/lib/analytics/date-window';
 import { loadTodayKpisForRestaurants } from '@/lib/dashboard-overview';
 import type { AuthorizedRestaurantId } from '@/lib/permissions/authorized-restaurant-id';
 import {
@@ -11,6 +10,12 @@ import {
 import { createAdminClient } from '@/lib/supabase/admin';
 import { readMultiStoreKpiCache, type MultiStoreKpiSnapshot } from '@/lib/multi-store-overview-cache';
 import type { MultiStoreOverview, MultiStoreOverviewRow } from '@/lib/multi-store-overview-types';
+import {
+  calendarDateInTimezone,
+  parseRestaurantTimeZone,
+  RESTAURANT_TIMEZONE_DEFAULT,
+  type RestaurantTimeZone,
+} from '@/lib/zoned-time';
 
 /**
  * Sole multi-store overview loader (plan §8.4), shared by the page's server render and
@@ -41,19 +46,21 @@ export async function loadMultiStoreOverview(
     .map((r) => r.id);
   const rowIds = [...kpiIds, ...suspendedOnlyIds];
   if (rowIds.length === 0) {
-    return { todayDateKey: resolveTodayLisbonWindow(now).today, generatedAt: now.toISOString(), rows: [] };
+    return headerDay(RESTAURANT_TIMEZONE_DEFAULT, now, now.toISOString(), []);
   }
 
   const admin = createAdminClient();
-  const [storesResult, snapshot] = await Promise.all([
-    admin.from('restaurants').select('id, slug, name, address, suspended_at').in('id', rowIds),
-    loadKpiSnapshot(kpiIds, now),
-  ]);
+  const storesResult = await admin
+    .from('restaurants')
+    .select('id, slug, name, address, suspended_at, timezone')
+    .in('id', rowIds);
   if (storesResult.error) throw new Error(storesResult.error.message);
 
   const storeById = new Map(
     (storesResult.data || []).map((row) => [row.id as string, row as StoreRow]),
   );
+  const zoneOf = (id: string) => parseRestaurantTimeZone(storeById.get(id)?.timezone);
+  const snapshot = await loadKpiSnapshot(kpiIds, kpiIds.map(zoneOf), now);
   const rows: MultiStoreOverviewRow[] = [];
   for (const id of rowIds) {
     const store = storeById.get(id);
@@ -67,7 +74,17 @@ export async function loadMultiStoreOverview(
       kpis: snapshot.kpisByRestaurantId[id] ?? null,
     });
   }
-  return { todayDateKey: snapshot.todayDateKey, generatedAt: snapshot.generatedAt, rows };
+  // Header date: the first listed store's local day (stores may sit in different zones).
+  return headerDay(zoneOf(rowIds[0]!), now, snapshot.generatedAt, rows);
+}
+
+function headerDay(
+  timeZone: RestaurantTimeZone,
+  now: Date,
+  generatedAt: string,
+  rows: MultiStoreOverviewRow[],
+): MultiStoreOverview {
+  return { todayDateKey: calendarDateInTimezone(now, timeZone), timeZone, generatedAt, rows };
 }
 
 type StoreRow = {
@@ -76,17 +93,21 @@ type StoreRow = {
   name: string | null;
   address: string | null;
   suspended_at: string | null;
+  timezone: unknown;
 };
 
 function loadKpiSnapshot(
   ids: readonly AuthorizedRestaurantId[],
+  zones: readonly RestaurantTimeZone[],
   now: Date,
 ): Promise<MultiStoreKpiSnapshot> {
-  const todayDateKey = resolveTodayLisbonWindow(now).today;
-  return readMultiStoreKpiCache(ids, todayDateKey, now.getTime(), async () => {
-    const { kpisByRestaurantId } = await loadTodayKpisForRestaurants(createAdminClient(), ids, now);
+  // Each store's own local day; the cache turns over when any store's day does.
+  const dayKey = Array.from(new Set(zones.map((zone) => `${zone}:${calendarDateInTimezone(now, zone)}`)))
+    .sort()
+    .join(',');
+  return readMultiStoreKpiCache(ids, dayKey, now.getTime(), async () => {
+    const kpisByRestaurantId = await loadTodayKpisForRestaurants(createAdminClient(), ids, now);
     return {
-      todayDateKey,
       generatedAt: now.toISOString(),
       kpisByRestaurantId: Object.fromEntries(kpisByRestaurantId),
     };

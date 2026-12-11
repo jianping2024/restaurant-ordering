@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { loadRestaurantTimeZone } from '@/lib/restaurant-timezone-server';
 import { listDishHistory } from '@/lib/dish-history-server';
 import { staffAuthFromRequest } from '@/lib/staff-api-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -29,6 +30,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
   const result = await listDishHistory({
     admin,
     restaurantId: ctx.restaurant_id,
+    timeZone: await loadRestaurantTimeZone(admin, ctx.restaurant_id),
     q: url.searchParams.get('q'),
     tableIdsRaw: url.searchParams.get('table_ids'),
     pageRaw: url.searchParams.get('page'),

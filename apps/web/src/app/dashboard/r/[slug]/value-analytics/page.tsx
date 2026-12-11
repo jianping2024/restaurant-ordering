@@ -11,7 +11,7 @@ export default async function ValueAnalyticsPage({ params }: { params: { slug: s
     redirectForLoaderError(ctx, store.restaurant.slug);
   }
 
-  const result = await getCachedValueOverview(ctx.restaurantId, 'day');
+  const result = await getCachedValueOverview(ctx.restaurantId, 'day', ctx.timeZone);
 
   return (
     <ValueAnalyticsPageClient

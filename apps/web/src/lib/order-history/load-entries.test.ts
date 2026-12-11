@@ -12,6 +12,7 @@ describe('defaultOrderHistoryQuery', () => {
     const query = defaultOrderHistoryQuery({
       id: 'rest-1',
       owner_id: 'owner-1',
+      timezone: 'Europe/Lisbon',
       name: 'Test Restaurant',
     });
 
@@ -41,6 +42,7 @@ describe('loadOrderHistoryEntries', () => {
       restaurantId: 'rest-1',
       ownerId: 'owner-1',
       restaurantName: 'Test Restaurant',
+      timeZone: 'Europe/Lisbon',
       offset: 10,
       limit: LIST_DEFAULT_PAGE_SIZE,
       tableIds: [],
@@ -150,6 +152,7 @@ describe('loadOrderHistoryEntries', () => {
       restaurantId: 'rest-1',
       ownerId: 'owner-1',
       restaurantName: 'Test Restaurant',
+      timeZone: 'Europe/Lisbon',
       offset: 0,
       limit: 2,
       tableIds: [],
@@ -181,6 +184,7 @@ describe('loadOrderHistoryEntries', () => {
           restaurantId: 'rest-1',
           ownerId: 'owner-1',
           restaurantName: 'Test Restaurant',
+          timeZone: 'Europe/Lisbon',
           offset: 0,
           limit: 10,
           tableIds: [],

@@ -1,5 +1,6 @@
 'use client';
 
+import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { BuffetMissingPricesBanner } from '@/components/dashboard/buffet/BuffetMissingPricesBanner';
 import { BuffetDescriptionInput } from '@/components/dashboard/buffet/BuffetDescriptionInput';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -34,7 +35,7 @@ import {
   findOverlappingRules,
   formatBuffetRulePrices,
   getRuleStatus,
-  todayIsoLocal,
+  restaurantNowDateTime,
   validateBuffetRuleDraft,
   type BuffetRuleDraft,
   type RuleStatusFilter,
@@ -77,7 +78,8 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
   const rulePriceLabels = { adultOnly: t.rulePriceAdultOnly, childOnly: t.rulePriceChildOnly };
   const menuT = getMessages(lang).menuManager;
   const weekdayShort = t.weekdayShort;
-  const today = todayIsoLocal();
+  const { timeZone } = useDashboardStore();
+  const today = restaurantNowDateTime(timeZone).date;
 
   const {
     buffets,

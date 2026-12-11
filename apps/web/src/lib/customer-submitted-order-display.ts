@@ -67,6 +67,7 @@ function guestSubmittedUnitPrice(item: Pick<OrderItem, 'kind' | 'price'>): numbe
 export function buildCustomerSubmittedDisplayOrders(
   orders: Order[],
   lang: UILanguage,
+  timeZone: string,
   options: BuildCustomerSubmittedDisplayOptions = {},
 ): CustomerSubmittedOrderGroup[] {
   const buckets = new Map<string, BatchBucket>();
@@ -129,7 +130,7 @@ export function buildCustomerSubmittedDisplayOrders(
     .sort((a, b) => a.submittedTimeIso.localeCompare(b.submittedTimeIso))
     .map((bucket) => ({
       groupKey: bucket.groupKey,
-      submittedTimeLabel: formatCustomerOrderSubmittedTime(lang, bucket.submittedTimeIso),
+      submittedTimeLabel: formatCustomerOrderSubmittedTime(lang, bucket.submittedTimeIso, timeZone),
       lines: bucket.lines,
     }));
 }

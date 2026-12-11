@@ -1,5 +1,6 @@
 'use client';
 
+import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { getMessages } from '@/lib/i18n/messages';
@@ -70,7 +71,8 @@ export function OrdersHistoryManager({
     isOnCooldown,
   } = useStaffCheckoutBillPrint(restaurantSlug);
 
-  const todayRange = useMemo(() => defaultOrderHistoryClosedRange(), []);
+  const { timeZone } = useDashboardStore();
+  const todayRange = useMemo(() => defaultOrderHistoryClosedRange(timeZone), [timeZone]);
 
   const {
     entries,

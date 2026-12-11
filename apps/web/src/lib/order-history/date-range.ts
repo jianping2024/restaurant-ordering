@@ -1,4 +1,4 @@
-import { calendarDateInTimezone } from '@/lib/lisbon-calendar';
+import { addCalendarDays, calendarDateInTimezone, zonedDayStartUtcIso } from '@/lib/zoned-time';
 
 export type OrderHistoryClosedRange = {
   closedFrom: string;
@@ -6,26 +6,25 @@ export type OrderHistoryClosedRange = {
 };
 
 /**
- * Sole browse window for order-history list: Lisbon calendar today only.
+ * Sole browse window for order-history list: restaurant-zone calendar today only.
  * List SSR / API / client reload all use this — no multi-day picker path.
  */
-export function defaultOrderHistoryClosedRange(now: Date = new Date()): OrderHistoryClosedRange {
-  const today = calendarDateInTimezone(now);
+export function defaultOrderHistoryClosedRange(
+  timeZone: string,
+  now: Date = new Date(),
+): OrderHistoryClosedRange {
+  const today = calendarDateInTimezone(now, timeZone);
   return {
     closedFrom: today,
     closedTo: today,
   };
 }
 
-/** Local calendar day bounds for Postgres filters on `closed_at` / `occurred_at`. */
-export function orderHistoryDayStartIso(dateKey: string): string {
-  const date = new Date(dateKey);
-  date.setHours(0, 0, 0, 0);
-  return date.toISOString();
+/** Restaurant-zone calendar day bounds for Postgres filters on `closed_at` / `occurred_at`. */
+export function orderHistoryDayStartIso(dateKey: string, timeZone: string): string {
+  return zonedDayStartUtcIso(dateKey, timeZone);
 }
 
-export function orderHistoryDayEndIso(dateKey: string): string {
-  const date = new Date(dateKey);
-  date.setHours(23, 59, 59, 999);
-  return date.toISOString();
+export function orderHistoryDayEndIso(dateKey: string, timeZone: string): string {
+  return new Date(Date.parse(zonedDayStartUtcIso(addCalendarDays(dateKey, 1), timeZone)) - 1).toISOString();
 }

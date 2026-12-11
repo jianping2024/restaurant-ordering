@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
+import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { defaultPrintAgentCloudConfig, normalizePrintAgentCloudConfig } from '@/lib/print-agent-config';
+import {
+  defaultPrintAgentCloudConfig,
+  normalizePrintAgentCloudConfig,
+  printAgentRuntimeConfig,
+} from '@/lib/print-agent-config';
 import { verifyActiveAgentBearer } from '@/lib/print-agent-auth';
 import { resolveRecommendedAgentVersion } from '@/lib/print-agent-download';
 
@@ -22,7 +27,7 @@ export async function GET(req: Request) {
 
   const { data: row, error } = await admin
     .from('restaurants')
-    .select('print_agent_config')
+    .select('print_agent_config, timezone')
     .eq('id', ctx.restaurant_id)
     .single();
 
@@ -38,7 +43,7 @@ export async function GET(req: Request) {
 
   const recommended = await resolveRecommendedAgentVersion();
   return NextResponse.json({
-    ...config,
+    ...printAgentRuntimeConfig(config, parseRestaurantTimeZone(row?.timezone)),
     ...(recommended ? { recommended_agent_version: recommended } : {}),
   });
 }

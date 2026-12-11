@@ -5,8 +5,9 @@ import { PIRATA_ANALYTICS_BACKFILL_RESTAURANT_ID } from '@/lib/analytics/analyti
 import {
   addCalendarDays,
   calendarDateInTimezone,
-  lisbonDayStartUtcIso,
-} from '@/lib/lisbon-calendar';
+  parseRestaurantTimeZone,
+  zonedDayStartUtcIso,
+} from '@/lib/zoned-time';
 
 async function main() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -19,17 +20,26 @@ async function main() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const today = calendarDateInTimezone(new Date());
+  const { data: restaurant, error } = await admin
+    .from('restaurants')
+    .select('timezone')
+    .eq('id', PIRATA_ANALYTICS_BACKFILL_RESTAURANT_ID)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const timeZone = parseRestaurantTimeZone(restaurant?.timezone);
+
+  const today = calendarDateInTimezone(new Date(), timeZone);
   const startDate = addCalendarDays(today, -30);
   const endDate = addCalendarDays(today, -1);
-  const startUtc = lisbonDayStartUtcIso(startDate);
-  const endExclusiveUtc = lisbonDayStartUtcIso(today);
+  const startUtc = zonedDayStartUtcIso(startDate, timeZone);
+  const endExclusiveUtc = zonedDayStartUtcIso(today, timeZone);
 
   const closed = await fetchDistinctClosedBusinessDates(
     admin,
     PIRATA_ANALYTICS_BACKFILL_RESTAURANT_ID,
     startUtc,
     endExclusiveUtc,
+    timeZone,
   );
   if (!closed.ok) {
     throw new Error(`${closed.code} ${closed.message || ''}`);
@@ -45,6 +55,7 @@ async function main() {
       admin,
       PIRATA_ANALYTICS_BACKFILL_RESTAURANT_ID,
       day,
+      timeZone,
     );
     if (!result.ok) {
       console.error(`FAIL ${day}: ${result.code} ${result.message || ''}`);

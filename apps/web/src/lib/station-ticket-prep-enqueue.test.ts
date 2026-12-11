@@ -110,6 +110,7 @@ describe('enqueueStationTicketsForPrepSelection', () => {
       restaurant: {
         id: REST_ID,
         print_locale: 'zh',
+        timezone: 'Europe/Lisbon',
         print_agent_config: {},
       },
       printStationId: STATION_ID,

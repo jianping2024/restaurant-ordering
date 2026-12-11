@@ -101,7 +101,11 @@ export function MultiStoreOverviewScreen({
     { key: 'dining', label: t.colDining, num: true },
   ];
 
-  const dateLabel = formatOverviewDate(lang, new Date(`${overview.todayDateKey}T12:00:00Z`));
+  const dateLabel = formatOverviewDate(
+    lang,
+    overview.timeZone,
+    new Date(`${overview.todayDateKey}T12:00:00Z`),
+  );
   const updated = new Date(overview.generatedAt).toLocaleTimeString(undefined, {
     hour: '2-digit',
     minute: '2-digit',

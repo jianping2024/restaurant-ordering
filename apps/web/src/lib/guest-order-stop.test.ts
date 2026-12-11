@@ -8,7 +8,6 @@ import {
 import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
 
 const hours: RestaurantBusinessHours = {
-  timezone: 'Europe/Lisbon',
   week: {
     '1': [
       { open: '12:00', close: '15:00' },
@@ -37,7 +36,7 @@ describe('normalizeGuestOrderStopConfig', () => {
 
 describe('resolveGuestOrderStop', () => {
   it('allows when disabled', () => {
-    const r = resolveGuestOrderStop({
+    const r = resolveGuestOrderStop({ timeZone: 'Europe/Lisbon',
       enabled: false,
       config: { times: ['14:30'], after_close_minutes: 60 },
       businessHours: hours,
@@ -48,7 +47,7 @@ describe('resolveGuestOrderStop', () => {
 
   it('blocks after lunch stop inside window', () => {
     // 14:45 Lisbon ≈ 14:45WET / 13:45 UTC in March (WET=UTC). Use March before DST: WET.
-    const r = resolveGuestOrderStop({
+    const r = resolveGuestOrderStop({ timeZone: 'Europe/Lisbon',
       enabled: true,
       config: { times: ['14:30', '22:00'], after_close_minutes: 60 },
       businessHours: hours,
@@ -62,7 +61,7 @@ describe('resolveGuestOrderStop', () => {
   });
 
   it('allows before lunch stop', () => {
-    const r = resolveGuestOrderStop({
+    const r = resolveGuestOrderStop({ timeZone: 'Europe/Lisbon',
       enabled: true,
       config: { times: ['14:30', '22:00'], after_close_minutes: 60 },
       businessHours: hours,
@@ -72,7 +71,7 @@ describe('resolveGuestOrderStop', () => {
   });
 
   it('blocks during grace after lunch close when past stop', () => {
-    const r = resolveGuestOrderStop({
+    const r = resolveGuestOrderStop({ timeZone: 'Europe/Lisbon',
       enabled: true,
       config: { times: ['14:30'], after_close_minutes: 60 },
       businessHours: hours,
@@ -82,7 +81,7 @@ describe('resolveGuestOrderStop', () => {
   });
 
   it('allows in the gap after grace before dinner', () => {
-    const r = resolveGuestOrderStop({
+    const r = resolveGuestOrderStop({ timeZone: 'Europe/Lisbon',
       enabled: true,
       config: { times: ['14:30', '22:00'], after_close_minutes: 60 },
       businessHours: hours,
@@ -92,7 +91,7 @@ describe('resolveGuestOrderStop', () => {
   });
 
   it('allows early dinner before dinner stop', () => {
-    const r = resolveGuestOrderStop({
+    const r = resolveGuestOrderStop({ timeZone: 'Europe/Lisbon',
       enabled: true,
       config: { times: ['14:30', '22:00'], after_close_minutes: 60 },
       businessHours: hours,
@@ -102,7 +101,7 @@ describe('resolveGuestOrderStop', () => {
   });
 
   it('uses close as stop when no times fall in the window', () => {
-    const r = resolveGuestOrderStop({
+    const r = resolveGuestOrderStop({ timeZone: 'Europe/Lisbon',
       enabled: true,
       config: { times: [], after_close_minutes: 60 },
       businessHours: hours,
@@ -122,6 +121,37 @@ describe('formatGuestOrderStopNotice', () => {
         template: '本店的工作时间为 {hours}，{stop} 后停止接单，敬请谅解',
       }),
       '本店的工作时间为 12:00–15:00，14:30 后停止接单，敬请谅解',
+    );
+  });
+});
+
+describe('resolveGuestOrderStop restaurant time zone', () => {
+  const config = { times: ['22:45'], after_close_minutes: 0 };
+  // Monday 2026-07-06, summer: Lisbon = UTC+1, Azores = UTC+0.
+  it('Azores store is still open at 22:40 local', () => {
+    const r = resolveGuestOrderStop({
+      enabled: true,
+      config,
+      businessHours: hours,
+      timeZone: 'Atlantic/Azores',
+      now: new Date('2026-07-06T22:40:00Z'),
+    });
+    assert.equal(r.blocked, false);
+  });
+
+  it('Azores store stops at 22:45 local, not 22:45 Lisbon', () => {
+    const atLisbonStop = new Date('2026-07-06T21:45:00Z');
+    assert.equal(
+      resolveGuestOrderStop({ enabled: true, config, businessHours: hours, timeZone: 'Atlantic/Azores', now: atLisbonStop }).blocked,
+      false,
+    );
+    assert.equal(
+      resolveGuestOrderStop({ enabled: true, config, businessHours: hours, timeZone: 'Europe/Lisbon', now: atLisbonStop }).blocked,
+      true,
+    );
+    assert.equal(
+      resolveGuestOrderStop({ enabled: true, config, businessHours: hours, timeZone: 'Atlantic/Azores', now: new Date('2026-07-06T22:45:00Z') }).blocked,
+      true,
     );
   });
 });

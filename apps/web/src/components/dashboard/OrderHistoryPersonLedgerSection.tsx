@@ -1,5 +1,6 @@
 'use client';
 
+import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { CheckoutPersonShareExpandable } from '@/components/dashboard/checkout/CheckoutPersonShareExpandable';
 import { formatCollectedPaymentTime } from '@/lib/format-dashboard-date';
 import type { OrderHistoryPersonLedger } from '@/lib/order-history/build-bill-detail-view';
@@ -48,6 +49,7 @@ export function OrderHistoryPersonLedgerSection({
   shareLabels,
   printHandlers,
 }: Props) {
+  const { timeZone } = useDashboardStore();
   if (!ledger.show || ledger.rows.length === 0) return null;
 
   const footerLabel =
@@ -77,7 +79,7 @@ export function OrderHistoryPersonLedgerSection({
             row.latestCollectedAt != null
               ? orderHistoryT.personCollectedAt.replace(
                   '{time}',
-                  formatCollectedPaymentTime(lang, row.latestCollectedAt),
+                  formatCollectedPaymentTime(lang, row.latestCollectedAt, timeZone),
                 )
               : null;
           const paymentCountLabel =

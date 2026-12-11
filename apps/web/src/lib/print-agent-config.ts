@@ -5,8 +5,8 @@ import {
 
 export type TimeWindow = { start: string; end: string };
 
+/** Stored schedule windows — wall clock of `restaurants.timezone` (never stored here). */
 export type PrintAgentScheduleConfig = {
-  timezone?: string;
   weekday?: { windows: TimeWindow[] };
   saturday?: { windows: TimeWindow[] };
   sunday?: { windows: TimeWindow[] };
@@ -61,7 +61,6 @@ export type PrintAgentCloudConfigPatch = {
 
 /** Flat form used on the dashboard settings page. */
 export type PrintAgentSettingsForm = {
-  timezone: string;
   lunchStart: string;
   lunchEnd: string;
   dinnerStart: string;
@@ -111,7 +110,6 @@ export function defaultPrintAgentCloudConfig(): PrintAgentCloudConfig {
     credential_ttl_days: PRINT_AGENT_CREDENTIAL_TTL_DAYS_DEFAULT,
     han_bitmap_font_px: HAN_BITMAP_FONT_PX_DEFAULT,
     schedule: {
-      timezone: 'Europe/Lisbon',
       weekday: {
         windows: [
           { start: '12:00', end: '15:00' },
@@ -138,7 +136,6 @@ export function cloudConfigToForm(raw: unknown): PrintAgentSettingsForm {
   const dinner = wins[1] ?? { start: '19:30', end: '23:00' };
   const poll = c.poll!;
   return {
-    timezone: c.schedule?.timezone ?? d.schedule!.timezone ?? 'Europe/Lisbon',
     lunchStart: lunch.start,
     lunchEnd: lunch.end,
     dinnerStart: dinner.start,
@@ -164,10 +161,8 @@ export function formToCloudConfig(form: PrintAgentSettingsForm): PrintAgentSched
   if (lunchEnd === lunchStart || dinnerEnd === dinnerStart) {
     throw new Error('end_before_start');
   }
-  const tz = form.timezone.trim() || 'Europe/Lisbon';
   return {
     schedule: {
-      timezone: tz,
       weekday: {
         windows: [
           { start: lunchStart, end: lunchEnd },
@@ -193,14 +188,30 @@ export function parseDefaultReceiptStationId(raw: unknown): string | undefined {
   return id;
 }
 
+/** Stored schedule minus any legacy per-agent `timezone` (sole zone = restaurants.timezone). */
+function parseStoredSchedule(raw: unknown): PrintAgentScheduleConfig | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const { weekday, saturday, sunday } = raw as PrintAgentScheduleConfig;
+  return {
+    ...(weekday ? { weekday } : {}),
+    ...(saturday ? { saturday } : {}),
+    ...(sunday ? { sunday } : {}),
+  };
+}
+
+/** Agent runtime-config: stored config + the restaurant's zone on the schedule. */
+export function printAgentRuntimeConfig(
+  config: PrintAgentCloudConfig,
+  timeZone: string,
+): PrintAgentCloudConfig & { schedule: PrintAgentScheduleConfig & { timezone: string } } {
+  return { ...config, schedule: { ...config.schedule, timezone: timeZone } };
+}
+
 export function normalizePrintAgentCloudConfig(raw: unknown): PrintAgentCloudConfig {
   if (!raw || typeof raw !== 'object') return defaultPrintAgentCloudConfig();
   const o = raw as Record<string, unknown>;
   const base = defaultPrintAgentCloudConfig();
-  const schedule =
-    o.schedule && typeof o.schedule === 'object'
-      ? (o.schedule as PrintAgentScheduleConfig)
-      : base.schedule;
+  const schedule = parseStoredSchedule(o.schedule) ?? base.schedule;
   const poll =
     o.poll && typeof o.poll === 'object'
       ? sanitizePollConfig(o.poll as PrintAgentPollConfig)

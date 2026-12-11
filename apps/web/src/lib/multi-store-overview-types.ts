@@ -19,8 +19,9 @@ export type MultiStoreOverviewRow = {
 };
 
 export type MultiStoreOverview = {
-  /** Lisbon business day the numbers belong to (YYYY-MM-DD). */
+  /** Header day (YYYY-MM-DD) in `timeZone`; each row's KPIs use its own store's local day. */
   todayDateKey: string;
+  timeZone: string;
   /** When the KPI numbers were computed (cached up to ~30 s). */
   generatedAt: string;
   rows: MultiStoreOverviewRow[];

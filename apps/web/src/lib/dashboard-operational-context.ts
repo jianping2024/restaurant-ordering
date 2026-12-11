@@ -6,6 +6,7 @@ import {
 } from '@/lib/dashboard-capability-access';
 import type { Capabilities } from '@/lib/permissions/can';
 import type { PermissionKey } from '@/lib/permissions/registry';
+import { parseRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-time';
 
 /**
  * Operational dashboard restaurant scope — capability gate only (no access.mode whitelist).
@@ -16,7 +17,7 @@ export function resolveDashboardOperationalContext(
   capabilities: Capabilities | null,
   permission: PermissionKey,
   options?: { requireWritable?: boolean },
-): { restaurantId: AuthorizedRestaurantId } | { error: string; status: number } {
+): { restaurantId: AuthorizedRestaurantId; timeZone: RestaurantTimeZone } | { error: string; status: number } {
   const gate = resolveDashboardCapabilityAccess(access, capabilities, permission);
   if (!gate.ok) {
     return { error: gate.error, status: gate.status };
@@ -34,5 +35,10 @@ export function resolveDashboardOperationalContext(
     return { error: 'restaurant_suspended', status: 403 };
   }
 
-  return { restaurantId: gate.restaurantId };
+  return {
+    restaurantId: gate.restaurantId,
+    timeZone: parseRestaurantTimeZone(
+      'restaurant' in access ? access.restaurant.timezone : undefined,
+    ),
+  };
 }

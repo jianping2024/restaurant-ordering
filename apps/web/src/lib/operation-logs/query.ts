@@ -15,7 +15,7 @@ import type { OperationLogRow } from '@/lib/operation-logs/types';
 export type OperationLogsListFilters = {
   restaurantId: AuthorizedRestaurantId;
   retentionDays: number;
-  /** Lisbon calendar day (YYYY-MM-DD); default today. */
+  /** Restaurant-zone calendar day (YYYY-MM-DD); default today. */
   date?: string;
   actionType?: OperationLogActionType;
   /** Shared operator-or-table search; empty/undefined = no text filter. */
@@ -37,12 +37,14 @@ export type OperationLogsListResult = {
 export async function listOperationLogs(
   admin: SupabaseClient,
   filters: OperationLogsListFilters,
+  timeZone: string,
 ): Promise<
   | { ok: true; result: OperationLogsListResult }
   | { ok: false; code: 'invalid_date_range' | 'query_failed'; message?: string }
 > {
   const parsed = parseOperationLogsDay({
     date: filters.date,
+    timeZone,
     now: filters.now,
     retentionDays: filters.retentionDays,
   });

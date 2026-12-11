@@ -9,7 +9,6 @@ import {
 } from '@/lib/multi-store-overview-cache';
 
 const snap = (tag: string): MultiStoreKpiSnapshot => ({
-  todayDateKey: '2026-11-24',
   generatedAt: tag,
   kpisByRestaurantId: {},
 });

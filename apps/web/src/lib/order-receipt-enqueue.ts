@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 import type { BillSplit, Order, OrderItem, PrintJobType } from '@/types';
 import {
   formatBuffetReceiptQtyLabel,
@@ -294,7 +295,7 @@ export async function enqueueReceiptPrint(
 
   const { data: restaurantRow, error: restaurantErr } = await admin
     .from('restaurants')
-    .select('feature_flags, print_agent_config')
+    .select('feature_flags, print_agent_config, timezone')
     .eq('id', restaurantId)
     .maybeSingle();
   if (restaurantErr) {
@@ -420,8 +421,9 @@ export async function enqueueReceiptPrint(
   const firstOrder = orderRows[0]!;
   const allItems = orderRows.flatMap((o) => o.items || []);
   const orderTimeIso = stationTicketOrderTimeIso(allItems, 'legacy', firstOrder.created_at);
-  const orderTime = formatStationTicketOrderTime(orderTimeIso);
-  const printTime = formatStationTicketOrderTime(new Date().toISOString());
+  const timeZone = parseRestaurantTimeZone(restaurantRow?.timezone);
+  const orderTime = formatStationTicketOrderTime(orderTimeIso, timeZone);
+  const printTime = formatStationTicketOrderTime(new Date().toISOString(), timeZone);
 
   const subtotal = variant === 'split_payment' ? amountDue : lines.reduce((s, ln) => s + ln.unit_price * ln.qty, 0);
   const due = variant === 'final' && amountPaid != null ? subtotal : amountDue;

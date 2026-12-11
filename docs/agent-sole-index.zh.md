@@ -75,6 +75,9 @@ never lead analyze/plan with补丁/`hide-when-lying`/「小补丁 vs 最佳」�
 
 hard gate `.cursor/rules/accurate-zh-wording.mdc` — no nonsense, no loose EN→ZH (e.g. never 「系统退回」 for missing `party_id`; write 有 id 用 id、没有用名字认票); chat/plan/JSONC comments same standard.
 
+### 门店时区 (sole zone)
+唯一时区列 `restaurants.timezone`（仅 Europe/Lisbon|Atlantic/Madeira|Atlantic/Azores；SQL `restaurant_timezone(rid)`）；TS 一律显式传 `timeZone`（`zoned-time` 的 `calendarDateInTimezone`/`zonedDayStartUtcIso`/`zonedWallTimeToUtcIso`/`getZonedCalendarParts`，无默认参数），服务端只持 id 时用 `loadRestaurantTimeZone`，看板客户端用 `useDashboardStore().timeZone`。设置页单选 + 坐标建议 `suggestRestaurantTimeZoneFromGeo`。禁止 `'Europe/Lisbon'` 硬编码、`business_hours.timezone`、打印 `schedule.timezone` 存储副本（runtime-config 注入）或浏览器本地时间。例外：平台 license 日期仍按里斯本。
+
 ## 员工结账 / 收款 / 分单 UI
 
 ### Whole-table checkout amount
@@ -562,7 +565,7 @@ sole month|quarter|year period + paginated list from `menu-item-consumption`; ne
 
 ### Dashboard today amount card
 
-settled gold + muted uncollected (`gold/40`) with 已收/未收 labels; hide `+`/未收 when uncollected is 0; uncollected only via `liveSessionUncollectedAmount` — never parallel floor `sessionTotal` sum, never flatten to one same-weight gold string. **已收 / 今日桌数 / 今日客人** 归属日 sole `sessionRevenueDateKey` = Lisbon `opened_at`（与增值分析同口径；禁止再按 `closed_at` 分桶）。
+settled gold + muted uncollected (`gold/40`) with 已收/未收 labels; hide `+`/未收 when uncollected is 0; uncollected only via `liveSessionUncollectedAmount` — never parallel floor `sessionTotal` sum, never flatten to one same-weight gold string. **已收 / 今日桌数 / 今日客人** 归属日 sole `sessionRevenueDateKey` = 门店时区 `opened_at`（与增值分析同口径；禁止再按 `closed_at` 分桶）。
 
 ### 历史订单列表
 
@@ -570,7 +573,7 @@ settled gold + muted uncollected (`gold/40`) with 已收/未收 labels; hide `+`
 
 ### 当日菜品检索
 
-唯一列表是里斯本当天 + `{ items, page, pageSize, total }` + 本店 `open`/`billing` 会话 Set 标 `session_open`；禁止 `.in('id', sessionIds)`（Kong `URI too long`）、cursor/`loadMore`、`LIST_PAGE_SIZES`（唯一档位 10/20/50）之外的平行档位。筛选条与操作记录同款横排工具条（无字段标题）；桌号筛选唯一 `DashboardTableMultiSelect` + `table_ids`；菜名/编号搜索唯一 `DASHBOARD_COMPACT_SEARCH_CLASS` 的 `type="search"`（与操作记录共用）；`q` 与桌号均走 `useDashboardListQuery` 防抖实时查，禁止平行搜索按钮、`Input` 大表单搜索或第二套桌号下拉。
+唯一列表是门店时区当天 + `{ items, page, pageSize, total }` + 本店 `open`/`billing` 会话 Set 标 `session_open`；禁止 `.in('id', sessionIds)`（Kong `URI too long`）、cursor/`loadMore`、`LIST_PAGE_SIZES`（唯一档位 10/20/50）之外的平行档位。筛选条与操作记录同款横排工具条（无字段标题）；桌号筛选唯一 `DashboardTableMultiSelect` + `table_ids`；菜名/编号搜索唯一 `DASHBOARD_COMPACT_SEARCH_CLASS` 的 `type="search"`（与操作记录共用）；`q` 与桌号均走 `useDashboardListQuery` 防抖实时查，禁止平行搜索按钮、`Input` 大表单搜索或第二套桌号下拉。
 
 ### 超级管理员（`owner_id`）capabilities
 

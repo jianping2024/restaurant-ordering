@@ -11,6 +11,7 @@ import { WaiterBoardProvider } from '@/components/dashboard/WaiterBoardProvider'
 import { getPrintAgentDevicesNeedingRenewal } from '@/lib/print-agent-devices-server';
 import { can, toCapabilitiesPayload } from '@/lib/permissions/can';
 import { loadStoreSwitchData } from '@/lib/store-switch-server';
+import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 import {
   computePremiumLockedNavIds,
   loadRestaurantProEntitledKeys,
@@ -58,7 +59,11 @@ export default async function DashboardStoreLayout({
   const premiumLockedNavIds = computePremiumLockedNavIds(access.restaurant, entitledKeys);
 
   return (
-    <DashboardStoreProvider restaurantId={access.restaurant.id} slug={access.restaurant.slug}>
+    <DashboardStoreProvider
+      restaurantId={access.restaurant.id}
+      slug={access.restaurant.slug}
+      timeZone={parseRestaurantTimeZone(access.restaurant.timezone)}
+    >
     <CheckoutRequestsProvider
       restaurantId={access.restaurant.id}
       restaurantSlug={access.restaurant.slug}

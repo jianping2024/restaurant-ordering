@@ -8,7 +8,6 @@ import {
 import { formatOnScreenMenuItemLabel, resolveMenuItemLocalizedName } from '@/lib/menu-item-display';
 import { resolveMenuItemCode } from '@/lib/menu-item-code';
 import type { UILanguage } from '@/lib/i18n';
-import { DASHBOARD_DISPLAY_TZ } from '@/lib/format-dashboard-date';
 import { orderItemMatchesPrintStation } from '@/lib/print-station-resolve';
 import { getZonedCalendarParts } from '@/lib/zoned-time';
 
@@ -100,19 +99,20 @@ function lineRailSortAtMs(line: KitchenBoardLine): number {
 }
 
 /**
- * Sole wall-clock formatter for kitchen prep times (`Europe/Lisbon`, 24h `HH:mm`;
- * prepends `MM/DD` when prepped on an earlier Lisbon day). Null when unrecorded.
+ * Sole wall-clock formatter for kitchen prep times (restaurant zone, 24h `HH:mm`;
+ * prepends `MM/DD` when prepped on an earlier local day). Null when unrecorded.
  */
 export function formatKitchenPrepTime(
   preppedAtMs: number | null,
   nowMs: number,
+  timeZone: string,
 ): string | null {
   if (preppedAtMs == null || !Number.isFinite(preppedAtMs) || preppedAtMs <= 0) {
     return null;
   }
-  const prepped = getZonedCalendarParts(new Date(preppedAtMs), DASHBOARD_DISPLAY_TZ);
+  const prepped = getZonedCalendarParts(new Date(preppedAtMs), timeZone);
   const hhmm = `${String(prepped.hour).padStart(2, '0')}:${String(prepped.minute).padStart(2, '0')}`;
-  const today = getZonedCalendarParts(new Date(nowMs), DASHBOARD_DISPLAY_TZ);
+  const today = getZonedCalendarParts(new Date(nowMs), timeZone);
   if (prepped.dateKey === today.dateKey) return hhmm;
   const [, month = '', day = ''] = prepped.dateKey.split('-');
   return month && day ? `${month}/${day} ${hhmm}` : hhmm;

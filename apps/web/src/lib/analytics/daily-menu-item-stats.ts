@@ -15,7 +15,7 @@ export type DailyMenuItemStatRow = {
   sealed_at: string;
 };
 
-/** Replace sealed top-N rows for one Lisbon day (sole write path with sealRestaurantBusinessDay). */
+/** Replace sealed top-N rows for one restaurant-zone day (sole write path with sealRestaurantBusinessDay). */
 export async function replaceDailyMenuItemStats(
   admin: SupabaseClient,
   restaurantId: string,

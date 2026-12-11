@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 import { AUDIT_EVENT, scheduleStaffRecordAudit } from '@/lib/audit';
 import type { KitchenLineAuditItem } from '@/lib/audit/builders/staff-operations';
 import { loadMenuCategoriesForEnqueue } from '@/lib/menu-categories-server';
@@ -113,7 +114,7 @@ async function loadKitchenStationActionContext(params: {
   const [restaurantRes, ordersRes, stationRes, categories, menuRes] = await Promise.all([
     admin
       .from('restaurants')
-      .select('id, print_locale, print_agent_config')
+      .select('id, print_locale, print_agent_config, timezone')
       .eq('id', restaurantId)
       .maybeSingle(),
     admin
@@ -161,6 +162,7 @@ async function loadKitchenStationActionContext(params: {
     restaurant: {
       id: restaurantRes.data.id as string,
       print_locale: (restaurantRes.data.print_locale as string | null) ?? null,
+      timezone: parseRestaurantTimeZone(restaurantRes.data.timezone),
       print_agent_config: restaurantRes.data.print_agent_config,
     },
     station: stationRes.data as StationRow,

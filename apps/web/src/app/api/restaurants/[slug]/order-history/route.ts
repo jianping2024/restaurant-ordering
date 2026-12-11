@@ -29,10 +29,12 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
 
   const { offset, limit, filters } = parseOrderHistorySearchParams(
     new URL(req.url).searchParams,
+    ctx.timeZone,
   );
   try {
     const result = await loadOrderHistoryEntries(ctx.admin, {
       restaurantId: restaurant.id as string,
+      timeZone: ctx.timeZone,
       ownerId: restaurant.owner_id as string,
       restaurantName: restaurant.name as string,
       offset,

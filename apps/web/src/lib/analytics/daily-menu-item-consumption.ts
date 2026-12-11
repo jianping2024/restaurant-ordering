@@ -135,7 +135,7 @@ export async function fetchDailyMenuItemConsumption(
   }
 }
 
-/** Lisbon business dates that already have at least one consumption row. */
+/** Restaurant-zone business dates that already have at least one consumption row. */
 export async function fetchSealedConsumptionBusinessDates(
   admin: SupabaseClient,
   restaurantId: string,

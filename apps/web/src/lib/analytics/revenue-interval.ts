@@ -4,8 +4,8 @@ import {
   addCalendarDays,
   buildDateKeySeries,
   calendarDateInTimezone,
-  lisbonDayStartUtcIso,
-} from '@/lib/lisbon-calendar';
+  zonedDayStartUtcIso,
+} from '@/lib/zoned-time';
 import {
   filterQualifyingClosedSessions,
   loadClosedSessionRevenueBundle,
@@ -32,12 +32,13 @@ export type DashboardRevenueIntervalParseResult =
 export function parseDashboardRevenueIntervalDates(input: {
   startDate: string | null | undefined;
   endDate: string | null | undefined;
+  timeZone: string;
   now?: Date;
   maxMonths?: number;
 }): DashboardRevenueIntervalParseResult {
   const maxMonths = input.maxMonths ?? DASHBOARD_REVENUE_INTERVAL_MAX_MONTHS;
   const now = input.now ?? new Date();
-  const today = calendarDateInTimezone(now);
+  const today = calendarDateInTimezone(now, input.timeZone);
 
   const startDate = input.startDate?.trim() ?? '';
   const endDate = input.endDate?.trim() ?? '';
@@ -59,8 +60,8 @@ export function parseDashboardRevenueIntervalDates(input: {
   const monthsSpan = endMonthIdx - startMonthIdx;
   if (monthsSpan > maxMonths - 1) return { ok: false, code: 'invalid_date_range' };
 
-  const startUtc = lisbonDayStartUtcIso(startDate);
-  const endExclusiveUtc = lisbonDayStartUtcIso(addCalendarDays(endDate, 1));
+  const startUtc = zonedDayStartUtcIso(startDate, input.timeZone);
+  const endExclusiveUtc = zonedDayStartUtcIso(addCalendarDays(endDate, 1), input.timeZone);
   return {
     ok: true,
     startDate,
@@ -79,6 +80,7 @@ export async function loadDashboardRevenueIntervalTotal(params: {
   startUtc: string;
   endExclusiveUtc: string;
   dateKeys: string[];
+  timeZone: string;
 }): Promise<
   | {
       ok: true;
@@ -88,7 +90,7 @@ export async function loadDashboardRevenueIntervalTotal(params: {
     }
   | { ok: false; code: string; message?: string }
 > {
-  const { admin, restaurantId, startUtc, endExclusiveUtc, dateKeys } = params;
+  const { admin, restaurantId, startUtc, endExclusiveUtc, dateKeys, timeZone } = params;
 
   const bundleResult = await loadClosedSessionRevenueBundle(admin, restaurantId, startUtc, endExclusiveUtc);
   if (!bundleResult.ok) return bundleResult;
@@ -99,7 +101,7 @@ export async function loadDashboardRevenueIntervalTotal(params: {
     bundleResult.bundle.splitsBySession,
   );
 
-  const revenueTrend = revenueTrendFromQualifying(dateKeys, bundleResult.bundle, qualifying);
+  const revenueTrend = revenueTrendFromQualifying(dateKeys, timeZone, bundleResult.bundle, qualifying);
   const revenueTotal = auditMoney(revenueTrend.reduce((sum, p) => sum + p.revenue, 0));
   const channelSplit = revenueByOrderingChannel(bundleResult.bundle, qualifying);
 

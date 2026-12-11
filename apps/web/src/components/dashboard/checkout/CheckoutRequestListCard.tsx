@@ -1,5 +1,6 @@
 'use client';
 
+import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import {
   formatCollectedPaymentTime,
 } from '@/lib/format-dashboard-date';
@@ -39,7 +40,8 @@ export function CheckoutRequestListCard({
     durationJustNow: t.durationJustNow,
     durationMinutes: t.durationMinutes,
   });
-  const requestedAt = formatCollectedPaymentTime(lang, request.created_at);
+  const { timeZone } = useDashboardStore();
+  const requestedAt = formatCollectedPaymentTime(lang, request.created_at, timeZone);
 
   return (
     <button

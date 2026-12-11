@@ -118,6 +118,8 @@ export type OrderHistoryFilters = {
 
 export type OrderHistoryQuery = OrderHistoryFilters & {
   restaurantId: string;
+  /** Restaurant zone for the closed-day window. */
+  timeZone: string;
   ownerId: string;
   restaurantName: string;
   offset: number;

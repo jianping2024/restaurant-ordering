@@ -1,4 +1,4 @@
-import { restaurantLocalNowParts } from '@/lib/restaurant-business-hours';
+import { zonedWeekdayMinutes } from '@/lib/zoned-time';
 import type { BuffetTimeSlot, MenuItem } from '@/types';
 
 /** Slot fields the menu rule reads (same table as buffet pricing). */
@@ -25,15 +25,16 @@ function slotDistanceMinutes(slot: MenuTimeSlot, t: number): number {
 }
 
 /**
- * Sole menu time-slot rule: the slot nearest to `at` (Lisbon wall clock, weekday-filtered),
+ * Sole menu time-slot rule: the slot nearest to `at` (restaurant-zone wall clock, weekday-filtered),
  * tie → sort_order → name — same ladder as buffet pricing. Early opening before a slot and
  * overtime after it both land on the nearer slot; null when no slot runs that weekday.
  */
 export function resolveMenuTimeSlotId(
   slots: readonly MenuTimeSlot[],
   at: Date,
+  timeZone: string,
 ): string | null {
-  const { weekday, minutes } = restaurantLocalNowParts(at);
+  const { weekday, minutes } = zonedWeekdayMinutes(at, timeZone);
   const dow = weekday % 7;
   let best: { slot: MenuTimeSlot; dist: number } | null = null;
   for (const slot of slots) {
@@ -60,10 +61,11 @@ export function resolveSessionMenuTimeSlotId(
   slots: readonly MenuTimeSlot[],
   sessionOpenedAt: string | null | undefined,
   now: Date,
+  timeZone: string,
 ): string | null {
   const openedAt = sessionOpenedAt ? new Date(sessionOpenedAt) : null;
   const at = openedAt && Number.isFinite(openedAt.getTime()) ? openedAt : now;
-  return resolveMenuTimeSlotId(slots, at);
+  return resolveMenuTimeSlotId(slots, at, timeZone);
 }
 
 /** No slot on the dish = all day; otherwise only in its own slot. */

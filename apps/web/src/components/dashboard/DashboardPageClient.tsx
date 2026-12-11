@@ -150,14 +150,14 @@ export function DashboardOverviewPrimaryClient({
 }: {
   primary: DashboardOverviewPrimaryView;
 }) {
-  const { slug: storeSlug } = useDashboardStore();
+  const { slug: storeSlug, timeZone } = useDashboardStore();
   const { lang } = useLanguage();
   const messages = getMessages(lang);
   const i18n = messages.dashboard;
   const { todayKpis, pendingActions, todayDateKey } = primary;
   const pickDate = messages.buffetAdmin.pickDate;
 
-  const overviewDateLabel = useMemo(() => formatOverviewDate(lang), [lang]);
+  const overviewDateLabel = useMemo(() => formatOverviewDate(lang, timeZone), [lang, timeZone]);
   const pendingTotal = pendingActionsTotal(pendingActions);
 
   const pendingRows: Array<{

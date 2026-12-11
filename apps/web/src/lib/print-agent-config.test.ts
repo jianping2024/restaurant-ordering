@@ -7,6 +7,7 @@ import {
   formToCloudConfig,
   isStationSlipShowCategoryGroupEnabled,
   normalizePrintAgentCloudConfig,
+  printAgentRuntimeConfig,
   parseDefaultReceiptStationId,
   parseHanBitmapFontPxPatch,
   parsePrintAgentSchedulePollSlice,
@@ -264,5 +265,17 @@ describe('parsePrintAgentSchedulePollSlice', () => {
       },
     });
     assert.equal(bad.ok, false);
+  });
+});
+
+describe('printAgentRuntimeConfig', () => {
+  it('drops a legacy stored zone and sends the restaurant zone', () => {
+    const stored = normalizePrintAgentCloudConfig({
+      schedule: { timezone: 'Europe/Lisbon', weekday: { windows: [{ start: '12:00', end: '15:00' }] } },
+    });
+    assert.equal('timezone' in (stored.schedule ?? {}), false);
+    const runtime = printAgentRuntimeConfig(stored, 'Atlantic/Azores');
+    assert.equal(runtime.schedule.timezone, 'Atlantic/Azores');
+    assert.deepEqual(runtime.schedule.weekday?.windows, [{ start: '12:00', end: '15:00' }]);
   });
 });

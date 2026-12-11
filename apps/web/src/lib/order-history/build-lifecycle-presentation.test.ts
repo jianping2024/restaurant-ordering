@@ -69,9 +69,9 @@ describe('formatOrderHistoryLifecycleStepLine', () => {
         sortKey: 'opened',
       },
       i18n,
-      (iso) => iso.slice(0, 10),
+      'Atlantic/Azores',
     );
-    assert.equal(opened, '开桌 · 2026-07-26 · Waiter');
+    assert.equal(opened, '开桌 · 26/07/2026, 10:00:00 · Waiter');
 
     const mergedOut = formatOrderHistoryLifecycleStepLine(
       {
@@ -82,7 +82,7 @@ describe('formatOrderHistoryLifecycleStepLine', () => {
         sortKey: 'merged_out',
       },
       i18n,
-      (iso) => iso.slice(0, 10),
+      'Europe/Lisbon',
     );
     assert.match(mergedOut, /A-04/);
     assert.match(mergedOut, /Carol/);

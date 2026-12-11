@@ -9,14 +9,14 @@ import {
 
 describe('value-overview-cache-policy', () => {
   it('partitions by Lisbon calendar day', () => {
-    assert.equal(valueOverviewBusinessDay(new Date('2026-07-21T12:00:00.000Z')), '2026-07-21');
+    assert.equal(valueOverviewBusinessDay('Europe/Lisbon', new Date('2026-07-21T12:00:00.000Z')), '2026-07-21');
   });
 
   it('builds key parts for restaurant + range + business day', () => {
     const parts = valueOverviewCacheKeyParts(
       'restaurant-mohnrib5',
       'day',
-      new Date('2026-07-21T12:00:00.000Z'),
+      'Europe/Lisbon', new Date('2026-07-21T12:00:00.000Z'),
     );
     assert.deepEqual(parts, {
       restaurantId: 'restaurant-mohnrib5',

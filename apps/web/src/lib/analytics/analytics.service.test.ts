@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { aggregateMenuItemsFromOrders, rankMenuItemAggs } from '@/lib/analytics/aggregate-items';
 import { buildRevenueTrend } from '@/lib/analytics/build-overview';
-import { resolveAnalyticsDateWindow, resolveTodayLisbonWindow } from '@/lib/analytics/date-window';
+import { resolveAnalyticsDateWindow, resolveTodayZonedWindow } from '@/lib/analytics/date-window';
 import { getValueOverview } from '@/lib/analytics/analytics.service';
 import { buildGrainTrends } from '@/lib/analytics/daily-stats';
 import {
@@ -72,9 +72,9 @@ describe('parseAnalyticsRange', () => {
   });
 });
 
-describe('resolveTodayLisbonWindow', () => {
+describe('resolveTodayZonedWindow', () => {
   it('returns utc bounds for the Lisbon calendar day', () => {
-    const window = resolveTodayLisbonWindow(new Date('2026-07-21T12:00:00.000Z'));
+    const window = resolveTodayZonedWindow('Europe/Lisbon', new Date('2026-07-21T12:00:00.000Z'));
     assert.equal(window.today, '2026-07-21');
     assert.ok(window.startUtc < window.endExclusiveUtc);
   });
@@ -82,16 +82,16 @@ describe('resolveTodayLisbonWindow', () => {
 
 describe('resolveAnalyticsDateWindow', () => {
   it('builds 30 date keys for day grain', () => {
-    const window = resolveAnalyticsDateWindow('day', FIXED_NOW);
+    const window = resolveAnalyticsDateWindow('day', 'Europe/Lisbon', FIXED_NOW);
     assert.equal(window.dateKeys.length, 30);
     assert.equal(window.range, 'day');
   });
 
   it('starts week/month/quarter windows at Lisbon year start', () => {
-    const week = resolveAnalyticsDateWindow('week', FIXED_NOW);
+    const week = resolveAnalyticsDateWindow('week', 'Europe/Lisbon', FIXED_NOW);
     assert.equal(week.startDate, '2026-01-01');
     assert.equal(week.endDate, '2026-07-26');
-    const month = resolveAnalyticsDateWindow('month', FIXED_NOW);
+    const month = resolveAnalyticsDateWindow('month', 'Europe/Lisbon', FIXED_NOW);
     assert.equal(month.startDate, '2026-01-01');
   });
 });
@@ -306,6 +306,7 @@ describe('buildRevenueTrend', () => {
     const dateKeys = ['2026-06-24', '2026-06-25', '2026-06-26'];
     const trend = buildRevenueTrend(
       dateKeys,
+      'Europe/Lisbon',
       [
         {
           id: 'sess1',
@@ -344,7 +345,7 @@ describe('buildRevenueTrend', () => {
 
 describe('getValueOverview with mock admin', () => {
   it('returns empty trends when no sessions or sealed rows', async () => {
-    const result = await getValueOverview(mockEmptyAdmin() as never, 'restaurant-1', 'day', FIXED_NOW);
+    const result = await getValueOverview(mockEmptyAdmin() as never, 'restaurant-1', 'day', 'Europe/Lisbon', FIXED_NOW);
     assert.equal(result.ok, true);
     if (!result.ok) return;
     assert.equal(result.data.schemaVersion, ANALYTICS_DAILY_SCHEMA_VERSION);

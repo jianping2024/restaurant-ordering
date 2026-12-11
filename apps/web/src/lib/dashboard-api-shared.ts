@@ -5,10 +5,15 @@ import { loadDashboardOperationalContext } from '@/lib/dashboard-operational-loa
 import type { PermissionKey } from '@/lib/permissions/registry';
 import { requireSettingsRestaurantAuth } from '@/lib/settings-restaurant-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
+import type { RestaurantTimeZone } from '@/lib/zoned-time';
 
 export type MutationError = { error: string; message?: string; status: number };
 
-export type WritableOperationalContext = { admin: SupabaseClient; restaurantId: AuthorizedRestaurantId };
+export type WritableOperationalContext = {
+  admin: SupabaseClient;
+  restaurantId: AuthorizedRestaurantId;
+  timeZone: RestaurantTimeZone;
+};
 
 export function dashboardApiError(result: MutationError) {
   return NextResponse.json(

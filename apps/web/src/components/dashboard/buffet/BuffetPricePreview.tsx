@@ -1,5 +1,7 @@
 'use client';
 
+import { zonedWallTimeToUtcIso } from '@/lib/zoned-time';
+import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import type { Buffet, BuffetTimeSlot } from '@/types';
@@ -12,9 +14,7 @@ import {
 import {
   formatBuffetRulePrices,
   getDayKindForDateTime,
-  lisbonWallTimeToUtcIso,
-  nowTimeHmLocal,
-  todayIsoLocal,
+  restaurantNowDateTime,
   type CalendarOverrideRow,
 } from '@/lib/buffet-pricing-admin';
 import { TimeHmInput } from '@/components/ui/TimeHmInput';
@@ -73,8 +73,9 @@ export const BuffetPricePreview = forwardRef<BuffetPricePreviewHandle, Props>(fu
   const activeBuffets = buffets.filter((b) => b.is_active);
 
   const [buffetId, setBuffetId] = useState('');
-  const [date, setDate] = useState(todayIsoLocal);
-  const [time, setTime] = useState(nowTimeHmLocal);
+  const { timeZone } = useDashboardStore();
+  const [date, setDate] = useState(() => restaurantNowDateTime(timeZone).date);
+  const [time, setTime] = useState(() => restaurantNowDateTime(timeZone).time);
   const [loading, setLoading] = useState(false);
   const [resolved, setResolved] = useState<ResolvedBuffetPriceRow | null>(null);
   const [ran, setRan] = useState(false);
@@ -89,7 +90,7 @@ export const BuffetPricePreview = forwardRef<BuffetPricePreviewHandle, Props>(fu
       setLoading(true);
       setRan(true);
       try {
-        const pAt = atIso ?? lisbonWallTimeToUtcIso(date, time);
+        const pAt = atIso ?? zonedWallTimeToUtcIso(date, time, timeZone);
         const { data, error } = await supabase.rpc('resolve_buffet_prices', {
           p_restaurant_id: restaurantId,
           p_buffet_id: buffetId,
@@ -104,15 +105,14 @@ export const BuffetPricePreview = forwardRef<BuffetPricePreviewHandle, Props>(fu
         setLoading(false);
       }
     },
-    [buffetId, date, time, restaurantId, supabase],
+    [buffetId, date, time, restaurantId, supabase, timeZone],
   );
 
   const previewNow = () => {
     const now = new Date();
-    const d = todayIsoLocal();
-    const hm = nowTimeHmLocal();
-    setDate(d);
-    setTime(hm);
+    const local = restaurantNowDateTime(timeZone, now);
+    setDate(local.date);
+    setTime(local.time);
     void runPreview(now.toISOString());
   };
 
@@ -203,7 +203,7 @@ export const BuffetPricePreview = forwardRef<BuffetPricePreviewHandle, Props>(fu
       <div ref={rootRef} className="rounded-xl border border-brand-border bg-brand-card p-4 space-y-3">
         <div>
           <h2 className="text-sm font-medium text-brand-text">{t.previewTitle}</h2>
-          <p className="text-[12px] text-brand-text-muted mt-0.5">{t.previewLisbonNote}</p>
+          <p className="text-[12px] text-brand-text-muted mt-0.5">{t.previewLocalTimeNote}</p>
         </div>
         {body}
       </div>
@@ -236,7 +236,7 @@ export const BuffetPricePreview = forwardRef<BuffetPricePreviewHandle, Props>(fu
       </button>
       {open && (
         <div className="px-4 sm:px-5 pb-5 pt-0 border-t border-brand-border/60 bg-brand-bg/20">
-          <p className="text-[11px] text-brand-text-muted pt-3 pb-3">{t.previewLisbonNote}</p>
+          <p className="text-[11px] text-brand-text-muted pt-3 pb-3">{t.previewLocalTimeNote}</p>
           {body}
         </div>
       )}

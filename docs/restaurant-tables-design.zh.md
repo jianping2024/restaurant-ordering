@@ -170,7 +170,7 @@
 | 开台 / 加单 `orders/append` | session 按 `table_id` 创建与查询；地理围栏逻辑不变 |
 | 厨房 / 服务员看板 | **聚合键改为 `table_id`**，展示 `display_name`；空桌列表来自活跃 `restaurant_tables` ∪ 有活跃 session 的桌 |
 | 转台 / 并台 RPC | 参数 `from_table_id` / `to_table_id`；更新 `orders`/`bill_splits`/`sessions` 的 `table_id`；并台时刷新相关 **display 快照**（可选：仅新单快照，并台迁移单写目标桌当时 display_name） |
-| 关台 | 服务员 / 老板后台均按 `table_id`；夜间 `closeAllOpenBillingSessions` 不受影响 |
+| 关台 | 服务员 / 老板后台均按 `table_id`；夜间 `closeOpenBillingSessions` 不受影响 |
 | 账单 / 分单 / 确认收款 | `bill_splits.table_id`；打印与 UI 用快照显示名 |
 | 并台后顾客 URL | `bill/page.tsx` 等在 merge 后 redirect 改为 `table_id=` 目标桌，不再改字符串桌号 |
 | 账单查单 | 有 `session_id` 时 **以 session 为准**，可去掉对 table 字符串的冗余 filter |

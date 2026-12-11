@@ -25,7 +25,7 @@ import {
   type MenuItemConsumptionGrain,
   type MenuItemConsumptionSort,
 } from '@/lib/analytics/menu-item-consumption-period';
-import { addCalendarDays, calendarDateInTimezone } from '@/lib/lisbon-calendar';
+import { addCalendarDays, calendarDateInTimezone } from '@/lib/zoned-time';
 import { isListPageSize, LIST_DEFAULT_PAGE_SIZE, type ListPageSize } from '@/lib/paginate-list';
 
 export {
@@ -126,7 +126,7 @@ function toRankedRows(map: Map<string, MenuItemAgg>): MenuItemConsumptionRankRow
     }));
 }
 
-/** Earliest Lisbon business day with restaurant daily stats (sole “有数据起” anchor). */
+/** Earliest restaurant-zone business day with restaurant daily stats (sole “有数据起” anchor). */
 export async function fetchEarliestRestaurantBusinessDate(
   admin: SupabaseClient,
   restaurantId: AuthorizedRestaurantId,
@@ -157,9 +157,10 @@ export async function getMenuItemConsumptionForPeriod(
   periodRaw: string | null,
   sort: MenuItemConsumptionSort,
   pageParams: MenuItemConsumptionPageParams,
+  timeZone: string,
   now: Date = new Date(),
 ): Promise<GetMenuItemConsumptionResult> {
-  const today = calendarDateInTimezone(now);
+  const today = calendarDateInTimezone(now, timeZone);
   const earliestResult = await fetchEarliestRestaurantBusinessDate(admin, restaurantId);
   if (!earliestResult.ok) {
     return { ok: false, code: earliestResult.code, message: earliestResult.message };
@@ -190,6 +191,7 @@ export async function getMenuItemConsumptionForPeriod(
       sealStart,
       historicalEnd,
       today,
+      timeZone,
     );
     if (!sealedEnsure.ok) {
       return { ok: false, code: sealedEnsure.code, message: sealedEnsure.message };
@@ -201,6 +203,7 @@ export async function getMenuItemConsumptionForPeriod(
       startDate,
       historicalEnd,
       today,
+      timeZone,
     );
     if (!consumptionEnsure.ok) {
       return {
@@ -227,7 +230,7 @@ export async function getMenuItemConsumptionForPeriod(
   }
 
   if (endDate >= today && startDate <= today) {
-    const todayLive = await computeRestaurantBusinessDayMetrics(admin, restaurantId, today);
+    const todayLive = await computeRestaurantBusinessDayMetrics(admin, restaurantId, today, timeZone);
     if (!todayLive.ok) {
       return { ok: false, code: todayLive.code, message: todayLive.message };
     }

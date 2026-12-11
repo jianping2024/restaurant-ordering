@@ -263,8 +263,8 @@ async function fetchOrderHistoryFeedPage(
   const includeTransfers = !query.sessionId;
   const { data, error } = await admin.rpc('order_history_feed_page', {
     p_restaurant_id: query.restaurantId,
-    p_closed_from: query.closedFrom ? orderHistoryDayStartIso(query.closedFrom) : null,
-    p_closed_to: query.closedTo ? orderHistoryDayEndIso(query.closedTo) : null,
+    p_closed_from: query.closedFrom ? orderHistoryDayStartIso(query.closedFrom, query.timeZone) : null,
+    p_closed_to: query.closedTo ? orderHistoryDayEndIso(query.closedTo, query.timeZone) : null,
     p_table_ids: query.tableIds.length > 0 ? query.tableIds : null,
     p_session_id: query.sessionId ?? null,
     p_include_transfers: includeTransfers,
@@ -456,7 +456,7 @@ export async function loadOrderHistoryEntries(
 }
 
 export function defaultOrderHistoryQuery(
-  restaurant: { id: string; owner_id: string; name: string },
+  restaurant: { id: string; owner_id: string; name: string; timezone: string },
   filters: Pick<OrderHistoryQuery, 'tableIds' | 'closedFrom' | 'closedTo' | 'sessionId'> = {
     tableIds: [],
   },
@@ -468,10 +468,11 @@ export function defaultOrderHistoryQuery(
         closedTo: filters.closedTo,
         sessionId: filters.sessionId,
       }
-    : resolveListFiltersOrDefault(filters);
+    : resolveListFiltersOrDefault(filters, restaurant.timezone);
 
   return {
     restaurantId: restaurant.id,
+    timeZone: restaurant.timezone,
     ownerId: restaurant.owner_id,
     restaurantName: restaurant.name,
     offset: 0,

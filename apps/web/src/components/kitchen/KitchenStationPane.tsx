@@ -73,6 +73,7 @@ type Props = {
   /** This station's board lines (`collectStationBoardLines`, computed once by the screen). */
   lines: KitchenBoardLine[];
   nowMs: number;
+  timeZone: string;
   /** Screen clock + ready-after: display-only cooking→ready (sole `effectiveItemStatus`). */
   readyAfterMinutes: number;
   lang: UILanguage;
@@ -160,6 +161,7 @@ function KitchenGroupHeader({
   countLabel,
   summary,
   nowMs,
+  timeZone,
   thumb,
   surface = 'workbench',
   t,
@@ -174,6 +176,7 @@ function KitchenGroupHeader({
   countLabel: string;
   summary: KitchenGroupSummary;
   nowMs: number;
+  timeZone: string;
   thumb?: ReactNode;
   surface?: 'workbench' | 'rail';
   t: Labels;
@@ -182,7 +185,7 @@ function KitchenGroupHeader({
 }) {
   const isRail = surface === 'rail';
   const hot = !isRail && isKitchenWaitHot(summary.longestWaitMin);
-  const railPreppedTime = isRail ? formatKitchenPrepTime(summary.latestPreppedAtMs, nowMs) : null;
+  const railPreppedTime = isRail ? formatKitchenPrepTime(summary.latestPreppedAtMs, nowMs, timeZone) : null;
   const sticky =
     isRail
       ? 'sticky top-11 z-[1] border-b border-slate-400/55'
@@ -362,6 +365,7 @@ function KitchenBoardLineRow({
   checked,
   layout,
   nowMs,
+  timeZone,
   readyAfterMinutes,
   t,
   prepBusy,
@@ -378,6 +382,7 @@ function KitchenBoardLineRow({
   checked: boolean;
   layout: LineLayout;
   nowMs: number;
+  timeZone: string;
   readyAfterMinutes: number;
   t: Labels;
   prepBusy: boolean;
@@ -393,7 +398,7 @@ function KitchenBoardLineRow({
 }) {
   const note = lineNoteKey(line.item);
   const isReadyLayout = layout === 'ready';
-  const prepTimeLabel = isReadyLayout ? formatKitchenPrepTime(line.preppedAtMs, nowMs) : null;
+  const prepTimeLabel = isReadyLayout ? formatKitchenPrepTime(line.preppedAtMs, nowMs, timeZone) : null;
   const waitMin = isReadyLayout ? 0 : lineWaitMinutes(line.orderedAtMs, nowMs);
   const displayStatus = effectiveItemStatus({
     item: line.item,
@@ -536,6 +541,7 @@ export function KitchenStationPane({
   stationName,
   lines: allLines,
   nowMs,
+  timeZone,
   readyAfterMinutes,
   lang,
   menuCatalogById,
@@ -702,6 +708,7 @@ export function KitchenStationPane({
         checked={selected.has(line.key)}
         layout={layout}
         nowMs={nowMs}
+        timeZone={timeZone}
         readyAfterMinutes={readyAfterMinutes}
         t={t}
         prepBusy={prepLocked}
@@ -769,6 +776,7 @@ export function KitchenStationPane({
                       countLabel={t.dishCount.replace('{n}', String(summary.dishCount))}
                       summary={summary}
                       nowMs={nowMs}
+                      timeZone={timeZone}
                       surface="rail"
                       t={t}
                       onToggleOpen={() => toggleReadyTableExpanded(group.tableId)}
@@ -820,6 +828,7 @@ export function KitchenStationPane({
                           countLabel={t.dishCount.replace('{n}', String(summary.dishCount))}
                           summary={summary}
                           nowMs={nowMs}
+                          timeZone={timeZone}
                           t={t}
                           onToggleOpen={() => toggleTableCollapsed(group.tableId)}
                           onToggleSelect={() => toggleGroupSelect(group.lines)}
@@ -845,6 +854,7 @@ export function KitchenStationPane({
                           countLabel={t.tableCount.replace('{n}', String(summary.tableCount))}
                           summary={summary}
                           nowMs={nowMs}
+                          timeZone={timeZone}
                           thumb={
                             <KitchenDishThumbButton
                               imageUrl={thumb.imageUrl}

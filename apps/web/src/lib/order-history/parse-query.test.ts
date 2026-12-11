@@ -9,8 +9,7 @@ import {
 describe('parseOrderHistorySearchParams sessionId', () => {
   it('parses and serializes sessionId for single-entry fetch', () => {
     const parsed = parseOrderHistorySearchParams(
-      new URLSearchParams({ sessionId: 'sess-9', limit: '1' }),
-    );
+      new URLSearchParams({ sessionId: 'sess-9', limit: '1' }), 'Europe/Lisbon',);
     assert.equal(parsed.filters.sessionId, 'sess-9');
     assert.equal(parsed.limit, 1);
     const serialized = orderHistoryFiltersToSearchParams(0, 1, {
@@ -23,8 +22,8 @@ describe('parseOrderHistorySearchParams sessionId', () => {
 
 describe('parseOrderHistorySearchParams date window', () => {
   it('forces today when dates omitted', () => {
-    const expected = defaultOrderHistoryClosedRange();
-    const parsed = parseOrderHistorySearchParams(new URLSearchParams());
+    const expected = defaultOrderHistoryClosedRange('Europe/Lisbon');
+    const parsed = parseOrderHistorySearchParams(new URLSearchParams(), 'Europe/Lisbon');
     assert.deepEqual(
       { closedFrom: parsed.filters.closedFrom, closedTo: parsed.filters.closedTo },
       expected,
@@ -32,13 +31,12 @@ describe('parseOrderHistorySearchParams date window', () => {
   });
 
   it('forces today even when client sends a multi-day range', () => {
-    const expected = defaultOrderHistoryClosedRange();
+    const expected = defaultOrderHistoryClosedRange('Europe/Lisbon');
     const parsed = parseOrderHistorySearchParams(
       new URLSearchParams({
         closedFrom: '2026-07-01',
         closedTo: '2026-08-01',
-      }),
-    );
+      }), 'Europe/Lisbon',);
     assert.deepEqual(
       { closedFrom: parsed.filters.closedFrom, closedTo: parsed.filters.closedTo },
       expected,
@@ -51,8 +49,7 @@ describe('parseOrderHistorySearchParams date window', () => {
         closedFrom: '2026-08-01',
         closedTo: '2026-08-07',
         limit: '20',
-      }),
-    );
+      }), 'Europe/Lisbon',);
     assert.equal(parsed.limit, 20);
   });
 });

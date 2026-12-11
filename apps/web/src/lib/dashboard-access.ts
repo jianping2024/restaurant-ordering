@@ -5,6 +5,7 @@ import type { AuthorizedRestaurantPrincipal } from '@/lib/permissions/restaurant
 import { loadPrincipalForRestaurant } from '@/lib/permissions/restaurant-access';
 import { loadAuthUserWithAdmin } from '@/lib/staff-access';
 import type { Restaurant } from '@/types';
+import type { RestaurantTimeZone } from '@/lib/zoned-time';
 import { reconcileRestaurantLicense } from '@/lib/license-materialize';
 
 import {
@@ -30,6 +31,7 @@ export type StaffDashboardRestaurant = Pick<
   | 'name'
   | 'slug'
   | 'logo_url'
+  | 'timezone'
   | 'feature_flags'
   | 'buffet_service_mode'
   | 'suspended_at'
@@ -56,14 +58,14 @@ export type DashboardAccessResult =
   | { mode: 'access_error'; message: string };
 
 export type DashboardOperationalContext =
-  | { admin: SupabaseClient; restaurantId: AuthorizedRestaurantId }
+  | { admin: SupabaseClient; restaurantId: AuthorizedRestaurantId; timeZone: RestaurantTimeZone }
   | { error: string; status: number };
 
 const OWNER_RESTAURANT_SELECT =
-  'id, name, slug, owner_id, logo_url, address, phone, geo_latitude, geo_longitude, order_radius_meters, plan, pro_valid_until, print_locale, country_code, feature_flags, buffet_service_mode, print_agent_config, suspended_at, suspension_reason, license_valid_until, created_at';
+  'id, name, slug, owner_id, logo_url, address, phone, geo_latitude, geo_longitude, order_radius_meters, plan, pro_valid_until, print_locale, country_code, timezone, feature_flags, buffet_service_mode, print_agent_config, suspended_at, suspension_reason, license_valid_until, created_at';
 
 const STAFF_DASHBOARD_RESTAURANT_SELECT =
-  'id, name, slug, logo_url, feature_flags, buffet_service_mode, print_agent_config, suspended_at, suspension_reason, license_valid_until, plan, pro_valid_until';
+  'id, name, slug, logo_url, timezone, feature_flags, buffet_service_mode, print_agent_config, suspended_at, suspension_reason, license_valid_until, plan, pro_valid_until';
 
 async function loadStaffRestaurant(
   admin: ReturnType<typeof createAdminClient>,

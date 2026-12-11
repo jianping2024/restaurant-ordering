@@ -5,12 +5,12 @@
 
 import {
   normalizeRestaurantBusinessHours,
-  restaurantLocalNowParts,
   restaurantTodayWindows,
   type RestaurantBusinessHours,
   type RestaurantHoursWindow,
   type RestaurantWeekdayKey,
 } from '@/lib/restaurant-business-hours';
+import { zonedWeekdayMinutes } from '@/lib/zoned-time';
 
 export const GUEST_ORDER_STOP_AFTER_CLOSE_MINUTES_DEFAULT = 60;
 export const GUEST_ORDER_STOP_AFTER_CLOSE_MINUTES_MIN = 0;
@@ -220,9 +220,10 @@ function weekdayYesterday(weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7): RestaurantWeekday
 
 export function formatGuestOrderHoursLabel(
   hours: RestaurantBusinessHours,
+  timeZone: string,
   now: Date = new Date(),
 ): string {
-  const windows = restaurantTodayWindows(hours, now);
+  const windows = restaurantTodayWindows(hours, timeZone, now);
   if (!windows.length) return '';
   return windows.map((w) => `${w.open}–${w.close}`).join(' · ');
 }
@@ -235,6 +236,8 @@ export function resolveGuestOrderStop(params: {
   enabled: boolean;
   config: GuestOrderStopConfig | unknown;
   businessHours: RestaurantBusinessHours | unknown;
+  /** `restaurants.timezone` — the business hours' wall clock. */
+  timeZone: string;
   now?: Date;
 }): GuestOrderStopDecision {
   if (!params.enabled) return { blocked: false };
@@ -242,9 +245,9 @@ export function resolveGuestOrderStop(params: {
   const config = normalizeGuestOrderStopConfig(params.config);
   const hours = normalizeRestaurantBusinessHours(params.businessHours);
   const now = params.now ?? new Date();
-  const { weekday, minutes } = restaurantLocalNowParts(now, hours.timezone);
+  const { weekday, minutes } = zonedWeekdayMinutes(now, params.timeZone);
   const grace = config.afterCloseMinutes;
-  const hoursLabel = formatGuestOrderHoursLabel(hours, now);
+  const hoursLabel = formatGuestOrderHoursLabel(hours, params.timeZone, now);
 
   const dayKeys: RestaurantWeekdayKey[] = [
     String(weekday) as RestaurantWeekdayKey,

@@ -41,7 +41,7 @@ describe('listAbnormalOperations', () => {
       now: new Date('2026-07-26T12:00:00.000Z'),
       page: 1,
       pageSize: 20,
-    });
+    }, 'Europe/Lisbon');
 
     assert.equal(result.ok, true);
     if (!result.ok) return;
@@ -62,7 +62,7 @@ describe('listAbnormalOperations', () => {
       startDate: '2026-07-26',
       endDate: '2026-07-26',
       now: new Date('2026-07-26T12:00:00.000Z'),
-    });
+    }, 'Europe/Lisbon');
     assert.equal(result.ok, false);
     if (result.ok) return;
     assert.equal(result.code, 'query_failed');

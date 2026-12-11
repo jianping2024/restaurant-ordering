@@ -6,7 +6,7 @@ import type { RestaurantTableRow } from '@/lib/restaurant-tables';
 export type OrderHistoryDashboardContext =
   | {
       admin: SupabaseClient;
-      restaurant: { id: string; name: string; slug: string; owner_id: string };
+      restaurant: { id: string; name: string; slug: string; owner_id: string; timezone: string };
       tables: RestaurantTableRow[];
     }
   | { error: string; status: number };
@@ -34,7 +34,7 @@ export async function loadOrderHistoryDashboardContext(
 
   return {
     admin: ctx.admin,
-    restaurant: restaurant as { id: string; name: string; slug: string; owner_id: string },
+    restaurant: { ...(restaurant as { id: string; name: string; slug: string; owner_id: string }), timezone: ctx.timeZone },
     tables: tablesResult.tables,
   };
 }

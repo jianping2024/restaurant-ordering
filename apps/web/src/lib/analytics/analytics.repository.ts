@@ -135,7 +135,7 @@ export async function fetchClosedSessionsInWindow(
 }
 
 /**
- * Lisbon business dates that have at least one closed session opened in the UTC window.
+ * Restaurant-zone business dates that have at least one closed session opened in the UTC window.
  * Hard rule: seal loops must iterate these dates only — never empty calendar days.
  * Business day = opened_at (sole {@link sessionRevenueDateKey}).
  */
@@ -144,6 +144,7 @@ export async function fetchDistinctClosedBusinessDates(
   restaurantId: string,
   startUtc: string,
   endExclusiveUtc: string,
+  timeZone: string,
 ): Promise<{ ok: true; dates: string[] } | AnalyticsQueryError> {
   const result = await paginateClosedSessionsInWindow<{ opened_at: string | null }>(
     admin,
@@ -157,7 +158,7 @@ export async function fetchDistinctClosedBusinessDates(
   const dates = new Set<string>();
   for (const row of result.rows) {
     if (!row.opened_at) continue;
-    dates.add(sessionRevenueDateKey({ opened_at: row.opened_at }));
+    dates.add(sessionRevenueDateKey({ opened_at: row.opened_at }, timeZone));
   }
   return { ok: true, dates: Array.from(dates).sort() };
 }

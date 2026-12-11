@@ -1,3 +1,4 @@
+import type { RestaurantTimeZone } from '@/lib/zoned-time';
 import type { IndividualTicketInfo } from '@/lib/individual-checkout';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SessionCollectedPayment } from '@/lib/checkout-session-payments';
@@ -36,6 +37,7 @@ export type CustomerRestaurantRow = {
   feature_flags?: Record<string, boolean> | null;
   order_cooldown_seconds?: number | null;
   buffet_service_mode?: string | null;
+  timezone: RestaurantTimeZone;
   business_hours?: unknown;
   guest_order_stop?: unknown;
   storefront_intro?: unknown;

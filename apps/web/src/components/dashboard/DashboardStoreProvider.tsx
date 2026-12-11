@@ -6,10 +6,13 @@ import {
   restaurantApiPath,
   type DashboardPagePath,
 } from '@/lib/dashboard-store-routes';
+import type { RestaurantTimeZone } from '@/lib/zoned-time';
 
 export type DashboardStore = {
   restaurantId: string;
   slug: string;
+  /** Sole restaurant wall-clock zone for every on-screen date/time. */
+  timeZone: RestaurantTimeZone;
   /** Store page href (`/dashboard/r/{slug}{page}`). */
   href: (page?: DashboardPagePath) => string;
   /** Store API URL (`/api/restaurants/{slug}{path}`). */
@@ -22,20 +25,23 @@ const DashboardStoreContext = createContext<DashboardStore | null>(null);
 export function DashboardStoreProvider({
   restaurantId,
   slug,
+  timeZone,
   children,
 }: {
   restaurantId: string;
   slug: string;
+  timeZone: RestaurantTimeZone;
   children: ReactNode;
 }) {
   const value = useMemo<DashboardStore>(
     () => ({
       restaurantId,
       slug,
+      timeZone,
       href: (page = '') => dashboardStoreHref(slug, page),
       api: (path) => restaurantApiPath(slug, path),
     }),
-    [restaurantId, slug],
+    [restaurantId, slug, timeZone],
   );
   return <DashboardStoreContext.Provider value={value}>{children}</DashboardStoreContext.Provider>;
 }

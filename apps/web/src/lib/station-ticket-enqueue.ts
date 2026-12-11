@@ -123,6 +123,8 @@ export type RestaurantEnqueueRow = {
   id: string;
   name?: string | null;
   print_locale: string | null;
+  /** `restaurants.timezone` — ticket order/print times. */
+  timezone: string;
   /** When set (e.g. auto route), skips a redundant restaurants lookup. */
   print_agent_config?: unknown;
 };
@@ -433,7 +435,7 @@ export async function enqueueStationTicketsForOrder(params: {
     batchId,
     (order.created_at as string) || new Date().toISOString(),
   );
-  const orderTime = formatStationTicketOrderTime(orderTimeIso);
+  const orderTime = formatStationTicketOrderTime(orderTimeIso, restaurant.timezone);
 
   const { data: stations, error: sErr } = await admin
     .from('print_stations')

@@ -9,6 +9,7 @@ import {
   type GuestOrderStopConfig,
   type GuestOrderStopDecision,
 } from '@/lib/guest-order-stop';
+import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 
 export type GuestOrderStopBlockPayload = {
   error: 'guest_order_stopped';
@@ -27,7 +28,7 @@ export async function evaluateGuestOrderStopForRestaurant(
 ): Promise<GuestOrderStopDecision & { config: GuestOrderStopConfig }> {
   const { data } = await admin
     .from('restaurants')
-    .select('feature_flags, business_hours, guest_order_stop')
+    .select('feature_flags, business_hours, guest_order_stop, timezone')
     .eq('id', restaurantId)
     .maybeSingle();
 
@@ -37,6 +38,7 @@ export async function evaluateGuestOrderStopForRestaurant(
     enabled,
     config,
     businessHours: data?.business_hours,
+    timeZone: parseRestaurantTimeZone(data?.timezone),
     now,
   });
   return { ...decision, config };

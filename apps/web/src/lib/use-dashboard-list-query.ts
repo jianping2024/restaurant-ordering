@@ -25,7 +25,7 @@ export type DashboardListFetchResult<TData> =
 export type DashboardListQueryCacheOptions<TFilters> = {
   scope: DashboardListCacheScope;
   restaurantId: string;
-  /** Lisbon calendar today (YYYY-MM-DD). */
+  /** Restaurant-zone calendar today (YYYY-MM-DD). */
   today: string;
   /** Range end date from filters for closed-window detection. */
   rangeEndDate: (filters: TFilters) => string;

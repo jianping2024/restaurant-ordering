@@ -527,7 +527,7 @@ function validateMenuItemInput(
     (input.takeaway_role === 'sellable' || input.takeaway_role === 'takeaway_only') &&
     (input.takeaway_price == null ||
       !Number.isFinite(input.takeaway_price) ||
-      input.takeaway_price <= 0)
+      input.takeaway_price < 0)
   ) {
     return { error: 'invalid_takeaway_price', status: 400 };
   }

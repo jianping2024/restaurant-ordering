@@ -154,7 +154,7 @@ function menuItemBuffetConfiguredPrice(
 /**
  * Sole unit price for one dish on a table (catalog display, cart, append writes, sushi
  * free/paid split):
- * - takeaway: takeaway price when the dish sells takeaway with a price > 0, else original;
+ * - takeaway: takeaway price when the dish sells takeaway with a price >= 0, else original;
  *   buffet config is never read;
  * - dine-in: the current buffet's configured price for this dish when set, else original.
  */
@@ -163,9 +163,9 @@ export function menuItemUnitPriceForChannel(
 ): number {
   const { item, channel, buffetId, buffetPrices } = params;
   if (channel === 'takeaway') {
-    if (isTakeawayMenuItem(item)) {
+    if (isTakeawayMenuItem(item) && item.takeaway_price != null && item.takeaway_price !== '') {
       const p = Number(item.takeaway_price);
-      if (Number.isFinite(p) && p > 0) return p;
+      if (Number.isFinite(p) && p >= 0) return p;
     }
     return Number(item.price) || 0;
   }

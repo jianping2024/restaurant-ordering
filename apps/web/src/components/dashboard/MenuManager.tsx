@@ -822,9 +822,9 @@ export function MenuManager({
     if (
       takeawayOrderingEnabled &&
       takeawayRoleNeedsTakeawayPrice(salesRole) &&
-      (!itemForm.takeaway_price ||
+      (!itemForm.takeaway_price.trim() ||
         Number.isNaN(Number(itemForm.takeaway_price)) ||
-        Number(itemForm.takeaway_price) <= 0)
+        Number(itemForm.takeaway_price) < 0)
     ) {
       return setItemError(t.validTakeawayPrice);
     }

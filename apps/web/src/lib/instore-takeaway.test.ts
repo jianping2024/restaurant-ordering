@@ -137,11 +137,33 @@ describe('menu filter + price', () => {
     );
   });
 
-  it('takeaway uses takeaway_price for sellable and takeaway_only', () => {
+  it('takeaway uses takeaway_price for sellable and takeaway_only (including 0)', () => {
     assert.equal(price(sell, 'takeaway'), 11);
     assert.equal(price(sell, 'dine_in'), 12);
     assert.equal(price(only, 'takeaway'), 8);
     assert.equal(price(only, 'dine_in'), 9);
+    const freeTakeawaySell = {
+      id: 'free-tk-sell',
+      takeaway_role: 'sellable' as const,
+      price: 5,
+      takeaway_price: 0,
+    };
+    const freeTakeawayOnly = {
+      id: 'free-tk-only',
+      takeaway_role: 'takeaway_only' as const,
+      price: 5,
+      takeaway_price: 0,
+    };
+    const nullTakeaway = {
+      id: 'null-tk',
+      takeaway_role: 'sellable' as const,
+      price: 5,
+      takeaway_price: null,
+    };
+    assert.equal(price(freeTakeawaySell, 'takeaway'), 0);
+    assert.equal(price(freeTakeawaySell, 'dine_in'), 5);
+    assert.equal(price(freeTakeawayOnly, 'takeaway'), 0);
+    assert.equal(price(nullTakeaway, 'takeaway'), 5);
   });
 
   it('takeaway never reads buffet config', () => {

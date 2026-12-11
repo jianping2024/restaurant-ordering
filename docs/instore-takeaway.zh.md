@@ -214,7 +214,7 @@
 |----|------|------|
 | `restaurants.feature_flags` | `takeaway_ordering` | 总开关 |
 | `restaurant_table_groups` | `is_takeaway boolean NOT NULL DEFAULT false` + 部分唯一索引 `(restaurant_id) WHERE is_takeaway` | 外卖组 |
-| `menu_items` | `takeaway_role text NOT NULL DEFAULT 'none'`（`none` \| `sellable` \| `takeaway_only` \| `packaging`）+ `takeaway_price numeric NULL`；check：`sellable`/`takeaway_only` ⇒ `takeaway_price > 0` | 一个枚举列表达渠道组合与耗材；结构上不会出现「渠道菜且耗材」；不改 `menu_categories` |
+| `menu_items` | `takeaway_role text NOT NULL DEFAULT 'none'`（`none` \| `sellable` \| `takeaway_only` \| `packaging`）+ `takeaway_price numeric NULL`；check：`sellable`/`takeaway_only` ⇒ `takeaway_price >= 0` | 一个枚举列表达渠道组合与耗材；结构上不会出现「渠道菜且耗材」；不改 `menu_categories` |
 | `table_sessions` | 开台渠道字段（名称实施时定，如 `ordering_channel`：`dine_in` \| `takeaway`，NOT NULL DEFAULT `dine_in`） | 开台时写入；有会话时菜单、价格、出单、重打、营收**只认此字段**；转台/并台仅同渠道，故不变 |
 | `analytics_daily_restaurant_stats` 等日统计 | 增加渠道维度（加列或扩主键，实施时定）；历史行补为堂食 | 营收拆分（§9）；现主键为 `(restaurant_id, business_date)` |
 

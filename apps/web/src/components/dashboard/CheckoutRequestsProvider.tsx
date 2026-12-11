@@ -204,10 +204,22 @@ export function CheckoutRequestsProvider({
         }
         return next;
       });
-      if (sessionId && outcome.collection) {
-        setCollectedPaymentsBySession((prev) =>
-          appendCollectedPaymentToSessionMap(prev, sessionId, outcome.collection!),
-        );
+      if (sessionId) {
+        const toAppend =
+          outcome.collections && outcome.collections.length > 0
+            ? outcome.collections
+            : outcome.collection
+              ? [outcome.collection]
+              : [];
+        if (toAppend.length > 0) {
+          setCollectedPaymentsBySession((prev) => {
+            let next = prev;
+            for (const item of toAppend) {
+              next = appendCollectedPaymentToSessionMap(next, sessionId, item);
+            }
+            return next;
+          });
+        }
       }
     },
     [setPrintAsk],

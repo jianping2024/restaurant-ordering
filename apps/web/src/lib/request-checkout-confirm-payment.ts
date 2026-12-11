@@ -75,3 +75,73 @@ export async function requestCheckoutConfirmPayment(params: {
     return { ok: false, error: 'network_error' };
   }
 }
+
+export async function requestCheckoutConfirmRemainingPayments(params: {
+  slug: string;
+  billSplitId: string;
+  paymentMethod: 'CASH' | 'MULTIBANCO';
+  collectedAmount: number;
+  clientRequestId: string;
+}): Promise<
+  | {
+      ok: true;
+      all_paid: boolean;
+      result: SplitResult[];
+      final_amount: number;
+      collected_total: number;
+      collected_count: number;
+      collected_party_ids: string[];
+      collection: SessionCollectedPayment | null;
+      collections: SessionCollectedPayment[];
+    }
+  | { ok: false; error: string }
+> {
+  const { slug, billSplitId, paymentMethod, collectedAmount, clientRequestId } = params;
+  try {
+    const res = await fetch(
+      `/api/restaurants/${encodeURIComponent(slug)}/checkout/confirm-payment`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bill_split_id: billSplitId,
+          collect_remaining: true,
+          client_request_id: clientRequestId,
+          payment_method: paymentMethod,
+          collected_amount: collectedAmount,
+        }),
+      },
+    );
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+      all_paid?: boolean;
+      result?: SplitResult[];
+      final_amount?: number;
+      collected_total?: number;
+      collected_count?: number;
+      collected_party_ids?: string[];
+      collection?: SessionCollectedPayment | null;
+      collections?: SessionCollectedPayment[];
+    };
+    if (!res.ok) {
+      return { ok: false, error: data.error || 'confirm_failed' };
+    }
+    return {
+      ok: true,
+      all_paid: !!data.all_paid,
+      result: (data.result || []) as SplitResult[],
+      final_amount: Number(data.final_amount) || 0,
+      collected_total: Number(data.collected_total) || 0,
+      collected_count: Number(data.collected_count) || 0,
+      collected_party_ids: Array.isArray(data.collected_party_ids)
+        ? data.collected_party_ids
+        : [],
+      collection: data.collection ?? null,
+      collections: Array.isArray(data.collections) ? data.collections : [],
+    };
+  } catch {
+    return { ok: false, error: 'network_error' };
+  }
+}

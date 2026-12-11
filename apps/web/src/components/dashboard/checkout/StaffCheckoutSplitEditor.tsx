@@ -115,6 +115,11 @@ type Props = {
     preDiscountAmount?: number,
     wholeTable?: boolean,
   ) => void;
+  onCollectRemainingEven?: (payload: {
+    amount: number;
+    preDiscountAmount: number;
+    hasPriorCollected: boolean;
+  }) => void;
   onSplitPersisted: (row: BillSplit) => void;
   /**
    * Even: full split persist before collect.
@@ -164,6 +169,7 @@ export function StaffCheckoutSplitEditor({
   ticketUnlock,
   supplyCharge,
   onCollectPerson,
+  onCollectRemainingEven,
   onSplitPersisted,
   onRegisterPersist,
   onRegisterCollectTicket,
@@ -690,6 +696,49 @@ export function StaffCheckoutSplitEditor({
     [checkoutT.cashShort, onCollectPerson, splitDraft.splitMode],
   );
 
+  const evenBatchAction = useMemo(() => {
+    if (splitDraft.splitMode !== 'even' || !onCollectRemainingEven) return undefined;
+    let remainingAmount = 0;
+    let remainingPreDiscount = 0;
+    let pendingCount = 0;
+    let hasPriorCollected = collectedPayments.some((p) => p.amount > 0);
+    splitDraft.splitDisplayRows.forEach((settlementRow, idx) => {
+      if (isSplitSettlementPending(settlementRow)) {
+        pendingCount += 1;
+        remainingAmount += splitSettlementCollectAmount(settlementRow);
+        remainingPreDiscount += splitDraft.results[idx]?.amount ?? 0;
+      } else {
+        hasPriorCollected = true;
+      }
+    });
+    const roundedRemaining = Math.round(remainingAmount * 100) / 100;
+    const roundedPre = Math.round(remainingPreDiscount * 100) / 100;
+    if (pendingCount === 0 || roundedRemaining <= 0) return undefined;
+    const template = hasPriorCollected
+      ? checkoutT.collectRemainingEven
+      : checkoutT.collectAllEven;
+    return {
+      label: template.replace('{amount}', roundedRemaining.toFixed(2)),
+      busy: submitting || detailLocked,
+      onCollectRemaining: () =>
+        onCollectRemainingEven({
+          amount: roundedRemaining,
+          preDiscountAmount: roundedPre,
+          hasPriorCollected,
+        }),
+    };
+  }, [
+    checkoutT.collectAllEven,
+    checkoutT.collectRemainingEven,
+    collectedPayments,
+    detailLocked,
+    onCollectRemainingEven,
+    splitDraft.results,
+    splitDraft.splitDisplayRows,
+    splitDraft.splitMode,
+    submitting,
+  ]);
+
   return (
     <div className="mb-3 space-y-3">
       <SettlementBar
@@ -787,6 +836,7 @@ export function StaffCheckoutSplitEditor({
                 },
               }
         }
+        staffBatchAction={evenBatchAction}
         rowDetail={
           splitDraft.splitMode === 'by_item'
             ? {

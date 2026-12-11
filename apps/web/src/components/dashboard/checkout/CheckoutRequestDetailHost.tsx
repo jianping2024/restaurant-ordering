@@ -54,7 +54,10 @@ import { coerceCartPrice } from '@/lib/cart-totals';
 import { useCheckoutBillDiscount } from '@/lib/checkout-discount/use-checkout-bill-discount';
 import { shouldPromptCheckoutZeroHeadcount } from '@/lib/checkout-zero-headcount-prompt';
 import { requestCheckoutApplyDiscount } from '@/lib/request-checkout-apply-discount';
-import { requestCheckoutConfirmPayment } from '@/lib/request-checkout-confirm-payment';
+import {
+  requestCheckoutConfirmPayment,
+  requestCheckoutConfirmRemainingPayments,
+} from '@/lib/request-checkout-confirm-payment';
 import { collectAttemptFingerprint, createCollectAttemptIds } from '@/lib/collect-attempt-ids';
 import { writePendingCheckoutPrintAsk } from '@/lib/checkout-print-ask-store';
 import { distinctMenuItemIdsFromOrders, menuItemCodeLookupFromRows } from '@/lib/menu-item-code';
@@ -119,15 +122,25 @@ export function CheckoutRequestDetailHost({
   const canPrintFiscalInvoice =
     billSyncToFiscal && mayFiscalBillQueue(capabilities);
   const [collectAttempts] = useState(() => createCollectAttemptIds());
-  const [collectPending, setCollectPending] = useState<{
-    rowIndex: number;
-    amount: number;
-    wholeTable: boolean;
-    personName?: string;
-    partyId?: string;
-    /** Ticket pre-discount obligation for collect modal discount line. */
-    preDiscountAmount?: number;
-  } | null>(null);
+  const [collectPending, setCollectPending] = useState<
+    | {
+        kind: 'person';
+        rowIndex: number;
+        amount: number;
+        wholeTable: boolean;
+        personName?: string;
+        partyId?: string;
+        /** Ticket pre-discount obligation for collect modal discount line. */
+        preDiscountAmount?: number;
+      }
+    | {
+        kind: 'even_remaining';
+        amount: number;
+        preDiscountAmount?: number;
+        hasPriorCollected: boolean;
+      }
+    | null
+  >(null);
   const router = useRouter();
   const exitToTableDetail = useCallback(() => {
     router.push(waiterTableHref(restaurantSlug, request.table_id));
@@ -955,6 +968,110 @@ export function CheckoutRequestDetailHost({
     }
   };
 
+  const confirmCollectedRemainingEven = async (
+    row: BillSplit,
+    pending: {
+      amount: number;
+      preDiscountAmount?: number;
+      hasPriorCollected: boolean;
+    },
+    input: CollectPaymentConfirmInput,
+  ) => {
+    if (!restaurantSlug) {
+      showToast('操作失败，请重试', 'error');
+      return;
+    }
+    if (input.paymentMethod !== 'CASH' && input.paymentMethod !== 'MULTIBANCO') {
+      showToast('操作失败，请重试', 'error');
+      return;
+    }
+    const batchKey = `${row.id}:even_remaining`;
+    if (processingKeys.has(batchKey)) return;
+    setProcessingKeys((prev) => new Set(prev).add(batchKey));
+    try {
+      if (persistBeforePay.current) {
+        const persisted = await persistBeforePay.current();
+        if (!persisted) return;
+      }
+      const billSplitId = persistedBillSplitId.current ?? row.id;
+      const attemptFingerprint = collectAttemptFingerprint({
+        billSplitId,
+        partyId: 'even_remaining',
+        amount: pending.amount,
+        paymentMethod: input.paymentMethod,
+      });
+      const outcome = await requestCheckoutConfirmRemainingPayments({
+        slug: restaurantSlug,
+        billSplitId,
+        paymentMethod: input.paymentMethod,
+        collectedAmount: pending.amount,
+        clientRequestId: collectAttempts.idFor(attemptFingerprint),
+      });
+      if (outcome.ok) collectAttempts.settle(attemptFingerprint);
+      if (!outcome.ok || !outcome.collection) {
+        showToast(
+          outcome.ok
+            ? '操作失败，请重试'
+            : messageForCheckoutErrorOverrides(
+                outcome.error,
+                { already_paid: t.paid },
+                '操作失败，请重试',
+              ),
+          'error',
+        );
+        return;
+      }
+      const printAsk = {
+        billSplitId,
+        sessionId: row.session_id ?? '',
+        tableId: row.table_id,
+        discountRate: row.discount_rate ?? 0,
+        fiscal: printFiscalInvoiceAvailable,
+        wholeTable: !pending.hasPriorCollected,
+        allPaid: outcome.all_paid,
+        personName: '',
+        batchPartyIds: pending.hasPriorCollected ? outcome.collected_party_ids : undefined,
+        obligation: outcome.collected_total,
+        paymentMethod: input.paymentMethod,
+        payment_lines: input.payment_lines,
+        customerNif: input.customerNif,
+        customerName: input.customerName,
+        cashTendered: input.cashTendered,
+        collection: outcome.collection,
+        autoIssueFiscal: shouldAutoIssueFiscalAfterCollect({
+          fiscal: printFiscalInvoiceAvailable,
+          paymentMethod: input.paymentMethod,
+          customerNif: input.customerNif,
+        }),
+      };
+      writePendingCheckoutPrintAsk(printAsk);
+      setCollectPending(null);
+      setPrintAsk(printAsk);
+      applyConfirmPaymentOutcome({
+        billSplitId,
+        sessionId: row.session_id,
+        outcome: {
+          all_paid: outcome.all_paid,
+          result: outcome.result,
+          final_amount: outcome.final_amount,
+          collection: outcome.collection,
+          collections: outcome.collections,
+        },
+        printAsk,
+        heldRow: row,
+      });
+      syncBoardAfterMutation(row.table_id);
+    } catch {
+      showToast('操作失败，请重试', 'error');
+    } finally {
+      setProcessingKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(batchKey);
+        return next;
+      });
+    }
+  };
+
   const resumeConfirmMessage = useMemo(() => {
     const variant = resumeOrderingConfirmVariant(request, collectedPayments);
     if (variant === 'preserve_by_item') return t.resumeOrderingConfirmPreserveByItem;
@@ -1027,12 +1144,21 @@ export function CheckoutRequestDetailHost({
         ticketUnlock={ticketUnlock}
         onCollectPerson={(index, amount, personName, partyId, preDiscountAmount, wholeTable) => {
           setCollectPending({
+            kind: 'person',
             rowIndex: index,
             amount,
             wholeTable: wholeTable ?? isWholeTableSplit(request),
             personName,
             partyId,
             preDiscountAmount,
+          });
+        }}
+        onCollectRemainingEven={({ amount, preDiscountAmount, hasPriorCollected }) => {
+          setCollectPending({
+            kind: 'even_remaining',
+            amount,
+            preDiscountAmount,
+            hasPriorCollected,
           });
         }}
         onSplitPersisted={(row) => {
@@ -1178,12 +1304,21 @@ export function CheckoutRequestDetailHost({
         open={collectPending != null}
         busy={
           collectPending != null &&
-          processingKeys.has(checkoutPersonKey(request.id, collectPending.rowIndex))
+          processingKeys.has(
+            collectPending.kind === 'even_remaining'
+              ? `${request.id}:even_remaining`
+              : checkoutPersonKey(request.id, collectPending.rowIndex),
+          )
         }
+        allowMixed={collectPending?.kind !== 'even_remaining'}
         amount={collectPending?.amount ?? 0}
         preDiscountAmount={collectPending?.preDiscountAmount}
         discountRate={discountRate}
-        initialCustomerName={collectPaymentInitialCustomerName(collectPending?.personName)}
+        initialCustomerName={
+          collectPending?.kind === 'person'
+            ? collectPaymentInitialCustomerName(collectPending.personName)
+            : ''
+        }
         labels={{
           title: t.collectPaymentTitle,
           amount: t.collectPaymentAmount,
@@ -1214,7 +1349,11 @@ export function CheckoutRequestDetailHost({
         onClose={() => {
           if (
             collectPending != null &&
-            processingKeys.has(checkoutPersonKey(request.id, collectPending.rowIndex))
+            processingKeys.has(
+              collectPending.kind === 'even_remaining'
+                ? `${request.id}:even_remaining`
+                : checkoutPersonKey(request.id, collectPending.rowIndex),
+            )
           ) {
             return;
           }
@@ -1222,6 +1361,10 @@ export function CheckoutRequestDetailHost({
         }}
         onConfirm={(input) => {
           if (!collectPending) return;
+          if (collectPending.kind === 'even_remaining') {
+            void confirmCollectedRemainingEven(request, collectPending, input);
+            return;
+          }
           void confirmCollectedPerson(request, collectPending, input);
         }}
       />

@@ -7,7 +7,7 @@ import {
   CheckoutPrintChoiceDialog,
   type CheckoutPrintAsk,
 } from '@/components/dashboard/checkout/CheckoutPrintChoiceDialog';
-import { billSyncByItemScopeId } from '@/lib/bill-sync-scope-id';
+import { billSyncBatchScopeId, billSyncByItemScopeId } from '@/lib/bill-sync-scope-id';
 import { claimCheckoutPrintAskAutoIssue } from '@/lib/checkout-print-ask';
 import { getMessages } from '@/lib/i18n/messages';
 import { runStaffPrintFiscalInvoice } from '@/lib/run-staff-print-fiscal-invoice';
@@ -44,11 +44,13 @@ export function CheckoutPrintAskController({ ask, restaurantSlug, onDone }: Prop
           customerName: forAsk.customerName,
           issueScopeId: forAsk.wholeTable
             ? undefined
-            : billSyncByItemScopeId(
-                forAsk.billSplitId,
-                forAsk.personName,
-                forAsk.partyId,
-              ),
+            : forAsk.batchPartyIds?.length
+              ? billSyncBatchScopeId(forAsk.billSplitId, forAsk.batchPartyIds)
+              : billSyncByItemScopeId(
+                  forAsk.billSplitId,
+                  forAsk.personName,
+                  forAsk.partyId,
+                ),
         });
         if (!outcome.ok) {
           showToast(outcome.message || t.printInvoiceFailed, 'error');

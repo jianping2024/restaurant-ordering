@@ -21,6 +21,7 @@ type Props = {
   tenderRaw: string;
   multibancoRaw: string;
   busy: boolean;
+  allowMixed?: boolean;
   paymentLabels: Record<BillSyncPaymentMethod, string>;
   labels: CheckoutPaymentTenderLabels;
   onPaymentChange: (method: BillSyncPaymentMethod) => void;
@@ -48,6 +49,7 @@ export function CheckoutPaymentTenderFields({
   tenderRaw,
   multibancoRaw,
   busy,
+  allowMixed = true,
   paymentLabels,
   labels,
   onPaymentChange,
@@ -68,11 +70,15 @@ export function CheckoutPaymentTenderFields({
   const mixedBlocked =
     payment === 'MIXED' && (mbClamped == null || !(mbClamped > 0) || !(cashRemainder > 0));
 
+  const methods = allowMixed
+    ? BILL_SYNC_PAYMENT_METHODS
+    : BILL_SYNC_PAYMENT_METHODS.filter((m) => m !== 'MIXED');
+
   return (
     <div className="space-y-2">
       <p className="text-sm text-brand-text-muted">{labels.paymentMethod}</p>
-      <div className="grid grid-cols-3 gap-2">
-        {BILL_SYNC_PAYMENT_METHODS.map((opt) => {
+      <div className={`grid gap-2 ${methods.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+        {methods.map((opt) => {
           const selected = payment === opt;
           return (
             <button

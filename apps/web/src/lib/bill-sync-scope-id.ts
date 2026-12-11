@@ -32,3 +32,12 @@ export function billSyncByItemScopeId(
   const person = splitPersonKey(personName);
   return uuidV5FromName(`${sale}\0${person}`);
 }
+
+/** Stable UUID for a batch of remaining even-split seats collected together. */
+export function billSyncBatchScopeId(billSplitId: string, partyIds: string[]): string {
+  const sale = billSplitId.trim().toLowerCase();
+  const normalized = Array.from(
+    new Set(partyIds.map((id) => id.trim().toLowerCase()).filter(Boolean)),
+  ).sort();
+  return uuidV5FromName(`${sale}\0batch\0${normalized.join(',')}`);
+}

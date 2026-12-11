@@ -72,6 +72,12 @@ interface Props {
     /** Template `折前 €{amount}` when discount active. */
     discountPreLabel?: string;
   };
+  /** Staff even batch collect for all remaining unpaid seats. */
+  staffBatchAction?: {
+    label: string;
+    busy: boolean;
+    onCollectRemaining: () => void;
+  };
   /** Staff by-item workbench (Fatura-like) — the sole by-item editor in this panel. */
   byItemContent?: ReactNode;
   /**
@@ -120,6 +126,7 @@ export function BillSplitPanel({
   onEditingSplitNameValueChange,
   onCancelInlineRename,
   staffRowActions,
+  staffBatchAction,
   byItemContent,
   rowDetail,
 }: Props) {
@@ -191,7 +198,20 @@ export function BillSplitPanel({
 
       {results.length > 0 ? (
       <div className="px-4 py-4">
-        <h2 className="text-brand-text font-medium mb-3">{copy.splitResult}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 className="text-brand-text font-medium">{copy.splitResult}</h2>
+          {staffBatchAction ? (
+            <Button
+              type="button"
+              size="action"
+              disabled={staffBatchAction.busy}
+              onClick={staffBatchAction.onCollectRemaining}
+              className="shrink-0 bg-brand-gold text-black hover:bg-brand-gold/90 font-semibold"
+            >
+              {staffBatchAction.label}
+            </Button>
+          ) : null}
+        </div>
         <div className="bg-brand-card border border-brand-border rounded-xl overflow-hidden">
           {results.map((r, i) => {
             const settlementRow = splitDisplayRows[i];

@@ -6,6 +6,7 @@ export type ConfirmPaymentClientOutcome = {
   result: SplitResult[];
   final_amount: number;
   collection: SessionCollectedPayment | null;
+  collections?: SessionCollectedPayment[];
 };
 
 export function appendCollectedPayment(

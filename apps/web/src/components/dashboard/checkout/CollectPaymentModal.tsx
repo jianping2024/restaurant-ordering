@@ -41,6 +41,7 @@ export type CollectPaymentConfirmInput = {
 type Props = {
   open: boolean;
   busy: boolean;
+  allowMixed?: boolean;
   amount: number;
   /** Ticket pre-discount obligation — drives optional discount detail line. */
   preDiscountAmount?: number;
@@ -58,6 +59,7 @@ type Props = {
 export function CollectPaymentModal({
   open,
   busy,
+  allowMixed = true,
   amount,
   preDiscountAmount,
   discountRate = 0,
@@ -139,6 +141,7 @@ export function CollectPaymentModal({
           tenderRaw={tenderRaw}
           multibancoRaw={multibancoRaw}
           busy={busy}
+          allowMixed={allowMixed}
           paymentLabels={paymentLabels}
           labels={labels}
           onPaymentChange={setPayment}

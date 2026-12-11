@@ -2,6 +2,7 @@ import {
   formatOrderHistoryLifecycleStepLine,
   type OrderHistorySurfaceMeta,
 } from '@/lib/order-history/build-lifecycle-presentation';
+import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { ORDER_HISTORY_OUTCOME_BADGE_CLASS } from '@/lib/order-history/build-detail-presentation';
 import type { OrderHistoryLifecycleStep } from '@/lib/order-history/types';
 import type { getMessages } from '@/lib/i18n/messages';
@@ -25,11 +26,12 @@ export function OrderHistoryLifecycleSteps({
   className,
   stepClassName,
 }: Props) {
+  const { timeZone } = useDashboardStore();
   return (
     <div className={className}>
       {steps.map((step) => (
         <p key={orderHistoryLifecycleStepKey(step)} className={stepClassName}>
-          {formatOrderHistoryLifecycleStepLine(step, i18n)}
+          {formatOrderHistoryLifecycleStepLine(step, i18n, timeZone)}
         </p>
       ))}
     </div>

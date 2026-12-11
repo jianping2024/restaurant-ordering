@@ -1,12 +1,13 @@
 'use client';
 
+import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import type { Buffet, BuffetCalendarKind, BuffetPriceRule, BuffetTimeSlot } from '@/types';
 import type { getMessages } from '@/lib/i18n/messages';
 import {
   CALENDAR_KINDS,
   formatBuffetRulePrices,
   ruleCoversDate,
-  todayIsoLocal,
+  restaurantNowDateTime,
 } from '@/lib/buffet-pricing-admin';
 
 type BuffetAdminMessages = ReturnType<typeof getMessages>['buffetAdmin'];
@@ -62,7 +63,8 @@ export function BuffetPriceMatrix({
   onSetPrice,
 }: Props) {
   const buffet = buffets.find((b) => b.id === buffetId);
-  const today = todayIsoLocal();
+  const { timeZone } = useDashboardStore();
+  const today = restaurantNowDateTime(timeZone).date;
 
   if (!buffet) {
     return (

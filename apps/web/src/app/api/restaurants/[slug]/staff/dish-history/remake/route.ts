@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 import { remakeDishFromHistory } from '@/lib/dish-history-server';
 import { can } from '@/lib/permissions/can';
 import { staffSessionForSlug } from '@/lib/staff-api-auth';
@@ -55,7 +56,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
 
   const { data: restaurant, error: rErr } = await admin
     .from('restaurants')
-    .select('id, print_locale, print_agent_config')
+    .select('id, print_locale, print_agent_config, timezone')
     .eq('id', ctx.restaurant_id)
     .maybeSingle();
 
@@ -68,6 +69,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     restaurant: {
       id: restaurant.id as string,
       print_locale: (restaurant.print_locale as string | null) ?? null,
+      timezone: parseRestaurantTimeZone(restaurant.timezone),
       print_agent_config: restaurant.print_agent_config,
     },
     orderId: body.order_id,

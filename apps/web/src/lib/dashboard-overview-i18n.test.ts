@@ -41,7 +41,7 @@ function localizedOverviewLabels(lang: UILanguage, todayOrders: Order[]) {
   const feedback = buildFeedbackInsights(feedbackSessions, billedSplits, dishFeedbackRows);
 
   return {
-    overviewDateLabel: formatOverviewDate(lang),
+    overviewDateLabel: formatOverviewDate(lang, 'Europe/Lisbon'),
     topItemName: topItems[0]?.name ?? null,
     feedbackDishName: feedback.topIssues[0]
       ? pickTrilingualName(feedback.topIssues[0], lang)

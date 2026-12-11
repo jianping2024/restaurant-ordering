@@ -7,8 +7,8 @@ import {
   addCalendarDays,
   buildDateKeySeries,
   calendarDateInTimezone,
-  lisbonDayStartUtcIso,
-} from '@/lib/lisbon-calendar';
+  zonedDayStartUtcIso,
+} from '@/lib/zoned-time';
 
 const ANALYTICS_RANGE_SET = new Set<string>(ANALYTICS_RANGES);
 
@@ -20,23 +20,23 @@ export function parseAnalyticsRange(raw: string | null): AnalyticsRange | null {
   return null;
 }
 
-export type TodayLisbonWindow = {
+export type TodayZonedWindow = {
   today: string;
   startUtc: string;
   endExclusiveUtc: string;
 };
 
-/** Lisbon calendar day for dashboard “today” KPIs (revenue by opened_at). */
-export function resolveTodayLisbonWindow(now: Date = new Date()): TodayLisbonWindow {
-  const today = calendarDateInTimezone(now);
+/** Restaurant-zone calendar day for dashboard “today” KPIs (revenue by opened_at). */
+export function resolveTodayZonedWindow(timeZone: string, now: Date = new Date()): TodayZonedWindow {
+  const today = calendarDateInTimezone(now, timeZone);
   return {
     today,
-    startUtc: lisbonDayStartUtcIso(today),
-    endExclusiveUtc: lisbonDayStartUtcIso(addCalendarDays(today, 1)),
+    startUtc: zonedDayStartUtcIso(today, timeZone),
+    endExclusiveUtc: zonedDayStartUtcIso(addCalendarDays(today, 1), timeZone),
   };
 }
 
-function lisbonYearStart(today: string): string {
+function yearStart(today: string): string {
   return `${today.slice(0, 4)}-01-01`;
 }
 
@@ -46,16 +46,17 @@ function lisbonYearStart(today: string): string {
  */
 export function resolveAnalyticsDateWindow(
   range: AnalyticsRange,
+  timeZone: string,
   now: Date = new Date(),
 ): AnalyticsDateWindow {
-  const today = calendarDateInTimezone(now);
+  const today = calendarDateInTimezone(now, timeZone);
   const endDate = today;
 
   let startDate: string;
   if (range === 'day') {
     startDate = addCalendarDays(today, -29);
   } else {
-    startDate = lisbonYearStart(today);
+    startDate = yearStart(today);
   }
 
   return {
@@ -63,8 +64,8 @@ export function resolveAnalyticsDateWindow(
     today,
     startDate,
     endDate,
-    startUtc: lisbonDayStartUtcIso(startDate),
-    endExclusiveUtc: lisbonDayStartUtcIso(addCalendarDays(endDate, 1)),
+    startUtc: zonedDayStartUtcIso(startDate, timeZone),
+    endExclusiveUtc: zonedDayStartUtcIso(addCalendarDays(endDate, 1), timeZone),
     dateKeys: buildDateKeySeries(startDate, endDate),
   };
 }

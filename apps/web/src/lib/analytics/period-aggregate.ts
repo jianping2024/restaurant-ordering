@@ -13,7 +13,7 @@ export type DailyMetricPoint = {
   customerCount: number;
 };
 
-function lisbonDateAsUtcNoon(dateStr: string): Date {
+function dateKeyAsUtcNoon(dateStr: string): Date {
   const [year, month, day] = dateStr.split('-').map(Number);
   return new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
 }
@@ -21,7 +21,7 @@ function lisbonDateAsUtcNoon(dateStr: string): Date {
 export function periodKeyForDay(dateStr: string, grain: AnalyticsRange): string {
   if (grain === 'day') return dateStr;
 
-  const d = lisbonDateAsUtcNoon(dateStr);
+  const d = dateKeyAsUtcNoon(dateStr);
   if (grain === 'week') {
     const weekYear = getISOWeekYear(d);
     const week = getISOWeek(d);

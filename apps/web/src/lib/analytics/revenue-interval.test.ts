@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { addCalendarDays, calendarDateInTimezone } from '@/lib/lisbon-calendar';
+import { addCalendarDays, calendarDateInTimezone } from '@/lib/zoned-time';
 import { parseDashboardRevenueIntervalDates, DASHBOARD_REVENUE_INTERVAL_MAX_MONTHS } from './revenue-interval';
 
 function monthStart(dateStr: string): string {
@@ -21,8 +21,8 @@ function shiftMonthStart(dateStr: string, deltaMonths: number): string {
 describe('parseDashboardRevenueIntervalDates', () => {
   it('accepts single-day range', () => {
     const now = new Date('2026-06-15T12:00:00.000Z');
-    const today = calendarDateInTimezone(now);
-    const res = parseDashboardRevenueIntervalDates({
+    const today = calendarDateInTimezone(now, 'Europe/Lisbon');
+    const res = parseDashboardRevenueIntervalDates({ timeZone: 'Europe/Lisbon',
       startDate: today,
       endDate: today,
       now,
@@ -37,8 +37,8 @@ describe('parseDashboardRevenueIntervalDates', () => {
 
   it('rejects when start > end', () => {
     const now = new Date('2026-06-15T12:00:00.000Z');
-    const today = calendarDateInTimezone(now);
-    const res = parseDashboardRevenueIntervalDates({
+    const today = calendarDateInTimezone(now, 'Europe/Lisbon');
+    const res = parseDashboardRevenueIntervalDates({ timeZone: 'Europe/Lisbon',
       startDate: today,
       endDate: addCalendarDays(today, -1),
       now,
@@ -48,9 +48,9 @@ describe('parseDashboardRevenueIntervalDates', () => {
 
   it('rejects when range exceeds max months (inclusive)', () => {
     const now = new Date('2026-06-15T12:00:00.000Z');
-    const today = calendarDateInTimezone(now);
+    const today = calendarDateInTimezone(now, 'Europe/Lisbon');
     const tooEarly = shiftMonthStart(monthStart(today), -DASHBOARD_REVENUE_INTERVAL_MAX_MONTHS);
-    const res = parseDashboardRevenueIntervalDates({
+    const res = parseDashboardRevenueIntervalDates({ timeZone: 'Europe/Lisbon',
       startDate: tooEarly,
       endDate: today,
       now,
@@ -60,12 +60,12 @@ describe('parseDashboardRevenueIntervalDates', () => {
 
   it('accepts max-months inclusive range', () => {
     const now = new Date('2026-06-15T12:00:00.000Z');
-    const today = calendarDateInTimezone(now);
+    const today = calendarDateInTimezone(now, 'Europe/Lisbon');
     const earliest = shiftMonthStart(
       monthStart(today),
       -(DASHBOARD_REVENUE_INTERVAL_MAX_MONTHS - 1),
     );
-    const res = parseDashboardRevenueIntervalDates({
+    const res = parseDashboardRevenueIntervalDates({ timeZone: 'Europe/Lisbon',
       startDate: earliest,
       endDate: today,
       now,

@@ -4,6 +4,7 @@ import {
   resolveSessionMenuTimeSlotId,
   type MenuTimeSlot,
 } from '@/lib/menu-time-slot';
+import { loadRestaurantTimeZone } from '@/lib/restaurant-timezone-server';
 
 /** Sole read of a restaurant's slot windows for the menu (catalog + order write gate). */
 export async function loadMenuTimeSlots(
@@ -30,7 +31,15 @@ export async function menuItemsServedInSession(params: {
   items: ReadonlyArray<{ time_slot_id?: string | null }>;
 }): Promise<boolean> {
   if (!params.items.some((item) => item.time_slot_id)) return true;
-  const slots = await loadMenuTimeSlots(params.admin, params.restaurantId);
-  const activeSlotId = resolveSessionMenuTimeSlotId(slots, params.sessionOpenedAt, new Date());
+  const [slots, timeZone] = await Promise.all([
+    loadMenuTimeSlots(params.admin, params.restaurantId),
+    loadRestaurantTimeZone(params.admin, params.restaurantId),
+  ]);
+  const activeSlotId = resolveSessionMenuTimeSlotId(
+    slots,
+    params.sessionOpenedAt,
+    new Date(),
+    timeZone,
+  );
   return params.items.every((item) => isMenuItemServedInTimeSlot(item, activeSlotId));
 }

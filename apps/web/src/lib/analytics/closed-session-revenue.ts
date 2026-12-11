@@ -44,7 +44,7 @@ type RevenueBundleRpcPayload = {
 };
 
 /**
- * One-RTT revenue raw materials for a Lisbon window, many stores at once
+ * One-RTT revenue raw materials for a restaurant-zone window, many stores at once
  * (dashboard overview: single-store home passes one id, multi-store overview passes all).
  * RPC `dashboard_overview_revenue_bundles` runs the per-store `dashboard_overview_revenue_bundle`
  * for each id. Qualifying / forced-close math stays in todayRevenueFromBundle — not in SQL.
@@ -201,13 +201,14 @@ export async function loadClosedSessionRevenueBundle(
 }
 
 /**
- * Sole filter for “today tables / today guests”: qualifying · not forced · Lisbon dateKey
+ * Sole filter for “today tables / today guests”: qualifying · not forced · restaurant-zone dateKey
  * (opened_at via {@link sessionRevenueDateKey}) · sessionRevenue > 0.
  * Count and guest sum must both iterate this list.
  */
 export function todayRevenueSessionIds(
   bundle: ClosedSessionRevenueBundle,
   dateKey: string,
+  timeZone: string,
   qualifying: ClosedSessionRow[] = filterQualifyingClosedSessions(
     bundle.sessions,
     bundle.ordersBySession,
@@ -217,7 +218,7 @@ export function todayRevenueSessionIds(
   const ids: string[] = [];
   for (const session of qualifying) {
     if (bundle.forcedClosedSessionIds.has(session.id)) continue;
-    if (!session.opened_at || sessionRevenueDateKey(session) !== dateKey) continue;
+    if (!session.opened_at || sessionRevenueDateKey(session, timeZone) !== dateKey) continue;
 
     const orders = bundle.ordersBySession.get(session.id) || [];
     const splits = bundle.splitsBySession.get(session.id) || [];
@@ -230,13 +231,14 @@ export function todayRevenueSessionIds(
 export function revenueSessionCountForDateKey(
   bundle: ClosedSessionRevenueBundle,
   dateKey: string,
+  timeZone: string,
   qualifying: ClosedSessionRow[] = filterQualifyingClosedSessions(
     bundle.sessions,
     bundle.ordersBySession,
     bundle.splitsBySession,
   ),
 ): number {
-  return todayRevenueSessionIds(bundle, dateKey, qualifying).length;
+  return todayRevenueSessionIds(bundle, dateKey, timeZone, qualifying).length;
 }
 
 /** Guest headcount for the same session ids as today table count (needs item-bearing orders). */
@@ -254,14 +256,16 @@ export function todayGuestsForRevenueSessions(
   return { adults, children };
 }
 
-/** Qualifying closed sessions → daily revenue series for the given Lisbon date keys. */
+/** Qualifying closed sessions → daily revenue series for the given restaurant-zone date keys. */
 export function revenueTrendFromQualifying(
   dateKeys: string[],
+  timeZone: string,
   bundle: ClosedSessionRevenueBundle,
   qualifying: ClosedSessionRow[],
 ) {
   return buildRevenueTrend(
     dateKeys,
+    timeZone,
     qualifying,
     bundle.ordersBySession,
     bundle.splitsBySession,
@@ -272,6 +276,7 @@ export function revenueTrendFromQualifying(
 export function todayRevenueFromBundle(
   bundle: ClosedSessionRevenueBundle,
   todayDateKey: string,
+  timeZone: string,
   itemOrdersBySession: Map<string, AnalyticsItemOrder[]> = new Map(),
 ): {
   todayRevenue: number;
@@ -283,8 +288,8 @@ export function todayRevenueFromBundle(
     bundle.ordersBySession,
     bundle.splitsBySession,
   );
-  const trend = revenueTrendFromQualifying([todayDateKey], bundle, qualifying);
-  const sessionIds = todayRevenueSessionIds(bundle, todayDateKey, qualifying);
+  const trend = revenueTrendFromQualifying([todayDateKey], timeZone, bundle, qualifying);
+  const sessionIds = todayRevenueSessionIds(bundle, todayDateKey, timeZone, qualifying);
   return {
     todayRevenue: trend[0]?.revenue ?? 0,
     revenueSessionCount: sessionIds.length,

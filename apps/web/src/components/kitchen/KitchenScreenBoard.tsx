@@ -118,6 +118,7 @@ type Props = {
     id: string;
     name: string;
     slug: string;
+    timezone: string;
     feature_flags?: Record<string, unknown> | null;
   };
   asOwner?: boolean;
@@ -521,6 +522,7 @@ function KitchenScreenBoardInner({
         stationName={getPrintStationDisplayName(station, lang)}
         lines={linesByStation.get(stationId) ?? []}
         nowMs={nowMs}
+        timeZone={restaurant.timezone}
         readyAfterMinutes={readyAfterMinutes}
         lang={lang}
         menuCatalogById={menuCatalogById}

@@ -34,7 +34,7 @@ export function buildDashboardListCacheKey(parts: {
   ].join('\u0001');
 }
 
-/** Lisbon YYYY-MM-DD: closed when the range ends before today. */
+/** Restaurant-zone YYYY-MM-DD: closed when the range ends before today. */
 export function isDashboardListClosedRange(endDate: string, today: string): boolean {
   return Boolean(endDate && today && endDate < today);
 }

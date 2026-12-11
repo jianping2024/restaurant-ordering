@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -91,7 +92,7 @@ async function enqueueStationTicketsAfterRoundFinalize(params: {
   try {
     const { data: restaurant, error } = await admin
       .from('restaurants')
-      .select('id, name, print_locale, print_agent_config')
+      .select('id, name, print_locale, print_agent_config, timezone')
       .eq('id', restaurantId)
       .maybeSingle();
     if (error || !restaurant) return;
@@ -101,6 +102,7 @@ async function enqueueStationTicketsAfterRoundFinalize(params: {
         id: restaurantId,
         name: (restaurant.name as string | null) ?? null,
         print_locale: (restaurant.print_locale as string | null) ?? null,
+        timezone: parseRestaurantTimeZone(restaurant.timezone),
         print_agent_config: restaurant.print_agent_config,
       },
       orderId,

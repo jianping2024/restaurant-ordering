@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { operationLogRetentionCutoffUtcIso } from '@/lib/operation-logs/date-range';
 import { resolveOperationLogRetentionDays } from '@/lib/operation-logs/retention-days';
+import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 
 /** Delete operation_logs rows older than each restaurant's configured retention window. */
 export async function purgeExpiredOperationLogs(
@@ -9,7 +10,7 @@ export async function purgeExpiredOperationLogs(
 ): Promise<{ deletedCount: number; error: string | null }> {
   const { data: restaurants, error: readError } = await admin
     .from('restaurants')
-    .select('id, operation_log_retention_days');
+    .select('id, operation_log_retention_days, timezone');
 
   if (readError) {
     return { deletedCount: 0, error: readError.message };
@@ -18,7 +19,11 @@ export async function purgeExpiredOperationLogs(
   let deletedCount = 0;
   for (const restaurant of restaurants ?? []) {
     const retentionDays = resolveOperationLogRetentionDays(restaurant.operation_log_retention_days);
-    const cutoffUtc = operationLogRetentionCutoffUtcIso(now, retentionDays);
+    const cutoffUtc = operationLogRetentionCutoffUtcIso(
+      parseRestaurantTimeZone(restaurant.timezone),
+      now,
+      retentionDays,
+    );
     const { data, error } = await admin
       .from('operation_logs')
       .delete()

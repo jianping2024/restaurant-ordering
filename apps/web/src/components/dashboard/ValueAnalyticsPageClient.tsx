@@ -26,7 +26,7 @@ import { ValueAnalyticsConsumptionPanel } from '@/components/dashboard/ValueAnal
 import { buildTrendChartPoints } from '@/components/dashboard/ValueAnalyticsTrendChart';
 import { getMessages } from '@/lib/i18n/messages';
 import { DASHBOARD_METRIC_TYPE } from '@/lib/dashboard-metric-type';
-import { calendarDateInTimezone } from '@/lib/lisbon-calendar';
+import { calendarDateInTimezone } from '@/lib/zoned-time';
 import { type ListPageSize } from '@/lib/paginate-list';
 import { useDashboardListQuery } from '@/lib/use-dashboard-list-query';
 
@@ -125,10 +125,10 @@ export function ValueAnalyticsPageClient({
   initialOverview,
   initialLoadFailed = false,
 }: Props) {
-  const { slug: storeSlug } = useDashboardStore();
+  const { slug: storeSlug, timeZone } = useDashboardStore();
   const { lang } = useLanguage();
   const t = getMessages(lang).valueAnalytics;
-  const today = useMemo(() => calendarDateInTimezone(new Date()), []);
+  const today = useMemo(() => calendarDateInTimezone(new Date(), timeZone), [timeZone]);
 
   const [range, setRange] = useState<AnalyticsRange>('day');
   /** One representation: successful DTO per overview grain for this session. */

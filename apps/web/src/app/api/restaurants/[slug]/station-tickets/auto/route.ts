@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { loadCustomerRestaurantForApi } from '@/lib/customer-restaurant-gate';
 import { enqueueStationTicketsForOrder } from '@/lib/station-ticket-enqueue';
@@ -75,7 +76,7 @@ export async function POST(
 
   const { data: restaurant, error: rErr } = await admin
     .from('restaurants')
-    .select('name, print_locale, print_agent_config')
+    .select('name, print_locale, print_agent_config, timezone')
     .eq('id', loaded.restaurant.id)
     .maybeSingle();
 
@@ -89,6 +90,7 @@ export async function POST(
       id: loaded.restaurant.id,
       name: restaurant.name ?? null,
       print_locale: restaurant.print_locale ?? null,
+      timezone: parseRestaurantTimeZone(restaurant.timezone),
       print_agent_config: restaurant.print_agent_config,
     },
     orderId,

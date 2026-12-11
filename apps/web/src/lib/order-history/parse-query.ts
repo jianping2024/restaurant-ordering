@@ -17,6 +17,7 @@ export type ParsedOrderHistorySearchParams = {
 
 export function parseOrderHistorySearchParams(
   searchParams: URLSearchParams,
+  timeZone: string,
 ): ParsedOrderHistorySearchParams {
   const offset = Math.max(0, Number(searchParams.get('offset') || 0) || 0);
   const limitRaw = Number(searchParams.get('limit') || LIST_DEFAULT_PAGE_SIZE) || LIST_DEFAULT_PAGE_SIZE;
@@ -45,7 +46,7 @@ export function parseOrderHistorySearchParams(
 
   const limit: ListPageSize = isListPageSize(limitRaw) ? limitRaw : LIST_DEFAULT_PAGE_SIZE;
   // List browse ignores client dates — sole window is today.
-  const range = defaultOrderHistoryClosedRange();
+  const range = defaultOrderHistoryClosedRange(timeZone);
 
   return {
     offset,
@@ -78,11 +79,10 @@ export function orderHistoryFiltersToSearchParams(
 
 /** List filters always pin closed range to today (client dates ignored). */
 export function resolveListFiltersOrDefault(
-  filters: Pick<OrderHistoryFilters, 'tableIds' | 'closedFrom' | 'closedTo'> = {
-    tableIds: [],
-  },
+  filters: Pick<OrderHistoryFilters, 'tableIds' | 'closedFrom' | 'closedTo'>,
+  timeZone: string,
 ): OrderHistoryFilters & OrderHistoryClosedRange {
-  const range = defaultOrderHistoryClosedRange();
+  const range = defaultOrderHistoryClosedRange(timeZone);
   return {
     tableIds: filters.tableIds,
     closedFrom: range.closedFrom,

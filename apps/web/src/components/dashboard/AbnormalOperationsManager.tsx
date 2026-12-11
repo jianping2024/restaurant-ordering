@@ -1,5 +1,6 @@
 'use client';
 
+import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { OrderHistoryDetailModal } from '@/components/dashboard/OrderHistoryDetailModal';
@@ -128,10 +129,11 @@ type Props = {
 };
 
 export function AbnormalOperationsManager({ restaurantId, restaurantSlug }: Props) {
+  const { timeZone } = useDashboardStore();
   const { lang } = useLanguage();
   const t = getMessages(lang).abnormalOps;
   const locale = UI_LOCALE_BY_LANG[lang];
-  const today = useMemo(() => calendarDateInTimezone(new Date()), []);
+  const today = useMemo(() => calendarDateInTimezone(new Date(), timeZone), [timeZone]);
 
   const [selected, setSelected] = useState<AbnormalOperationRow | null>(null);
   const [ownerNoteDraft, setOwnerNoteDraft] = useState('');

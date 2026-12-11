@@ -2,7 +2,6 @@ import type { DashboardTodayKpis } from '@/lib/dashboard-overview';
 
 /** KPI numbers only — never authorization (that runs on every request). */
 export type MultiStoreKpiSnapshot = {
-  todayDateKey: string;
   generatedAt: string;
   kpisByRestaurantId: Record<string, DashboardTodayKpis>;
 };
@@ -13,9 +12,9 @@ const MAX_ENTRIES = 200;
 type Entry = { expiresAt: number; value: Promise<MultiStoreKpiSnapshot> };
 const entries = new Map<string, Entry>();
 
-/** Cache key: Lisbon day + sorted id set (same stores, same day → same numbers). */
-export function multiStoreKpiCacheKey(ids: readonly string[], todayDateKey: string): string {
-  return `${todayDateKey}|${[...ids].sort().join(',')}`;
+/** Cache key: stores' local days + sorted id set (same stores, same days → same numbers). */
+export function multiStoreKpiCacheKey(ids: readonly string[], dayKey: string): string {
+  return `${dayKey}|${[...ids].sort().join(',')}`;
 }
 
 /**
@@ -24,11 +23,11 @@ export function multiStoreKpiCacheKey(ids: readonly string[], todayDateKey: stri
  */
 export function readMultiStoreKpiCache(
   ids: readonly string[],
-  todayDateKey: string,
+  dayKey: string,
   nowMs: number,
   load: () => Promise<MultiStoreKpiSnapshot>,
 ): Promise<MultiStoreKpiSnapshot> {
-  const key = multiStoreKpiCacheKey(ids, todayDateKey);
+  const key = multiStoreKpiCacheKey(ids, dayKey);
   const hit = entries.get(key);
   if (hit && hit.expiresAt > nowMs) return hit.value;
 

@@ -3,6 +3,7 @@
 // ============================================================
 
 export type { RestaurantTable, RestaurantTableRow } from '@/lib/restaurant-tables';
+import type { RestaurantTimeZone } from '@/lib/zoned-time';
 import type { BuffetServiceMode } from '@mesa/shared';
 export type { BuffetServiceMode };
 
@@ -75,7 +76,9 @@ export interface Restaurant {
   phone?: string;
   geo_latitude?: number | null;
   geo_longitude?: number | null;
-  /** Guest-facing weekly hours JSON — see `restaurant-business-hours`. */
+  /** Sole restaurant wall-clock zone — see `zoned-time` RESTAURANT_TIMEZONES. */
+  timezone: RestaurantTimeZone;
+  /** Guest-facing weekly hours JSON (restaurant-zone wall clock) — see `restaurant-business-hours`. */
   business_hours?: unknown;
   /** Guest storefront intro { pt, en, zh }. */
   storefront_intro?: unknown;
@@ -94,7 +97,7 @@ export interface Restaurant {
   /** Ticket / station_ticket payload locale (pt = pt-PT semantics); default pt */
   print_locale?: 'zh' | 'en' | 'pt';
   country_code?: string;
-  /** Lisbon local time: Friday at/after this → weekend buffet pricing; null = off. */
+  /** Restaurant local time: Friday at/after this → weekend buffet pricing; null = off. */
   buffet_friday_weekend_from?: string | null;
   /**
    * classic = unlimited menu after open; sushi = optional per-person limits + overage price.
@@ -128,6 +131,7 @@ export type RestaurantSettingsProfile = Pick<
   | 'feature_flags'
   | 'business_hours'
   | 'storefront_intro'
+  | 'timezone'
 >;
 
 export interface MenuItem {

@@ -25,6 +25,11 @@ import {
   restaurantStorefrontDraftFromProfile,
 } from '@/components/dashboard/RestaurantStorefrontSettingsSection';
 import { ClearBusinessDataSection } from '@/components/dashboard/ClearBusinessDataSection';
+import {
+  RESTAURANT_TIMEZONES,
+  suggestRestaurantTimeZoneFromGeo,
+  type RestaurantTimeZone,
+} from '@/lib/zoned-time';
 
 export function SettingsForm({
   restaurant,
@@ -48,6 +53,7 @@ export function SettingsForm({
     address: restaurant.address || '',
     phone: restaurant.phone || '',
     countryCode: (restaurant.country_code || 'PT') as RestaurantCountryCode,
+    timezone: restaurant.timezone,
     geo_latitude: restaurant.geo_latitude != null ? String(restaurant.geo_latitude) : '',
     geo_longitude: restaurant.geo_longitude != null ? String(restaurant.geo_longitude) : '',
     order_radius_meters: String(normalizeOrderRadiusMeters(restaurant.order_radius_meters)),
@@ -64,6 +70,16 @@ export function SettingsForm({
   const [locating, setLocating] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
+
+  const timeZoneLabel: Record<RestaurantTimeZone, string> = {
+    'Europe/Lisbon': t.timezoneLisbon,
+    'Atlantic/Azores': t.timezoneAzores,
+    'Atlantic/Madeira': t.timezoneMadeira,
+  };
+  const suggestedTimeZone = suggestRestaurantTimeZoneFromGeo(
+    form.geo_latitude.trim() === '' ? null : Number(form.geo_latitude),
+    form.geo_longitude.trim() === '' ? null : Number(form.geo_longitude),
+  );
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,6 +123,7 @@ export function SettingsForm({
         address: form.address.trim(),
         phone: form.phone.trim(),
         countryCode: form.countryCode,
+        timezone: form.timezone,
         geo_latitude: form.geo_latitude.trim(),
         geo_longitude: form.geo_longitude.trim(),
         order_radius_meters: String(orderRadiusMeters),
@@ -133,6 +150,7 @@ export function SettingsForm({
               .replace('{max}', String(MAX_ORDER_RADIUS_METERS)),
           );
         } else if (json.error === 'invalid_country_code') setError(t.countryCodeInvalid);
+        else if (json.error === 'invalid_timezone') setError(t.timezoneInvalid);
         else setError(t.saveFail);
         return;
       }
@@ -209,6 +227,37 @@ export function SettingsForm({
                   ))}
                 </select>
                 <p className="mt-1 text-[13px] text-brand-text-muted">{t.countryCodeHint}</p>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-brand-text-muted">
+                  {t.timezone}
+                </label>
+                <select
+                  value={form.timezone}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, timezone: e.target.value as RestaurantTimeZone }))
+                  }
+                  className="w-full rounded-lg border border-brand-border bg-brand-bg px-4 py-2.5 text-base text-brand-text"
+                >
+                  {RESTAURANT_TIMEZONES.map((tz) => (
+                    <option key={tz} value={tz}>
+                      {timeZoneLabel[tz]}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[13px] text-brand-text-muted">{t.timezoneHint}</p>
+                {suggestedTimeZone && suggestedTimeZone !== form.timezone ? (
+                  <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-brand-gold" role="status">
+                    {t.timezoneGeoSuggest.replace('{zone}', timeZoneLabel[suggestedTimeZone])}
+                    <button
+                      type="button"
+                      className="underline underline-offset-2"
+                      onClick={() => setForm((f) => ({ ...f, timezone: suggestedTimeZone }))}
+                    >
+                      {t.timezoneUseSuggestion}
+                    </button>
+                  </p>
+                ) : null}
               </div>
             </div>
 

@@ -10,6 +10,7 @@ import {
 import { reconcileRestaurantLicense } from '@/lib/license-materialize';
 import type { CustomerRestaurantRow } from '@/lib/customer-session-context';
 import { mintPublicRestaurantId } from '@/lib/permissions/authorized-restaurant-id';
+import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 
 type AdminClient = SupabaseClient;
 
@@ -28,7 +29,7 @@ export async function loadCustomerRestaurantGate(
   const { data } = await admin
     .from('restaurants')
     .select(
-      'id, name, slug, logo_url, cover_url, address, phone, geo_latitude, geo_longitude, order_radius_meters, feature_flags, order_cooldown_seconds, buffet_service_mode, business_hours, guest_order_stop, storefront_intro, guest_ordering_notice, sushi_round_ordering_enabled, sushi_per_person_per_round_cap, sushi_round_confirm_timeout_seconds, sushi_round_cooldown_seconds, sushi_menu_vegetarian_filter_enabled, sushi_menu_allergen_filter_enabled, suspended_at, suspension_reason',
+      'id, name, slug, logo_url, cover_url, address, phone, geo_latitude, geo_longitude, order_radius_meters, feature_flags, order_cooldown_seconds, buffet_service_mode, timezone, business_hours, guest_order_stop, storefront_intro, guest_ordering_notice, sushi_round_ordering_enabled, sushi_per_person_per_round_cap, sushi_round_confirm_timeout_seconds, sushi_round_cooldown_seconds, sushi_menu_vegetarian_filter_enabled, sushi_menu_allergen_filter_enabled, suspended_at, suspension_reason',
     )
     .eq('slug', slug)
     .maybeSingle();
@@ -62,6 +63,7 @@ export async function loadCustomerRestaurantGate(
       phone: data.phone as string | null | undefined,
       geo_latitude: data.geo_latitude as number | null | undefined,
       geo_longitude: data.geo_longitude as number | null | undefined,
+      timezone: parseRestaurantTimeZone(data.timezone),
       business_hours: data.business_hours,
       guest_order_stop: data.guest_order_stop,
       storefront_intro: data.storefront_intro,

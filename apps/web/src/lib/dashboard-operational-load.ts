@@ -37,7 +37,7 @@ export async function loadDashboardOperationalContext(
     return { error: 'server_misconfigured', status: 503 };
   }
 
-  return { admin, restaurantId: resolved.restaurantId };
+  return { admin, restaurantId: resolved.restaurantId, timeZone: resolved.timeZone };
 }
 
 export type WritableOperationalAdmin = {

@@ -21,7 +21,12 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
   const startDate = url.searchParams.get('startDate');
   const endDate = url.searchParams.get('endDate');
 
-  const parsed = parseDashboardRevenueIntervalDates({ startDate, endDate, now: new Date() });
+  const parsed = parseDashboardRevenueIntervalDates({
+    startDate,
+    endDate,
+    timeZone: ctx.timeZone,
+    now: new Date(),
+  });
   if (!parsed.ok) {
     return NextResponse.json({ error: 'invalid_date_range' }, { status: 400 });
   }
@@ -36,6 +41,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
       startUtc: parsed.startUtc,
       endExclusiveUtc: parsed.endExclusiveUtc,
       dateKeys: parsed.dateKeys,
+      timeZone: ctx.timeZone,
     }),
   ]);
 

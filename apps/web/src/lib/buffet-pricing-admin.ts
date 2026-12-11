@@ -1,7 +1,7 @@
 import type { Buffet, BuffetCalendarKind, BuffetPriceRule, BuffetTimeSlot } from '@/types';
+import { getZonedCalendarParts } from '@/lib/zoned-time';
 import { normalizeHmInput } from '@/lib/number-input';
 
-const LISBON_TZ = 'Europe/Lisbon';
 
 export type CalendarOverrideRow = { on_date: string; kind: 'holiday' | 'special' };
 
@@ -17,7 +17,7 @@ function hmToMinutes(hm: string): number | null {
   return h * 60 + m;
 }
 
-/** Mirrors resolve_buffet_prices day-kind logic (Lisbon calendar date). */
+/** Mirrors resolve_buffet_prices day-kind logic (restaurant-zone calendar date). */
 export function getDayKindForDate(
   dateIso: string,
   overrides: CalendarOverrideRow[],
@@ -31,7 +31,7 @@ export function getDayKindForDate(
   return 'weekday';
 }
 
-/** Date + Lisbon wall time; mirrors resolve_buffet_prices including Friday evening. */
+/** Date + restaurant-zone wall time; mirrors resolve_buffet_prices including Friday evening. */
 export function getDayKindForDateTime(
   dateIso: string,
   timeHm: string,
@@ -166,68 +166,16 @@ export function getRuleStatus(rule: BuffetPriceRule, todayIso: string): RuleStat
   return 'active';
 }
 
-/** Wall clock in Europe/Lisbon → UTC ISO string for resolve_buffet_prices. */
-export function lisbonWallTimeToUtcIso(date: string, time: string): string {
-  const d = date.slice(0, 10);
-  const [hh, mm] = time.split(':').map((x) => parseInt(x, 10) || 0);
-  const guess = new Date(`${d}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00Z`);
-  const fmt = new Intl.DateTimeFormat('en-GB', {
-    timeZone: LISBON_TZ,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-  const read = (utc: Date) => {
-    const parts = fmt.formatToParts(utc);
-    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-    return {
-      y: parseInt(get('year'), 10),
-      mo: parseInt(get('month'), 10),
-      day: parseInt(get('day'), 10),
-      h: parseInt(get('hour'), 10),
-      m: parseInt(get('minute'), 10),
-    };
+/** Restaurant-zone `{ date: YYYY-MM-DD, time: HH:mm }` now (buffet admin defaults). */
+export function restaurantNowDateTime(timeZone: string, now: Date = new Date()): {
+  date: string;
+  time: string;
+} {
+  const p = getZonedCalendarParts(now, timeZone);
+  return {
+    date: p.dateKey,
+    time: `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`,
   };
-  const targetY = parseInt(d.slice(0, 4), 10);
-  const targetMo = parseInt(d.slice(5, 7), 10);
-  const targetDay = parseInt(d.slice(8, 10), 10);
-
-  let low = guess.getTime() - 3 * 60 * 60 * 1000;
-  let high = guess.getTime() + 3 * 60 * 60 * 1000;
-  for (let i = 0; i < 24; i++) {
-    const mid = Math.floor((low + high) / 2);
-    const p = read(new Date(mid));
-    const cmp =
-      p.y !== targetY
-        ? p.y - targetY
-        : p.mo !== targetMo
-          ? p.mo - targetMo
-          : p.day !== targetDay
-            ? p.day - targetDay
-            : p.h !== hh
-              ? p.h - hh
-              : p.m - mm;
-    if (cmp === 0) return new Date(mid).toISOString();
-    if (cmp < 0) low = mid + 1;
-    else high = mid - 1;
-  }
-  return new Date(guess).toISOString();
-}
-
-export function todayIsoLocal(): string {
-  const t = new Date();
-  const y = t.getFullYear();
-  const m = String(t.getMonth() + 1).padStart(2, '0');
-  const d = String(t.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-export function nowTimeHmLocal(): string {
-  const t = new Date();
-  return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
 }
 
 export const CALENDAR_KINDS: BuffetCalendarKind[] = ['weekday', 'weekend', 'holiday', 'special'];
@@ -375,7 +323,7 @@ function calendarKindsForSlot(
 
 /**
  * Sole「缺价提示」: every active buffet × slot × calendar kind with no active rule covering
- * `dateIso` (Lisbon today) — those times the buffet cannot be opened (`buffet_openable_ids`).
+ * `dateIso` (restaurant-zone today) — those times the buffet cannot be opened (`buffet_openable_ids`).
  */
 export function findMissingBuffetPriceCells(params: {
   buffets: Array<Pick<Buffet, 'id' | 'is_active'>>;

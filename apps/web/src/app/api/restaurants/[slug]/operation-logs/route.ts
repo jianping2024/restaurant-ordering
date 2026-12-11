@@ -28,7 +28,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
   const result = await listOperationLogs(ctx.admin, {
     ...filters,
     retentionDays: ctx.retentionDays,
-  });
+  }, ctx.timeZone);
   if (!result.ok) {
     const status = result.code === 'invalid_date_range' ? 400 : 500;
     return NextResponse.json({ error: result.code, message: result.message }, { status });

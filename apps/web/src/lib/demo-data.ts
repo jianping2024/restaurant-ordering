@@ -8,6 +8,7 @@ export const DEMO_RESTAURANT = {
   id: 'demo',
   name: 'Casa Portuguesa',
   slug: 'demo',
+  timezone: 'Europe/Lisbon',
   kitchen_enabled_station_ids: [DEMO_KITCHEN_STATION_HOT, DEMO_KITCHEN_STATION_GRILL] as string[],
 } as const;
 

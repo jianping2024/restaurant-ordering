@@ -42,9 +42,10 @@ function throwOverviewQueryError(code: OverviewQueryCode, message?: string): nev
 async function loadValueOverviewUncached(
   restaurantId: AuthorizedRestaurantId,
   range: AnalyticsRange,
+  timeZone: string,
 ): Promise<ValueOverviewResponse> {
   const admin = createAdminClient();
-  const result = await getValueOverview(admin, restaurantId, range);
+  const result = await getValueOverview(admin, restaurantId, range, timeZone);
   if (!result.ok) {
     throwOverviewQueryError(result.code, result.message);
   }
@@ -54,16 +55,17 @@ async function loadValueOverviewUncached(
 function readCachedValueOverview(
   restaurantId: AuthorizedRestaurantId,
   range: AnalyticsRange,
+  timeZone: string,
   businessDay: string,
 ): Promise<ValueOverviewResponse> {
   return unstable_cache(
     loadValueOverviewUncached,
-    ['value-overview', restaurantId, range, businessDay],
+    ['value-overview', restaurantId, range, timeZone, businessDay],
     {
       revalidate: VALUE_OVERVIEW_REVALIDATE_SECONDS,
       tags: [valueOverviewCacheTag(restaurantId)],
     },
-  )(restaurantId, range);
+  )(restaurantId, range, timeZone);
 }
 
 /**
@@ -81,6 +83,7 @@ function overviewFailureKey(restaurantId: AuthorizedRestaurantId, range: Analyti
 export async function getCachedValueOverview(
   restaurantId: AuthorizedRestaurantId,
   range: AnalyticsRange,
+  timeZone: string,
   options?: { bypassCache?: boolean; now?: Date },
 ): Promise<GetValueOverviewResult> {
   const now = options?.now ?? new Date();
@@ -90,14 +93,14 @@ export async function getCachedValueOverview(
       overviewFailureKey(
         restaurantId,
         range,
-        valueOverviewCacheKeyParts(restaurantId, range, now).businessDay,
+        valueOverviewCacheKeyParts(restaurantId, range, timeZone, now).businessDay,
       ),
     );
     const admin = createAdminClient();
-    return getValueOverview(admin, restaurantId, range, now);
+    return getValueOverview(admin, restaurantId, range, timeZone, now);
   }
 
-  const { businessDay } = valueOverviewCacheKeyParts(restaurantId, range, now);
+  const { businessDay } = valueOverviewCacheKeyParts(restaurantId, range, timeZone, now);
   const failKey = overviewFailureKey(restaurantId, range, businessDay);
   const coolUntil = overviewFailureCooldownUntil.get(failKey);
   if (coolUntil != null && Date.now() < coolUntil) {
@@ -105,7 +108,7 @@ export async function getCachedValueOverview(
   }
 
   try {
-    const data = await readCachedValueOverview(restaurantId, range, businessDay);
+    const data = await readCachedValueOverview(restaurantId, range, timeZone, businessDay);
     overviewFailureCooldownUntil.delete(failKey);
     return { ok: true, data };
   } catch (err) {

@@ -261,7 +261,11 @@ export function SushiMenuPage({
     isDemo,
     resumeScope: orderedOpen ? 'full' : 'gate',
   });
-  const menuTimeSlotId = useSessionMenuTimeSlotId(menuTimeSlots, activeSession?.opened_at);
+  const menuTimeSlotId = useSessionMenuTimeSlotId(
+    menuTimeSlots,
+    activeSession?.opened_at,
+    restaurant.timezone,
+  );
   const tableBuffetId = activeSession?.current_buffet_id ?? null;
   /**
    * Sole priced catalog for this table (sushi page is dine-in only — MenuPage routes takeaway
@@ -1054,6 +1058,7 @@ export function SushiMenuPage({
         enabled: isRestaurantFeatureEnabled(restaurant.feature_flags, 'guest_order_stop_enabled'),
         config: restaurant.guest_order_stop,
         businessHours: restaurant.business_hours,
+        timeZone: restaurant.timezone,
       });
       if (stop.blocked) {
         setOrderStopNotice({ stopAt: stop.stopAt, hoursLabel: stop.hoursLabel });
@@ -1322,6 +1327,7 @@ export function SushiMenuPage({
             ),
             config: restaurant.guest_order_stop,
             businessHours: restaurant.business_hours,
+            timeZone: restaurant.timezone,
           });
           setOrderStopNotice({
             stopAt:
@@ -1766,6 +1772,7 @@ export function SushiMenuPage({
       />
 
       <OrderedDrawer
+        timeZone={restaurant.timezone}
         open={orderedOpen}
         orders={recentOrders}
         menuItems={menuItems}

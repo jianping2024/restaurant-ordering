@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 import type { Order } from '@/types';
 import { aggregateBuffetHeadcountForOrders } from '@/lib/buffet-order';
 import { normalizePrintLocale } from '@/lib/i18n';
@@ -56,7 +57,7 @@ export async function enqueueOpenTableReceiptPrint(params: {
 
   const { data: restaurantRow, error: restaurantErr } = await admin
     .from('restaurants')
-    .select('feature_flags, print_agent_config, print_locale')
+    .select('feature_flags, print_agent_config, print_locale, timezone')
     .eq('id', restaurantId)
     .maybeSingle();
   if (restaurantErr) {
@@ -97,8 +98,9 @@ export async function enqueueOpenTableReceiptPrint(params: {
   const locale = normalizePrintLocale(restaurantRow?.print_locale ?? null);
   const printerId = await resolveReceiptPrinterId(admin, restaurantId, undefined, locale);
   const firstOrder = orderRows[0]!;
-  const printTime = formatStationTicketOrderTime(new Date().toISOString());
-  const orderTime = formatStationTicketOrderTime(firstOrder.created_at);
+  const timeZone = parseRestaurantTimeZone(restaurantRow?.timezone);
+  const printTime = formatStationTicketOrderTime(new Date().toISOString(), timeZone);
+  const orderTime = formatStationTicketOrderTime(firstOrder.created_at, timeZone);
 
   const payload = {
     order_id: firstOrder.id,

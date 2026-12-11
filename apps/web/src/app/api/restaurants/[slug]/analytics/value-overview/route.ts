@@ -31,7 +31,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
   }
 
   const bypassCache = url.searchParams.get('refresh') === '1';
-  const result = await getCachedValueOverview(ctx.restaurantId, range, { bypassCache });
+  const result = await getCachedValueOverview(ctx.restaurantId, range, ctx.timeZone, { bypassCache });
   if (!result.ok) {
     const status = result.code === 'query_limit_exceeded' ? 503 : 500;
     return NextResponse.json(

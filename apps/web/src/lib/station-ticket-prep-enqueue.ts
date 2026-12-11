@@ -217,6 +217,7 @@ export async function enqueueStationTicketsForPrepSelection(params: {
         tableLines.map((l) => l.item),
         orderFallback,
       ),
+      restaurant.timezone,
     );
 
     return {

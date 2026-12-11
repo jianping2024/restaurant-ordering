@@ -30,6 +30,7 @@ import {
 } from '@/lib/menu-item-card-layout';
 import { isRestaurantFeatureEnabled } from '@/lib/restaurant-features';
 import { resolveGuestOrderStop } from '@/lib/guest-order-stop';
+import type { RestaurantTimeZone } from '@/lib/zoned-time';
 import {
   menuItemVisibleForOrderingChannel,
   menuItemWithChannelDisplayPrice,
@@ -168,6 +169,8 @@ export type MenuOrderingRestaurant = {
   feature_flags?: Record<string, boolean> | null;
   order_cooldown_seconds?: number | null;
   buffet_service_mode?: BuffetServiceMode | string | null;
+  /** Sole restaurant wall-clock zone (`restaurants.timezone`). */
+  timezone: RestaurantTimeZone;
   business_hours?: unknown;
   guest_order_stop?: unknown;
   storefront_intro?: unknown;
@@ -300,7 +303,11 @@ export function MenuOrderingController({
     // Guest: full while ordered drawer open; otherwise gate.
     resumeScope: orderedOpen || !!staffAssisted ? 'full' : 'gate',
   });
-  const menuTimeSlotId = useSessionMenuTimeSlotId(menuTimeSlots, activeSession?.opened_at);
+  const menuTimeSlotId = useSessionMenuTimeSlotId(
+    menuTimeSlots,
+    activeSession?.opened_at,
+    restaurant.timezone,
+  );
 
   const refreshOrderedFromRealtime = useCallback(() => {
     void refreshSessionContext('full');
@@ -888,6 +895,7 @@ export function MenuOrderingController({
         enabled: isRestaurantFeatureEnabled(restaurant.feature_flags, 'guest_order_stop_enabled'),
         config: restaurant.guest_order_stop,
         businessHours: restaurant.business_hours,
+        timeZone: restaurant.timezone,
       });
       if (stop.blocked) {
         setOrderStopNotice({ stopAt: stop.stopAt, hoursLabel: stop.hoursLabel });
@@ -1460,6 +1468,7 @@ export function MenuOrderingController({
       />
 
       <OrderedDrawer
+        timeZone={restaurant.timezone}
         open={orderedOpen}
         orders={recentOrders}
         menuItems={menuItems}

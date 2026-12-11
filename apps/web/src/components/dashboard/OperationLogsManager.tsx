@@ -15,7 +15,7 @@ import { OPERATION_LOG_ACTION_TYPES, type OperationLogActionType } from '@/lib/a
 import {
   addCalendarDays,
   calendarDateInTimezone,
-} from '@/lib/lisbon-calendar';
+} from '@/lib/zoned-time';
 import { fetchOperationLogs } from '@/lib/operation-logs/client-api';
 import {
   formatOperationLogDetail,
@@ -52,12 +52,12 @@ type Props = {
 };
 
 export function OperationLogsManager({ restaurantId, retentionDays }: Props) {
-  const { slug: storeSlug } = useDashboardStore();
+  const { slug: storeSlug, timeZone } = useDashboardStore();
   const { lang } = useLanguage();
   const messages = getMessages(lang);
   const t = messages.operationLogs;
   const locale = UI_LOCALE_BY_LANG[lang];
-  const today = useMemo(() => calendarDateInTimezone(new Date()), []);
+  const today = useMemo(() => calendarDateInTimezone(new Date(), timeZone), [timeZone]);
 
   const fetchList = useCallback(
     async ({

@@ -1,3 +1,4 @@
+import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 import { createClient } from '@supabase/supabase-js';
 import { getValueOverview } from '@/lib/analytics/analytics.service';
 import {
@@ -15,10 +16,18 @@ async function main() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  const { data: restaurant, error } = await admin
+    .from('restaurants')
+    .select('timezone')
+    .eq('id', PIRATA_ANALYTICS_BACKFILL_RESTAURANT_ID)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const timeZone = parseRestaurantTimeZone(restaurant?.timezone);
+
   const summary: Record<string, unknown> = {};
 
   for (const range of ANALYTICS_RANGES) {
-    const result = await getValueOverview(admin, PIRATA_ANALYTICS_BACKFILL_RESTAURANT_ID, range);
+    const result = await getValueOverview(admin, PIRATA_ANALYTICS_BACKFILL_RESTAURANT_ID, range, timeZone);
     if (!result.ok) {
       console.error(range, result);
       process.exit(1);

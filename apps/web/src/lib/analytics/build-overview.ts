@@ -14,6 +14,7 @@ import type { BillSplit } from '@/types';
 
 export function buildRevenueTrend(
   dateKeys: string[],
+  timeZone: string,
   sessions: ClosedSessionRow[],
   ordersBySession: Map<string, AnalyticsRevenueOrder[]>,
   splitsBySession: Map<string, BillSplit[]>,
@@ -26,7 +27,7 @@ export function buildRevenueTrend(
     if (!session.opened_at) continue;
     if (forcedClosedSessionIds.has(session.id)) continue;
 
-    const bucket = sessionRevenueDateKey(session);
+    const bucket = sessionRevenueDateKey(session, timeZone);
     const orders = ordersBySession.get(session.id) || [];
     const splits = splitsBySession.get(session.id) || [];
     const revenue = sessionRevenue(
@@ -43,6 +44,7 @@ export function buildRevenueTrend(
 
 export function buildCustomerTrend(
   dateKeys: string[],
+  timeZone: string,
   sessions: ClosedSessionRow[],
   ordersBySession: Map<string, AnalyticsItemOrder[]>,
 ): CustomerTrendPoint[] {
@@ -55,7 +57,7 @@ export function buildCustomerTrend(
 
   for (const session of sessions) {
     if (!session.opened_at) continue;
-    const bucket = sessionRevenueDateKey(session);
+    const bucket = sessionRevenueDateKey(session, timeZone);
     const orders = ordersBySession.get(session.id) || [];
     const { adults, children } = sessionGuestCounts(orders);
     adultsByDay.set(bucket, (adultsByDay.get(bucket) || 0) + adults);

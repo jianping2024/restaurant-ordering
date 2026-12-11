@@ -65,19 +65,19 @@ describe('isValidAbnormalReason', () => {
 
 describe('parseAbnormalOperationsDateRange', () => {
   it('defaults to today in Lisbon', () => {
-    const parsed = parseAbnormalOperationsDateRange({ now: FIXED_NOW });
+    const parsed = parseAbnormalOperationsDateRange({ timeZone: 'Europe/Lisbon', now: FIXED_NOW });
     assert.equal(parsed.ok, true);
     if (!parsed.ok) return;
-    const today = calendarDateInTimezone(FIXED_NOW);
+    const today = calendarDateInTimezone(FIXED_NOW, 'Europe/Lisbon');
     assert.equal(parsed.startDate, today);
     assert.equal(parsed.endDate, today);
     assert.ok(parsed.startUtc < parsed.endExclusiveUtc);
   });
 
   it('rejects ranges longer than 31 days', () => {
-    const today = calendarDateInTimezone(FIXED_NOW);
+    const today = calendarDateInTimezone(FIXED_NOW, 'Europe/Lisbon');
     const start = addCalendarDays(today, -30);
-    const parsed = parseAbnormalOperationsDateRange({
+    const parsed = parseAbnormalOperationsDateRange({ timeZone: 'Europe/Lisbon',
       startDate: start,
       endDate: today,
       now: FIXED_NOW,
@@ -85,7 +85,7 @@ describe('parseAbnormalOperationsDateRange', () => {
     assert.equal(parsed.ok, true);
 
     const tooEarly = addCalendarDays(today, -31);
-    const rejected = parseAbnormalOperationsDateRange({
+    const rejected = parseAbnormalOperationsDateRange({ timeZone: 'Europe/Lisbon',
       startDate: tooEarly,
       endDate: today,
       now: FIXED_NOW,
@@ -96,16 +96,16 @@ describe('parseAbnormalOperationsDateRange', () => {
   });
 
   it('rejects future end dates and lookback beyond 90 days', () => {
-    const today = calendarDateInTimezone(FIXED_NOW);
+    const today = calendarDateInTimezone(FIXED_NOW, 'Europe/Lisbon');
     const future = addCalendarDays(today, 1);
     assert.equal(
-      parseAbnormalOperationsDateRange({ endDate: future, now: FIXED_NOW }).ok,
+      parseAbnormalOperationsDateRange({ timeZone: 'Europe/Lisbon', endDate: future, now: FIXED_NOW }).ok,
       false,
     );
 
     const tooOld = addCalendarDays(today, -90);
     assert.equal(
-      parseAbnormalOperationsDateRange({ startDate: tooOld, endDate: today, now: FIXED_NOW }).ok,
+      parseAbnormalOperationsDateRange({ timeZone: 'Europe/Lisbon', startDate: tooOld, endDate: today, now: FIXED_NOW }).ok,
       false,
     );
   });

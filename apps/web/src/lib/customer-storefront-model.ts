@@ -21,6 +21,7 @@ export type CustomerStorefrontRestaurantFields = {
   phone?: string | null;
   geo_latitude?: number | null;
   geo_longitude?: number | null;
+  timezone: string;
   business_hours?: unknown;
   storefront_intro?: unknown;
 };
@@ -58,7 +59,7 @@ export function buildCustomerStorefrontBandModel(
 ): CustomerStorefrontBandModel {
   const hours: RestaurantBusinessHours = normalizeRestaurantBusinessHours(r.business_hours);
   const intro: StorefrontIntroI18n = normalizeStorefrontIntro(r.storefront_intro);
-  const openNow = Object.keys(hours.week).length > 0 ? isRestaurantOpenNow(hours, now) : false;
+  const openNow = Object.keys(hours.week).length > 0 ? isRestaurantOpenNow(hours, r.timezone, now) : false;
 
   const weekHours = ([1, 2, 3, 4, 5, 6, 7] as const).map((weekday) => ({
     weekday,
@@ -73,9 +74,9 @@ export function buildCustomerStorefrontBandModel(
     address: (r.address ?? '').trim(),
     phone: (r.phone ?? '').trim(),
     mapsUrl: mapsUrlFromRestaurant(r),
-    todayWindows: restaurantTodayWindows(hours, now),
+    todayWindows: restaurantTodayWindows(hours, r.timezone, now),
     weekHours,
     openNow,
-    openUntilLabel: restaurantOpenUntilLabel(hours, now),
+    openUntilLabel: restaurantOpenUntilLabel(hours, r.timezone, now),
   };
 }

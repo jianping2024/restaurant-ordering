@@ -37,7 +37,7 @@ import {
   trimLeadingEmptyPeriods,
   type DailyMetricPoint,
 } from '@/lib/analytics/period-aggregate';
-import { addCalendarDays, lisbonDayStartUtcIso } from '@/lib/lisbon-calendar';
+import { addCalendarDays, zonedDayStartUtcIso } from '@/lib/zoned-time';
 
 export type DailyStatMetrics = {
   businessDate: string;
@@ -75,17 +75,18 @@ function metricsFromTrends(
   };
 }
 
-/** Compute one Lisbon business day from source tables (same qualifying/revenue/guest/top rules). */
+/** Compute one restaurant-zone business day from source tables (same qualifying/revenue/guest/top rules). */
 export async function computeRestaurantBusinessDayMetrics(
   admin: SupabaseClient,
   restaurantId: string,
   businessDate: string,
+  timeZone: string,
 ): Promise<
   | { ok: true; metrics: DailyStatMetrics; topItems: MenuItemAgg[]; allItems: MenuItemAgg[] }
   | AnalyticsQueryError
 > {
-  const startUtc = lisbonDayStartUtcIso(businessDate);
-  const endExclusiveUtc = lisbonDayStartUtcIso(addCalendarDays(businessDate, 1));
+  const startUtc = zonedDayStartUtcIso(businessDate, timeZone);
+  const endExclusiveUtc = zonedDayStartUtcIso(addCalendarDays(businessDate, 1), timeZone);
   const dateKeys = [businessDate];
 
   const bundleResult = await loadClosedSessionRevenueBundle(
@@ -104,8 +105,11 @@ export async function computeRestaurantBusinessDayMetrics(
     bundle.ordersBySession,
     bundle.splitsBySession,
   );
-  const revenueTrend = revenueTrendFromQualifying(dateKeys, bundle, qualifying);
-  const channelSplit = revenueByOrderingChannel(bundle, qualifying, { dateKey: businessDate });
+  const revenueTrend = revenueTrendFromQualifying(dateKeys, timeZone, bundle, qualifying);
+  const channelSplit = revenueByOrderingChannel(bundle, qualifying, {
+    dateKey: businessDate,
+    timeZone,
+  });
 
   if (qualifying.length === 0) {
     return {
@@ -129,7 +133,7 @@ export async function computeRestaurantBusinessDayMetrics(
   }
 
   const ordersBySession = groupOrdersBySession(itemOrdersResult.rows);
-  const customerTrend = buildCustomerTrend(dateKeys, qualifying, ordersBySession);
+  const customerTrend = buildCustomerTrend(dateKeys, timeZone, qualifying, ordersBySession);
   const allMap = aggregateMenuItemsFromOrders(
     itemOrdersResult.rows.map((order) => ({
       status: order.status,
@@ -184,13 +188,14 @@ export async function upsertDailyRestaurantStat(
 }
 
 /**
- * Seal one Lisbon day that had closed sessions (restaurant metrics + top menu items).
+ * Seal one restaurant-zone day that had closed sessions (restaurant metrics + top menu items).
  * No-op insert when metrics have no business activity (hard rule: no zero rows).
  */
 export async function sealRestaurantBusinessDay(
   admin: SupabaseClient,
   restaurantId: string,
   businessDate: string,
+  timeZone: string,
 ): Promise<
   | {
       ok: true;
@@ -201,7 +206,7 @@ export async function sealRestaurantBusinessDay(
     }
   | AnalyticsQueryError
 > {
-  const computed = await computeRestaurantBusinessDayMetrics(admin, restaurantId, businessDate);
+  const computed = await computeRestaurantBusinessDayMetrics(admin, restaurantId, businessDate, timeZone);
   if (!computed.ok) {
     return computed;
   }
@@ -268,7 +273,7 @@ export async function fetchDailyRestaurantStats(
 }
 
 /**
- * Seal only Lisbon days that have closed sessions in [startDate, endDate] ∩ before today.
+ * Seal only restaurant-zone days that have closed sessions in [startDate, endDate] ∩ before today.
  * Never iterates empty calendar days.
  */
 export async function ensureSealedClosedBusinessDays(
@@ -277,19 +282,21 @@ export async function ensureSealedClosedBusinessDays(
   startDate: string,
   endDateInclusive: string,
   today: string,
+  timeZone: string,
 ): Promise<{ ok: true } | AnalyticsQueryError> {
   const sealEnd = endDateInclusive < today ? endDateInclusive : addCalendarDays(today, -1);
   if (startDate > sealEnd) {
     return { ok: true };
   }
 
-  const startUtc = lisbonDayStartUtcIso(startDate);
-  const endExclusiveUtc = lisbonDayStartUtcIso(addCalendarDays(sealEnd, 1));
+  const startUtc = zonedDayStartUtcIso(startDate, timeZone);
+  const endExclusiveUtc = zonedDayStartUtcIso(addCalendarDays(sealEnd, 1), timeZone);
   const closedDates = await fetchDistinctClosedBusinessDates(
     admin,
     restaurantId,
     startUtc,
     endExclusiveUtc,
+    timeZone,
   );
   if (!closedDates.ok) {
     return closedDates;
@@ -309,7 +316,7 @@ export async function ensureSealedClosedBusinessDays(
   for (let i = 0; i < toSeal.length; i += concurrency) {
     const batch = toSeal.slice(i, i + concurrency);
     const results = await Promise.all(
-      batch.map((day) => sealRestaurantBusinessDay(admin, restaurantId, day)),
+      batch.map((day) => sealRestaurantBusinessDay(admin, restaurantId, day, timeZone)),
     );
     for (const result of results) {
       if (!result.ok) {
@@ -331,6 +338,7 @@ export async function ensureMenuItemConsumptionSealed(
   startDate: string,
   endDateInclusive: string,
   today: string,
+  timeZone: string,
 ): Promise<{ ok: true } | AnalyticsQueryError> {
   const sealEnd = endDateInclusive < today ? endDateInclusive : addCalendarDays(today, -1);
   if (startDate > sealEnd) {
@@ -364,7 +372,7 @@ export async function ensureMenuItemConsumptionSealed(
   for (let i = 0; i < toSeal.length; i += concurrency) {
     const batch = toSeal.slice(i, i + concurrency);
     const results = await Promise.all(
-      batch.map((day) => sealRestaurantBusinessDay(admin, restaurantId, day)),
+      batch.map((day) => sealRestaurantBusinessDay(admin, restaurantId, day, timeZone)),
     );
     for (const result of results) {
       if (!result.ok) {

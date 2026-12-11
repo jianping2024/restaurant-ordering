@@ -1,3 +1,4 @@
+import { isRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-time';
 import { NextResponse } from 'next/server';
 import {
   isRestaurantSuspended,
@@ -72,6 +73,11 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
     countryCode = normalized;
   }
 
+  if (body.timezone !== undefined && !isRestaurantTimeZone(body.timezone)) {
+    return NextResponse.json({ error: 'invalid_timezone' }, { status: 400 });
+  }
+  const timezone = body.timezone as RestaurantTimeZone | undefined;
+
   const businessHours =
     body.business_hours !== undefined
       ? normalizeRestaurantBusinessHours(body.business_hours)
@@ -117,6 +123,7 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
     order_radius_meters: orderRadiusMeters,
     feature_flags: mergeGeoOrderRestrictionFlag(existing.feature_flags, geoOrderRestrictionEnabled),
     ...(countryCode !== undefined ? { country_code: countryCode } : {}),
+    ...(timezone !== undefined ? { timezone } : {}),
     ...(businessHours !== undefined ? { business_hours: businessHours } : {}),
     ...(storefrontIntro !== undefined ? { storefront_intro: storefrontIntro } : {}),
   };

@@ -1,9 +1,9 @@
 /**
- * Guest-facing restaurant weekly hours (sole shape).
+ * Guest-facing restaurant weekly hours (sole shape), in `restaurants.timezone` wall clock.
  * Not print_agent_config.schedule.
  */
 
-export const RESTAURANT_BUSINESS_HOURS_TIMEZONE_DEFAULT = 'Europe/Lisbon';
+import { zonedWeekdayMinutes } from '@/lib/zoned-time';
 
 export type RestaurantHoursWindow = { open: string; close: string };
 
@@ -11,7 +11,6 @@ export type RestaurantWeekdayKey = '1' | '2' | '3' | '4' | '5' | '6' | '7';
 
 /** weekday 1=Mon … 7=Sun (ISO). */
 export type RestaurantBusinessHours = {
-  timezone: string;
   week: Partial<Record<RestaurantWeekdayKey, RestaurantHoursWindow[]>>;
 };
 
@@ -48,7 +47,7 @@ export const RESTAURANT_WEEKDAY_KEYS_MON_FRI: RestaurantWeekdayKey[] = [
 const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 
 export function emptyRestaurantBusinessHours(): RestaurantBusinessHours {
-  return { timezone: RESTAURANT_BUSINESS_HOURS_TIMEZONE_DEFAULT, week: {} };
+  return { week: {} };
 }
 
 function parseTime(raw: unknown): string | null {
@@ -77,10 +76,6 @@ export function normalizeRestaurantBusinessHours(value: unknown): RestaurantBusi
   const empty = emptyRestaurantBusinessHours();
   if (!value || typeof value !== 'object') return empty;
   const row = value as Record<string, unknown>;
-  const tz =
-    typeof row.timezone === 'string' && row.timezone.trim()
-      ? row.timezone.trim()
-      : empty.timezone;
   const weekRaw =
     row.week && typeof row.week === 'object' ? (row.week as Record<string, unknown>) : row;
   const week: RestaurantBusinessHours['week'] = {};
@@ -88,43 +83,12 @@ export function normalizeRestaurantBusinessHours(value: unknown): RestaurantBusi
     const windows = parseWindows(weekRaw[key]);
     if (windows.length) week[key] = windows;
   }
-  return { timezone: tz, week };
+  return { week };
 }
 
 function minutesOfDay(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);
   return h! * 60 + m!;
-}
-
-/** Lisbon (or configured TZ) wall-clock parts for "now". */
-export function restaurantLocalNowParts(
-  now: Date,
-  timeZone: string = RESTAURANT_BUSINESS_HOURS_TIMEZONE_DEFAULT,
-): { weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7; minutes: number } {
-  const fmt = new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  });
-  const parts = Object.fromEntries(
-    fmt.formatToParts(now).map((p) => [p.type, p.value]),
-  ) as Record<string, string>;
-  const wd = parts.weekday ?? 'Mon';
-  const map: Record<string, 1 | 2 | 3 | 4 | 5 | 6 | 7> = {
-    Mon: 1,
-    Tue: 2,
-    Wed: 3,
-    Thu: 4,
-    Fri: 5,
-    Sat: 6,
-    Sun: 7,
-  };
-  const weekday = map[wd] ?? 1;
-  const hour = Number(parts.hour ?? '0');
-  const minute = Number(parts.minute ?? '0');
-  return { weekday, minutes: hour * 60 + minute };
 }
 
 function windowContains(minutes: number, open: string, close: string): boolean {
@@ -137,9 +101,10 @@ function windowContains(minutes: number, open: string, close: string): boolean {
 
 export function isRestaurantOpenNow(
   hours: RestaurantBusinessHours,
+  timeZone: string,
   now: Date = new Date(),
 ): boolean {
-  const { weekday, minutes } = restaurantLocalNowParts(now, hours.timezone);
+  const { weekday, minutes } = zonedWeekdayMinutes(now, timeZone);
   const windows = hours.week[String(weekday) as keyof typeof hours.week] ?? [];
   return windows.some((w) => windowContains(minutes, w.open, w.close));
 }
@@ -147,9 +112,10 @@ export function isRestaurantOpenNow(
 /** End of the current open window, or null if closed. */
 export function restaurantOpenUntilLabel(
   hours: RestaurantBusinessHours,
+  timeZone: string,
   now: Date = new Date(),
 ): string | null {
-  const { weekday, minutes } = restaurantLocalNowParts(now, hours.timezone);
+  const { weekday, minutes } = zonedWeekdayMinutes(now, timeZone);
   const windows = hours.week[String(weekday) as keyof typeof hours.week] ?? [];
   for (const w of windows) {
     if (windowContains(minutes, w.open, w.close)) return w.close;
@@ -159,9 +125,10 @@ export function restaurantOpenUntilLabel(
 
 export function restaurantTodayWindows(
   hours: RestaurantBusinessHours,
+  timeZone: string,
   now: Date = new Date(),
 ): RestaurantHoursWindow[] {
-  const { weekday } = restaurantLocalNowParts(now, hours.timezone);
+  const { weekday } = zonedWeekdayMinutes(now, timeZone);
   return hours.week[String(weekday) as keyof typeof hours.week] ?? [];
 }
 

@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import {
+  closeOpenBillingSessions,
+  listNightlyAutoCloseRestaurantIds,
   type NightlyAutoClosePolicy,
-  shouldRunNightlyAutoClose,
 } from '@/lib/auto-close-active-sessions';
 import { expireStalePrintJobs } from '@/lib/expire-stale-print-jobs';
 import { purgeExpiredOperationLogs } from '@/lib/operation-logs/purge-expired-operation-logs';
-import { executeNightlyAutoClose } from '@/lib/run-nightly-auto-close';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { verifyCronSecret } from '@/lib/verify-cron-secret';
 
@@ -20,7 +20,7 @@ function parsePolicy(req: Request): NightlyAutoClosePolicy | null {
 }
 
 /**
- * Vercel Cron (04:00 UTC once daily; Hobby limit). Default policy=due (Lisbon hour === 5).
+ * Vercel Cron (04:00 UTC once daily; Hobby limit). Default policy=due (each restaurant's local hour === 5).
  * On-prem daily-cutover: policy=always (systemd / manual start already owns the schedule).
  * Auth: CRON_SECRET for both.
  */
@@ -50,7 +50,15 @@ export async function GET(req: Request) {
     console.error('[mesa nightly-auto-close] purge expired operation logs failed:', e);
   }
 
-  if (!shouldRunNightlyAutoClose({ policy })) {
+  let restaurantIds: string[];
+  try {
+    restaurantIds = await listNightlyAutoCloseRestaurantIds(createAdminClient(), policy);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'unknown_error';
+    console.error('[mesa nightly-auto-close] list due restaurants failed:', e);
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+  }
+  if (restaurantIds.length === 0) {
     return NextResponse.json({
       ok: true,
       skipped: true,
@@ -67,11 +75,11 @@ export async function GET(req: Request) {
       console.error('[mesa nightly-auto-close] expire stale print jobs failed:', expireError);
     }
 
-    const { closedCount, dateKey } = await executeNightlyAutoClose();
+    const { closedCount } = await closeOpenBillingSessions(admin, restaurantIds);
     const expiredPrintJobs = expireError ? 0 : expiredCount;
     console.info('[mesa nightly-auto-close] cron:', {
       closedCount,
-      dateKey,
+      restaurantCount: restaurantIds.length,
       expiredPrintJobs,
       purgedOperationLogs,
       policy,
@@ -79,7 +87,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       ok: true,
       closedCount,
-      dateKey,
+      restaurantCount: restaurantIds.length,
       expiredPrintJobs,
       purgedOperationLogs,
       policy,

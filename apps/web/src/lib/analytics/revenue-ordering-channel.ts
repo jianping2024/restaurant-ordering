@@ -24,18 +24,18 @@ function sessionChannel(session: ClosedSessionRow): OrderingChannel {
 
 /**
  * Sum collected revenue for qualifying sessions, split by ordering channel.
- * Optional `dateKey` limits to one Lisbon business day (opened_at).
+ * Optional `dateKey` limits to one restaurant-zone business day (opened_at).
  */
 export function revenueByOrderingChannel(
   bundle: ClosedSessionRevenueBundle,
   qualifying: ClosedSessionRow[],
-  options?: { dateKey?: string },
+  options?: { dateKey: string; timeZone: string },
 ): RevenueByOrderingChannel {
   let dineIn = 0;
   let takeaway = 0;
   for (const session of qualifying) {
     if (bundle.forcedClosedSessionIds.has(session.id)) continue;
-    if (options?.dateKey && sessionRevenueDateKey(session) !== options.dateKey) continue;
+    if (options?.dateKey && sessionRevenueDateKey(session, options.timeZone) !== options.dateKey) continue;
     const orders = bundle.ordersBySession.get(session.id) || [];
     const splits = bundle.splitsBySession.get(session.id) || [];
     const amount = sessionRevenue(orders, splits, true, session.settled_payable_amount);

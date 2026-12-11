@@ -22,6 +22,8 @@ type Props = {
   orders: Order[];
   menuItems: readonly Pick<MenuItem, 'id' | 'image_url' | 'list_image_url' | 'emoji'>[];
   lang: Language;
+  /** Restaurant zone for submitted-time labels. */
+  timeZone: string;
   sessionResolved: boolean;
   kitchenProgress?: CustomerKitchenProgress | null;
   labels: Labels;
@@ -36,6 +38,7 @@ export function OrderedDrawer({
   orders,
   menuItems,
   lang,
+  timeZone,
   sessionResolved,
   kitchenProgress = null,
   labels,
@@ -47,9 +50,9 @@ export function OrderedDrawer({
   const groups = useMemo(
     () =>
       open && sessionResolved
-        ? buildCustomerSubmittedDisplayOrders(orders, lang, { kitchenProgress, menuItems })
+        ? buildCustomerSubmittedDisplayOrders(orders, lang, timeZone, { kitchenProgress, menuItems })
         : [],
-    [kitchenProgress, lang, menuItems, open, orders, sessionResolved],
+    [kitchenProgress, lang, menuItems, open, orders, sessionResolved, timeZone],
   );
 
   const showSubmittedHint = open && sessionResolved && groups.length > 0;

@@ -7,12 +7,14 @@ import { resolveDashboardCapabilityAccess } from '@/lib/dashboard-capability-acc
 import { premiumLoaderCheck } from '@/lib/premium/access';
 import { resolveOperationLogRetentionDays } from '@/lib/operation-logs/retention-days';
 import { NAV_PERMISSION } from '@/lib/permissions/registry';
+import { parseRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-time';
 
 export type OperationLogsAccessContext =
   | {
       admin: SupabaseClient;
       restaurantId: AuthorizedRestaurantId;
       restaurantSlug: string;
+      timeZone: RestaurantTimeZone;
       userId: string;
       retentionDays: number;
     }
@@ -64,6 +66,7 @@ export async function loadOperationLogsAccessContext(
     admin,
     restaurantId: gate.restaurantId,
     restaurantSlug: access.restaurant.slug,
+    timeZone: parseRestaurantTimeZone(access.restaurant.timezone),
     userId: loaded.principal.userId,
     retentionDays: resolveOperationLogRetentionDays(restaurant?.operation_log_retention_days),
   };

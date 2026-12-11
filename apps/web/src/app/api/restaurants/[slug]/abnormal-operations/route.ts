@@ -27,7 +27,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
   }
 
   const filters = parseAbnormalOperationsListQuery(new URL(req.url).searchParams, ctx.restaurantId);
-  const result = await listAbnormalOperations(ctx.admin, filters);
+  const result = await listAbnormalOperations(ctx.admin, filters, ctx.timeZone);
   if (!result.ok) {
     const status = result.code === 'invalid_date_range' ? 400 : 500;
     return NextResponse.json({ error: result.code, message: result.message }, { status });

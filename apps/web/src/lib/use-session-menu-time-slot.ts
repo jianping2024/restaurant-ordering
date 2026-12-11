@@ -7,10 +7,11 @@ import { resolveSessionMenuTimeSlotId, type MenuTimeSlot } from '@/lib/menu-time
 export function useSessionMenuTimeSlotId(
   menuTimeSlots: readonly MenuTimeSlot[],
   sessionOpenedAt: string | null | undefined,
+  timeZone: string,
 ): string | null {
   const [mountedAt] = useState(() => new Date());
   return useMemo(
-    () => resolveSessionMenuTimeSlotId(menuTimeSlots, sessionOpenedAt, mountedAt),
-    [menuTimeSlots, sessionOpenedAt, mountedAt],
+    () => resolveSessionMenuTimeSlotId(menuTimeSlots, sessionOpenedAt, mountedAt, timeZone),
+    [menuTimeSlots, sessionOpenedAt, mountedAt, timeZone],
   );
 }

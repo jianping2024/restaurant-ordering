@@ -9,12 +9,14 @@ import { getDashboardAccess } from '@/lib/dashboard-access-cached';
 import { resolveDashboardCapabilityAccess } from '@/lib/dashboard-capability-access';
 import { premiumLoaderCheck } from '@/lib/premium/access';
 import { NAV_PERMISSION } from '@/lib/permissions/registry';
+import { parseRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-time';
 
 export type OwnerAbnormalOperationsContext =
   | {
       admin: SupabaseClient;
       restaurantId: AuthorizedRestaurantId;
       restaurantSlug: string;
+      timeZone: RestaurantTimeZone;
       userId: string;
       actor: AuditActor;
     }
@@ -53,6 +55,7 @@ export async function loadOwnerAbnormalOperationsContext(
   }
 
   const restaurantSlug = access.restaurant.slug;
+  const timeZone = parseRestaurantTimeZone(access.restaurant.timezone);
 
   if (loaded.principal.kind === 'owner') {
     const ownerActor = await loadOwnerDashboardAuditActor(access.restaurant);
@@ -63,6 +66,7 @@ export async function loadOwnerAbnormalOperationsContext(
       admin,
       restaurantId: gate.restaurantId,
       restaurantSlug,
+      timeZone,
       userId: ownerActor.userId,
       actor: ownerActor.actor,
     };
@@ -82,6 +86,7 @@ export async function loadOwnerAbnormalOperationsContext(
     admin,
     restaurantId: gate.restaurantId,
     restaurantSlug,
+    timeZone,
     userId: loaded.principal.userId,
     actor,
   };

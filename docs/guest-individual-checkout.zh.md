@@ -130,7 +130,7 @@
 
 - 关台函数 `compute_session_payment_gap`（`supabase/migrations/20260709120000_session_collected_payments_resume_ordering.sql`）：应收 = 本桌所有订单菜价之和；`has_unpaid_split` = 存在状态为 `pending|confirmed|requested` 的分单；`is_unpaid_close` = 有未结分单或差额大于 0。有未付时强制关台需二次确认并填原因（`lib/table-session/close-table-session.service.ts`）。
 - 已付清正常关台由最后一笔 `confirm_bill_split_payment` 完成（`close_table_session_settled` 已由迁移 `20261005190000` 删除）。**所以全部付清后 `bill_splits.status` 必须正确转成 `paid`，否则不会自动关台。**
-- 夜间自动关台 `lib/auto-close-active-sessions.ts`：05:00（里斯本）强制关闭所有 `open` 和 `billing` 会话，含未付清，历史标 `auto_nightly`。**维持原样，不改。**
+- 夜间自动关台 `lib/auto-close-active-sessions.ts`：每家店本地时区 05:00（`restaurants.timezone`）强制关闭所有 `open` 和 `billing` 会话，含未付清，历史标 `auto_nightly`。**维持原样，不改。**
 - 订单历史里的 `'billing'`（`lib/order-history/close-kind.ts`）是「关台类型」标签，不是会话状态，不受影响。
 
 ### 3.8 金额冻结机制

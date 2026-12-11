@@ -43,15 +43,17 @@ function SecondarySkeleton() {
 
 async function OverviewPrimary({
   restaurantId,
+  timeZone,
   nowIso,
   includePendingAbnormal,
 }: {
   restaurantId: AuthorizedRestaurantId;
+  timeZone: string;
   nowIso: string;
   includePendingAbnormal: boolean;
 }) {
   const admin = createAdminClient();
-  const primary = await loadDashboardOverviewPrimary(admin, restaurantId, new Date(nowIso), {
+  const primary = await loadDashboardOverviewPrimary(admin, restaurantId, timeZone, new Date(nowIso), {
     includePendingAbnormal,
   });
   return <DashboardOverviewPrimaryClient primary={primary} />;
@@ -59,13 +61,20 @@ async function OverviewPrimary({
 
 async function OverviewSecondary({
   restaurantId,
+  timeZone,
   nowIso,
 }: {
   restaurantId: AuthorizedRestaurantId;
+  timeZone: string;
   nowIso: string;
 }) {
   const admin = createAdminClient();
-  const secondary = await loadDashboardOverviewSecondary(admin, restaurantId, new Date(nowIso));
+  const secondary = await loadDashboardOverviewSecondary(
+    admin,
+    restaurantId,
+    timeZone,
+    new Date(nowIso),
+  );
   return <DashboardOverviewSecondaryClient secondary={secondary} />;
 }
 
@@ -84,12 +93,17 @@ export default async function DashboardPage({ params }: { params: { slug: string
       <Suspense fallback={<PrimarySkeleton />}>
         <OverviewPrimary
           restaurantId={ctx.restaurantId}
+          timeZone={ctx.timeZone}
           nowIso={nowIso}
           includePendingAbnormal={includePendingAbnormal}
         />
       </Suspense>
       <Suspense fallback={<SecondarySkeleton />}>
-        <OverviewSecondary restaurantId={ctx.restaurantId} nowIso={nowIso} />
+        <OverviewSecondary
+          restaurantId={ctx.restaurantId}
+          timeZone={ctx.timeZone}
+          nowIso={nowIso}
+        />
       </Suspense>
     </div>
   );

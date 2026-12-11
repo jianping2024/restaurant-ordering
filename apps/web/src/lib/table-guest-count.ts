@@ -32,7 +32,7 @@ export function isBillGuestCountConfirmed(orders: OrderLike[]): boolean {
 
 export function formatStationTicketOrderTime(
   iso: string,
-  timeZone = 'Europe/Lisbon',
+  timeZone: string,
 ): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';

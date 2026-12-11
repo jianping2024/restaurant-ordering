@@ -3,8 +3,8 @@ export {
   addCalendarDays,
   calendarDateInTimezone,
   daysBetweenInclusive,
-  lisbonDayStartUtcIso,
-} from '@/lib/lisbon-calendar';
+  zonedDayStartUtcIso,
+} from '@/lib/zoned-time';
 export {
   compareAbnormalOperations,
   parseAbnormalOperationsDateRange,

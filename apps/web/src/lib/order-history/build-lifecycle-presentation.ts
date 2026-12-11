@@ -76,10 +76,10 @@ export function resolveOrderHistoryLifecycleBoxClass(
   return 'space-y-0.5 text-sm text-brand-text-muted';
 }
 
-/** Lisbon wall-clock for lifecycle lines (SSR/client stable). */
-export function formatOrderHistoryInstant(iso: string): string {
+/** Restaurant-zone wall-clock for lifecycle lines (SSR/client stable). */
+export function formatOrderHistoryInstant(iso: string, timeZone: string): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/Lisbon',
+    timeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -104,9 +104,9 @@ function formatOperatorLabel(name: string | null | undefined, i18n: OrderHistory
 export function formatOrderHistoryLifecycleStepLine(
   step: OrderHistoryLifecycleStep,
   i18n: OrderHistoryI18n,
-  formatInstant: (iso: string) => string = formatOrderHistoryInstant,
+  timeZone: string,
 ): string {
-  const when = formatInstant(step.at);
+  const when = formatOrderHistoryInstant(step.at, timeZone);
   const operator = formatOperatorLabel(step.operatorName, i18n);
 
   switch (step.kind) {

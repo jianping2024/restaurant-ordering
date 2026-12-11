@@ -28,14 +28,14 @@ describe('restaurant-business-hours', () => {
   it('detects open inside a window (Lisbon Monday lunch)', () => {
     // 2026-10-12 is a Monday
     const noon = new Date('2026-10-12T11:30:00.000Z'); // 12:30 Lisbon (WEST/UTC+1 in Oct)
-    assert.equal(isRestaurantOpenNow(hours, noon), true);
-    assert.equal(restaurantOpenUntilLabel(hours, noon), '15:00');
+    assert.equal(isRestaurantOpenNow(hours, 'Europe/Lisbon', noon), true);
+    assert.equal(restaurantOpenUntilLabel(hours, 'Europe/Lisbon', noon), '15:00');
   });
 
   it('detects closed between lunch and dinner', () => {
     const afternoon = new Date('2026-10-12T15:00:00.000Z'); // 16:00 Lisbon
-    assert.equal(isRestaurantOpenNow(hours, afternoon), false);
-    assert.equal(restaurantOpenUntilLabel(hours, afternoon), null);
+    assert.equal(isRestaurantOpenNow(hours, 'Europe/Lisbon', afternoon), false);
+    assert.equal(restaurantOpenUntilLabel(hours, 'Europe/Lisbon', afternoon), null);
   });
 
   it('setRestaurantDayWindows clears a day when empty', () => {

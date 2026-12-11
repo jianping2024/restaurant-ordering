@@ -21,7 +21,7 @@ const orderWithItems = (
 
 describe('formatCustomerOrderSubmittedTime', () => {
   it('uses Europe/Lisbon so server and client match', () => {
-    const label = formatCustomerOrderSubmittedTime('en', '2026-07-15T12:30:00.000Z');
+    const label = formatCustomerOrderSubmittedTime('en', '2026-07-15T12:30:00.000Z', 'Europe/Lisbon');
     assert.match(label, /13:30|1:30 PM/i);
   });
 });
@@ -52,7 +52,7 @@ describe('buildCustomerSubmittedDisplayOrders', () => {
           added_at: '2026-07-15T12:30:00.000Z',
         },
       ]),
-    ], 'en');
+    ], 'en', 'Europe/Lisbon');
 
     assert.equal(groups.length, 1);
     assert.equal(groups[0]?.groupKey, 'batch-a');
@@ -84,7 +84,7 @@ describe('buildCustomerSubmittedDisplayOrders', () => {
           added_at: '2026-07-15T12:30:00.000Z',
         },
       ]),
-    ], 'en');
+    ], 'en', 'Europe/Lisbon');
 
     assert.equal(groups.length, 2);
     assert.equal(groups[0]?.groupKey, 'batch-a');
@@ -99,7 +99,7 @@ describe('buildCustomerSubmittedDisplayOrders', () => {
       orderWithItems([
         { id: 'i1', name: 'Void', name_pt: 'Void', qty: 1, price: 1, emoji: '🍽', item_status: 'voided' },
       ]),
-    ], 'en');
+    ], 'en', 'Europe/Lisbon');
     assert.equal(groups.length, 0);
   });
 
@@ -128,7 +128,7 @@ describe('buildCustomerSubmittedDisplayOrders', () => {
           added_at: '2026-07-15T12:35:00.000Z',
         },
       ]),
-    ], 'en');
+    ], 'en', 'Europe/Lisbon');
 
     assert.equal(groups.length, 1);
     assert.equal(groups[0]?.lines.length, 1);
@@ -151,7 +151,7 @@ describe('buildCustomerSubmittedDisplayOrders', () => {
           added_at: '2026-07-15T12:30:00.000Z',
         },
       ]),
-    ], 'zh');
+    ], 'zh', 'Europe/Lisbon');
     assert.match(groups[0]?.lines[0]?.label ?? '', /矿泉水/);
     assert.doesNotMatch(groups[0]?.lines[0]?.label ?? '', /Água/);
     assert.equal(groups[0]?.lines[0]?.label.includes('💧'), false);
@@ -175,6 +175,7 @@ describe('buildCustomerSubmittedDisplayOrders', () => {
         ]),
       ],
       'zh',
+      'Europe/Lisbon',
       {
         menuItems: [
           {
@@ -212,8 +213,7 @@ describe('buildCustomerSubmittedDisplayOrders', () => {
           },
         ]),
       ],
-      'zh',
-    );
+      'zh', 'Europe/Lisbon',);
     const line = groups[0]?.lines[0];
     assert.equal(line?.label, 'Buffet livre');
     assert.equal(line?.quantityLabel, '· A2-C2');
@@ -238,8 +238,7 @@ describe('buildCustomerSubmittedDisplayOrders', () => {
           },
         ]),
       ],
-      'en',
-    );
+      'en', 'Europe/Lisbon',);
     const line = groups[0]?.lines[0];
     assert.equal(line?.label, 'Cola');
     assert.equal(line?.quantityLabel, '× 3');
@@ -250,7 +249,7 @@ describe('buildCustomerSubmittedDisplayOrders', () => {
   it('handles missing items array', () => {
     const groups = buildCustomerSubmittedDisplayOrders([
       { ...orderWithItems([]), items: undefined as unknown as Order['items'] },
-    ], 'en');
+    ], 'en', 'Europe/Lisbon');
     assert.equal(groups.length, 0);
   });
 
@@ -262,7 +261,7 @@ describe('buildCustomerSubmittedDisplayOrders', () => {
       orderWithItems([
         { id: 'i2', name: 'B', name_pt: 'B', qty: 1, price: 1, emoji: '🍽' },
       ], 'o2', '2026-07-15T12:10:00.000Z'),
-    ], 'en');
+    ], 'en', 'Europe/Lisbon');
 
     assert.equal(groups.length, 2);
     assert.equal(groups[0]?.groupKey, 'o1:legacy');

@@ -14,13 +14,6 @@ import { IntegerInput } from '@/components/ui/IntegerInput';
 import { Button } from '@/components/ui/Button';
 import { TimeHmInput } from '@/components/ui/TimeHmInput';
 
-const TIMEZONES = [
-  'Europe/Lisbon',
-  'Atlantic/Azores',
-  'Asia/Shanghai',
-  'Europe/London',
-  'UTC',
-] as const;
 
 export function PrintAgentSchedulePanel({
   initialForm,
@@ -119,20 +112,6 @@ export function PrintAgentSchedulePanel({
       </div>
 
       <div className="grid gap-6 sm:grid-cols-2">
-        <div className="sm:col-span-2 space-y-3">
-          <span className="text-sm text-brand-text-muted font-medium block">{t.scheduleTimezone}</span>
-          <select
-            value={form.timezone}
-            onChange={(e) => setField('timezone', e.target.value)}
-            className="w-full max-w-md rounded-lg border border-brand-border bg-brand-bg px-3 py-2.5 text-base text-brand-text"
-          >
-            {TIMEZONES.map((tz) => (
-              <option key={tz} value={tz}>
-                {tz}
-              </option>
-            ))}
-          </select>
-        </div>
 
         <fieldset className="space-y-3 sm:col-span-1">
           <legend className="text-sm text-brand-text-muted font-medium block pb-1">{t.scheduleLunch}</legend>

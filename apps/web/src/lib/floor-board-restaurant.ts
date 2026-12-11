@@ -1,3 +1,4 @@
+import { parseRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-time';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BuffetServiceMode } from '@mesa/shared';
 import { kitchenReadyAfterMinutesFromConfig } from '@/lib/print-agent-config';
@@ -11,6 +12,7 @@ export type FloorBoardRestaurant = {
   id: string;
   name: string;
   slug: string;
+  timezone: RestaurantTimeZone;
   buffet_service_mode?: BuffetServiceMode | string | null;
   feature_flags?: Record<string, boolean> | null;
   /** Resolved from print_agent_config; used for effective ready display / 上桌. */
@@ -26,6 +28,7 @@ export type FloorBoardRestaurantRow = {
   id: string;
   name: string;
   slug: string;
+  timezone?: unknown;
   buffet_service_mode?: BuffetServiceMode | string | null;
   feature_flags?: Record<string, boolean> | null | Record<string, unknown> | null;
   kitchen_ready_after_minutes?: number | null;
@@ -44,6 +47,7 @@ export function toFloorBoardRestaurant(
     id: row.id,
     name: row.name,
     slug: row.slug,
+    timezone: parseRestaurantTimeZone(row.timezone),
     buffet_service_mode: row.buffet_service_mode ?? null,
     feature_flags: (row.feature_flags as Record<string, boolean> | null | undefined) ?? null,
     kitchen_ready_after_minutes: minutes,

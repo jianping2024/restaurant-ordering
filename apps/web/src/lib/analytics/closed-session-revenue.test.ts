@@ -66,12 +66,10 @@ describe('todayRevenueFromBundle', () => {
     ];
     const onOpenDay = todayRevenueFromBundle(
       bundle({ sessions, ordersBySession, splitsBySession }),
-      '2026-07-20',
-    );
+      '2026-07-20', 'Europe/Lisbon',);
     const onCloseDay = todayRevenueFromBundle(
       bundle({ sessions, ordersBySession, splitsBySession }),
-      '2026-07-21',
-    );
+      '2026-07-21', 'Europe/Lisbon',);
 
     assert.equal(onOpenDay.todayRevenue, 29.95);
     assert.equal(onOpenDay.revenueSessionCount, 1);
@@ -107,8 +105,7 @@ describe('todayRevenueFromBundle', () => {
         ordersBySession: new Map([['s1', orders]]),
         forcedClosedSessionIds: new Set(['s1']),
       }),
-      '2026-07-21',
-    );
+      '2026-07-21', 'Europe/Lisbon',);
 
     assert.equal(revenue.todayRevenue, 0);
     assert.equal(revenue.revenueSessionCount, 0);
@@ -292,14 +289,14 @@ describe('todayRevenueFromBundle', () => {
       ],
     ]);
 
-    const sessionIds = todayRevenueSessionIds(revenueBundle, '2026-07-21');
+    const sessionIds = todayRevenueSessionIds(revenueBundle, '2026-07-21', 'Europe/Lisbon');
     assert.deepEqual(sessionIds, ['s1', 's2']);
     assert.deepEqual(todayGuestsForRevenueSessions(sessionIds, itemOrders), {
       adults: 5,
       children: 1,
     });
 
-    const revenue = todayRevenueFromBundle(revenueBundle, '2026-07-21', itemOrders);
+    const revenue = todayRevenueFromBundle(revenueBundle, '2026-07-21', 'Europe/Lisbon', itemOrders);
     assert.equal(revenue.revenueSessionCount, 2);
     assert.deepEqual(revenue.todayGuests, { adults: 5, children: 1 });
   });

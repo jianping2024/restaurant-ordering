@@ -13,7 +13,8 @@ import {
 } from '@/lib/analytics/closed-session-revenue';
 import { revenueByOrderingChannel } from '@/lib/analytics/revenue-ordering-channel';
 import { isRestaurantFeatureEnabled } from '@mesa/shared';
-import { resolveTodayLisbonWindow } from '@/lib/analytics/date-window';
+import { resolveTodayZonedWindow } from '@/lib/analytics/date-window';
+import { calendarDateInTimezone, parseRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-time';
 import {
   aggregateBuffetHeadcountForOrders,
   type BuffetGuestHeadcount,
@@ -134,7 +135,7 @@ export type DashboardFeedbackInsights = {
 
 export type DashboardTodayKpis = {
   /**
-   * Qualifying closed sessions opened on Lisbon today — same set as todayRevenue
+   * Qualifying closed sessions opened on restaurant-zone today — same set as todayRevenue
    * (`revenueSessionCount` from the closed-session revenue bundle; day = opened_at).
    */
   todayTableCount: number;
@@ -176,7 +177,7 @@ export type DashboardOverviewPrimaryView = Pick<
   'todayKpis' | 'pendingActions'
 > & {
   /**
-   * Lisbon calendar day (YYYY-MM-DD) used as default end date for revenue interval picker.
+   * Restaurant-zone calendar day (YYYY-MM-DD) used as default end date for revenue interval picker.
    * Keep UI defaults aligned with server side “today” window.
    */
   todayDateKey: string;
@@ -299,7 +300,7 @@ export function computeDiningFloorKpis(
   };
 }
 
-/** Today tables + guests + revenue share Lisbon-day opened_at qualifying set. */
+/** Today tables + guests + revenue share restaurant-zone-day opened_at qualifying set. */
 export function computeTodayKpis(
   revenue: {
     todayRevenue: number;
@@ -503,7 +504,8 @@ type TodayRevenueKpis = {
 async function loadTodayRevenueKpisForRestaurants(
   admin: SupabaseClient,
   restaurantIds: readonly AuthorizedRestaurantId[],
-  todayWindow: ReturnType<typeof resolveTodayLisbonWindow>,
+  todayWindow: ReturnType<typeof resolveTodayZonedWindow>,
+  timeZone: string,
   takeawayEnabledIds: ReadonlySet<string>,
 ): Promise<Map<string, TodayRevenueKpis | null>> {
   const bundles = await loadClosedSessionRevenueBundlesRpc(
@@ -524,7 +526,7 @@ async function loadTodayRevenueKpisForRestaurants(
         if (!itemOrdersResult.ok) return [restaurantId, null];
         itemOrdersBySession = groupOrdersBySession(itemOrdersResult.rows);
       }
-      const base = todayRevenueFromBundle(bundle, todayWindow.today, itemOrdersBySession);
+      const base = todayRevenueFromBundle(bundle, todayWindow.today, timeZone, itemOrdersBySession);
       const revenueByChannel = takeawayEnabledIds.has(restaurantId)
         ? (() => {
             const qualifying = filterQualifyingClosedSessions(
@@ -534,6 +536,7 @@ async function loadTodayRevenueKpisForRestaurants(
             );
             const split = revenueByOrderingChannel(bundle, qualifying, {
               dateKey: todayWindow.today,
+              timeZone,
             });
             return { dine_in: split.dine_in, takeaway: split.takeaway };
           })()
@@ -547,33 +550,48 @@ async function loadTodayRevenueKpisForRestaurants(
 /**
  * Sole today-KPI 口径 (home 「已收 / 未收 / 今日桌·人 / 当前用餐桌·人」) for one or many
  * stores: single-store home passes `[restaurantId]`, multi-store overview passes all.
- * Every input id gets a row.
+ * Every input id gets a row. "Today" is each store's own `restaurants.timezone` day.
  */
 export async function loadTodayKpisForRestaurants(
   admin: SupabaseClient,
   restaurantIds: readonly AuthorizedRestaurantId[],
   now = new Date(),
-): Promise<{ todayDateKey: string; kpisByRestaurantId: Map<AuthorizedRestaurantId, DashboardTodayKpis> }> {
-  const todayWindow = resolveTodayLisbonWindow(now);
+): Promise<Map<AuthorizedRestaurantId, DashboardTodayKpis>> {
   const ids = Array.from(new Set(restaurantIds));
   const kpisByRestaurantId = new Map<AuthorizedRestaurantId, DashboardTodayKpis>();
-  if (ids.length === 0) return { todayDateKey: todayWindow.today, kpisByRestaurantId };
+  if (ids.length === 0) return kpisByRestaurantId;
 
-  const [flagsResult, diningByStore] = await Promise.all([
-    admin.from('restaurants').select('id, feature_flags').in('id', ids),
+  const [storesResult, diningByStore] = await Promise.all([
+    admin.from('restaurants').select('id, feature_flags, timezone').in('id', ids),
     loadDiningFloorKpisForRestaurants(admin, ids),
   ]);
+  const stores = (storesResult.data || []) as Array<{
+    id: string;
+    feature_flags: unknown;
+    timezone: unknown;
+  }>;
   const takeawayEnabledIds = new Set(
-    ((flagsResult.data || []) as Array<{ id: string; feature_flags: unknown }>)
+    stores
       .filter((row) => isRestaurantFeatureEnabled(row.feature_flags, 'takeaway_ordering'))
       .map((row) => row.id),
   );
-  const revenueByStore = await loadTodayRevenueKpisForRestaurants(
-    admin,
-    ids,
-    todayWindow,
-    takeawayEnabledIds,
-  );
+  const idsByZone = new Map<RestaurantTimeZone, AuthorizedRestaurantId[]>();
+  const zoneById = new Map(stores.map((row) => [row.id, parseRestaurantTimeZone(row.timezone)]));
+  for (const id of ids) {
+    const zone = zoneById.get(id) ?? parseRestaurantTimeZone(undefined);
+    idsByZone.set(zone, [...(idsByZone.get(zone) ?? []), id]);
+  }
+  const revenueByStore = new Map<string, TodayRevenueKpis | null>();
+  for (const [zone, zoneIds] of Array.from(idsByZone)) {
+    const zoneRevenue = await loadTodayRevenueKpisForRestaurants(
+      admin,
+      zoneIds,
+      resolveTodayZonedWindow(zone, now),
+      zone,
+      takeawayEnabledIds,
+    );
+    zoneRevenue.forEach((kpis, id) => revenueByStore.set(id, kpis));
+  }
 
   for (const id of ids) {
     kpisByRestaurantId.set(
@@ -581,7 +599,7 @@ export async function loadTodayKpisForRestaurants(
       computeTodayKpis(revenueByStore.get(id) ?? null, diningByStore.get(id) ?? EMPTY_DINING_FLOOR),
     );
   }
-  return { todayDateKey: todayWindow.today, kpisByRestaurantId };
+  return kpisByRestaurantId;
 }
 
 export function buildTodayTopSellingItems(
@@ -691,6 +709,7 @@ export function pendingActionsTotal(actions: DashboardPendingActions): number {
 export async function loadDashboardOverviewPrimary(
   admin: SupabaseClient,
   restaurantId: AuthorizedRestaurantId,
+  timeZone: string,
   now = new Date(),
   options?: { includePendingAbnormal?: boolean },
 ): Promise<DashboardOverviewPrimaryView> {
@@ -700,7 +719,7 @@ export async function loadDashboardOverviewPrimary(
     pendingCheckoutCount,
     pendingAbnormalCount,
     { count: pendingPrintCount },
-    { todayDateKey, kpisByRestaurantId },
+    kpisByRestaurantId,
   ] = await Promise.all([
     countPendingCheckoutRequests(admin, restaurantId),
     includePendingAbnormal
@@ -729,17 +748,18 @@ export async function loadDashboardOverviewPrimary(
       pendingAbnormal: pendingAbnormalCount,
       pendingPrint: pendingPrintCount ?? 0,
     },
-    todayDateKey,
+    todayDateKey: calendarDateInTimezone(now, timeZone),
   };
 }
 
 export async function loadDashboardOverviewSecondary(
   admin: SupabaseClient,
   restaurantId: AuthorizedRestaurantId,
+  timeZone: string,
   now = new Date(),
 ): Promise<DashboardOverviewSecondaryView> {
   const sinceIso = feedbackLookbackIso(now);
-  const todayWindow = resolveTodayLisbonWindow(now);
+  const todayWindow = resolveTodayZonedWindow(timeZone, now);
 
   const [
     { data: todayOrders },

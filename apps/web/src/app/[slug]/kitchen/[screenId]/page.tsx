@@ -1,3 +1,8 @@
+import {
+  parseRestaurantTimeZone,
+  RESTAURANT_TIMEZONE_DEFAULT,
+  type RestaurantTimeZone,
+} from '@/lib/zoned-time';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { KitchenScreenBoard } from '@/components/kitchen/KitchenScreenBoard';
@@ -30,6 +35,7 @@ export default async function KitchenScreenPage({ params }: Props) {
   if (!restaurant) notFound();
 
   let feature_flags: Record<string, unknown> | null = null;
+  let timezone: RestaurantTimeZone = RESTAURANT_TIMEZONE_DEFAULT;
   let screen: KitchenScreen | null = null;
   let stations: PrintStation[] = [];
 
@@ -38,7 +44,7 @@ export default async function KitchenScreenPage({ params }: Props) {
     const [{ data: flagsRow }, listed, { data: stationRows }, board, storeSwitch] = await Promise.all([
       admin
         .from('restaurants')
-        .select('feature_flags')
+        .select('feature_flags, timezone')
         .eq('id', access.restaurant_id)
         .maybeSingle(),
       listKitchenScreens(admin, access.restaurant_id),
@@ -54,6 +60,7 @@ export default async function KitchenScreenPage({ params }: Props) {
     ]);
 
     feature_flags = (flagsRow?.feature_flags as Record<string, unknown> | null) ?? null;
+    timezone = parseRestaurantTimeZone(flagsRow?.timezone);
     stations = (stationRows || []) as PrintStation[];
 
     if (Array.isArray(listed)) {
@@ -65,7 +72,7 @@ export default async function KitchenScreenPage({ params }: Props) {
 
     return (
       <KitchenScreenBoard
-        restaurant={{ ...restaurant, feature_flags }}
+        restaurant={{ ...restaurant, feature_flags, timezone }}
         asOwner={access.as_owner}
         showSwitchStore={storeSwitch != null}
         screen={screen}

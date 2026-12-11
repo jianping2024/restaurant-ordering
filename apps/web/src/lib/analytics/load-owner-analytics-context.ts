@@ -9,9 +9,15 @@ import { dashboardAccessPrincipal } from '@/lib/dashboard-access';
 import { resolveDashboardCapabilityAccess } from '@/lib/dashboard-capability-access';
 import { premiumLoaderCheck } from '@/lib/premium/access';
 import { NAV_PERMISSION } from '@/lib/permissions/registry';
+import { parseRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-time';
 
 export type OwnerAnalyticsContext =
-  | { admin: SupabaseClient; restaurantId: AuthorizedRestaurantId; userId: string }
+  | {
+      admin: SupabaseClient;
+      restaurantId: AuthorizedRestaurantId;
+      timeZone: RestaurantTimeZone;
+      userId: string;
+    }
   | { error: string; status: number; message?: string; premiumKey?: import('@mesa/shared').PremiumKey };
 
 export async function loadOwnerAnalyticsContext(
@@ -46,6 +52,7 @@ export async function loadOwnerAnalyticsContext(
   return {
     admin,
     restaurantId: gate.restaurantId,
+    timeZone: parseRestaurantTimeZone(access.restaurant.timezone),
     userId: loaded.principal.userId,
   };
 }

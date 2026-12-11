@@ -47,6 +47,7 @@ export async function GET(req: Request, { params }: { params: { slug: string } }
     url.searchParams.get('period'),
     sort,
     pageParams,
+    ctx.timeZone,
   );
   if (!result.ok) {
     if (result.code === 'invalid_period') {

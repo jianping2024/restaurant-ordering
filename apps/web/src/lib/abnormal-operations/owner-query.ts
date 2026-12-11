@@ -5,8 +5,8 @@ import {
   addCalendarDays,
   calendarDateInTimezone,
   daysBetweenInclusive,
-  lisbonDayStartUtcIso,
-} from '@/lib/lisbon-calendar';
+  zonedDayStartUtcIso,
+} from '@/lib/zoned-time';
 import {
   ABNORMAL_OPERATION_MAX_LOOKBACK_DAYS,
   ABNORMAL_OPERATION_MAX_RANGE_DAYS,
@@ -85,10 +85,11 @@ export function riskLevelForDiscountRate(discountRate: number): AbnormalRiskLeve
 export function parseAbnormalOperationsDateRange(input: {
   startDate?: string;
   endDate?: string;
+  timeZone: string;
   now?: Date;
 }): ParsedAbnormalDateRange {
   const now = input.now ?? new Date();
-  const today = calendarDateInTimezone(now);
+  const today = calendarDateInTimezone(now, input.timeZone);
   const startDate = input.startDate?.trim() || today;
   const endDate = input.endDate?.trim() || today;
 
@@ -107,8 +108,8 @@ export function parseAbnormalOperationsDateRange(input: {
     return { ok: false, code: 'invalid_date_range' };
   }
 
-  const startUtc = lisbonDayStartUtcIso(startDate);
-  const endExclusiveUtc = lisbonDayStartUtcIso(addCalendarDays(endDate, 1));
+  const startUtc = zonedDayStartUtcIso(startDate, input.timeZone);
+  const endExclusiveUtc = zonedDayStartUtcIso(addCalendarDays(endDate, 1), input.timeZone);
   return { ok: true, startDate, endDate, startUtc, endExclusiveUtc };
 }
 
@@ -132,6 +133,7 @@ type OwnerListRpcPayload = {
 export async function listAbnormalOperations(
   admin: SupabaseClient,
   filters: AbnormalOperationsListFilters,
+  timeZone: string,
 ): Promise<
   | { ok: true; result: AbnormalOperationsListResult }
   | { ok: false; code: 'invalid_date_range' | 'query_failed'; message?: string }
@@ -139,6 +141,7 @@ export async function listAbnormalOperations(
   const parsed = parseAbnormalOperationsDateRange({
     startDate: filters.startDate,
     endDate: filters.endDate,
+    timeZone,
     now: filters.now,
   });
   if (!parsed.ok) {

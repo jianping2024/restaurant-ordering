@@ -242,19 +242,19 @@ describe('formatKitchenPrepTime', () => {
   it('formats same-day Europe/Lisbon 24h HH:mm (DST UTC+1 in summer)', () => {
     const now = Date.parse('2026-08-10T13:00:00.000Z');
     const prepped = Date.parse('2026-08-10T12:42:00.000Z');
-    assert.equal(formatKitchenPrepTime(prepped, now), '13:42');
+    assert.equal(formatKitchenPrepTime(prepped, now, 'Europe/Lisbon'), '13:42');
   });
 
   it('prepends MM/DD when prepped on an earlier Lisbon calendar day', () => {
     const now = Date.parse('2026-08-11T01:10:00.000Z');
     const prepped = Date.parse('2026-08-10T22:45:00.000Z');
-    assert.equal(formatKitchenPrepTime(prepped, now), '08/10 23:45');
+    assert.equal(formatKitchenPrepTime(prepped, now, 'Europe/Lisbon'), '08/10 23:45');
   });
 
   it('returns null when unrecorded so order time is never disguised as prep time', () => {
     const now = Date.parse('2026-08-10T13:00:00.000Z');
-    assert.equal(formatKitchenPrepTime(null, now), null);
-    assert.equal(formatKitchenPrepTime(0, now), null);
+    assert.equal(formatKitchenPrepTime(null, now, 'Europe/Lisbon'), null);
+    assert.equal(formatKitchenPrepTime(0, now, 'Europe/Lisbon'), null);
   });
 });
 

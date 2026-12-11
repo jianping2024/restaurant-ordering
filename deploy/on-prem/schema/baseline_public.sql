@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 3eNrsy3watOZJbGK626tcTkrmLUHhq8D839DX2iZHUZ3Jwb00vxlKtFnLbY57eK
+\restrict fvV1fuaQjuuOX7nkVNVWYUIvca7YJKLrsaBlK07k2WcaFw3xtMi6aiOvFGvgfJD
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -482,7 +482,7 @@ CREATE FUNCTION public.buffet_calendar_kind(p_restaurant_id uuid, p_at timestamp
     SET search_path TO 'public'
     AS $$
 DECLARE
-  v_tz text := 'Europe/Lisbon';
+  v_tz text := public.restaurant_timezone(p_restaurant_id);
   v_date date := (p_at AT TIME ZONE v_tz)::date;
   v_t time := (p_at AT TIME ZONE v_tz)::time;
   v_dow int := extract(dow FROM (p_at AT TIME ZONE v_tz))::int;
@@ -520,10 +520,14 @@ CREATE FUNCTION public.buffet_current_slot_id(p_restaurant_id uuid, p_at timesta
     LANGUAGE sql STABLE
     SET search_path TO 'public'
     AS $$
-  WITH local AS (
+  WITH tz AS (
+    SELECT public.restaurant_timezone(p_restaurant_id) AS z
+  ),
+  local AS (
     SELECT
-      (p_at AT TIME ZONE 'Europe/Lisbon')::time AS t,
-      extract(dow FROM (p_at AT TIME ZONE 'Europe/Lisbon'))::int AS dow
+      (p_at AT TIME ZONE tz.z)::time AS t,
+      extract(dow FROM (p_at AT TIME ZONE tz.z))::int AS dow
+    FROM tz
   )
   SELECT ts.id
   FROM public.buffet_time_slots ts, local
@@ -544,12 +548,16 @@ CREATE FUNCTION public.buffet_openable_ids(p_restaurant_id uuid, p_at timestamp 
     LANGUAGE sql STABLE
     SET search_path TO 'public'
     AS $$
-  WITH local AS (
+  WITH tz AS (
+    SELECT public.restaurant_timezone(p_restaurant_id) AS z
+  ),
+  local AS (
     SELECT
-      (p_at AT TIME ZONE 'Europe/Lisbon')::date AS d,
-      (p_at AT TIME ZONE 'Europe/Lisbon')::time AS t,
-      extract(dow FROM (p_at AT TIME ZONE 'Europe/Lisbon'))::int AS dow,
+      (p_at AT TIME ZONE tz.z)::date AS d,
+      (p_at AT TIME ZONE tz.z)::time AS t,
+      extract(dow FROM (p_at AT TIME ZONE tz.z))::int AS dow,
       public.buffet_calendar_kind(p_restaurant_id, p_at) AS cal
+    FROM tz
   ),
   current_slot AS (
     SELECT ts.id
@@ -4154,7 +4162,7 @@ CREATE FUNCTION public.resolve_buffet_prices(p_restaurant_id uuid, p_buffet_id u
     LANGUAGE plpgsql STABLE
     AS $$
 declare
-  v_tz text := 'Europe/Lisbon';
+  v_tz text := public.restaurant_timezone(p_restaurant_id);
   v_date date;
   v_t time;
   v_dow int;
@@ -4209,6 +4217,18 @@ begin
   order by r.priority desc, r.valid_from desc
   limit 1;
 end;
+$$;
+
+
+--
+-- Name: restaurant_timezone(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.restaurant_timezone(p_restaurant_id uuid) RETURNS text
+    LANGUAGE sql STABLE
+    SET search_path TO 'public'
+    AS $$
+  SELECT r.timezone FROM public.restaurants r WHERE r.id = p_restaurant_id;
 $$;
 
 
@@ -7319,6 +7339,7 @@ CREATE TABLE public.restaurants (
     takeaway_vat_rate numeric DEFAULT 13 NOT NULL,
     buffet_config_version integer DEFAULT 0 NOT NULL,
     guest_order_stop jsonb DEFAULT '{"times": [], "after_close_minutes": 60}'::jsonb NOT NULL,
+    timezone text DEFAULT 'Europe/Lisbon'::text NOT NULL,
     CONSTRAINT restaurants_buffet_service_mode_check CHECK ((buffet_service_mode = ANY (ARRAY['classic'::text, 'sushi'::text]))),
     CONSTRAINT restaurants_cloud_owner_required CHECK (((deployment_mode <> 'cloud'::text) OR (owner_id IS NOT NULL))),
     CONSTRAINT restaurants_country_code_check CHECK ((country_code ~ '^[A-Z]{2}$'::text)),
@@ -7334,7 +7355,8 @@ CREATE TABLE public.restaurants (
     CONSTRAINT restaurants_sushi_per_person_per_round_cap_range CHECK (((sushi_per_person_per_round_cap >= 1) AND (sushi_per_person_per_round_cap <= 20))),
     CONSTRAINT restaurants_sushi_round_confirm_timeout_range CHECK (((sushi_round_confirm_timeout_seconds >= 15) AND (sushi_round_confirm_timeout_seconds <= 45))),
     CONSTRAINT restaurants_sushi_round_cooldown_range CHECK (((sushi_round_cooldown_seconds >= 30) AND (sushi_round_cooldown_seconds <= 600))),
-    CONSTRAINT restaurants_takeaway_vat_rate_range CHECK (((takeaway_vat_rate >= (0)::numeric) AND (takeaway_vat_rate <= (100)::numeric)))
+    CONSTRAINT restaurants_takeaway_vat_rate_range CHECK (((takeaway_vat_rate >= (0)::numeric) AND (takeaway_vat_rate <= (100)::numeric))),
+    CONSTRAINT restaurants_timezone_check CHECK ((timezone = ANY (ARRAY['Europe/Lisbon'::text, 'Atlantic/Madeira'::text, 'Atlantic/Azores'::text])))
 );
 
 
@@ -7503,7 +7525,7 @@ COMMENT ON COLUMN public.restaurants.cover_url IS 'Guest menu storefront cover i
 -- Name: COLUMN restaurants.business_hours; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.restaurants.business_hours IS 'Guest-facing weekly hours: { timezone?: string, week?: { "1"|"2"|…|"7": [{open,close},…] } }. Europe/Lisbon default. Not print-agent schedule.';
+COMMENT ON COLUMN public.restaurants.business_hours IS 'Guest-facing weekly hours: { week?: { "1"|"2"|…|"7": [{open,close},…] } } in restaurants.timezone wall clock. Not print-agent schedule.';
 
 
 --
@@ -7535,6 +7557,13 @@ COMMENT ON COLUMN public.restaurants.guest_order_stop IS 'Guest dine-in open-tab
 
 
 --
+-- Name: COLUMN restaurants.timezone; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.timezone IS 'Sole restaurant IANA zone for every local wall-clock / business-day rule (buffet slots & calendar, menu slots, guest order stop, auto-close, analytics days, staff time display). Platform license dates stay Europe/Lisbon.';
+
+
+--
 -- Name: restaurants_public; Type: VIEW; Schema: public; Owner: -
 --
 
@@ -7555,7 +7584,8 @@ CREATE VIEW public.restaurants_public WITH (security_invoker='false') AS
     buffet_service_mode,
     guest_ordering_notice,
     business_hours,
-    storefront_intro
+    storefront_intro,
+    timezone
    FROM public.restaurants;
 
 
@@ -11626,7 +11656,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 3eNrsy3watOZJbGK626tcTkrmLUHhq8D839DX2iZHUZ3Jwb00vxlKtFnLbY57eK
+\unrestrict fvV1fuaQjuuOX7nkVNVWYUIvca7YJKLrsaBlK07k2WcaFw3xtMi6aiOvFGvgfJD
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

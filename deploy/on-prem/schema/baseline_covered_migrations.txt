@@ -187,3 +187,4 @@
 20261203120000_guest_order_stop.sql
 20261203140000_menu_items_list_image_url.sql
 20261204190000_menu_items_delete_cascade_closed_rounds.sql
+20261210120000_restaurant_timezone.sql

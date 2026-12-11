@@ -176,18 +176,20 @@ describe('resolveWaiterTableDetailActions', () => {
     assert.equal(flags.buffetHeadcountLocked, false);
   });
 
-  it('hides buffet panel on an open takeaway session (no package line)', () => {
-    const flags = resolveWaiterTableDetailActions({
-      caps: desk,
-      isDemo: false,
-      isCheckoutPending: false,
-      hasOpenSession: true,
-      hasActiveBuffets: true,
-      sessionBuffet: 'none',
-      takeawayHeadcountLock: true,
-    });
-    assert.equal(flags.buffetPanel, 'hidden');
-    assert.equal(flags.buffetHeadcountLocked, false);
+  it('shows the locked buffet panel on an open takeaway session from first paint', () => {
+    for (const sessionBuffet of ['pending', 'none'] as const) {
+      const flags = resolveWaiterTableDetailActions({
+        caps: desk,
+        isDemo: false,
+        isCheckoutPending: false,
+        hasOpenSession: true,
+        hasActiveBuffets: true,
+        sessionBuffet,
+        takeawayHeadcountLock: true,
+      });
+      assert.equal(flags.buffetPanel, 'shown');
+      assert.equal(flags.buffetHeadcountLocked, true);
+    }
   });
 
   it('holds the buffet slot as pending until an open session package is known', () => {

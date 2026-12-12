@@ -5,7 +5,11 @@ import type { MenuChoiceGroup, MenuChoiceOption } from '@/lib/menu-choice-option
 import { listMenuChoiceDictionary } from '@/lib/menu-choice-options-server';
 import { normalizeChoiceBindings } from '@/lib/menu-choice-options';
 import { normalizeToppingBinding } from '@/lib/menu-topping-binding';
-import type { MenuTimeSlot } from '@/lib/menu-time-slot';
+import {
+  coerceMenuBlockedAvailability,
+  type MenuItemBuffetAvailabilityMap,
+  type MenuTimeSlot,
+} from '@/lib/menu-time-slot';
 import { loadMenuTimeSlots } from '@/lib/menu-time-slot-server';
 import { getDashboardAccess, getDashboardOperationalContext } from '@/lib/dashboard-access-cached';
 import { dashboardAccessPrincipal } from '@/lib/dashboard-access';
@@ -14,7 +18,7 @@ import { isRestaurantFeatureEnabled } from '@/lib/restaurant-features';
 import { DISH_VIDEO_GATE_RESTAURANT_COLUMNS } from '@/lib/menu-dish-video';
 import { resolveDishVideoAccess } from '@/lib/menu-dish-video-access';
 import type { MenuItemBuffetPriceMap } from '@/lib/instore-takeaway';
-import { loadMenuItemBuffetPriceMap } from '@/lib/menu-item-buffet-prices';
+import { loadMenuItemBuffetConfigMaps } from '@/lib/menu-item-buffet-prices';
 import type { Buffet } from '@/types';
 
 export type DashboardMenu =
@@ -28,10 +32,12 @@ export type DashboardMenu =
       notePresets: MenuNotePreset[];
       choiceGroups: MenuChoiceGroup[];
       choiceOptions: MenuChoiceOption[];
-      /** Slot choices for the dish form (`menu_items.time_slot_id`). */
+      /** Slot choices for the dish availability matrix. */
       menuTimeSlots: MenuTimeSlot[];
       /** Dish form「Buffet 价格」rows (same map shape as the guest catalog). */
       menuItemBuffetPrices: MenuItemBuffetPriceMap;
+      /** Dish form per-buffet availability overrides (`null` = inherit dish default). */
+      menuItemBuffetAvailability: MenuItemBuffetAvailabilityMap;
       /** Buffets for the dish form picker (active ones are offered; disabled keep their rows). */
       buffets: Array<Pick<Buffet, 'id' | 'name' | 'is_active'>>;
       canManagePrintStations: boolean;
@@ -66,7 +72,7 @@ export async function loadDashboardMenu(restaurantId: string): Promise<Dashboard
     choiceDictionary,
     { data: restaurantFlags },
     menuTimeSlots,
-    menuItemBuffetPrices,
+    buffetConfig,
     { data: buffets, error: buffetsError },
   ] = await Promise.all([
     ctx.admin
@@ -100,7 +106,7 @@ export async function loadDashboardMenu(restaurantId: string): Promise<Dashboard
       .eq('id', ctx.restaurantId)
       .maybeSingle(),
     loadMenuTimeSlots(ctx.admin, ctx.restaurantId),
-    loadMenuItemBuffetPriceMap(ctx.admin, ctx.restaurantId),
+    loadMenuItemBuffetConfigMaps(ctx.admin, ctx.restaurantId),
     ctx.admin
       .from('buffets')
       .select('id, name, is_active')
@@ -137,6 +143,7 @@ export async function loadDashboardMenu(restaurantId: string): Promise<Dashboard
     restaurantId: ctx.restaurantId,
     menuItems: ((menuItems || []) as MenuItem[]).map((row) => ({
       ...row,
+      blocked_availability: coerceMenuBlockedAvailability(row.blocked_availability),
       choice_bindings: normalizeChoiceBindings(row.choice_bindings),
       topping_binding: normalizeToppingBinding(row.topping_binding ?? null),
     })),
@@ -148,7 +155,8 @@ export async function loadDashboardMenu(restaurantId: string): Promise<Dashboard
     choiceGroups: choiceDictionary.groups,
     choiceOptions: choiceDictionary.options,
     menuTimeSlots,
-    menuItemBuffetPrices,
+    menuItemBuffetPrices: buffetConfig.prices,
+    menuItemBuffetAvailability: buffetConfig.availability,
     buffets: (buffets ?? []) as Array<Pick<Buffet, 'id' | 'name' | 'is_active'>>,
     canManagePrintStations,
     canManageDishVideo: dishVideo.canManage,

@@ -59,7 +59,7 @@ export function CustomerStorefrontMenuPreview({
         ),
         menuCategories: catalog.menuCategories,
         recommendedItemIds: catalog.recommendedItemIds,
-        menuTimeSlotId: null,
+        menuAvailability: null,
         activeTopId: activeTop,
         activeSubpath,
         tableBuffet: null,

@@ -117,7 +117,9 @@ export function MenuPage({
     notePresetCatalog,
     choiceCatalog,
     menuTimeSlots,
+    menuCalendarConfig,
     menuItemBuffetPrices,
+    menuItemBuffetAvailability,
     guestListMotionEnabled,
   } = customerMenuCatalogOrderingFields(catalog);
   const restaurantWithNotice = { ...restaurant, guest_ordering_notice: guestOrderingNotice };
@@ -157,9 +159,11 @@ export function MenuPage({
         sushiRoundSettings={parseSushiRoundSettingsFromRestaurantRow(restaurant)}
         menuItems={menuItems}
         menuItemBuffetPrices={menuItemBuffetPrices}
+        menuItemBuffetAvailability={menuItemBuffetAvailability}
         menuCategories={menuCategories}
         recommendedItemIds={recommendedItemIds}
         menuTimeSlots={menuTimeSlots}
+        menuCalendarConfig={menuCalendarConfig}
         notePresetCatalog={notePresetCatalog}
         choiceCatalog={choiceCatalog}
         catalogReady={catalogReady}
@@ -175,9 +179,11 @@ export function MenuPage({
         restaurant={restaurantWithNotice}
         menuItems={menuItems}
         menuItemBuffetPrices={menuItemBuffetPrices}
+        menuItemBuffetAvailability={menuItemBuffetAvailability}
         menuCategories={menuCategories}
         recommendedItemIds={recommendedItemIds}
         menuTimeSlots={menuTimeSlots}
+        menuCalendarConfig={menuCalendarConfig}
         notePresetCatalog={notePresetCatalog}
         choiceCatalog={choiceCatalog}
         catalogReady={catalogReady}

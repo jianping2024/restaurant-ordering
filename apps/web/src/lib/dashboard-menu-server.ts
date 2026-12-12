@@ -31,6 +31,11 @@ import {
 import { menuCategorySiblingsInScope } from '@/lib/menu-category-order';
 import { persistZeroBasedSortOrders } from '@/lib/sort-order-persist';
 import { nextSortOrder, orderedIdsMatchSiblingSet } from '@/lib/sort-order';
+import {
+  parseMenuBlockedAvailabilityBody,
+  type MenuBlockedAvailabilityEntry,
+} from '@/lib/menu-time-slot';
+import { loadMenuTimeSlots } from '@/lib/menu-time-slot-server';
 import { invalidateCustomerMenuCatalog } from '@/lib/customer-menu-catalog';
 import { normalizeMenuItemNotePresetGroupIds } from '@/lib/menu-note-presets';
 import { listRestaurantNotePresetGroupIds } from '@/lib/menu-note-presets-query';
@@ -92,10 +97,6 @@ function menuItemWriteError(
 ): MenuMutationError {
   if (uniqueViolation(error)) {
     return { error: 'item_code_duplicate', message: error?.message, status: 409 };
-  }
-  // Composite FK (restaurant_id, time_slot_id): slot missing or another restaurant's.
-  if (error?.code === '23503' && error.message.includes('menu_items_time_slot_fkey')) {
-    return { error: 'time_slot_not_found', message: error.message, status: 400 };
   }
   return { error: fallback, message: error?.message, status: 500 };
 }
@@ -502,11 +503,11 @@ type MenuItemInput = {
   station_print_zh: boolean;
   per_person_qty_limit: number | null;
   over_limit_unit_price: number | null;
-  /** Null = all day. Same-restaurant check is the composite FK. */
-  time_slot_id: string | null;
+  /** Default blocked (calendar_kind, time_slot_id) pairs; empty = all served. */
+  blocked_availability: MenuBlockedAvailabilityEntry[];
   takeaway_role: 'none' | 'sellable' | 'takeaway_only' | 'packaging';
   takeaway_price: number | null;
-  /** Per-buffet dine-in prices; replaces the dish's whole set on save. */
+  /** Per-buffet dine-in prices + optional availability overrides; replaces the dish's whole set on save. */
   buffet_prices: MenuItemBuffetPriceInput[];
 };
 
@@ -598,7 +599,7 @@ function buildMenuItemPayload(
     item_code: normalizedCode,
     per_person_qty_limit: input.per_person_qty_limit,
     over_limit_unit_price: input.over_limit_unit_price,
-    time_slot_id: input.time_slot_id,
+    blocked_availability: input.blocked_availability,
     takeaway_role: input.takeaway_role,
     takeaway_price:
       input.takeaway_role === 'sellable' || input.takeaway_role === 'takeaway_only'
@@ -679,13 +680,43 @@ async function assertMenuItemPrintStationIds(
   return null;
 }
 
-/** Sole write of one dish's buffet price set (atomic replace RPC). Returns buffet id → price. */
+/** Validate that every slot referenced in dish default / per-buffet blocked_availability belongs to this restaurant. */
+async function assertMenuItemBlockedAvailabilitySlotIds(
+  admin: SupabaseClient,
+  restaurantId: AuthorizedRestaurantId,
+  input: MenuItemInput,
+): Promise<MenuMutationError | null> {
+  const referenced = new Set<string>();
+  for (const e of input.blocked_availability) referenced.add(e.time_slot_id);
+  for (const row of input.buffet_prices) {
+    if (row.blocked_availability) {
+      for (const e of row.blocked_availability) referenced.add(e.time_slot_id);
+    }
+  }
+  if (referenced.size === 0) return null;
+  const slots = await loadMenuTimeSlots(admin, restaurantId);
+  const allowed = new Set(slots.map((s) => s.id));
+  for (const id of Array.from(referenced)) {
+    if (!allowed.has(id)) {
+      return { error: 'time_slot_not_found', status: 400 };
+    }
+  }
+  return null;
+}
+
+/** Sole write of one dish's buffet price + availability override set (atomic replace RPC). */
 async function replaceMenuItemBuffetPrices(
   admin: SupabaseClient,
   restaurantId: AuthorizedRestaurantId,
   menuItemId: string,
   prices: MenuItemBuffetPriceInput[],
-): Promise<{ prices: Record<string, number> } | MenuMutationError> {
+): Promise<
+  | {
+      prices: Record<string, number>;
+      availability: Record<string, MenuBlockedAvailabilityEntry[] | null>;
+    }
+  | MenuMutationError
+> {
   const { error } = await admin.rpc('replace_menu_item_buffet_prices', {
     p_restaurant_id: restaurantId,
     p_menu_item_id: menuItemId,
@@ -693,30 +724,45 @@ async function replaceMenuItemBuffetPrices(
   });
   if (error) {
     // 23503: buffet not in this restaurant (composite FK).
-    if (error.code === '23503' || /invalid_buffet_prices|duplicate_buffet_price/.test(error.message)) {
+    if (
+      error.code === '23503' ||
+      /invalid_buffet_prices|duplicate_buffet_price|invalid_blocked_availability/.test(error.message)
+    ) {
       return { error: 'invalid_buffet_prices', status: 400 };
     }
     return { error: 'buffet_prices_save_failed', message: error.message, status: 500 };
   }
-  return { prices: Object.fromEntries(prices.map((row) => [row.buffet_id, row.price])) };
+  return {
+    prices: Object.fromEntries(prices.map((row) => [row.buffet_id, row.price])),
+    availability: Object.fromEntries(
+      prices.map((row) => [row.buffet_id, row.blocked_availability]),
+    ),
+  };
 }
 
 export async function createMenuItem(
   admin: SupabaseClient,
   restaurantId: AuthorizedRestaurantId,
   input: MenuItemInput,
-): Promise<{ item: MenuItem; buffetPrices: Record<string, number> } | MenuMutationError> {
+): Promise<
+  | {
+      item: MenuItem;
+      buffetPrices: Record<string, number>;
+      buffetAvailability: Record<string, MenuBlockedAvailabilityEntry[] | null>;
+    }
+  | MenuMutationError
+> {
   const noteValidated = await withValidatedNotePresetGroupIds(admin, restaurantId, input);
   if ('error' in noteValidated) return noteValidated;
   const validated = await withValidatedDishOrderConfig(admin, restaurantId, noteValidated);
   if ('error' in validated) return validated;
 
-  const stationErr = await assertMenuItemPrintStationIds(
-    admin,
-    restaurantId,
-    validated.print_station_ids,
-  );
+  const [stationErr, slotErr] = await Promise.all([
+    assertMenuItemPrintStationIds(admin, restaurantId, validated.print_station_ids),
+    assertMenuItemBlockedAvailabilitySlotIds(admin, restaurantId, validated),
+  ]);
   if (stationErr) return stationErr;
+  if (slotErr) return slotErr;
 
   const categories = await loadActiveCategories(admin, restaurantId);
   if ('error' in categories) return categories;
@@ -748,7 +794,11 @@ export async function createMenuItem(
   );
   await invalidateCustomerMenuCatalog(restaurantId);
   if ('error' in buffetPrices) return buffetPrices;
-  return { item: data as MenuItem, buffetPrices: buffetPrices.prices };
+  return {
+    item: data as MenuItem,
+    buffetPrices: buffetPrices.prices,
+    buffetAvailability: buffetPrices.availability,
+  };
 }
 
 export async function reorderMenuItems(
@@ -828,7 +878,14 @@ export async function updateMenuItem(
   restaurantId: AuthorizedRestaurantId,
   itemId: string,
   input: MenuItemInput,
-): Promise<{ item: MenuItem; buffetPrices: Record<string, number> } | MenuMutationError> {
+): Promise<
+  | {
+      item: MenuItem;
+      buffetPrices: Record<string, number>;
+      buffetAvailability: Record<string, MenuBlockedAvailabilityEntry[] | null>;
+    }
+  | MenuMutationError
+> {
   const id = parseTableIdParam(itemId);
   if (!id) {
     return { error: 'invalid_item_id', status: 400 };
@@ -844,12 +901,12 @@ export async function updateMenuItem(
   );
   if ('error' in validated) return validated;
 
-  const stationErr = await assertMenuItemPrintStationIds(
-    admin,
-    restaurantId,
-    validated.print_station_ids,
-  );
+  const [stationErr, slotErr] = await Promise.all([
+    assertMenuItemPrintStationIds(admin, restaurantId, validated.print_station_ids),
+    assertMenuItemBlockedAvailabilitySlotIds(admin, restaurantId, validated),
+  ]);
   if (stationErr) return stationErr;
+  if (slotErr) return slotErr;
 
   const categories = await loadActiveCategories(admin, restaurantId);
   if ('error' in categories) return categories;
@@ -891,7 +948,11 @@ export async function updateMenuItem(
   );
   await invalidateCustomerMenuCatalog(restaurantId);
   if ('error' in buffetPrices) return buffetPrices;
-  return { item: data as MenuItem, buffetPrices: buffetPrices.prices };
+  return {
+    item: data as MenuItem,
+    buffetPrices: buffetPrices.prices,
+    buffetAvailability: buffetPrices.availability,
+  };
 }
 
 export async function deleteMenuItem(
@@ -1404,10 +1465,12 @@ export function parseMenuItemBody(raw: Record<string, unknown>): MenuItemInput |
   }
   if (raw.topping_binding === null) toppingBinding = null;
 
-  let timeSlotId: string | null = null;
-  if (raw.time_slot_id != null && raw.time_slot_id !== '') {
-    timeSlotId = typeof raw.time_slot_id === 'string' ? parseTableIdParam(raw.time_slot_id) : null;
-    if (!timeSlotId) return { error: 'invalid_time_slot_id', status: 400 };
+  const blockedAvailability =
+    raw.blocked_availability === undefined || raw.blocked_availability === null
+      ? []
+      : parseMenuBlockedAvailabilityBody(raw.blocked_availability);
+  if (!blockedAvailability) {
+    return { error: 'invalid_time_slot_id', status: 400 };
   }
 
   const limits = normalizeMenuItemLimitFields({
@@ -1448,7 +1511,7 @@ export function parseMenuItemBody(raw: Record<string, unknown>): MenuItemInput |
     station_print_zh: raw.station_print_zh === true,
     per_person_qty_limit: limits.per_person_qty_limit,
     over_limit_unit_price: limits.over_limit_unit_price,
-    time_slot_id: timeSlotId,
+    blocked_availability: blockedAvailability,
     takeaway_role: (() => {
       const role = raw.takeaway_role;
       if (

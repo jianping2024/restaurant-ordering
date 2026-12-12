@@ -1,7 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  isMenuItemServedInTimeSlot,
-  resolveSessionMenuTimeSlotId,
+  effectiveBlockedAvailabilityForItem,
+  isMenuItemServedInAvailability,
+  resolveSessionMenuAvailabilityContext,
+  type MenuBlockedAvailabilityEntry,
+  type MenuCalendarConfig,
+  type MenuItemBuffetAvailabilityMap,
   type MenuTimeSlot,
 } from '@/lib/menu-time-slot';
 import { loadRestaurantTimeZone } from '@/lib/restaurant-timezone-server';
@@ -20,26 +24,74 @@ export async function loadMenuTimeSlots(
   return (data || []) as MenuTimeSlot[];
 }
 
+/** Sole read of a restaurant's calendar config (`buffet_friday_weekend_from` + `buffet_calendar_overrides`). */
+export async function loadMenuCalendarConfig(
+  admin: SupabaseClient,
+  restaurantId: string,
+): Promise<MenuCalendarConfig> {
+  const [{ data: restaurant, error: restErr }, { data: overrides, error: ovErr }] = await Promise.all([
+    admin
+      .from('restaurants')
+      .select('buffet_friday_weekend_from')
+      .eq('id', restaurantId)
+      .maybeSingle(),
+    admin
+      .from('buffet_calendar_overrides')
+      .select('on_date, kind')
+      .eq('restaurant_id', restaurantId),
+  ]);
+  if (restErr) throw new Error('restaurant_calendar_query_failed');
+  if (ovErr) throw new Error('buffet_calendar_overrides_query_failed');
+  return {
+    fridayWeekendFrom: (restaurant as { buffet_friday_weekend_from?: string | null } | null)
+      ?.buffet_friday_weekend_from ?? null,
+    overrides: ((overrides || []) as Array<{ on_date: string; kind: 'holiday' | 'special' }>),
+  };
+}
+
 /**
- * Write gate: every dish must be served in the slot of the session it is ordered into.
- * Skips the slot read when no dish is slot-bound.
+ * Write gate: every dish must be served in the slot & calendar kind of the session it is ordered into.
+ * Skips slot/calendar reads when no dish has any effective blocked availability.
  */
 export async function menuItemsServedInSession(params: {
   admin: SupabaseClient;
   restaurantId: string;
-  sessionOpenedAt: string;
-  items: ReadonlyArray<{ time_slot_id?: string | null }>;
+  sessionOpenedAt: string | null | undefined;
+  orderingChannel?: 'dine_in' | 'takeaway';
+  buffetId?: string | null;
+  buffetAvailability?: MenuItemBuffetAvailabilityMap;
+  items: ReadonlyArray<{ id: string; blocked_availability?: MenuBlockedAvailabilityEntry[] }>;
 }): Promise<boolean> {
-  if (!params.items.some((item) => item.time_slot_id)) return true;
-  const [slots, timeZone] = await Promise.all([
+  const anyRestricted = params.items.some(
+    (item) =>
+      effectiveBlockedAvailabilityForItem({
+        item,
+        orderingChannel: params.orderingChannel,
+        buffetId: params.buffetId,
+        buffetAvailability: params.buffetAvailability,
+      }).length > 0,
+  );
+  if (!anyRestricted) return true;
+
+  const [slots, timeZone, calendar] = await Promise.all([
     loadMenuTimeSlots(params.admin, params.restaurantId),
     loadRestaurantTimeZone(params.admin, params.restaurantId),
+    loadMenuCalendarConfig(params.admin, params.restaurantId),
   ]);
-  const activeSlotId = resolveSessionMenuTimeSlotId(
+  const availability = resolveSessionMenuAvailabilityContext(
     slots,
     params.sessionOpenedAt,
     new Date(),
     timeZone,
+    calendar,
   );
-  return params.items.every((item) => isMenuItemServedInTimeSlot(item, activeSlotId));
+  return params.items.every((item) =>
+    isMenuItemServedInAvailability({
+      item,
+      availability,
+      orderingChannel: params.orderingChannel,
+      buffetId: params.buffetId,
+      buffetAvailability: params.buffetAvailability,
+    }),
+  );
 }

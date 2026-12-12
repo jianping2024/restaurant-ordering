@@ -17,6 +17,11 @@ import {
   MenuItemBuffetPricesField,
   type MenuItemBuffetPriceDraftRow,
 } from '@/components/dashboard/MenuItemBuffetPricesField';
+import {
+  MenuAvailabilityMatrixField,
+  summarizeMenuBlockedAvailability,
+  type MenuAvailabilityMatrixLabels,
+} from '@/components/dashboard/MenuAvailabilityMatrixField';
 import type { MenuItemBuffetPriceMap } from '@/lib/instore-takeaway';
 import {
   CATEGORY_TREE_LEAD,
@@ -26,7 +31,11 @@ import { formatMenuCatalogItemLabel } from '@/lib/menu-item-display';
 import { FORM_CONTROL_PLACEHOLDER_CLASS } from '@/lib/form-control-text';
 import { normalizeDecimalInput } from '@/lib/number-input';
 import type { Buffet, MenuCategory, MenuItem, PrintStation } from '@/types';
-import type { MenuTimeSlot } from '@/lib/menu-time-slot';
+import type {
+  MenuBlockedAvailabilityEntry,
+  MenuItemBuffetAvailabilityMap,
+  MenuTimeSlot,
+} from '@/lib/menu-time-slot';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { getMessages } from '@/lib/i18n/messages';
 import {
@@ -166,10 +175,12 @@ interface MenuManagerProps {
   flavorHintsEnabled?: boolean;
   /** Store feature takeaway_ordering (default false). */
   takeawayOrderingEnabled?: boolean;
-  /** Slot choices for the dish form; empty → no time-slot field. */
+  /** Slot choices for the dish form availability matrix; empty → no availability section. */
   menuTimeSlots: MenuTimeSlot[];
   /** Per-buffet dish prices (dish id → buffet id → price). */
   initialMenuItemBuffetPrices: MenuItemBuffetPriceMap;
+  /** Per-buffet dish availability overrides (`null` = inherit dish default). */
+  initialMenuItemBuffetAvailability: MenuItemBuffetAvailabilityMap;
   /** Buffets for the dish form「Buffet 价格」picker. */
   buffets: Array<Pick<Buffet, 'id' | 'name' | 'is_active'>>;
 }
@@ -199,8 +210,8 @@ type ItemForm = {
   topping_binding: MenuToppingBinding | null;
   per_person_qty_limit: string;
   over_limit_unit_price: string;
-  /** '' = all day. */
-  time_slot_id: string;
+  /** Default blocked (calendar_kind, time_slot_id) pairs; empty = all served. */
+  blocked_availability: MenuBlockedAvailabilityEntry[];
   /** Sales channels: 堂食/外卖 multi-select; packaging exclusive. */
   sales_dine_in: boolean;
   sales_takeaway: boolean;
@@ -235,7 +246,7 @@ const defaultItemForm: ItemForm = {
   topping_binding: null,
   per_person_qty_limit: '',
   over_limit_unit_price: '',
-  time_slot_id: '',
+  blocked_availability: [],
   sales_dine_in: true,
   sales_takeaway: false,
   sales_packaging: false,
@@ -320,6 +331,7 @@ export function MenuManager({
   takeawayOrderingEnabled = false,
   menuTimeSlots,
   initialMenuItemBuffetPrices,
+  initialMenuItemBuffetAvailability,
   buffets,
 }: MenuManagerProps) {
   const { slug: storeSlug } = useDashboardStore();
@@ -359,7 +371,29 @@ export function MenuManager({
   const [items, setItems] = useState<MenuItem[]>(initialItems);
   const [buffetPricesByItemId, setBuffetPricesByItemId] =
     useState<MenuItemBuffetPriceMap>(initialMenuItemBuffetPrices);
+  const [buffetAvailabilityByItemId, setBuffetAvailabilityByItemId] =
+    useState<MenuItemBuffetAvailabilityMap>(initialMenuItemBuffetAvailability);
   const [buffetPriceErrorsShown, setBuffetPriceErrorsShown] = useState(false);
+  const [defaultScheduleExpanded, setDefaultScheduleExpanded] = useState(false);
+  const availabilityMatrixLabels: MenuAvailabilityMatrixLabels = useMemo(
+    () => ({
+      slotColumn: t.itemAvailabilitySlotCol,
+      weekday: t.itemAvailabilityWeekday,
+      weekend: t.itemAvailabilityWeekend,
+      holiday: t.itemAvailabilityHoliday,
+      served: t.itemAvailabilityServed,
+      notServed: t.itemAvailabilityNotServed,
+      allServed: t.itemTimeSlotAllDay,
+      noneServed: t.itemAvailabilityNone,
+      resetAllServed: t.itemAvailabilityResetAll,
+      notServedSuffix: t.itemAvailabilityNotServedSuffix,
+      onlyServedPrefix: t.itemAvailabilityOnlyServedPrefix,
+      onlyServedSuffix: t.itemAvailabilityOnlyServedSuffix,
+      allDaySuffix: t.itemAvailabilityAllDaySuffix,
+      matrixHint: t.itemAvailabilityMatrixHint,
+    }),
+    [t],
+  );
   const [categories, setCategories] = useState<MenuCategory[]>(initialCategories);
   const [printStations, setPrintStations] = useState<PrintStation[]>(initialPrintStations);
   const [recommendedItemIds, setRecommendedItemIds] = useState<string[]>(initialRecommendedItemIds);
@@ -662,6 +696,7 @@ export function MenuManager({
     setEditingItem(null);
     setItemForm({ ...defaultItemForm, category_id: defaultCategoryId });
     setBuffetPriceErrorsShown(false);
+    setDefaultScheduleExpanded(false);
     setItemError('');
     resetImageUi();
     setItemModalOpen(true);
@@ -696,7 +731,7 @@ export function MenuManager({
         item.per_person_qty_limit != null ? String(item.per_person_qty_limit) : '',
       over_limit_unit_price:
         item.over_limit_unit_price != null ? String(item.over_limit_unit_price) : '',
-      time_slot_id: item.time_slot_id ?? '',
+      blocked_availability: [...(item.blocked_availability ?? [])],
       ...(() => {
         const channels = salesChannelsFromTakeawayRole(item.takeaway_role);
         return {
@@ -708,10 +743,18 @@ export function MenuManager({
       takeaway_price:
         item.takeaway_price != null ? String(item.takeaway_price) : '',
       buffet_prices: Object.entries(buffetPricesByItemId[item.id] ?? {}).map(
-        ([buffetId, price]) => ({ buffet_id: buffetId, price: String(price) }),
+        ([buffetId, price]) => {
+          const override = buffetAvailabilityByItemId[item.id]?.[buffetId] ?? null;
+          return {
+            buffet_id: buffetId,
+            price: String(price),
+            blocked_availability: override ? [...override] : null,
+          };
+        },
       ),
     });
     setBuffetPriceErrorsShown(false);
+    setDefaultScheduleExpanded((item.blocked_availability?.length ?? 0) > 0);
     setItemError('');
     resetImageUi();
     setItemModalOpen(true);
@@ -866,7 +909,7 @@ export function MenuManager({
       over_limit_unit_price: itemForm.over_limit_unit_price.trim()
         ? Number(itemForm.over_limit_unit_price)
         : null,
-      time_slot_id: itemForm.time_slot_id || null,
+      blocked_availability: itemForm.blocked_availability,
       takeaway_role: salesRole,
       takeaway_price: takeawayRoleNeedsTakeawayPrice(salesRole)
         ? Number(
@@ -878,6 +921,7 @@ export function MenuManager({
       buffet_prices: buffetPriceRows.map((row) => ({
         buffet_id: row.buffet_id,
         price: Number(row.price),
+        blocked_availability: row.blocked_availability,
       })),
     };
 
@@ -892,7 +936,9 @@ export function MenuManager({
 
       let row = saved.data.item;
       const savedBuffetPrices = saved.data.buffet_prices;
+      const savedBuffetAvailability = saved.data.buffet_availability;
       setBuffetPricesByItemId((prev) => ({ ...prev, [row.id]: savedBuffetPrices }));
+      setBuffetAvailabilityByItemId((prev) => ({ ...prev, [row.id]: savedBuffetAvailability }));
       const { file, stripImage, video, stripVideo } = photoDraft;
       if (file || stripImage || video || stripVideo) {
         const imageResult = await setMenuItemImageClient(storeSlug, row.id, { file, stripImage, video, stripVideo });
@@ -1793,9 +1839,18 @@ export function MenuManager({
                         `${t.listNameEn}: ${nameEn}`,
                         `${t.listNameZh}: ${nameZh}`,
                       ].join(' · ');
-                      const timeSlotName = item.time_slot_id
-                        ? menuTimeSlots.find((slot) => slot.id === item.time_slot_id)?.name ?? null
-                        : null;
+                      const defaultAvailSummary =
+                        menuTimeSlots.length > 0 && (item.blocked_availability?.length ?? 0) > 0
+                          ? summarizeMenuBlockedAvailability(
+                              item.blocked_availability ?? [],
+                              menuTimeSlots,
+                              availabilityMatrixLabels,
+                            )
+                          : null;
+                      const timeSlotName =
+                        defaultAvailSummary && defaultAvailSummary.kind !== 'all'
+                          ? defaultAvailSummary.text
+                          : null;
                       const metaTitle = [
                         `${t.itemType}: ${categoryLine}`,
                         stationName ? `${t.effectiveStationPrefix}: ${stationName}` : null,
@@ -2185,6 +2240,8 @@ export function MenuManager({
               buffets={buffets}
               rows={itemForm.buffet_prices}
               onChange={(rows) => setItemForm((f) => ({ ...f, buffet_prices: rows }))}
+              dishDefaultBlocked={itemForm.blocked_availability}
+              menuTimeSlots={menuTimeSlots}
               showErrors={buffetPriceErrorsShown}
               labels={{
                 title: t.buffetPricesTitle,
@@ -2195,6 +2252,15 @@ export function MenuManager({
                 remove: t.buffetPriceRemove,
                 invalid: t.buffetPriceInvalid,
                 inactiveSuffix: t.buffetPriceInactiveSuffix,
+                availabilityLabel: t.buffetAvailabilityLabel,
+                availabilityInherit: t.buffetAvailabilityInherit,
+                availabilityCustom: t.buffetAvailabilityCustom,
+                availabilityInheritBadge: t.buffetAvailabilityInheritBadge,
+                availabilityCustomBadge: t.buffetAvailabilityCustomBadge,
+                availabilityInheritHint: t.buffetAvailabilityInheritHint,
+                availabilityExpand: t.itemAvailabilityExpand,
+                availabilityCollapse: t.itemAvailabilityCollapse,
+                matrix: availabilityMatrixLabels,
               }}
             />
           ) : null}
@@ -2254,27 +2320,78 @@ export function MenuManager({
           </div>
 
           {menuTimeSlots.length > 0 ? (
-            <div>
-              <p className="text-sm text-brand-text-muted font-medium mb-1.5">{t.itemTimeSlot}</p>
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t.itemTimeSlot}>
-                {[{ id: '', name: t.itemTimeSlotAllDay }, ...menuTimeSlots].map((slot) => {
-                  const checked = itemForm.time_slot_id === slot.id;
-                  return (
-                    <button
-                      key={slot.id || 'all-day'}
-                      type="button"
-                      role="radio"
-                      aria-checked={checked}
-                      onClick={() => setItemForm((f) => ({ ...f, time_slot_id: slot.id }))}
-                      className={`text-[13px] px-2.5 py-1 ${mesaSelectionChipShellClass} ${mesaSelectionChipSoftClass(checked)}`}
-                    >
-                      {slot.name}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-[12px] text-brand-text-muted mt-1">{t.itemTimeSlotHint}</p>
-            </div>
+            (() => {
+              const defaultSummary = summarizeMenuBlockedAvailability(
+                itemForm.blocked_availability,
+                menuTimeSlots,
+                availabilityMatrixLabels,
+              );
+              return (
+                <div className="rounded-xl border border-brand-border/80 bg-brand-bg/40 overflow-hidden">
+                  <button
+                    type="button"
+                    aria-expanded={defaultScheduleExpanded}
+                    onClick={() => setDefaultScheduleExpanded((v) => !v)}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-brand-bg/70 transition-colors"
+                  >
+                    <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+                      <span className="font-medium text-brand-text shrink-0">{t.itemTimeSlot}</span>
+                      <span
+                        className={`text-[12px] font-medium ${
+                          defaultSummary.kind === 'restricted'
+                            ? 'text-brand-gold'
+                            : defaultSummary.kind === 'none'
+                              ? 'text-red-400'
+                              : 'text-brand-text-muted'
+                        }`}
+                      >
+                        {defaultSummary.text}
+                      </span>
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-brand-gold">
+                      <span>
+                        {defaultScheduleExpanded
+                          ? t.itemAvailabilityCollapse
+                          : t.itemAvailabilityExpand}
+                      </span>
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        aria-hidden
+                        className={`transition-transform duration-150 ${
+                          defaultScheduleExpanded ? 'rotate-180' : ''
+                        }`}
+                      >
+                        <path
+                          d="M4 6l4 4 4-4"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </span>
+                  </button>
+                  {defaultScheduleExpanded ? (
+                    <div className="border-t border-brand-border/60 bg-brand-card p-3 space-y-2.5">
+                      <p className="text-[12px] text-brand-text-muted leading-snug">
+                        {t.itemTimeSlotHint}
+                      </p>
+                      <MenuAvailabilityMatrixField
+                        slots={menuTimeSlots}
+                        blocked={itemForm.blocked_availability}
+                        onChange={(next) =>
+                          setItemForm((f) => ({ ...f, blocked_availability: next }))
+                        }
+                        labels={availabilityMatrixLabels}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })()
           ) : null}
 
           <MenuItemPrintStationPicker

@@ -9,7 +9,11 @@ import {
   type MenuItemBuffetPriceMap,
   type TablePriced,
 } from '@/lib/instore-takeaway';
-import { isMenuItemServedInTimeSlot } from '@/lib/menu-time-slot';
+import {
+  isMenuItemServedInAvailability,
+  type MenuAvailabilityContext,
+  type MenuItemBuffetAvailabilityMap,
+} from '@/lib/menu-time-slot';
 import type { MenuCategory, MenuItem } from '@/types';
 import { parseTableIdParam } from '@/lib/restaurant-tables';
 
@@ -116,14 +120,15 @@ export function resolveCustomerMenuCatalogView(params: {
   /** Already priced for this table (`menuItemWithChannelDisplayPrice`) — the view never re-prices. */
   menuItems: readonly TablePriced<MenuItem>[];
   recommendedItemIds: readonly string[];
-  menuTimeSlotId: string | null;
+  menuAvailability: MenuAvailabilityContext | null;
+  buffetAvailability?: MenuItemBuffetAvailabilityMap;
   activeTopId: string;
   activeSubpath: string;
   /** dine_in | takeaway — packaging never; dine_in = none|sellable; takeaway = sellable|takeaway_only. */
   orderingChannel?: 'dine_in' | 'takeaway';
   /**
    * The table's buffet + price config. Staff-assisted ordering and the storefront preview
-   * never narrow (`staffAssisted: true` / null).
+   * never narrow (`staffAssisted: true` / null), but still honor per-buffet availability.
    */
   tableBuffet: {
     buffetId: string | null;
@@ -136,7 +141,13 @@ export function resolveCustomerMenuCatalogView(params: {
   const channel = params.orderingChannel ?? 'dine_in';
   const channelItems = filterMenuItemsForOrderingChannel(params.menuItems, channel);
   const slotItems = channelItems.filter((item) =>
-    isMenuItemServedInTimeSlot(item, params.menuTimeSlotId),
+    isMenuItemServedInAvailability({
+      item,
+      availability: params.menuAvailability,
+      orderingChannel: channel,
+      buffetId: params.tableBuffet?.buffetId ?? null,
+      buffetAvailability: params.buffetAvailability,
+    }),
   );
   const tableBuffet = params.tableBuffet;
   const narrowedItems =

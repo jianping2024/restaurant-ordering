@@ -57,9 +57,11 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     return NextResponse.json({ error: 'invalid_qty' }, { status: 400 });
   }
 
+  const orderingChannel = normalizeOrderingChannel(ctx.writeContext.session.ordering_channel);
+  const buffetId = currentTableBuffet(ctx.writeContext.sessionOrders)?.buffetId ?? null;
   const menu = await loadMenuItemForRoundLine(ctx.admin, ctx.restaurant.restaurantId, menuItemId, {
-    channel: normalizeOrderingChannel(ctx.writeContext.session.ordering_channel),
-    buffetId: currentTableBuffet(ctx.writeContext.sessionOrders)?.buffetId ?? null,
+    channel: orderingChannel,
+    buffetId,
   });
   if (!menu.ok) {
     return NextResponse.json(
@@ -77,7 +79,10 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     admin: ctx.admin,
     restaurantId: ctx.restaurant.restaurantId,
     sessionOpenedAt: ctx.writeContext.session.opened_at,
-    items: [menu],
+    orderingChannel,
+    buffetId,
+    buffetAvailability: menu.buffetAvailability,
+    items: [{ id: menuItemId, blocked_availability: menu.blocked_availability }],
   });
   if (!served) {
     return NextResponse.json({ error: 'menu_item_off_time_slot' }, { status: 400 });

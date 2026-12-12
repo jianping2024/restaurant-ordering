@@ -191,3 +191,4 @@
 20261211120000_drop_fiscal_clear_jobs.sql
 20261211230000_confirm_even_split_remaining_payments.sql
 20261211231500_menu_items_takeaway_price_allow_zero.sql
+20261212170000_menu_item_availability_schedule.sql

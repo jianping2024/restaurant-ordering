@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict REWEeiiNiYGPxHlYiYGJBhuDRvQQecn5r2MtmeP0x483m7FnygGFAYZygN6OyMq
+\restrict G7hFk05adL0lDCDoEcE68uqvVePZCdtxMin4txvqjJuGK43dLFYUfq0RfnqcNje
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -723,6 +723,49 @@ CREATE FUNCTION public.checkout_round_discount_amount(p_pre_amount numeric, p_di
     SET search_path TO 'public'
     AS $$
   select round(coalesce(p_pre_amount, 0) * public.checkout_discount_factor(p_discount_rate), 2);
+$$;
+
+
+--
+-- Name: cleanup_menu_blocked_availability_on_slot_delete(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cleanup_menu_blocked_availability_on_slot_delete() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public'
+    AS $$
+BEGIN
+  UPDATE public.menu_items
+  SET blocked_availability = COALESCE((
+    SELECT jsonb_agg(e)
+    FROM jsonb_array_elements(blocked_availability) AS e
+    WHERE e->>'time_slot_id' <> OLD.id::text
+  ), '[]'::jsonb)
+  WHERE restaurant_id = OLD.restaurant_id
+    AND blocked_availability <> '[]'::jsonb
+    AND EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(blocked_availability) AS e
+      WHERE e->>'time_slot_id' = OLD.id::text
+    );
+
+  UPDATE public.menu_item_buffet_prices
+  SET blocked_availability = COALESCE((
+    SELECT jsonb_agg(e)
+    FROM jsonb_array_elements(blocked_availability) AS e
+    WHERE e->>'time_slot_id' <> OLD.id::text
+  ), '[]'::jsonb)
+  WHERE restaurant_id = OLD.restaurant_id
+    AND blocked_availability IS NOT NULL
+    AND blocked_availability <> '[]'::jsonb
+    AND EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(blocked_availability) AS e
+      WHERE e->>'time_slot_id' = OLD.id::text
+    );
+
+  RETURN OLD;
+END;
 $$;
 
 
@@ -4389,6 +4432,7 @@ DECLARE
   v_entry jsonb;
   v_buffet_id uuid;
   v_price numeric;
+  v_blocked jsonb;
   v_buffet_ids uuid[] := ARRAY[]::uuid[];
 BEGIN
   IF jsonb_typeof(coalesce(p_prices, '[]'::jsonb)) <> 'array' THEN
@@ -4404,6 +4448,9 @@ BEGIN
     IF v_buffet_id = ANY (v_buffet_ids) THEN
       RAISE EXCEPTION 'duplicate_buffet_price';
     END IF;
+    IF (v_entry ? 'blocked_availability') AND (v_entry->'blocked_availability') IS NOT NULL AND jsonb_typeof(v_entry->'blocked_availability') <> 'null' THEN
+      PERFORM public.validate_menu_blocked_availability(p_restaurant_id, v_entry->'blocked_availability');
+    END IF;
     v_buffet_ids := v_buffet_ids || v_buffet_id;
   END LOOP;
 
@@ -4412,15 +4459,22 @@ BEGIN
     AND menu_item_id = p_menu_item_id
     AND NOT (buffet_id = ANY (v_buffet_ids));
 
-  INSERT INTO public.menu_item_buffet_prices (restaurant_id, menu_item_id, buffet_id, price)
-  SELECT
-    p_restaurant_id,
-    p_menu_item_id,
-    (e->>'buffet_id')::uuid,
-    round((e->>'price')::numeric, 2)
-  FROM jsonb_array_elements(coalesce(p_prices, '[]'::jsonb)) AS e
-  ON CONFLICT (menu_item_id, buffet_id)
-  DO UPDATE SET price = excluded.price;
+  FOR v_entry IN SELECT value FROM jsonb_array_elements(coalesce(p_prices, '[]'::jsonb)) LOOP
+    v_buffet_id := (v_entry->>'buffet_id')::uuid;
+    v_price := round((v_entry->>'price')::numeric, 2);
+    IF (v_entry ? 'blocked_availability') AND (v_entry->'blocked_availability') IS NOT NULL AND jsonb_typeof(v_entry->'blocked_availability') <> 'null' THEN
+      v_blocked := public.validate_menu_blocked_availability(p_restaurant_id, v_entry->'blocked_availability');
+    ELSE
+      v_blocked := NULL;
+    END IF;
+
+    INSERT INTO public.menu_item_buffet_prices (restaurant_id, menu_item_id, buffet_id, price, blocked_availability)
+    VALUES (p_restaurant_id, p_menu_item_id, v_buffet_id, v_price, v_blocked)
+    ON CONFLICT (menu_item_id, buffet_id)
+    DO UPDATE SET
+      price = excluded.price,
+      blocked_availability = excluded.blocked_availability;
+  END LOOP;
 END;
 $$;
 
@@ -6175,6 +6229,66 @@ COMMENT ON FUNCTION public.upsert_table_order_round_line(p_restaurant_id uuid, p
 
 
 --
+-- Name: validate_menu_blocked_availability(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.validate_menu_blocked_availability(p_restaurant_id uuid, p_entries jsonb) RETURNS jsonb
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_entry jsonb;
+  v_kind text;
+  v_slot_id uuid;
+  v_result jsonb := '[]'::jsonb;
+  v_seen text[] := ARRAY[]::text[];
+  v_key text;
+BEGIN
+  IF p_entries IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF jsonb_typeof(p_entries) <> 'array' THEN
+    RAISE EXCEPTION 'invalid_blocked_availability';
+  END IF;
+
+  FOR v_entry IN SELECT value FROM jsonb_array_elements(p_entries) LOOP
+    IF jsonb_typeof(v_entry) <> 'object' THEN
+      RAISE EXCEPTION 'invalid_blocked_availability';
+    END IF;
+    v_kind := v_entry->>'calendar_kind';
+    IF v_kind NOT IN ('weekday', 'weekend', 'holiday') THEN
+      RAISE EXCEPTION 'invalid_blocked_availability';
+    END IF;
+    BEGIN
+      v_slot_id := nullif(v_entry->>'time_slot_id', '')::uuid;
+    EXCEPTION WHEN invalid_text_representation THEN
+      RAISE EXCEPTION 'invalid_blocked_availability';
+    END;
+    IF v_slot_id IS NULL THEN
+      RAISE EXCEPTION 'invalid_blocked_availability';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM public.buffet_time_slots s
+      WHERE s.restaurant_id = p_restaurant_id AND s.id = v_slot_id
+    ) THEN
+      RAISE EXCEPTION 'invalid_blocked_availability';
+    END IF;
+
+    v_key := v_kind || ':' || v_slot_id::text;
+    IF NOT (v_key = ANY (v_seen)) THEN
+      v_seen := v_seen || v_key;
+      v_result := v_result || jsonb_build_array(
+        jsonb_build_object('calendar_kind', v_kind, 'time_slot_id', v_slot_id::text)
+      );
+    END IF;
+  END LOOP;
+
+  RETURN v_result;
+END;
+$$;
+
+
+--
 -- Name: void_active_buffet_lines_in_items(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6879,6 +6993,8 @@ CREATE TABLE public.menu_item_buffet_prices (
     price numeric(10,2) NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    blocked_availability jsonb,
+    CONSTRAINT menu_item_buffet_prices_blocked_availability_is_array CHECK (((blocked_availability IS NULL) OR (jsonb_typeof(blocked_availability) = 'array'::text))),
     CONSTRAINT menu_item_buffet_prices_price_nonnegative CHECK ((price >= (0)::numeric))
 );
 
@@ -6888,6 +7004,13 @@ CREATE TABLE public.menu_item_buffet_prices (
 --
 
 COMMENT ON TABLE public.menu_item_buffet_prices IS 'Per-buffet dine-in unit price for one dish. Table current buffet has a row → that price; else menu_items.price. Takeaway ignores it.';
+
+
+--
+-- Name: COLUMN menu_item_buffet_prices.blocked_availability; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.menu_item_buffet_prices.blocked_availability IS 'Optional per-buffet override of blocked (calendar_kind, time_slot_id) pairs. NULL = inherit menu_items.blocked_availability; [] = all served.';
 
 
 --
@@ -6924,7 +7047,6 @@ CREATE TABLE public.menu_items (
     station_print_pt boolean DEFAULT true NOT NULL,
     station_print_en boolean DEFAULT false NOT NULL,
     station_print_zh boolean DEFAULT false NOT NULL,
-    time_slot_id uuid,
     print_station_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
     takeaway_role text DEFAULT 'none'::text NOT NULL,
     takeaway_price numeric,
@@ -6934,6 +7056,8 @@ CREATE TABLE public.menu_items (
     choice_bindings jsonb DEFAULT '[]'::jsonb NOT NULL,
     topping_binding jsonb,
     list_image_url text,
+    blocked_availability jsonb DEFAULT '[]'::jsonb NOT NULL,
+    CONSTRAINT menu_items_blocked_availability_is_array CHECK ((jsonb_typeof(blocked_availability) = 'array'::text)),
     CONSTRAINT menu_items_choice_bindings_is_array CHECK ((jsonb_typeof(choice_bindings) = 'array'::text)),
     CONSTRAINT menu_items_item_code_max_len_10 CHECK ((char_length(btrim((item_code)::text)) <= 10)),
     CONSTRAINT menu_items_item_code_not_blank CHECK ((btrim((item_code)::text) <> ''::text)),
@@ -7013,13 +7137,6 @@ COMMENT ON COLUMN public.menu_items.flavor_codes IS 'Display-only flavor hint co
 
 
 --
--- Name: COLUMN menu_items.time_slot_id; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.menu_items.time_slot_id IS 'Menu time slot (buffet_time_slots). Null = all day. Guest menu + append use the slot nearest to the table session opened_at (lib/menu-time-slot).';
-
-
---
 -- Name: COLUMN menu_items.takeaway_role; Type: COMMENT; Schema: public; Owner: -
 --
 
@@ -7073,6 +7190,13 @@ COMMENT ON COLUMN public.menu_items.topping_binding IS 'Optional topping link: {
 --
 
 COMMENT ON COLUMN public.menu_items.list_image_url IS 'Smaller menu-images object for list/kitchen thumbs; null → use image_url';
+
+
+--
+-- Name: COLUMN menu_items.blocked_availability; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.menu_items.blocked_availability IS 'Default blocked (calendar_kind, time_slot_id) pairs for this dish (weekday|weekend|holiday). Empty array = all served.';
 
 
 --
@@ -8993,13 +9117,6 @@ CREATE INDEX idx_menu_items_restaurant ON public.menu_items USING btree (restaur
 
 
 --
--- Name: idx_menu_items_time_slot; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_menu_items_time_slot ON public.menu_items USING btree (time_slot_id) WHERE (time_slot_id IS NOT NULL);
-
-
---
 -- Name: idx_menu_items_uncategorized_sort_order; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -9529,6 +9646,13 @@ CREATE TRIGGER bill_splits_bump_revision BEFORE UPDATE ON public.bill_splits FOR
 --
 
 CREATE TRIGGER bill_splits_individual_sync AFTER INSERT OR UPDATE ON public.bill_splits FOR EACH ROW EXECUTE FUNCTION public.bill_splits_individual_sync();
+
+
+--
+-- Name: buffet_time_slots buffet_time_slots_cleanup_menu_blocked_availability; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER buffet_time_slots_cleanup_menu_blocked_availability AFTER DELETE ON public.buffet_time_slots FOR EACH ROW EXECUTE FUNCTION public.cleanup_menu_blocked_availability_on_slot_delete();
 
 
 --
@@ -10112,14 +10236,6 @@ ALTER TABLE ONLY public.menu_items
 
 ALTER TABLE ONLY public.menu_items
     ADD CONSTRAINT menu_items_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
-
-
---
--- Name: menu_items menu_items_time_slot_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.menu_items
-    ADD CONSTRAINT menu_items_time_slot_fkey FOREIGN KEY (restaurant_id, time_slot_id) REFERENCES public.buffet_time_slots(restaurant_id, id) ON DELETE SET NULL (time_slot_id);
 
 
 --
@@ -11929,7 +12045,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict REWEeiiNiYGPxHlYiYGJBhuDRvQQecn5r2MtmeP0x483m7FnygGFAYZygN6OyMq
+\unrestrict G7hFk05adL0lDCDoEcE68uqvVePZCdtxMin4txvqjJuGK43dLFYUfq0RfnqcNje
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

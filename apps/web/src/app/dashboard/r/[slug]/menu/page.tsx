@@ -46,6 +46,7 @@ export default async function MenuPage({ params, searchParams }: Props) {
         initialChoiceOptions={loaded.choiceOptions}
         menuTimeSlots={loaded.menuTimeSlots}
         initialMenuItemBuffetPrices={loaded.menuItemBuffetPrices}
+        initialMenuItemBuffetAvailability={loaded.menuItemBuffetAvailability}
         buffets={loaded.buffets}
       />
     </Suspense>

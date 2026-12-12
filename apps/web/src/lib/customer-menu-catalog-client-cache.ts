@@ -1,7 +1,12 @@
 import type { MenuCategory, MenuItem } from '@/types';
 import type { MenuNotePresetCatalog } from '@/lib/menu-note-presets';
 import type { MenuChoiceCatalog } from '@/lib/menu-choice-options';
-import type { MenuTimeSlot } from '@/lib/menu-time-slot';
+import {
+  EMPTY_MENU_CALENDAR_CONFIG,
+  type MenuCalendarConfig,
+  type MenuItemBuffetAvailabilityMap,
+  type MenuTimeSlot,
+} from '@/lib/menu-time-slot';
 import type { MenuItemBuffetPriceMap } from '@/lib/instore-takeaway';
 
 export type CustomerMenuCatalog = {
@@ -13,10 +18,14 @@ export type CustomerMenuCatalog = {
   notePresetCatalog: MenuNotePresetCatalog;
   /** Active 口味分组 for guest detail picks. */
   choiceCatalog: MenuChoiceCatalog;
-  /** Slot windows for `menu_items.time_slot_id`. */
+  /** Slot windows for dish availability schedule. */
   menuTimeSlots: MenuTimeSlot[];
+  /** Calendar overrides + Friday weekend cutoff for dish availability schedule. */
+  menuCalendarConfig: MenuCalendarConfig;
   /** Per-buffet dine-in dish prices (`menu_item_buffet_prices`). */
   menuItemBuffetPrices: MenuItemBuffetPriceMap;
+  /** Per-buffet dine-in availability overrides (`null` = inherit dish default). */
+  menuItemBuffetAvailability: MenuItemBuffetAvailabilityMap;
   /** Sole guest list-card motion gate (from resolveDishVideoAccess.guestListVisible). */
   guestListMotionEnabled: boolean;
 };
@@ -38,7 +47,9 @@ export function customerMenuCatalogOrderingFields(
       notePresetCatalog: { groups: [] },
       choiceCatalog: { groups: [] },
       menuTimeSlots: [],
+      menuCalendarConfig: EMPTY_MENU_CALENDAR_CONFIG,
       menuItemBuffetPrices: {},
+      menuItemBuffetAvailability: {},
       guestListMotionEnabled: false,
     };
   }
@@ -49,7 +60,9 @@ export function customerMenuCatalogOrderingFields(
     notePresetCatalog: catalog.notePresetCatalog ?? { groups: [] },
     choiceCatalog: catalog.choiceCatalog ?? { groups: [] },
     menuTimeSlots: catalog.menuTimeSlots,
+    menuCalendarConfig: catalog.menuCalendarConfig ?? EMPTY_MENU_CALENDAR_CONFIG,
     menuItemBuffetPrices: catalog.menuItemBuffetPrices,
+    menuItemBuffetAvailability: catalog.menuItemBuffetAvailability ?? {},
     guestListMotionEnabled: catalog.guestListMotionEnabled === true,
   };
 }
@@ -67,8 +80,8 @@ export type CustomerMenuCatalogUnchanged = {
 
 export type CustomerMenuCatalogApiBody = CustomerMenuCatalogPayload | CustomerMenuCatalogUnchanged;
 
-/** v9: catalog carries `menuItemBuffetPrices` (per-buffet dish prices). */
-const CACHE_SCHEMA_VERSION = 9;
+/** v10: catalog carries `menuCalendarConfig` + `menuItemBuffetAvailability`. */
+const CACHE_SCHEMA_VERSION = 10;
 const STORAGE_KEY_PREFIX = 'mesa:customer-menu-catalog';
 
 type CacheEntry = {
@@ -94,6 +107,33 @@ function isMenuItemBuffetPriceMap(value: unknown): value is MenuItemBuffetPriceM
       typeof byBuffet === 'object' &&
       Object.values(byBuffet as Record<string, unknown>).every(
         (price) => typeof price === 'number' && Number.isFinite(price),
+      ),
+  );
+}
+
+function isMenuCalendarConfig(value: unknown): value is MenuCalendarConfig {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const row = value as { fridayWeekendFrom?: unknown; overrides?: unknown };
+  if (row.fridayWeekendFrom !== null && typeof row.fridayWeekendFrom !== 'string') return false;
+  if (!Array.isArray(row.overrides)) return false;
+  return row.overrides.every(
+    (o) =>
+      !!o &&
+      typeof o === 'object' &&
+      typeof (o as { on_date?: unknown }).on_date === 'string' &&
+      ((o as { kind?: unknown }).kind === 'holiday' || (o as { kind?: unknown }).kind === 'special'),
+  );
+}
+
+function isMenuItemBuffetAvailabilityMap(value: unknown): value is MenuItemBuffetAvailabilityMap {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  return Object.values(value as Record<string, unknown>).every(
+    (byBuffet) =>
+      !!byBuffet &&
+      typeof byBuffet === 'object' &&
+      !Array.isArray(byBuffet) &&
+      Object.values(byBuffet as Record<string, unknown>).every(
+        (entries) => entries === null || Array.isArray(entries),
       ),
   );
 }
@@ -146,7 +186,9 @@ function readStorage(restaurantId: string): CacheEntry | null {
     if (!isMenuNotePresetCatalog(parsed.catalog.notePresetCatalog)) return null;
     if (!isMenuChoiceCatalog(parsed.catalog.choiceCatalog)) return null;
     if (!Array.isArray(parsed.catalog.menuTimeSlots)) return null;
+    if (!isMenuCalendarConfig(parsed.catalog.menuCalendarConfig)) return null;
     if (!isMenuItemBuffetPriceMap(parsed.catalog.menuItemBuffetPrices)) return null;
+    if (!isMenuItemBuffetAvailabilityMap(parsed.catalog.menuItemBuffetAvailability)) return null;
     if (typeof parsed.catalog.guestListMotionEnabled !== 'boolean') return null;
     return parsed;
   } catch {
@@ -253,7 +295,9 @@ export function parseCustomerMenuCatalogApiBody(data: unknown): CustomerMenuCata
     !isMenuNotePresetCatalog(row.notePresetCatalog) ||
     !isMenuChoiceCatalog(row.choiceCatalog) ||
     !Array.isArray(row.menuTimeSlots) ||
-    !isMenuItemBuffetPriceMap(row.menuItemBuffetPrices)
+    !isMenuCalendarConfig(row.menuCalendarConfig) ||
+    !isMenuItemBuffetPriceMap(row.menuItemBuffetPrices) ||
+    !isMenuItemBuffetAvailabilityMap(row.menuItemBuffetAvailability)
   ) {
     throw new Error('menu_catalog_invalid_body');
   }
@@ -268,7 +312,9 @@ export function parseCustomerMenuCatalogApiBody(data: unknown): CustomerMenuCata
     notePresetCatalog: row.notePresetCatalog,
     choiceCatalog: row.choiceCatalog,
     menuTimeSlots: row.menuTimeSlots as MenuTimeSlot[],
+    menuCalendarConfig: row.menuCalendarConfig,
     menuItemBuffetPrices: row.menuItemBuffetPrices,
+    menuItemBuffetAvailability: row.menuItemBuffetAvailability,
     guestListMotionEnabled: row.guestListMotionEnabled === true,
   };
 }
@@ -331,7 +377,9 @@ export function ensureCustomerMenuCatalog(params: {
         notePresetCatalog: body.notePresetCatalog,
         choiceCatalog: body.choiceCatalog,
         menuTimeSlots: body.menuTimeSlots,
+        menuCalendarConfig: body.menuCalendarConfig,
         menuItemBuffetPrices: body.menuItemBuffetPrices,
+        menuItemBuffetAvailability: body.menuItemBuffetAvailability,
         guestListMotionEnabled: body.guestListMotionEnabled,
       });
     })

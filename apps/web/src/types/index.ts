@@ -189,8 +189,8 @@ export interface MenuItem {
   topping_binding?: import('@/lib/menu-topping-binding').MenuToppingBinding | null;
   /** Owner-marked vegetarian; false/missing = not vegetarian. */
   is_vegetarian?: boolean;
-  /** Menu time slot (`buffet_time_slots.id`); null/missing = served all day. */
-  time_slot_id?: string | null;
+  /** Default blocked (calendar_kind, time_slot_id) pairs; empty/missing = served in all slots. */
+  blocked_availability?: import('@/lib/menu-time-slot').MenuBlockedAvailabilityEntry[];
   /**
    * In-store takeaway sales role: none | sellable | packaging.
    * docs/instore-takeaway.zh.md

@@ -192,11 +192,11 @@ export type MenuItemMutationInput = {
   station_print_zh?: boolean;
   per_person_qty_limit?: number | null;
   over_limit_unit_price?: number | null;
-  /** Null = all day. Always sent so an edit can clear a slot. */
-  time_slot_id: string | null;
+  /** Default blocked (calendar_kind, time_slot_id) pairs; empty = all served. */
+  blocked_availability: import('@/lib/menu-time-slot').MenuBlockedAvailabilityEntry[];
   takeaway_role?: 'none' | 'sellable' | 'takeaway_only' | 'packaging';
   takeaway_price?: number | null;
-  /** Whole per-buffet price set for this dish (replaced on save). */
+  /** Whole per-buffet price + availability override set for this dish (replaced on save). */
   buffet_prices: import('@/lib/menu-item-buffet-prices').MenuItemBuffetPriceInput[];
 };
 
@@ -248,7 +248,14 @@ export async function reorderMenuCategoriesClient(
 }
 
 export async function createMenuItemClient(slug: string, input: MenuItemMutationInput) {
-  return request<{ item: MenuItem; buffet_prices: Record<string, number> }>(restaurantApiPath(slug, '/menu/items'), {
+  return request<{
+    item: MenuItem;
+    buffet_prices: Record<string, number>;
+    buffet_availability: Record<
+      string,
+      import('@/lib/menu-time-slot').MenuBlockedAvailabilityEntry[] | null
+    >;
+  }>(restaurantApiPath(slug, '/menu/items'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -256,7 +263,14 @@ export async function createMenuItemClient(slug: string, input: MenuItemMutation
 }
 
 export async function updateMenuItemClient(slug: string, itemId: string, input: MenuItemMutationInput) {
-  return request<{ item: MenuItem; buffet_prices: Record<string, number> }>(restaurantApiPath(slug, '/menu/items'), {
+  return request<{
+    item: MenuItem;
+    buffet_prices: Record<string, number>;
+    buffet_availability: Record<
+      string,
+      import('@/lib/menu-time-slot').MenuBlockedAvailabilityEntry[] | null
+    >;
+  }>(restaurantApiPath(slug, '/menu/items'), {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ item_id: itemId, ...input }),

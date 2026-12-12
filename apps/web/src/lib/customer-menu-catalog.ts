@@ -17,10 +17,15 @@ import {
 } from '@/lib/menu-choice-options';
 import { listMenuChoiceDictionary } from '@/lib/menu-choice-options-server';
 import { normalizeToppingBinding } from '@/lib/menu-topping-binding';
-import type { MenuTimeSlot } from '@/lib/menu-time-slot';
-import { loadMenuTimeSlots } from '@/lib/menu-time-slot-server';
+import {
+  coerceMenuBlockedAvailability,
+  type MenuCalendarConfig,
+  type MenuItemBuffetAvailabilityMap,
+  type MenuTimeSlot,
+} from '@/lib/menu-time-slot';
+import { loadMenuCalendarConfig, loadMenuTimeSlots } from '@/lib/menu-time-slot-server';
 import type { MenuItemBuffetPriceMap } from '@/lib/instore-takeaway';
-import { loadMenuItemBuffetPriceMap } from '@/lib/menu-item-buffet-prices';
+import { loadMenuItemBuffetConfigMaps } from '@/lib/menu-item-buffet-prices';
 
 export function customerMenuCatalogTag(restaurantId: string): string {
   return `customer-menu-catalog:${restaurantId}`;
@@ -72,15 +77,20 @@ export type CustomerMenuCatalogRows = {
   notePresetCatalog: MenuNotePresetCatalog;
   /** Active 口味分组 dictionary for guest detail picks. */
   choiceCatalog: MenuChoiceCatalog;
-  /** Slot windows for `menu_items.time_slot_id` (guest filters per table session). */
+  /** Slot windows for dish availability schedule. */
   menuTimeSlots: MenuTimeSlot[];
+  /** Calendar overrides + Friday weekend cutoff matching SQL `buffet_calendar_kind`. */
+  menuCalendarConfig: MenuCalendarConfig;
   /** Per-buffet dine-in dish prices; priced per table via `menuItemWithChannelDisplayPrice`. */
   menuItemBuffetPrices: MenuItemBuffetPriceMap;
+  /** Per-buffet dine-in availability overrides (`null` = inherit dish default). */
+  menuItemBuffetAvailability: MenuItemBuffetAvailabilityMap;
 };
 
 function normalizeCatalogMenuItems(rows: MenuItem[]): MenuItem[] {
   return rows.map((row) => ({
     ...row,
+    blocked_availability: coerceMenuBlockedAvailability(row.blocked_availability),
     choice_bindings: normalizeChoiceBindings(row.choice_bindings),
     topping_binding: normalizeToppingBinding(row.topping_binding ?? null),
   }));
@@ -105,8 +115,9 @@ async function loadCustomerMenuCatalogUncached(
     noteDictionary,
     choiceDictionary,
     menuTimeSlots,
+    menuCalendarConfig,
     { data: dishVideoGate },
-    menuItemBuffetPrices,
+    buffetConfig,
   ] = await Promise.all([
     admin
       .from('menu_items')
@@ -128,8 +139,9 @@ async function loadCustomerMenuCatalogUncached(
     listMenuNotePresetDictionary(admin, restaurantId),
     listMenuChoiceDictionary(admin, restaurantId),
     loadMenuTimeSlots(admin, restaurantId),
+    loadMenuCalendarConfig(admin, restaurantId),
     admin.from('restaurants').select(DISH_VIDEO_GATE_RESTAURANT_COLUMNS).eq('id', restaurantId).maybeSingle(),
-    loadMenuItemBuffetPriceMap(admin, restaurantId),
+    loadMenuItemBuffetConfigMaps(admin, restaurantId),
   ]);
 
   if ('error' in noteDictionary) {
@@ -152,7 +164,9 @@ async function loadCustomerMenuCatalogUncached(
       choiceDictionary.options,
     ),
     menuTimeSlots,
-    menuItemBuffetPrices,
+    menuCalendarConfig,
+    menuItemBuffetPrices: buffetConfig.prices,
+    menuItemBuffetAvailability: buffetConfig.availability,
     dishVideoGate: (dishVideoGate as DishVideoGateRestaurant | null) ?? null,
     catalogVersion,
   };

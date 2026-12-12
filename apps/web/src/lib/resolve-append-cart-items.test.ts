@@ -52,6 +52,24 @@ function mockAdminForAppend(
         };
         return chain;
       }
+      if (table === 'restaurants') {
+        const chain = {
+          select: () => chain,
+          eq: () => chain,
+          maybeSingle: async () => ({
+            data: { timezone: 'Europe/Lisbon', buffet_friday_weekend_from: null },
+            error: null,
+          }),
+        };
+        return chain;
+      }
+      if (table === 'buffet_calendar_overrides') {
+        const chain = {
+          select: () => chain,
+          eq: async () => ({ data: [], error: null }),
+        };
+        return chain;
+      }
       if (table === 'menu_items') {
         const chain = {
           select: () => chain,
@@ -334,10 +352,26 @@ describe('resolveAppendCartItems', () => {
     assert.equal(r.error, 'menu_item_unavailable');
   });
 
-  it('time slot: session opened at lunch accepts lunch + all-day dishes, rejects dinner dishes', async () => {
+  it('availability schedule: session opened at weekday lunch accepts served dishes, rejects blocked dishes', async () => {
     const rows = [
-      { id: MENU_A, category_id: CAT_RE, name_pt: 'Lunch set', price: 9, emoji: null, available: true, time_slot_id: 'slot-lunch' },
-      { id: MENU_B, category_id: CAT_RE, name_pt: 'Dinner set', price: 19, emoji: null, available: true, time_slot_id: 'slot-dinner' },
+      {
+        id: MENU_A,
+        category_id: CAT_RE,
+        name_pt: 'Lunch set',
+        price: 9,
+        emoji: null,
+        available: true,
+        blocked_availability: [{ calendar_kind: 'weekday', time_slot_id: 'slot-dinner' }],
+      },
+      {
+        id: MENU_B,
+        category_id: CAT_RE,
+        name_pt: 'Wagyu',
+        price: 19,
+        emoji: null,
+        available: true,
+        blocked_availability: [{ calendar_kind: 'weekday', time_slot_id: 'slot-lunch' }],
+      },
     ];
     const ok = await resolveAppendCartItems({
       admin: mockAdminForAppend(rows, undefined, SLOT_ROWS),
@@ -362,7 +396,7 @@ describe('resolveAppendCartItems', () => {
     if (rejected.ok) return;
     assert.equal(rejected.error, 'menu_item_off_time_slot');
 
-    // Same dinner dish into a session opened at 18:30 (early dinner) → accepted.
+    // Same Wagyu into a session opened at 18:30 (early dinner) → accepted.
     const early = await resolveAppendCartItems({
       admin: mockAdminForAppend(rows, undefined, SLOT_ROWS),
       restaurantId: RESTAURANT_ID,

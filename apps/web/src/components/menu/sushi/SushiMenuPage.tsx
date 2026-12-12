@@ -41,8 +41,13 @@ import {
   customerMenuNavTopCategories,
   resolveCustomerMenuCatalogView,
 } from '@/lib/menu-recommended';
-import type { MenuTimeSlot } from '@/lib/menu-time-slot';
-import { useSessionMenuTimeSlotId } from '@/lib/use-session-menu-time-slot';
+import {
+  EMPTY_MENU_CALENDAR_CONFIG,
+  type MenuCalendarConfig,
+  type MenuItemBuffetAvailabilityMap,
+  type MenuTimeSlot,
+} from '@/lib/menu-time-slot';
+import { useSessionMenuAvailabilityContext } from '@/lib/use-session-menu-time-slot';
 import {
   EMPTY_CUSTOMER_MENU_DIETARY_FILTER_PREFS,
   type CustomerMenuDietaryFilterPrefs,
@@ -161,10 +166,14 @@ type Props = {
   menuItems: MenuItem[];
   /** Catalog per-buffet dish prices (`menu_item_buffet_prices`). */
   menuItemBuffetPrices: MenuItemBuffetPriceMap;
+  /** Catalog per-buffet availability overrides (`null` = inherit dish default). */
+  menuItemBuffetAvailability?: MenuItemBuffetAvailabilityMap;
   menuCategories: MenuCategory[];
   recommendedItemIds?: string[];
-  /** Slot windows from the catalog (`menu_items.time_slot_id`). */
+  /** Slot windows from the catalog. */
   menuTimeSlots: MenuTimeSlot[];
+  /** Calendar overrides + Friday weekend cutoff from the catalog. */
+  menuCalendarConfig?: MenuCalendarConfig;
   notePresetCatalog?: import('@/lib/menu-note-presets').MenuNotePresetCatalog;
   /** Active 口味分组 dictionary for guest detail picks. */
   choiceCatalog?: MenuChoiceCatalog;
@@ -182,9 +191,11 @@ export function SushiMenuPage({
   sushiRoundSettings,
   menuItems: catalogMenuItems,
   menuItemBuffetPrices,
+  menuItemBuffetAvailability = {},
   menuCategories,
   recommendedItemIds = [],
   menuTimeSlots,
+  menuCalendarConfig = EMPTY_MENU_CALENDAR_CONFIG,
   notePresetCatalog = { groups: [] },
   choiceCatalog = { groups: [] },
   catalogReady = true,
@@ -261,10 +272,11 @@ export function SushiMenuPage({
     isDemo,
     resumeScope: orderedOpen ? 'full' : 'gate',
   });
-  const menuTimeSlotId = useSessionMenuTimeSlotId(
+  const menuAvailability = useSessionMenuAvailabilityContext(
     menuTimeSlots,
     activeSession?.opened_at,
     restaurant.timezone,
+    menuCalendarConfig,
   );
   const tableBuffetId = activeSession?.current_buffet_id ?? null;
   /**
@@ -379,7 +391,8 @@ export function SushiMenuPage({
         menuCategories,
         menuItems,
         recommendedItemIds,
-        menuTimeSlotId,
+        menuAvailability,
+        buffetAvailability: menuItemBuffetAvailability,
         activeTopId: activeTopCategory,
         activeSubpath,
         tableBuffet: {
@@ -393,7 +406,8 @@ export function SushiMenuPage({
       menuCategories,
       menuItems,
       recommendedItemIds,
-      menuTimeSlotId,
+      menuAvailability,
+      menuItemBuffetAvailability,
       activeTopCategory,
       activeSubpath,
       tableBuffetId,

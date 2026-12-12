@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>菜品供应时段（默认课表 + 套餐单独覆盖）— 静态交互 Demo</title>
+  <style>
+    /* Exact OULIN dark theme tokens from apps/web/src/app/globals.css */
+    :root {
+      --color-brand-bg: 27 26 22;
+      --color-brand-card: 35 32 25;
+      --color-brand-ink: 155 192 216;
+      --color-brand-ink-light: 175 210 230;
+      --color-brand-gold: 212 176 120;
+      --color-brand-gold-light: 228 196 140;
+      --color-brand-gold-dark: 184 148 90;
+      --color-brand-muted: 212 206 194;
+      --color-brand-border: 58 54 46;
+      --color-brand-text: 242 239 231;
+      --color-brand-text-muted: 212 206 194;
+      --color-brand-placeholder: 148 142 130;
+      --color-on-gold: 27 26 22;
+      --color-on-ink: 27 26 22;
+      --color-status-success-fg: 167 243 208;
+      --color-status-success-bg: 20 48 32;
+      --color-status-success-border: 34 197 94;
+      --color-status-danger-fg: 252 165 165;
+      --color-status-danger-bg: 60 24 24;
+      --color-status-danger-border: 239 68 68;
+      --mesa-card-hl: 255 255 255 / 0.05;
+      --sans: 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+    }
+
+    [data-theme='light'] {
+      --color-brand-bg: 237 234 226;
+      --color-brand-card: 247 244 238;
+      --color-brand-ink: 31 62 82;
+      --color-brand-ink-light: 45 84 110;
+      --color-brand-gold: 139 101 48;
+      --color-brand-gold-light: 168 125 60;
+      --color-brand-gold-dark: 110 80 36;
+      --color-brand-muted: 138 131 119;
+      --color-brand-border: 186 178 164;
+      --color-brand-text: 26 22 18;
+      --color-brand-text-muted: 138 131 119;
+      --color-brand-placeholder: 168 160 148;
+      --color-on-gold: 247 244 238;
+      --color-on-ink: 247 244 238;
+      --color-status-success-fg: 4 72 52;
+      --color-status-success-bg: 220 245 232;
+      --color-status-success-border: 5 130 90;
+      --color-status-danger-fg: 127 20 20;
+      --color-status-danger-bg: 252 232 232;
+      --color-status-danger-border: 185 28 28;
+      --mesa-card-hl: 255 255 255 / 0.55;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      color: rgb(var(--color-brand-text));
+      background: rgb(var(--color-brand-bg));
+      font-size: 16px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mesa-money {
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.25;
+    }
+
+    .page {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 72px;
+    }
+
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 1.25rem;
+      font-weight: 650;
+    }
+    .lede {
+      margin: 0;
+      font-size: 0.875rem;
+      color: rgb(var(--color-brand-text-muted));
+    }
+
+    /* Sole AppearanceChromeGroup capsule */
+    .chrome-capsule {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      border: 1px solid rgb(var(--color-brand-border));
+      background: rgb(var(--color-brand-card));
+      padding: 3px;
+      gap: 2px;
+    }
+    .chrome-seg {
+      border: 0;
+      background: transparent;
+      color: rgb(var(--color-brand-text-muted));
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .chrome-seg[aria-pressed='true'] {
+      background: rgb(var(--color-brand-gold) / 0.2);
+      color: rgb(var(--color-brand-gold));
+    }
+
+    /* Sole selectable chip tokens: mesaSelectionChipShellClass + Soft / Strong + buttonPressReliefCompactClass */
+    .mesa-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      border-radius: 999px;
+      border: 1px solid rgb(var(--color-brand-border));
+      background: rgb(var(--color-brand-card));
+      color: rgb(var(--color-brand-text-muted));
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 4px 11px;
+      cursor: pointer;
+      user-select: none;
+      transition: all 200ms ease;
+      box-shadow: 0 2px 0 0 rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.18);
+    }
+    .mesa-chip:hover { color: rgb(var(--color-brand-text)); }
+    .mesa-chip:active {
+      transform: translateY(1.5px) scale(0.98);
+      box-shadow: 0 0 0 0 rgb(0 0 0 / 0), 0 1px 2px rgb(0 0 0 / 0.1), inset 0 2px 5px rgb(0 0 0 / 0.16);
+    }
+    .mesa-chip.soft-on {
+      border-color: rgb(var(--color-brand-gold) / 0.45);
+      background: rgb(var(--color-brand-gold) / 0.2);
+      color: rgb(var(--color-brand-gold));
+      font-weight: 600;
+    }
+    .mesa-chip.strong-on {
+      border-color: rgb(var(--color-brand-gold));
+      background: rgb(var(--color-brand-gold));
+      color: rgb(var(--color-on-gold));
+      font-weight: 600;
+    }
+
+    /* Sole Button tokens (Button.tsx) */
+    .btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      transition: all 200ms ease;
+      min-height: 52px;
+      min-width: 7rem;
+      padding: 12px 20px;
+    }
+    .btn-primary {
+      border: 1px solid transparent;
+      background: rgb(var(--color-brand-ink));
+      color: rgb(var(--color-on-ink));
+      box-shadow: 0 5px 0 0 rgb(0 0 0 / 0.35), 0 8px 16px rgb(0 0 0 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.22), inset 0 -1px 0 rgb(0 0 0 / 0.2);
+    }
+    .btn-primary:hover { background: rgb(var(--color-brand-ink-light)); }
+    .btn-primary:active {
+      transform: translateY(4px);
+      box-shadow: 0 0 0 0 rgb(0 0 0 / 0), 0 2px 4px rgb(0 0 0 / 0.16), inset 0 5px 10px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(0 0 0 / 0.25);
+    }
+    .btn-outline {
+      border: 1px solid rgb(var(--color-brand-ink));
+      background: transparent;
+      color: rgb(var(--color-brand-ink));
+      box-shadow: 0 3px 0 0 rgb(0 0 0 / 0.16), 0 4px 10px rgb(0 0 0 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.18), inset 0 -1px 0 rgb(0 0 0 / 0.06);
+    }
+    .btn-outline:hover { background: rgb(var(--color-brand-ink) / 0.1); }
+    .btn-outline:active {
+      transform: translateY(2px);
+      box-shadow: 0 0 0 0 rgb(0 0 0 / 0), 0 1px 3px rgb(0 0 0 / 0.12), inset 0 3px 7px rgb(0 0 0 / 0.18);
+    }
+
+    /* Sole NativeSelect + NativeSelectChevron */
+    .native-select-wrap { position: relative; display: inline-flex; width: 100%; }
+    .native-select {
+      width: 100%;
+      appearance: none;
+      -webkit-appearance: none;
+      border-radius: 8px;
+      border: 1px solid rgb(var(--color-brand-border));
+      background: rgb(var(--color-brand-card));
+      color: rgb(var(--color-brand-text));
+      font-family: inherit;
+      font-size: 15px;
+      padding: 10px 32px 10px 12px;
+      cursor: pointer;
+    }
+    .native-select:focus {
+      outline: none;
+      border-color: rgb(var(--color-brand-gold) / 0.6);
+      box-shadow: 0 0 0 2px rgb(var(--color-brand-gold) / 0.25);
+    }
+    .native-select-chevron {
+      pointer-events: none;
+      position: absolute;
+      right: 10px;
+      top: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      color: rgb(var(--color-brand-text-muted));
+      opacity: 0.75;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.32fr) minmax(320px, 0.88fr);
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+    .modal {
+      background: rgb(var(--color-brand-card));
+      border: 1px solid rgb(var(--color-brand-border));
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgb(0 0 0 / 0.35);
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid rgb(var(--color-brand-border) / 0.7);
+    }
+    .modal-title { font-size: 1.05rem; font-weight: 650; }
+    .modal-close {
+      width: 34px; height: 34px; border-radius: 8px; border: 0; background: transparent;
+      color: rgb(var(--color-brand-text-muted)); display: grid; place-items: center; cursor: pointer;
+    }
+    .modal-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 16px; }
+    .modal-foot {
+      padding: 16px 20px;
+      border-top: 1px solid rgb(var(--color-brand-border) / 0.6);
+      display: flex; justify-content: flex-end; gap: 10px;
+    }
+    @media (max-width: 520px) {
+      .modal-foot { flex-direction: column-reverse; }
+      .modal-foot .btn { width: 100%; }
+    }
+
+    /* Section cards inside Modal */
+    .section-box {
+      border-radius: 12px;
+      border: 1px solid rgb(var(--color-brand-border));
+      background: rgb(var(--color-brand-bg) / 0.42);
+      overflow: hidden;
+    }
+    .section-box.gold-box {
+      border-color: rgb(var(--color-brand-gold) / 0.6);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .bf-title { margin: 0; font-size: 14px; font-weight: 600; color: rgb(var(--color-brand-text)); }
+    .bf-hint { margin: 0; font-size: 12px; color: rgb(var(--color-brand-text-muted)); line-height: 1.45; }
+    .bf-gold-hint { margin: 0; font-size: 12px; font-weight: 500; color: rgb(var(--color-brand-gold)); line-height: 1.45; }
+
+    .buffet-row-card {
+      border-radius: 10px;
+      border: 1px solid rgb(var(--color-brand-border));
+      background: rgb(var(--color-brand-card));
+      overflow: hidden;
+      transition: border-color 180ms ease;
+    }
+    .buffet-row-card.expanded { border-color: rgb(var(--color-brand-gold) / 0.5); }
+
+    .buffet-row-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 8.5rem auto;
+      align-items: center;
+      gap: 8px;
+      padding: 10px;
+    }
+
+    .euro-field {
+      display: flex; align-items: center; gap: 6px;
+      border-radius: 8px; border: 1px solid rgb(var(--color-brand-border));
+      background: rgb(var(--color-brand-card)); padding: 10px 12px;
+      font-size: 15px; color: rgb(var(--color-brand-text));
+    }
+    .euro-field input {
+      width: 100%; min-width: 0; border: 0; outline: 0; background: transparent;
+      color: inherit; font-family: inherit; font-size: 15px; font-variant-numeric: tabular-nums;
+    }
+
+    .row-remove-btn {
+      width: 38px; height: 38px; border-radius: 8px; border: 1px solid transparent;
+      background: transparent; color: rgb(var(--color-brand-text-muted));
+      display: grid; place-items: center; cursor: pointer;
+    }
+    .row-remove-btn:hover {
+      color: rgb(var(--color-status-danger-fg));
+      background: rgb(var(--color-status-danger-bg));
+    }
+
+    .avail-summary-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px;
+      border-top: 1px solid rgb(var(--color-brand-border) / 0.65);
+      background: rgb(var(--color-brand-bg) / 0.45);
+      cursor: pointer; user-select: none;
+    }
+    .avail-summary-bar.no-top { border-top: 0; }
+    .avail-summary-bar:hover { background: rgb(var(--color-brand-bg) / 0.72); }
+    .avail-summary-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+    .avail-summary-label { font-size: 13px; font-weight: 600; color: rgb(var(--color-brand-text)); flex-shrink: 0; }
+    .avail-summary-sub { font-size: 12px; color: rgb(var(--color-brand-text-muted)); flex-shrink: 0; }
+    .avail-summary-text { font-size: 12px; font-weight: 600; color: rgb(var(--color-brand-text-muted)); }
+    .avail-summary-text.restricted { color: rgb(var(--color-brand-gold)); }
+    .avail-summary-text.empty { color: rgb(var(--color-status-danger-fg)); }
+    .avail-expand-cue {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 12px; font-weight: 500; color: rgb(var(--color-brand-gold)); flex-shrink: 0;
+    }
+
+    .matrix-panel {
+      padding: 12px;
+      border-top: 1px solid rgb(var(--color-brand-border) / 0.6);
+      background: rgb(var(--color-brand-card));
+    }
+    .matrix-top {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; flex-wrap: wrap; margin-bottom: 10px;
+    }
+    .matrix-note { font-size: 12px; color: rgb(var(--color-brand-text-muted)); }
+    .matrix-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+    .matrix-scroll { overflow-x: auto; }
+    table.slot-matrix {
+      width: 100%; min-width: 340px; border-collapse: separate; border-spacing: 0; font-size: 13px;
+    }
+    table.slot-matrix th {
+      padding: 6px 6px 8px; border-bottom: 1px solid rgb(var(--color-brand-border) / 0.7);
+      text-align: center; font-size: 11px; font-weight: 600; color: rgb(var(--color-brand-text-muted));
+    }
+    table.slot-matrix th:first-child { text-align: left; width: 112px; }
+    table.slot-matrix td {
+      padding: 8px 6px; border-bottom: 1px solid rgb(var(--color-brand-border) / 0.4);
+      text-align: center; vertical-align: middle;
+    }
+    table.slot-matrix tr:last-child td { border-bottom: 0; }
+    table.slot-matrix td:first-child { text-align: left; }
+
+    .col-hdr-btn, .row-hdr-btn {
+      border: 0; background: transparent; color: inherit; font-family: inherit;
+      cursor: pointer; border-radius: 6px; padding: 3px 6px;
+    }
+    .col-hdr-btn:hover, .row-hdr-btn:hover {
+      background: rgb(var(--color-brand-gold) / 0.12); color: rgb(var(--color-brand-gold));
+    }
+    .slot-name { display: block; font-size: 13px; font-weight: 600; color: rgb(var(--color-brand-text)); }
+    .slot-time { display: block; font-size: 11px; color: rgb(var(--color-brand-text-muted)); font-variant-numeric: tabular-nums; }
+    .cell-chip { width: 100%; min-height: 34px; font-size: 12px; padding: 4px 10px; }
+
+    .inherit-banner {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px dashed rgb(var(--color-brand-border));
+      background: rgb(var(--color-brand-bg) / 0.35);
+      font-size: 12px;
+      color: rgb(var(--color-brand-text-muted));
+    }
+
+    .add-buffet-btn {
+      display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px;
+      border-radius: 8px; border: 1px dashed rgb(var(--color-brand-gold) / 0.7);
+      background: transparent; padding: 10px 12px; font-family: inherit;
+      font-size: 14px; font-weight: 500; color: rgb(var(--color-brand-gold)); cursor: pointer;
+    }
+    .add-buffet-btn:hover { background: rgb(var(--color-brand-gold) / 0.1); }
+
+    /* Side panels */
+    .side-stack { display: flex; flex-direction: column; gap: 16px; }
+    .panel {
+      background: rgb(var(--color-brand-card));
+      border: 1px solid rgb(var(--color-brand-border));
+      border-radius: 16px; padding: 16px;
+    }
+    .panel h3 { margin: 0 0 4px; font-size: 15px; font-weight: 650; }
+    .panel .sub { margin: 0 0 14px; font-size: 12px; color: rgb(var(--color-brand-text-muted)); }
+    .sim-block { margin-bottom: 12px; }
+    .sim-label { display: block; font-size: 12px; color: rgb(var(--color-brand-text-muted)); margin-bottom: 6px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .status-box { margin-top: 14px; border-radius: 12px; border: 1px solid; padding: 12px; }
+    .status-box.ok {
+      background: rgb(var(--color-status-success-bg));
+      border-color: rgb(var(--color-status-success-border) / 0.55);
+      color: rgb(var(--color-status-success-fg));
+    }
+    .status-box.off {
+      background: rgb(var(--color-status-danger-bg));
+      border-color: rgb(var(--color-status-danger-border) / 0.55);
+      color: rgb(var(--color-status-danger-fg));
+    }
+    .status-title { font-size: 14px; font-weight: 650; }
+    .status-desc { margin: 4px 0 0; font-size: 12px; color: rgb(var(--color-brand-text)); opacity: 0.92; }
+
+    .guest-dish-card {
+      margin-top: 12px; display: flex; gap: 10px; padding: 12px; border-radius: 12px;
+      border: 1px solid rgb(var(--color-brand-border)); background: rgb(var(--color-brand-card));
+      background-image: linear-gradient(180deg, rgb(var(--mesa-card-hl)), transparent 70%);
+      box-shadow: 0 6px 16px rgb(0 0 0 / 0.22);
+    }
+    .guest-dish-card.is-hidden { opacity: 0.45; border-style: dashed; }
+    .guest-thumb {
+      width: 88px; height: 88px; border-radius: 10px; flex-shrink: 0;
+      background: linear-gradient(135deg, #52291f, #8f4734);
+      display: grid; place-items: center; font-size: 2rem;
+    }
+    .guest-body {
+      flex: 1; min-width: 0; min-height: 88px;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .guest-name { font-size: 15px; font-weight: 600; color: rgb(var(--color-brand-text)); }
+    .guest-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .guest-price { font-size: 15px; color: rgb(var(--color-brand-gold)); }
+    .gold-plus-btn {
+      width: 36px; height: 36px; border-radius: 999px; border: 0;
+      background: rgb(var(--color-brand-gold)); color: rgb(var(--color-on-gold));
+      font-size: 20px; font-weight: 600; display: grid; place-items: center; flex-shrink: 0;
+    }
+
+    .staff-list-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px; border-radius: 12px; border: 1px solid rgb(var(--color-brand-border));
+      background: rgb(var(--color-brand-bg) / 0.4); flex-wrap: wrap;
+    }
+    .staff-row-id { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 180px; }
+    .staff-thumb-40 {
+      width: 40px; height: 40px; border-radius: 8px; flex-shrink: 0;
+      background: linear-gradient(135deg, #52291f, #8f4734);
+      display: grid; place-items: center; font-size: 1.2rem;
+    }
+    .staff-name { font-size: 14px; font-weight: 600; color: rgb(var(--color-brand-text)); }
+    .staff-meta { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 5px; }
+    .meta-tag {
+      font-size: 11px; padding: 1px 7px; border-radius: 999px;
+      border: 1px solid rgb(var(--color-brand-border));
+      color: rgb(var(--color-brand-text-muted)); background: rgb(var(--color-brand-card));
+    }
+    .meta-tag.gold {
+      border-color: rgb(var(--color-brand-gold) / 0.45);
+      background: rgb(var(--color-brand-gold) / 0.14);
+      color: rgb(var(--color-brand-gold));
+    }
+    .staff-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+    .thin-toggle {
+      width: 36px; height: 20px; border-radius: 999px;
+      background: rgb(var(--color-brand-gold)); position: relative; margin-right: 6px;
+    }
+    .thin-toggle::after {
+      content: ''; position: absolute; top: 2px; right: 2px; width: 16px; height: 16px;
+      border-radius: 999px; background: rgb(var(--color-on-gold));
+    }
+    .text-act { font-size: 13px; color: rgb(var(--color-brand-text-muted)); }
+    .text-act.danger { color: rgb(var(--color-status-danger-fg)); }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="top-bar">
+      <div>
+        <h1>菜品供应时段（默认课表 + 套餐单独覆盖）— 定稿交互 Demo</h1>
+        <p class="lede">固定 3 列（平日 / 周末 / 节假日）· 菜品默认课表管全局（堂食单点 / 外卖 / 跟随默认的套餐），套餐可按需单独覆盖 · 客人与服务员同步拦截</p>
+      </div>
+      <div class="chrome-capsule" role="group" aria-label="主题切换">
+        <button type="button" class="chrome-seg" data-theme-set="dark" aria-pressed="true">深色</button>
+        <button type="button" class="chrome-seg" data-theme-set="light" aria-pressed="false">浅色</button>
+      </div>
+    </div>
+
+    <div class="layout">
+      <!-- Left: Edit Dish Modal -->
+      <section class="modal" aria-label="编辑菜品">
+        <div class="modal-head">
+          <div class="modal-title">编辑菜品 · 和牛 / Wagyu Beef</div>
+          <button type="button" class="modal-close" aria-label="关闭">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none">
+              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="modal-body">
+          <!-- 1. Dish Default Schedule (replaces old single-select time_slot_id) -->
+          <div class="section-box" id="dishDefaultBox"></div>
+
+          <!-- 2. Per-Buffet Price + Optional Override Schedule -->
+          <div class="section-box gold-box">
+            <div>
+              <p class="bf-title">Buffet 价格与套餐专属时段</p>
+              <p class="bf-hint" style="margin-top:4px;">每个套餐默认「跟随菜品默认」；如果某个套餐有特殊待遇（例如豪华套餐全天都能吃），点开切换为「单独设置」即可。</p>
+              <p class="bf-gold-hint" style="margin-top:4px;">不提供的时段，客人扫码与服务员代点均隐藏且不可下单。</p>
+            </div>
+
+            <div id="buffetRows" style="display:flex;flex-direction:column;gap:10px;"></div>
+
+            <button type="button" class="add-buffet-btn" id="addBuffetBtn">
+              <span aria-hidden="true">+</span>
+              <span>添加套餐配置</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" id="resetDemoBtn">重置示例</button>
+          <button type="button" class="btn btn-primary" id="saveDemoBtn">保存</button>
+        </div>
+      </section>
+
+      <!-- Right: Live Simulator + Staff List Row -->
+      <aside class="side-stack">
+        <section class="panel">
+          <h3>点单效果模拟（客人端 & 服务员端）</h3>
+          <p class="sub">切换点单场景、日期类型与时段，实时验证「和牛」是否可点</p>
+
+          <div class="sim-block">
+            <span class="sim-label">场景 / 套餐</span>
+            <div class="chip-row" id="simSceneChips"></div>
+          </div>
+
+          <div class="sim-block">
+            <span class="sim-label">日期类型（自动按日历/节假日判定，忽略特殊日）</span>
+            <div class="chip-row" id="simDayChips"></div>
+          </div>
+
+          <div class="sim-block">
+            <span class="sim-label">时段（堂食按开台时间锁定，外卖按当前时间）</span>
+            <div class="chip-row" id="simSlotChips"></div>
+          </div>
+
+          <div id="simResult"></div>
+        </section>
+
+        <section class="panel">
+          <h3>后台菜品列表行预览</h3>
+          <p class="sub">对齐项目 Menu dish list row 规范</p>
+          <div class="staff-list-row">
+            <div class="staff-row-id">
+              <div class="staff-thumb-40" aria-hidden="true">🥩</div>
+              <div style="min-width:0">
+                <div class="staff-name">和牛</div>
+                <div class="staff-meta" id="listMetaTags"></div>
+              </div>
+            </div>
+            <div class="staff-actions">
+              <span class="mesa-money" style="color:rgb(var(--color-brand-gold));font-size:14px;">€12.00</span>
+              <span class="thin-toggle" aria-hidden="true"></span>
+              <span class="text-act">编辑</span>
+              <span class="text-act danger">删除</span>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const ALL_BUFFETS = [
+      { id: 'std', name: 'Buffet 标准套餐' },
+      { id: 'prem', name: 'Buffet 豪华套餐' },
+      { id: 'vip', name: 'Buffet 尊享套餐' },
+    ];
+
+    const SLOTS = [
+      { id: 'lunch', name: '午市', time: '12:00–15:30' },
+      { id: 'dinner', name: '晚市', time: '19:00–23:00' },
+    ];
+
+    const DAYS = [
+      { id: 'weekday', name: '平日' },
+      { id: 'weekend', name: '周末' },
+      { id: 'holiday', name: '节假日' },
+    ];
+
+    function cellKey(dayId, slotId) {
+      return `${dayId}:${slotId}`;
+    }
+
+    function initialState() {
+      return {
+        // 情况 B 示例：和牛本身平日午市不提供，平日晚市 + 周末全天 + 节假日全天都提供
+        defaultExpanded: true,
+        defaultBlocked: new Set(['weekday:lunch']),
+        rows: [
+          {
+            buffetId: 'std',
+            price: '0.00',
+            expanded: false,
+            mode: 'inherit', // 'inherit' | 'custom'
+            blocked: new Set(['weekday:lunch']),
+          },
+          {
+            buffetId: 'prem',
+            price: '0.00',
+            expanded: false,
+            mode: 'custom', // 演示：豪华套餐单独覆写为全时段提供
+            blocked: new Set(),
+          },
+        ],
+        sim: {
+          scene: 'std', // buffetId | '__alacarte' | '__takeaway'
+          dayId: 'weekday',
+          slotId: 'lunch',
+        },
+      };
+    }
+
+    let state = initialState();
+
+    function buffetName(id) {
+      return ALL_BUFFETS.find((b) => b.id === id)?.name || id;
+    }
+
+    function summarizeSet(blockedSet) {
+      const total = DAYS.length * SLOTS.length;
+      let count = 0;
+      for (const d of DAYS) for (const s of SLOTS) if (blockedSet.has(cellKey(d.id, s.id))) count++;
+
+      if (count === 0) return { kind: 'all', text: '全时段提供' };
+      if (count === total) return { kind: 'empty', text: '全部时段均不提供' };
+      if (count <= 2) {
+        const off = [];
+        for (const d of DAYS) {
+          if (SLOTS.every((s) => blockedSet.has(cellKey(d.id, s.id)))) off.push(`${d.name}全天`);
+          else for (const s of SLOTS) if (blockedSet.has(cellKey(d.id, s.id))) off.push(`${d.name}${s.name}`);
+        }
+        return { kind: 'restricted', text: `${off.join('、')}不提供` };
+      }
+      const on = [];
+      for (const d of DAYS) {
+        if (SLOTS.every((s) => !blockedSet.has(cellKey(d.id, s.id)))) on.push(`${d.name}全天`);
+        else for (const s of SLOTS) if (!blockedSet.has(cellKey(d.id, s.id))) on.push(`${d.name}${s.name}`);
+      }
+      return { kind: 'restricted', text: `仅 ${on.join(' · ')} 提供` };
+    }
+
+    function renderMatrixTable(blockedSet, scopeAttr) {
+      const cols = DAYS.map((d) => `
+        <th>
+          <button type="button" class="col-hdr-btn" ${scopeAttr} data-action="toggle-col" data-day="${d.id}" title="点击切换「${d.name}」整列">
+            ${d.name}
+          </button>
+        </th>
+      `).join('');
+
+      const rowsHtml = SLOTS.map((s) => {
+        const cells = DAYS.map((d) => {
+          const k = cellKey(d.id, s.id);
+          const on = !blockedSet.has(k);
+          return `
+            <td>
+              <button
+                type="button"
+                class="mesa-chip cell-chip ${on ? 'soft-on' : ''}"
+                aria-pressed="${on}"
+                ${scopeAttr}
+                data-action="toggle-cell"
+                data-key="${k}"
+              >
+                ${on ? '提供' : '不提供'}
+              </button>
+            </td>
+          `;
+        }).join('');
+        return `
+          <tr>
+            <td>
+              <button type="button" class="row-hdr-btn" ${scopeAttr} data-action="toggle-row" data-slot="${s.id}" title="点击切换「${s.name}」整行">
+                <span class="slot-name">${s.name}</span>
+                <span class="slot-time">${s.time}</span>
+              </button>
+            </td>
+            ${cells}
+          </tr>
+        `;
+      }).join('');
+
+      return `
+        <div class="matrix-scroll">
+          <table class="slot-matrix">
+            <thead>
+              <tr><th>时段</th>${cols}</tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function renderDefaultBox() {
+      const sum = summarizeSet(state.defaultBlocked);
+      const box = document.getElementById('dishDefaultBox');
+      box.innerHTML = `
+        <div class="avail-summary-bar no-top" data-scope="default" data-action="toggle-expand">
+          <div class="avail-summary-left">
+            <span class="avail-summary-label">菜品默认供应时段</span>
+            <span class="avail-summary-text ${sum.kind === 'restricted' ? 'restricted' : sum.kind === 'empty' ? 'empty' : ''}">
+              ${sum.text}
+            </span>
+          </div>
+          <span class="avail-expand-cue">
+            <span>${state.defaultExpanded ? '收起' : '设置'}</span>
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style="transform:${state.defaultExpanded ? 'rotate(180deg)' : 'none'};transition:transform 150ms">
+              <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+        </div>
+        ${state.defaultExpanded ? `
+          <div class="matrix-panel">
+            <div class="matrix-top">
+              <span class="matrix-note">管堂食单点、外卖，以及下方「跟随默认」的套餐</span>
+              <div class="matrix-actions">
+                <button type="button" class="mesa-chip" style="font-size:12px;padding:3px 10px;" data-scope="default" data-action="preset-all">恢复全提供</button>
+              </div>
+            </div>
+            ${renderMatrixTable(state.defaultBlocked, 'data-scope="default"')}
+          </div>
+        ` : ''}
+      `;
+    }
+
+    function renderBuffetRows() {
+      const wrap = document.getElementById('buffetRows');
+      const usedIds = new Set(state.rows.map((r) => r.buffetId));
+      wrap.innerHTML = '';
+
+      state.rows.forEach((row, idx) => {
+        const effectiveSet = row.mode === 'inherit' ? state.defaultBlocked : row.blocked;
+        const sum = summarizeSet(effectiveSet);
+        const labelPrefix = row.mode === 'inherit' ? '跟随默认 · ' : '单独设置 · ';
+
+        const card = document.createElement('div');
+        card.className = `buffet-row-card${row.expanded ? ' expanded' : ''}`;
+
+        const options = ALL_BUFFETS
+          .filter((b) => b.id === row.buffetId || !usedIds.has(b.id))
+          .map((b) => `<option value="${b.id}" ${b.id === row.buffetId ? 'selected' : ''}>${b.name}</option>`)
+          .join('');
+
+        let detailHtml = '';
+        if (row.expanded) {
+          detailHtml = `
+            <div class="matrix-panel">
+              <div class="matrix-top">
+                <div class="matrix-actions">
+                  <button type="button" class="mesa-chip ${row.mode === 'inherit' ? 'soft-on' : ''}" style="font-size:12px;padding:3px 10px;" data-scope="buffet" data-idx="${idx}" data-action="set-mode" data-mode="inherit">跟随菜品默认</button>
+                  <button type="button" class="mesa-chip ${row.mode === 'custom' ? 'soft-on' : ''}" style="font-size:12px;padding:3px 10px;" data-scope="buffet" data-idx="${idx}" data-action="set-mode" data-mode="custom">单独设置本套餐</button>
+                </div>
+                ${row.mode === 'custom' ? `
+                  <button type="button" class="mesa-chip" style="font-size:12px;padding:3px 10px;" data-scope="buffet" data-idx="${idx}" data-action="preset-all">全时段提供</button>
+                ` : ''}
+              </div>
+              ${row.mode === 'inherit' ? `
+                <div class="inherit-banner">
+                  当前自动跟随上方「菜品默认供应时段」（${sum.text}）。如需给本套餐特殊安排，点「单独设置本套餐」。
+                </div>
+              ` : renderMatrixTable(row.blocked, `data-scope="buffet" data-idx="${idx}"`)}
+            </div>
+          `;
+        }
+
+        card.innerHTML = `
+          <div class="buffet-row-grid">
+            <span class="native-select-wrap">
+              <select class="native-select" data-scope="buffet" data-action="change-buffet" data-idx="${idx}" aria-label="选择套餐">
+                ${options}
+              </select>
+              <span class="native-select-chevron" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+                  <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </span>
+            </span>
+
+            <label class="euro-field">
+              <span aria-hidden="true" style="color:rgb(var(--color-brand-text-muted))">€</span>
+              <input type="text" inputmode="decimal" value="${row.price}" data-scope="buffet" data-action="change-price" data-idx="${idx}" aria-label="套餐价格" />
+            </label>
+
+            <button type="button" class="row-remove-btn" data-scope="buffet" data-action="remove-row" data-idx="${idx}" aria-label="移除套餐">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="avail-summary-bar" data-scope="buffet" data-action="toggle-expand" data-idx="${idx}">
+            <div class="avail-summary-left">
+              <span class="avail-summary-sub">供应时段</span>
+              <span class="avail-summary-text ${row.mode === 'custom' ? 'restricted' : ''}">
+                ${labelPrefix}${sum.text}
+              </span>
+            </div>
+            <span class="avail-expand-cue">
+              <span>${row.expanded ? '收起' : '设置'}</span>
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style="transform:${row.expanded ? 'rotate(180deg)' : 'none'};transition:transform 150ms">
+                <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+          </div>
+          ${detailHtml}
+        `;
+        wrap.appendChild(card);
+      });
+
+      const addable = ALL_BUFFETS.filter((b) => !usedIds.has(b.id));
+      document.getElementById('addBuffetBtn').style.display = addable.length > 0 ? 'flex' : 'none';
+    }
+
+    function renderSim() {
+      const scenes = [
+        ...state.rows.map((r) => ({ id: r.buffetId, name: `堂食 · ${buffetName(r.buffetId)}` })),
+        { id: '__alacarte', name: '堂食 · 单点' },
+        { id: '__takeaway', name: '外卖' },
+      ];
+      if (!scenes.some((s) => s.id === state.sim.scene)) state.sim.scene = scenes[0].id;
+
+      document.getElementById('simSceneChips').innerHTML = scenes.map((s) => `
+        <button type="button" class="mesa-chip ${state.sim.scene === s.id ? 'strong-on' : ''}" data-sim="scene" data-val="${s.id}">
+          ${s.name}
+        </button>
+      `).join('');
+
+      document.getElementById('simDayChips').innerHTML = DAYS.map((d) => `
+        <button type="button" class="mesa-chip ${state.sim.dayId === d.id ? 'strong-on' : ''}" data-sim="dayId" data-val="${d.id}">
+          ${d.name}
+        </button>
+      `).join('');
+
+      document.getElementById('simSlotChips').innerHTML = SLOTS.map((s) => `
+        <button type="button" class="mesa-chip ${state.sim.slotId === s.id ? 'strong-on' : ''}" data-sim="slotId" data-val="${s.id}">
+          ${s.name}
+        </button>
+      `).join('');
+
+      const dayName = DAYS.find((d) => d.id === state.sim.dayId)?.name || '';
+      const slotName = SLOTS.find((s) => s.id === state.sim.slotId)?.name || '';
+      const k = cellKey(state.sim.dayId, state.sim.slotId);
+
+      let blockedSet = state.defaultBlocked;
+      let ruleSource = '按「菜品默认供应时段」判定';
+      let priceNum = 12;
+
+      if (state.sim.scene !== '__alacarte' && state.sim.scene !== '__takeaway') {
+        const row = state.rows.find((r) => r.buffetId === state.sim.scene);
+        if (row) {
+          priceNum = Number(row.price || 0);
+          if (row.mode === 'custom') {
+            blockedSet = row.blocked;
+            ruleSource = `按「${buffetName(row.buffetId)}」单独设置判定`;
+          } else {
+            ruleSource = `「${buffetName(row.buffetId)}」跟随菜品默认判定`;
+          }
+        }
+      }
+
+      const served = !blockedSet.has(k);
+      const sceneLabel = scenes.find((s) => s.id === state.sim.scene)?.name || '';
+      const priceText = `€${priceNum.toFixed(2)}`;
+
+      document.getElementById('simResult').innerHTML = `
+        <div class="status-box ${served ? 'ok' : 'off'}">
+          <div class="status-title">${served ? '✓ 正常提供「和牛」' : '✕ 不提供「和牛」'}</div>
+          <p class="status-desc">
+            ${sceneLabel} · ${dayName}${slotName}（${ruleSource}）。<br/>
+            ${served ? '客人扫码与服务员端均可正常点单。' : '客人扫码与服务员端同步隐藏，且接口拦截不可下单。'}
+          </p>
+          <div class="guest-dish-card ${served ? '' : 'is-hidden'}">
+            <div class="guest-thumb" aria-hidden="true">🥩</div>
+            <div class="guest-body">
+              <div class="guest-name">和牛 / Wagyu Beef</div>
+              <div class="guest-foot">
+                <span class="mesa-money guest-price">${priceText}</span>
+                ${served
+                  ? '<span class="gold-plus-btn" aria-hidden="true">+</span>'
+                  : '<span class="meta-tag" style="color:rgb(var(--color-status-danger-fg));border-color:rgb(var(--color-status-danger-border)/0.5)">不可点</span>'}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderListRow() {
+      const tags = ['<span class="meta-tag">烧烤精选</span>'];
+      const defSum = summarizeSet(state.defaultBlocked);
+      if (defSum.kind !== 'all') {
+        tags.push(`<span class="meta-tag gold">默认：${defSum.text}</span>`);
+      }
+      state.rows.forEach((row) => {
+        if (row.mode === 'custom') {
+          const s = summarizeSet(row.blocked);
+          tags.push(`<span class="meta-tag gold">${buffetName(row.buffetId)}：${s.text}</span>`);
+        }
+      });
+      document.getElementById('listMetaTags').innerHTML = tags.join('');
+    }
+
+    function renderAll() {
+      renderDefaultBox();
+      renderBuffetRows();
+      renderSim();
+      renderListRow();
+    }
+
+    function mutateSet(set, action, target) {
+      if (action === 'toggle-cell') {
+        const k = target.dataset.key;
+        if (set.has(k)) set.delete(k);
+        else set.add(k);
+      } else if (action === 'toggle-col') {
+        const d = target.dataset.day;
+        const allOn = SLOTS.every((s) => !set.has(cellKey(d, s.id)));
+        SLOTS.forEach((s) => {
+          const k = cellKey(d, s.id);
+          if (allOn) set.add(k);
+          else set.delete(k);
+        });
+      } else if (action === 'toggle-row') {
+        const s = target.dataset.slot;
+        const allOn = DAYS.every((d) => !set.has(cellKey(d.id, s)));
+        DAYS.forEach((d) => {
+          const k = cellKey(d.id, s);
+          if (allOn) set.add(k);
+          else set.delete(k);
+        });
+      } else if (action === 'preset-all') {
+        set.clear();
+      }
+    }
+
+    document.querySelector('.modal-body').addEventListener('click', (e) => {
+      const t = e.target.closest('[data-action]');
+      if (!t) return;
+      const scope = t.dataset.scope;
+      const action = t.dataset.action;
+
+      if (scope === 'default') {
+        if (action === 'toggle-expand') state.defaultExpanded = !state.defaultExpanded;
+        else mutateSet(state.defaultBlocked, action, t);
+        renderAll();
+        return;
+      }
+
+      if (scope === 'buffet') {
+        const idx = Number(t.dataset.idx);
+        const row = state.rows[idx];
+        if (!row) return;
+        if (action === 'toggle-expand') row.expanded = !row.expanded;
+        else if (action === 'remove-row') state.rows.splice(idx, 1);
+        else if (action === 'set-mode') {
+          const nextMode = t.dataset.mode;
+          if (nextMode === 'custom' && row.mode === 'inherit') {
+            row.blocked = new Set(state.defaultBlocked);
+          }
+          row.mode = nextMode;
+        } else {
+          mutateSet(row.blocked, action, t);
+        }
+        renderAll();
+      }
+    });
+
+    document.getElementById('buffetRows').addEventListener('change', (e) => {
+      const t = e.target.closest('[data-action="change-buffet"]');
+      if (!t) return;
+      const row = state.rows[Number(t.dataset.idx)];
+      if (row) { row.buffetId = t.value; renderAll(); }
+    });
+
+    document.getElementById('buffetRows').addEventListener('input', (e) => {
+      const t = e.target.closest('[data-action="change-price"]');
+      if (!t) return;
+      const row = state.rows[Number(t.dataset.idx)];
+      if (row) { row.price = t.value; renderSim(); renderListRow(); }
+    });
+
+    document.getElementById('addBuffetBtn').addEventListener('click', () => {
+      const used = new Set(state.rows.map((r) => r.buffetId));
+      const next = ALL_BUFFETS.find((b) => !used.has(b.id));
+      if (!next) return;
+      state.rows.push({
+        buffetId: next.id,
+        price: '0.00',
+        expanded: false,
+        mode: 'inherit',
+        blocked: new Set(state.defaultBlocked),
+      });
+      renderAll();
+    });
+
+    document.querySelectorAll('[data-theme-set]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.themeSet === 'light') document.documentElement.setAttribute('data-theme', 'light');
+        else document.documentElement.removeAttribute('data-theme');
+        document.querySelectorAll('[data-theme-set]').forEach((b) => {
+          b.setAttribute('aria-pressed', String(b === btn));
+        });
+      });
+    });
+
+    document.getElementById('resetDemoBtn').addEventListener('click', () => {
+      state = initialState();
+      renderAll();
+    });
+
+    document.getElementById('saveDemoBtn').addEventListener('click', () => {
+      alert('静态交互原型（定稿版），确认无误即可开始开发。');
+    });
+
+    document.querySelector('.side-stack').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-sim]');
+      if (!btn) return;
+      state.sim[btn.dataset.sim] = btn.dataset.val;
+      renderSim();
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

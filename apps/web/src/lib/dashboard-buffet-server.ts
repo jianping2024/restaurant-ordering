@@ -530,6 +530,7 @@ export async function upsertBuffetCalendarOverrides(
 
   const calendarRes = await loadCalendarSlice(admin, restaurantId);
   if ('error' in calendarRes) return calendarRes;
+  await invalidateCustomerMenuCatalog(restaurantId);
   return afterBuffetConfigWrite(restaurantId, {
     patch: calendarRes,
     op: 'upsert' as const,
@@ -561,6 +562,7 @@ export async function deleteBuffetCalendarOverride(
 
   const calendarRes = await loadCalendarSlice(admin, restaurantId);
   if ('error' in calendarRes) return calendarRes;
+  await invalidateCustomerMenuCatalog(restaurantId);
   return afterBuffetConfigWrite(restaurantId, {
     patch: calendarRes,
     op: 'delete' as const,
@@ -595,6 +597,7 @@ export async function updateBuffetFridayPolicy(
 
   const restaurantRes = await loadRestaurantBuffetSettingsSlice(admin, restaurantId);
   if ('error' in restaurantRes) return restaurantRes;
+  await invalidateCustomerMenuCatalog(restaurantId);
   return afterBuffetConfigWrite(restaurantId, {
     patch: {
       buffet_friday_weekend_from: restaurantRes.buffet_friday_weekend_from,

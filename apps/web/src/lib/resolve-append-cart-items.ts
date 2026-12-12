@@ -18,7 +18,8 @@ import { normalizeBuffetServiceMode } from '@mesa/shared';
 import type { Order, OrderItem } from '@/types';
 import { aggregateRoundLinesForAppend } from '@/lib/table-order-round/aggregate-lines';
 import { currentTableBuffet } from '@/lib/buffet-order';
-import { loadMenuItemBuffetPriceMap } from '@/lib/menu-item-buffet-prices';
+import { coerceMenuBlockedAvailability, type MenuBlockedAvailabilityEntry } from '@/lib/menu-time-slot';
+import { loadMenuItemBuffetConfigMaps } from '@/lib/menu-item-buffet-prices';
 import {
   isTakeawayPackagingItem,
   isDineInMenuItem,
@@ -75,7 +76,7 @@ export type MenuItemRow = {
   station_print_pt?: boolean | null;
   station_print_en?: boolean | null;
   station_print_zh?: boolean | null;
-  time_slot_id: string | null;
+  blocked_availability: MenuBlockedAvailabilityEntry[];
   takeaway_role?: string | null;
   takeaway_price?: number | string | null;
 };
@@ -158,7 +159,7 @@ export async function loadMenuItemsByIds(
     const { data, error } = await admin
       .from('menu_items')
       .select(
-        'id, category_id, name_pt, name_en, name_zh, price, emoji, available, item_code, per_person_qty_limit, over_limit_unit_price, station_print_pt, station_print_en, station_print_zh, time_slot_id, takeaway_role, takeaway_price',
+        'id, category_id, name_pt, name_en, name_zh, price, emoji, available, item_code, per_person_qty_limit, over_limit_unit_price, station_print_pt, station_print_en, station_print_zh, blocked_availability, takeaway_role, takeaway_price',
       )
       .eq('restaurant_id', restaurantId)
       .in('id', chunk);
@@ -379,15 +380,17 @@ export async function resolveAppendCartItems(params: {
 
   const leafIds = data.map((row) => row.category_id);
   const pricedBuffetId = currentTableBuffet(params.sessionOrders)?.buffetId ?? null;
-  const [categories, buffetPrices] = await Promise.all([
+  const [categories, buffetConfig] = await Promise.all([
     loadCategoriesForLeafIds(params.admin, params.restaurantId, leafIds),
     pricedBuffetId && channel === 'dine_in'
-      ? loadMenuItemBuffetPriceMap(params.admin, params.restaurantId, {
+      ? loadMenuItemBuffetConfigMaps(params.admin, params.restaurantId, {
           buffetId: pricedBuffetId,
           menuItemIds: ids,
         })
-      : Promise.resolve({}),
+      : Promise.resolve({ prices: {}, availability: {} }),
   ]);
+  const buffetPrices = buffetConfig.prices;
+  const buffetAvailability = buffetConfig.availability;
   const byId = new Map<string, MenuItemRow>();
   for (const row of data) {
     byId.set(row.id, row);
@@ -460,7 +463,13 @@ export async function resolveAppendCartItems(params: {
     admin: params.admin,
     restaurantId: params.restaurantId,
     sessionOpenedAt: params.sessionOpenedAt,
-    items: data,
+    orderingChannel: channel,
+    buffetId: pricedBuffetId,
+    buffetAvailability,
+    items: data.map((row) => ({
+      id: row.id,
+      blocked_availability: coerceMenuBlockedAvailability(row.blocked_availability),
+    })),
   });
   if (!served) {
     return { ok: false, error: 'menu_item_off_time_slot' };

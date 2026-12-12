@@ -194,9 +194,11 @@ export function WaiterStaffOrderingPanel({
           restaurant={restaurant}
           menuItems={ordering.menuItems}
           menuItemBuffetPrices={ordering.menuItemBuffetPrices}
+          menuItemBuffetAvailability={ordering.menuItemBuffetAvailability}
           menuCategories={ordering.menuCategories}
           recommendedItemIds={ordering.recommendedItemIds}
           menuTimeSlots={ordering.menuTimeSlots}
+          menuCalendarConfig={ordering.menuCalendarConfig}
           notePresetCatalog={ordering.notePresetCatalog}
           choiceCatalog={ordering.choiceCatalog}
           guestListMotionEnabled={ordering.guestListMotionEnabled}

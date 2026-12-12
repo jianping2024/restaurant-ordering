@@ -75,7 +75,7 @@ describe('resolveCustomerMenuCatalogView', () => {
       menuCategories: [mains, drinks, fish],
       menuItems: priced([bacalhau, frango, vinho]),
       recommendedItemIds: [],
-      menuTimeSlotId: null,
+      menuAvailability: null,
       tableBuffet: null,
       activeTopId: '',
       activeSubpath: '',
@@ -90,7 +90,7 @@ describe('resolveCustomerMenuCatalogView', () => {
       menuCategories: [mains, drinks],
       menuItems: priced([frango, vinho, soldOut]),
       recommendedItemIds: ['i-sold', 'i-vinho'],
-      menuTimeSlotId: null,
+      menuAvailability: null,
       tableBuffet: null,
       activeTopId: 'Pratos',
       activeSubpath: '',
@@ -106,7 +106,7 @@ describe('resolveCustomerMenuCatalogView', () => {
       menuCategories: [mains],
       menuItems: priced([soldOut, frango]),
       recommendedItemIds: ['i-sold'],
-      menuTimeSlotId: null,
+      menuAvailability: null,
       tableBuffet: null,
       activeTopId: 'recommended',
       activeSubpath: '',
@@ -120,7 +120,7 @@ describe('resolveCustomerMenuCatalogView', () => {
       menuCategories: [mains, fish, drinks],
       menuItems: priced([bacalhau, frango, vinho]),
       recommendedItemIds: ['i-vinho'],
-      menuTimeSlotId: null,
+      menuAvailability: null,
       tableBuffet: null,
       activeTopId: 'c-mains',
       activeSubpath: 'c-fish',
@@ -130,10 +130,20 @@ describe('resolveCustomerMenuCatalogView', () => {
     assert.deepEqual(view.currentItems.map((row) => row.id), ['i-bacalhau']);
   });
 
-  it('time slot: hides other-slot dishes, recommended and categories emptied by the slot', () => {
-    const lunchSet = item({ id: 'i-lunch', category_id: 'c-fish', available: true, time_slot_id: 'lunch' });
+  it('availability schedule: hides blocked dishes, recommended and categories emptied by schedule', () => {
+    const lunchSet = item({
+      id: 'i-lunch',
+      category_id: 'c-fish',
+      available: true,
+      blocked_availability: [{ calendar_kind: 'weekday', time_slot_id: 'dinner' }],
+    });
     const dinnerOnly = cat({ id: 'c-dinner', name_pt: 'Jantar', sort_order: 3 });
-    const dinnerDish = item({ id: 'i-dinner', category_id: 'c-dinner', available: true, time_slot_id: 'dinner' });
+    const dinnerDish = item({
+      id: 'i-dinner',
+      category_id: 'c-dinner',
+      available: true,
+      blocked_availability: [{ calendar_kind: 'weekday', time_slot_id: 'lunch' }],
+    });
     const empty = cat({ id: 'c-empty', name_pt: 'Vazio', sort_order: 4 });
     const args = {
       menuCategories: [mains, fish, drinks, dinnerOnly, empty],
@@ -144,13 +154,19 @@ describe('resolveCustomerMenuCatalogView', () => {
       tableBuffet: null,
     };
 
-    const atLunch = resolveCustomerMenuCatalogView({ ...args, menuTimeSlotId: 'lunch' });
+    const atLunch = resolveCustomerMenuCatalogView({
+      ...args,
+      menuAvailability: { slotId: 'lunch', calendarKind: 'weekday' },
+    });
     assert.deepEqual(atLunch.realTopCategories.map((c) => c.id), ['c-mains', 'c-drinks']);
     assert.deepEqual(atLunch.subCategories.map((c) => c.id), ['c-fish']);
     assert.deepEqual(atLunch.recommendedItems.map((r) => r.id), ['i-lunch', 'i-vinho']);
     assert.deepEqual(atLunch.currentItems.map((r) => r.id).sort(), ['i-frango', 'i-lunch']);
 
-    const atDinner = resolveCustomerMenuCatalogView({ ...args, menuTimeSlotId: 'dinner' });
+    const atDinner = resolveCustomerMenuCatalogView({
+      ...args,
+      menuAvailability: { slotId: 'dinner', calendarKind: 'weekday' },
+    });
     assert.deepEqual(
       atDinner.realTopCategories.map((c) => c.id),
       ['c-mains', 'c-drinks', 'c-dinner'],
@@ -159,14 +175,15 @@ describe('resolveCustomerMenuCatalogView', () => {
     assert.deepEqual(atDinner.recommendedItems.map((r) => r.id), ['i-dinner', 'i-vinho']);
     assert.deepEqual(atDinner.currentItems.map((r) => r.id), ['i-frango']);
 
-    const allDayOnly = resolveCustomerMenuCatalogView({
+    // Weekend lunch: dinnerDish is only blocked on weekday lunch → served on weekend lunch!
+    const atWeekendLunch = resolveCustomerMenuCatalogView({
       ...args,
-      activeTopId: 'c-dinner',
-      menuTimeSlotId: null,
-      tableBuffet: null,
+      menuAvailability: { slotId: 'lunch', calendarKind: 'weekend' },
     });
-    assert.equal(allDayOnly.currentTopId, 'c-mains');
-    assert.ok(!allDayOnly.realTopCategories.some((c) => c.id === 'c-empty'));
+    assert.deepEqual(
+      atWeekendLunch.realTopCategories.map((c) => c.id),
+      ['c-mains', 'c-drinks', 'c-dinner'],
+    );
   });
 
   it('takeaway: sellable+takeaway_only; dine-in hides packaging+takeaway_only', () => {
@@ -207,7 +224,7 @@ describe('resolveCustomerMenuCatalogView', () => {
       menuCategories: cats,
       menuItems: priced(items, 'takeaway'),
       recommendedItemIds: ['i-sell', 'i-dine', 'i-tw-only'],
-      menuTimeSlotId: null,
+      menuAvailability: null,
       tableBuffet: null,
       activeTopId: 'c-dine-only',
       activeSubpath: '',
@@ -225,7 +242,7 @@ describe('resolveCustomerMenuCatalogView', () => {
       menuCategories: cats,
       menuItems: priced(items, 'dine_in'),
       recommendedItemIds: ['i-tw-only'],
-      menuTimeSlotId: null,
+      menuAvailability: null,
       tableBuffet: null,
       activeTopId: '',
       activeSubpath: '',
@@ -245,7 +262,7 @@ describe('customerMenuNavTopCategories', () => {
       menuCategories: [mains, drinks],
       menuItems: priced([vinho]),
       recommendedItemIds: ['i-vinho'],
-      menuTimeSlotId: null,
+      menuAvailability: null,
       tableBuffet: null,
       activeTopId: '',
       activeSubpath: '',
@@ -260,7 +277,7 @@ describe('customerMenuNavTopCategories', () => {
       menuCategories: [mains],
       menuItems: priced([frango]),
       recommendedItemIds: [],
-      menuTimeSlotId: null,
+      menuAvailability: null,
       tableBuffet: null,
       activeTopId: '',
       activeSubpath: '',
@@ -276,7 +293,7 @@ describe('customerMenuNavTopCategories', () => {
       menuCategories: [mains, drinks, fish],
       menuItems: priced([bacalhau, frango, vinho]),
       recommendedItemIds: [],
-      menuTimeSlotId: null,
+      menuAvailability: null,
       tableBuffet: null,
       activeTopId: '',
       activeSubpath: '',
@@ -398,7 +415,7 @@ describe('resolveCustomerMenuCatalogView buffet narrowing', () => {
     menuCategories: [mains, drinks, fish],
     menuItems: priced([bacalhau, frango, vinho, soldOut]),
     recommendedItemIds: ['i-vinho', 'i-frango'],
-    menuTimeSlotId: null,
+    menuAvailability: null,
     activeTopId: 'c-drinks',
     activeSubpath: '',
   };
@@ -428,13 +445,19 @@ describe('resolveCustomerMenuCatalogView buffet narrowing', () => {
     }
   });
 
-  it('configured dishes outside the table time slot → every served dish stays', () => {
-    const lunchBacalhau = { ...bacalhau, time_slot_id: 'lunch' };
-    const lunchFrango = { ...frango, time_slot_id: 'lunch' };
+  it('configured dishes blocked in the table slot → every served dish stays', () => {
+    const lunchBacalhau = {
+      ...bacalhau,
+      blocked_availability: [{ calendar_kind: 'weekday' as const, time_slot_id: 'dinner' }],
+    };
+    const lunchFrango = {
+      ...frango,
+      blocked_availability: [{ calendar_kind: 'weekday' as const, time_slot_id: 'dinner' }],
+    };
     const view = resolveCustomerMenuCatalogView({
       ...base,
       menuItems: priced([lunchBacalhau, lunchFrango, vinho]),
-      menuTimeSlotId: 'dinner',
+      menuAvailability: { slotId: 'dinner', calendarKind: 'weekday' },
       tableBuffet: { buffetId: 'b1', buffetPrices, staffAssisted: false },
     });
     assert.deepEqual(view.servedItems.map((r) => r.id), ['i-vinho']);

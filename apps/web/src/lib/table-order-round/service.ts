@@ -16,7 +16,12 @@ import {
   type MenuItemBuffetPriceMap,
   type OrderingChannel,
 } from '@/lib/instore-takeaway';
-import { loadMenuItemBuffetPriceMap } from '@/lib/menu-item-buffet-prices';
+import { loadMenuItemBuffetConfigMaps } from '@/lib/menu-item-buffet-prices';
+import {
+  coerceMenuBlockedAvailability,
+  type MenuBlockedAvailabilityEntry,
+  type MenuItemBuffetAvailabilityMap,
+} from '@/lib/menu-time-slot';
 import { orderEnqueueSecret, signOrderEnqueueToken } from '@/lib/order-enqueue-token';
 import { resolveAppendCartItems } from '@/lib/resolve-append-cart-items';
 import { enqueueStationTicketsForOrder } from '@/lib/station-ticket-enqueue';
@@ -976,14 +981,15 @@ export async function loadMenuItemForRoundLine(
       available: boolean;
       per_person_qty_limit: number | null;
       over_limit_unit_price: number | null;
-      time_slot_id: string | null;
+      blocked_availability: MenuBlockedAvailabilityEntry[];
+      buffetAvailability: MenuItemBuffetAvailabilityMap;
     }
   | { ok: false; error: 'menu_item_not_found' | 'menu_items_query_failed' }
 > {
   const { data, error } = await admin
     .from('menu_items')
     .select(
-      'id, price, available, per_person_qty_limit, over_limit_unit_price, time_slot_id, takeaway_role, takeaway_price',
+      'id, price, available, per_person_qty_limit, over_limit_unit_price, blocked_availability, takeaway_role, takeaway_price',
     )
     .eq('restaurant_id', restaurantId)
     .eq('id', menuItemId)
@@ -991,12 +997,15 @@ export async function loadMenuItemForRoundLine(
   if (error) return { ok: false, error: 'menu_items_query_failed' };
   if (!data) return { ok: false, error: 'menu_item_not_found' };
   let buffetPrices: MenuItemBuffetPriceMap = {};
+  let buffetAvailability: MenuItemBuffetAvailabilityMap = {};
   if (pricing.buffetId && pricing.channel === 'dine_in') {
     try {
-      buffetPrices = await loadMenuItemBuffetPriceMap(admin, restaurantId, {
+      const buffetConfig = await loadMenuItemBuffetConfigMaps(admin, restaurantId, {
         buffetId: pricing.buffetId,
         menuItemIds: [menuItemId],
       });
+      buffetPrices = buffetConfig.prices;
+      buffetAvailability = buffetConfig.availability;
     } catch {
       return { ok: false, error: 'menu_items_query_failed' };
     }
@@ -1025,6 +1034,7 @@ export async function loadMenuItemForRoundLine(
     available: data.available === true,
     per_person_qty_limit: perPersonQtyLimit,
     over_limit_unit_price: overLimitUnitPrice,
-    time_slot_id: typeof data.time_slot_id === 'string' ? data.time_slot_id : null,
+    blocked_availability: coerceMenuBlockedAvailability(data.blocked_availability),
+    buffetAvailability,
   };
 }

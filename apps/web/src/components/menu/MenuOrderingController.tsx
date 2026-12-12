@@ -42,8 +42,13 @@ import {
   customerMenuNavTopCategories,
   resolveCustomerMenuCatalogView,
 } from '@/lib/menu-recommended';
-import type { MenuTimeSlot } from '@/lib/menu-time-slot';
-import { useSessionMenuTimeSlotId } from '@/lib/use-session-menu-time-slot';
+import {
+  EMPTY_MENU_CALENDAR_CONFIG,
+  type MenuCalendarConfig,
+  type MenuItemBuffetAvailabilityMap,
+  type MenuTimeSlot,
+} from '@/lib/menu-time-slot';
+import { useSessionMenuAvailabilityContext } from '@/lib/use-session-menu-time-slot';
 import type { MenuNotePresetCatalog } from '@/lib/menu-note-presets';
 import { toggleCartNotePresetSelection } from '@/lib/menu-note-presets';
 import { type MenuChoiceCatalog } from '@/lib/menu-choice-options';
@@ -190,10 +195,14 @@ interface Props {
   menuItems: MenuItem[];
   /** Catalog per-buffet dish prices (`menu_item_buffet_prices`). */
   menuItemBuffetPrices: MenuItemBuffetPriceMap;
+  /** Catalog per-buffet availability overrides (`null` = inherit dish default). */
+  menuItemBuffetAvailability?: MenuItemBuffetAvailabilityMap;
   menuCategories: MenuCategory[];
   recommendedItemIds?: string[];
-  /** Slot windows from the catalog (`menu_items.time_slot_id`). */
+  /** Slot windows from the catalog. */
   menuTimeSlots: MenuTimeSlot[];
+  /** Calendar overrides + Friday weekend cutoff from the catalog. */
+  menuCalendarConfig?: MenuCalendarConfig;
   notePresetCatalog?: MenuNotePresetCatalog;
   choiceCatalog?: MenuChoiceCatalog;
   /** When false, catalog is loading — block ordering until ready. Default true (embedded/demo). */
@@ -220,9 +229,11 @@ export function MenuOrderingController({
   restaurant,
   menuItems: catalogMenuItems,
   menuItemBuffetPrices,
+  menuItemBuffetAvailability = {},
   menuCategories,
   recommendedItemIds = [],
   menuTimeSlots,
+  menuCalendarConfig = EMPTY_MENU_CALENDAR_CONFIG,
   notePresetCatalog = { groups: [] },
   choiceCatalog = { groups: [] },
   catalogReady = true,
@@ -303,10 +314,11 @@ export function MenuOrderingController({
     // Guest: full while ordered drawer open; otherwise gate.
     resumeScope: orderedOpen || !!staffAssisted ? 'full' : 'gate',
   });
-  const menuTimeSlotId = useSessionMenuTimeSlotId(
+  const menuAvailability = useSessionMenuAvailabilityContext(
     menuTimeSlots,
     activeSession?.opened_at,
     restaurant.timezone,
+    menuCalendarConfig,
   );
 
   const refreshOrderedFromRealtime = useCallback(() => {
@@ -401,7 +413,8 @@ export function MenuOrderingController({
         menuCategories,
         menuItems,
         recommendedItemIds,
-        menuTimeSlotId,
+        menuAvailability,
+        buffetAvailability: menuItemBuffetAvailability,
         activeTopId: activeTopCategory,
         activeSubpath,
         orderingChannel,
@@ -415,7 +428,8 @@ export function MenuOrderingController({
       menuCategories,
       menuItems,
       recommendedItemIds,
-      menuTimeSlotId,
+      menuAvailability,
+      menuItemBuffetAvailability,
       activeTopCategory,
       activeSubpath,
       orderingChannel,

@@ -31,7 +31,11 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   const result = await createMenuItem(ctx.admin, ctx.restaurantId, parsed);
   if ('error' in result) return menuApiError(result);
   return NextResponse.json(
-    { item: result.item, buffet_prices: result.buffetPrices },
+    {
+      item: result.item,
+      buffet_prices: result.buffetPrices,
+      buffet_availability: result.buffetAvailability,
+    },
     { status: 201 },
   );
 }
@@ -81,7 +85,11 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
 
   const result = await updateMenuItem(ctx.admin, ctx.restaurantId, body.item_id, parsed);
   if ('error' in result) return menuApiError(result);
-  return NextResponse.json({ item: result.item, buffet_prices: result.buffetPrices });
+  return NextResponse.json({
+    item: result.item,
+    buffet_prices: result.buffetPrices,
+    buffet_availability: result.buffetAvailability,
+  });
 }
 
 export async function DELETE(req: Request, { params }: { params: { slug: string } }) {

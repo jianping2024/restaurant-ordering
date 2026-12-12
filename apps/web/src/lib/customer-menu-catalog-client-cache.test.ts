@@ -23,7 +23,9 @@ describe('customerMenuCatalogOrderingFields', () => {
       notePresetCatalog: { groups: [] },
       choiceCatalog: { groups: [] },
       menuTimeSlots: [],
+      menuCalendarConfig: { fridayWeekendFrom: null, overrides: [] },
       menuItemBuffetPrices: {},
+      menuItemBuffetAvailability: {},
     };
     assert.equal(
       customerMenuCatalogOrderingFields({ ...base, guestListMotionEnabled: true })
@@ -54,7 +56,9 @@ describe('parseCustomerMenuCatalogApiBody', () => {
       notePresetCatalog: { groups: [] },
       choiceCatalog: { groups: [] },
       menuTimeSlots: [],
+      menuCalendarConfig: { fridayWeekendFrom: null, overrides: [] },
       menuItemBuffetPrices: { d1: { b1: 0 } },
+      menuItemBuffetAvailability: { d1: { b1: null } },
       guestListMotionEnabled: true,
     });
     assert.equal(isCustomerMenuCatalogUnchanged(body), false);

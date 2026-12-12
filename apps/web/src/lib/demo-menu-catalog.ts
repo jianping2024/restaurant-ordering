@@ -1,4 +1,5 @@
 import { DEMO_RESTAURANT } from '@/lib/demo-data';
+import { EMPTY_MENU_CALENDAR_CONFIG } from '@/lib/menu-time-slot';
 import { DEFAULT_MENU_VAT_RATE } from '@/lib/menu-vat-rate';
 import type { CustomerMenuCatalog } from '@/lib/customer-menu-catalog-client-cache';
 import type { MenuCategory, MenuItem } from '@/types';
@@ -62,7 +63,9 @@ export function getDemoMenuCatalog(): CustomerMenuCatalog {
     },
     choiceCatalog: { groups: [] },
     menuTimeSlots: [],
+    menuCalendarConfig: EMPTY_MENU_CALENDAR_CONFIG,
     menuItemBuffetPrices: {},
+    menuItemBuffetAvailability: {},
     guestListMotionEnabled: false,
   };
 }

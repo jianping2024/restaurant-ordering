@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict G7hFk05adL0lDCDoEcE68uqvVePZCdtxMin4txvqjJuGK43dLFYUfq0RfnqcNje
+\restrict Xlq1mrcrzHAmQ2baIarP7PJkIbJCCoUaynFLzZTGQ8oYgm6Yb5PZey5xSvZ3mai
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -2559,6 +2559,36 @@ END;
 $$;
 
 
+--
+-- Name: generate_table_short_code(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.generate_table_short_code() RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_alphabet CONSTANT text := '0123456789abcdefghjkmnpqrstvwxyz';
+  v_bytes bytea;
+  v_candidate text;
+  v_i int;
+BEGIN
+  LOOP
+    v_bytes := decode(replace(gen_random_uuid()::text, '-', ''), 'hex');
+    v_candidate := '';
+    FOR v_i IN 0..7 LOOP
+      v_candidate := v_candidate || substr(v_alphabet, (get_byte(v_bytes, v_i) & 31) + 1, 1);
+    END LOOP;
+    IF NOT EXISTS (
+      SELECT 1 FROM public.restaurant_tables WHERE short_code = v_candidate
+    ) THEN
+      RETURN v_candidate;
+    END IF;
+  END LOOP;
+END;
+$$;
+
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
@@ -2576,10 +2606,12 @@ CREATE TABLE public.restaurant_tables (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     seat_min integer DEFAULT 2 NOT NULL,
     seat_max integer DEFAULT 4 NOT NULL,
+    short_code text DEFAULT public.generate_table_short_code() NOT NULL,
     CONSTRAINT restaurant_tables_display_name_len CHECK (((char_length(display_name) >= 1) AND (char_length(display_name) <= 16))),
     CONSTRAINT restaurant_tables_seat_max_range CHECK (((seat_max >= 1) AND (seat_max <= 99))),
     CONSTRAINT restaurant_tables_seat_min_range CHECK (((seat_min >= 1) AND (seat_min <= 99))),
-    CONSTRAINT restaurant_tables_seat_range_valid CHECK ((seat_min <= seat_max))
+    CONSTRAINT restaurant_tables_seat_range_valid CHECK ((seat_min <= seat_max)),
+    CONSTRAINT restaurant_tables_short_code_format CHECK ((short_code ~ '^[0-9a-hjkmnp-tv-z]{6,12}$'::text))
 );
 
 
@@ -7766,6 +7798,7 @@ CREATE TABLE public.restaurants (
     buffet_config_version integer DEFAULT 0 NOT NULL,
     guest_order_stop jsonb DEFAULT '{"times": [], "after_close_minutes": 60}'::jsonb NOT NULL,
     timezone text DEFAULT 'Europe/Lisbon'::text NOT NULL,
+    guest_welcome_config jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT restaurants_buffet_service_mode_check CHECK ((buffet_service_mode = ANY (ARRAY['classic'::text, 'sushi'::text]))),
     CONSTRAINT restaurants_cloud_owner_required CHECK (((deployment_mode <> 'cloud'::text) OR (owner_id IS NOT NULL))),
     CONSTRAINT restaurants_country_code_check CHECK ((country_code ~ '^[A-Z]{2}$'::text)),
@@ -7987,6 +8020,13 @@ COMMENT ON COLUMN public.restaurants.guest_order_stop IS 'Guest dine-in open-tab
 --
 
 COMMENT ON COLUMN public.restaurants.timezone IS 'Sole restaurant IANA zone for every local wall-clock / business-day rule (buffet slots & calendar, menu slots, guest order stop, auto-close, analytics days, staff time display). Platform license dates stay Europe/Lisbon.';
+
+
+--
+-- Name: COLUMN restaurants.guest_welcome_config; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.guest_welcome_config IS 'Guest QR-scan welcome screen config (enabled, mode: template|poster, theme, frequency, default_lang, poster_urls, localized hero/child/legend/cta copy, buffet visibility/order). Prices always read live from buffets + buffet_price_rules.';
 
 
 --
@@ -9534,6 +9574,13 @@ CREATE UNIQUE INDEX restaurant_table_groups_restaurant_name_unique ON public.res
 --
 
 CREATE UNIQUE INDEX restaurant_tables_active_display_name_unique ON public.restaurant_tables USING btree (restaurant_id, display_name) WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: restaurant_tables_short_code_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX restaurant_tables_short_code_key ON public.restaurant_tables USING btree (short_code);
 
 
 --
@@ -12045,7 +12092,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict G7hFk05adL0lDCDoEcE68uqvVePZCdtxMin4txvqjJuGK43dLFYUfq0RfnqcNje
+\unrestrict Xlq1mrcrzHAmQ2baIarP7PJkIbJCCoUaynFLzZTGQ8oYgm6Yb5PZey5xSvZ3mai
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

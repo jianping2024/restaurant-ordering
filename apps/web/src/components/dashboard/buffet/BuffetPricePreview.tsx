@@ -20,6 +20,7 @@ import {
 import { TimeHmInput } from '@/components/ui/TimeHmInput';
 import { DatePicker } from '@mesa/ui';
 import { Button } from '@/components/ui/Button';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 
 type BuffetAdminMessages = ReturnType<typeof getMessages>['buffetAdmin'];
 
@@ -130,8 +131,10 @@ export const BuffetPricePreview = forwardRef<BuffetPricePreviewHandle, Props>(fu
       <div className="flex flex-wrap gap-3 items-end text-sm">
         <label className="text-brand-text-muted text-[12px] min-w-[140px]">
           {t.previewBuffet}
-          <select
-            className="mt-0.5 w-full rounded-lg bg-brand-bg border border-brand-border px-2 py-1.5 text-base text-brand-text"
+          <NativeSelect
+            variant="field"
+            wrapperClassName="mt-0.5 w-full block"
+            className="bg-brand-bg pl-2.5 py-1.5"
             value={buffetId}
             onChange={(e) => setBuffetId(e.target.value)}
           >
@@ -140,7 +143,7 @@ export const BuffetPricePreview = forwardRef<BuffetPricePreviewHandle, Props>(fu
                 {b.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="text-brand-text-muted text-[12px]">
           {t.previewDate}

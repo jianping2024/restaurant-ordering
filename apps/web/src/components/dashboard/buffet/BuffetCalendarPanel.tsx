@@ -12,6 +12,7 @@ import {
 } from '@/lib/buffet-pricing-admin';
 import { DatePicker } from '@mesa/ui';
 import { Button } from '@/components/ui/Button';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 import { showToast } from '@/components/ui/Toast';
 
 type BuffetAdminMessages = ReturnType<typeof getMessages>['buffetAdmin'];
@@ -98,14 +99,16 @@ export function BuffetCalendarPanel({
           </label>
           <label className="text-brand-text-muted text-[12px]">
             {t.calendarTag}
-            <select
-              className="mt-0.5 block rounded-lg bg-brand-bg border border-brand-border px-2 py-1.5 text-base text-brand-text"
+            <NativeSelect
+              variant="field"
+              wrapperClassName="mt-0.5 block"
+              className="w-auto bg-brand-bg pl-2.5 py-1.5"
               value={calKind}
               onChange={(e) => setCalKind(e.target.value as 'holiday' | 'special')}
             >
               <option value="holiday">{t.holiday}</option>
               <option value="special">{t.special}</option>
-            </select>
+            </NativeSelect>
           </label>
           <Button
             type="button"
@@ -142,14 +145,16 @@ export function BuffetCalendarPanel({
             </label>
             <label className="text-brand-text-muted text-[12px]">
               {t.calendarTag}
-              <select
-                className="mt-0.5 block rounded-lg bg-brand-bg border border-brand-border px-2 py-1.5 text-base text-brand-text"
+              <NativeSelect
+                variant="field"
+                wrapperClassName="mt-0.5 block"
+                className="w-auto bg-brand-bg pl-2.5 py-1.5"
                 value={calKind}
                 onChange={(e) => setCalKind(e.target.value as 'holiday' | 'special')}
               >
                 <option value="holiday">{t.holiday}</option>
                 <option value="special">{t.special}</option>
-              </select>
+              </NativeSelect>
             </label>
             <button
               type="button"

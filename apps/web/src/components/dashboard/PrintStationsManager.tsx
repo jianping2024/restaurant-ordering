@@ -6,6 +6,7 @@ import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-p
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { ModalConfirmActions } from '@/components/ui/ModalConfirmActions';
 import { SortOrderDragHandle } from '@/components/dashboard/SortOrderDragHandle';
 import type { MenuCategory, MenuItem, PrintStation } from '@/types';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -305,6 +306,15 @@ export function PrintStationsManager({
         onClose={closeStationModal}
         title={editingStation ? t.modalEdit : t.modalAdd}
         size="lg"
+        footer={
+          <ModalConfirmActions
+            cancelLabel={tm.cancel}
+            confirmLabel={editingStation ? tm.saveEdit : t.submitAdd}
+            onCancel={closeStationModal}
+            onConfirm={saveStation}
+            busy={stationSaving}
+          />
+        }
       >
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -346,14 +356,6 @@ export function PrintStationsManager({
           {stationError ? (
             <p className="mesa-alert-danger text-sm px-4 py-2">{stationError}</p>
           ) : null}
-          <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
-            <Button onClick={saveStation} loading={stationSaving} className="flex-1">
-              {editingStation ? tm.saveEdit : t.submitAdd}
-            </Button>
-            <Button variant="outline" onClick={closeStationModal} className="w-full sm:w-auto" disabled={stationSaving}>
-              {tm.cancel}
-            </Button>
-          </div>
         </div>
       </Modal>
 

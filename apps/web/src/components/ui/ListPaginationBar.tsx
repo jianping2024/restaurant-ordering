@@ -103,7 +103,7 @@ const iconBtnClass = 'min-w-[2.25rem] px-2';
 
 /** Compact page-size select face — shell/chevron via sole `NativeSelect`. */
 const pageSizeSelectClass =
-  `h-8 appearance-none cursor-pointer bg-transparent border border-brand-border/70 rounded-md pl-2 pr-6 leading-none ${FORM_CONTROL_TEXT_CLASS} text-brand-text-muted focus:outline-none focus:border-brand-gold/40 disabled:opacity-50 disabled:cursor-not-allowed`;
+  `h-8 appearance-none cursor-pointer bg-transparent border border-brand-border/70 rounded-md pl-2 pr-6 ${FORM_CONTROL_TEXT_CLASS} text-brand-text-muted focus:outline-none focus:border-brand-gold/40 disabled:opacity-50 disabled:cursor-not-allowed`;
 
 /**
  * Sole dashboard list footer: page info + page-size select + first/prev/next/last icons.

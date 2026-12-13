@@ -11,6 +11,7 @@ import type { MenuToppingBinding } from '@/lib/menu-topping-binding';
 import { mesaSelectionChipShellClass, mesaSelectionChipSoftClass } from '@/lib/mesa-selection-chip';
 import { resolveMenuItemLocalizedName } from '@/lib/menu-item-display';
 import { FORM_CONTROL_PLACEHOLDER_CLASS } from '@/lib/form-control-text';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 
 type Props = {
   lang: Language;
@@ -173,8 +174,9 @@ export function MenuItemOrderConfigFields({
               <label className="mb-1.5 block text-[13px] text-brand-text-muted">
                 {labels.toppingCategory}
               </label>
-              <select
-                className={`h-11 w-full rounded-lg border border-brand-border bg-brand-card px-3 text-base text-brand-text ${FORM_CONTROL_PLACEHOLDER_CLASS}`}
+              <NativeSelect
+                variant="field"
+                className="h-11"
                 value={toppingCategoryId}
                 onChange={(e) => {
                   const category_id = e.target.value;
@@ -196,7 +198,7 @@ export function MenuItemOrderConfigFields({
                     )}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
 
             <label className="flex items-center gap-2 text-sm text-brand-text">

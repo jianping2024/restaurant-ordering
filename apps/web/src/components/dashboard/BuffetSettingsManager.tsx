@@ -16,6 +16,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ModalConfirmActions } from '@/components/ui/ModalConfirmActions';
 import { DecimalInput } from '@/components/ui/DecimalInput';
 import { IntegerInput } from '@/components/ui/IntegerInput';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 import { BuffetFridayWeekendPanel } from '@/components/dashboard/buffet/BuffetFridayWeekendPanel';
 import { BuffetTimeSlotsPanel } from '@/components/dashboard/buffet/BuffetTimeSlotsPanel';
 import {
@@ -547,8 +548,10 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
                         if (v !== b.name) void updateBuffetField(b.id, { name: v });
                       }}
                     />
-                    <select
-                      className={buffetFieldClass}
+                    <NativeSelect
+                      variant="field"
+                      wrapperClassName=""
+                      className={`${buffetFieldClass} pr-9`}
                       value={String(normalizeMenuVatRate(b.vat_rate ?? DEFAULT_BUFFET_VAT_RATE))}
                       title={menuT.vatRate}
                       onChange={(e) => {
@@ -561,7 +564,7 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
                           {menuT.vatRateOption.replace('{rate}', String(rate))}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                     <label className="flex items-center gap-2 text-[13px] text-brand-text-muted">
                       <span className="sm:sr-only shrink-0">{t.minGuestCount}</span>
                       <IntegerInput
@@ -662,8 +665,9 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
               ) : (
                 <>
                   <div className="flex flex-wrap gap-2 mb-4 pb-4 border-b border-brand-border/50">
-                    <select
-                      className={`${buffetFieldClass} py-1.5 min-w-[9rem]`}
+                    <NativeSelect
+                      variant="compact"
+                      className="rounded-lg bg-brand-bg pl-3 pr-8 py-1.5 min-w-[9rem]"
                       value={filterBuffetId}
                       onChange={(e) => setFilterBuffetId(e.target.value)}
                       aria-label={t.filterBuffet}
@@ -676,9 +680,10 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
                           {b.name}
                         </option>
                       ))}
-                    </select>
-                    <select
-                      className={`${buffetFieldClass} py-1.5 min-w-[9rem]`}
+                    </NativeSelect>
+                    <NativeSelect
+                      variant="compact"
+                      className="rounded-lg bg-brand-bg pl-3 pr-8 py-1.5 min-w-[9rem]"
                       value={filterSlotId}
                       onChange={(e) => setFilterSlotId(e.target.value)}
                       aria-label={t.filterSlot}
@@ -691,9 +696,10 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
                           {s.name}
                         </option>
                       ))}
-                    </select>
-                    <select
-                      className={`${buffetFieldClass} py-1.5 min-w-[9rem]`}
+                    </NativeSelect>
+                    <NativeSelect
+                      variant="compact"
+                      className="rounded-lg bg-brand-bg pl-3 pr-8 py-1.5 min-w-[9rem]"
                       value={filterDayKind}
                       onChange={(e) => setFilterDayKind(e.target.value as BuffetCalendarKind | '')}
                       aria-label={t.filterDayKind}
@@ -706,9 +712,10 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
                           {dayKindLabel(k)}
                         </option>
                       ))}
-                    </select>
-                    <select
-                      className={`${buffetFieldClass} py-1.5 min-w-[9rem]`}
+                    </NativeSelect>
+                    <NativeSelect
+                      variant="compact"
+                      className="rounded-lg bg-brand-bg pl-3 pr-8 py-1.5 min-w-[9rem]"
                       value={filterStatus}
                       onChange={(e) => setFilterStatus(e.target.value as RuleStatusFilter | 'all')}
                       aria-label={t.filterStatus}
@@ -717,7 +724,7 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
                       <option value="active">{t.filterStatusActive}</option>
                       <option value="upcoming">{t.filterStatusUpcoming}</option>
                       <option value="expired">{t.filterStatusExpired}</option>
-                    </select>
+                    </NativeSelect>
                   </div>
 
                   {filteredRules.length === 0 ? (
@@ -870,8 +877,10 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
                         {lockedBuffetName}
                       </p>
                     ) : (
-                      <select
-                        className="mt-0.5 w-full rounded-lg bg-brand-bg border border-brand-border px-2 py-2 text-brand-text"
+                      <NativeSelect
+                        variant="field"
+                        wrapperClassName="mt-0.5 w-full block"
+                        className="bg-brand-bg py-2"
                         value={ruleDraft.buffet_id}
                         onChange={(e) =>
                           setRuleDraft((d) => (d ? { ...d, buffet_id: e.target.value } : d))
@@ -882,7 +891,7 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
                             {b.name}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     )}
                   </label>
                   <label className="text-brand-text-muted text-[12px]">
@@ -898,8 +907,10 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
                         ) : null}
                       </p>
                     ) : (
-                      <select
-                        className="mt-0.5 w-full rounded-lg bg-brand-bg border border-brand-border px-2 py-2 text-brand-text"
+                      <NativeSelect
+                        variant="field"
+                        wrapperClassName="mt-0.5 w-full block"
+                        className="bg-brand-bg py-2"
                         value={ruleDraft.time_slot_id}
                         onChange={(e) =>
                           setRuleDraft((d) => (d ? { ...d, time_slot_id: e.target.value } : d))
@@ -910,7 +921,7 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
                             {s.name}
                           </option>
                         ))}
-                      </select>
+                      </NativeSelect>
                     )}
                   </label>
                   <div className="sm:col-span-2">
@@ -921,8 +932,10 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
                           {dayKindLabel(ruleDraft.calendar_kind)}
                         </p>
                       ) : (
-                        <select
-                          className="mt-0.5 w-full rounded-lg bg-brand-bg border border-brand-border px-2 py-2 text-brand-text"
+                        <NativeSelect
+                          variant="field"
+                          wrapperClassName="mt-0.5 w-full block"
+                          className="bg-brand-bg py-2"
                           value={ruleDraft.calendar_kind}
                           onChange={(e) => {
                             setPendingConflictSave(false);
@@ -936,7 +949,7 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
                               {dayKindLabel(k)}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       )}
                     </label>
                     <p className="mt-1 text-[11px] text-brand-text-muted">{kindHelp(ruleDraft.calendar_kind)}</p>

@@ -23,6 +23,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { UI_LOCALE_BY_LANG } from '@/lib/i18n/messages';
 import { WaiterTableDetailHeader } from '@/components/waiter/WaiterTableDetailHeader';
 import { Modal } from '@/components/ui/Modal';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { showToast } from '@/components/ui/Toast';
 import {
@@ -1441,11 +1442,12 @@ function WaiterTableDetailInner({
               </div>
               <div>
                 <label className="text-[13px] text-brand-text-muted block mb-1.5">{t.targetTable}</label>
-                <select
+                <NativeSelect
+                  variant="field"
+                  className="bg-brand-bg"
                   value={targetTable ?? ''}
                   onChange={(e) => setTargetTable(e.target.value || null)}
                   disabled={actionTargetsLoading}
-                  className="w-full rounded-lg bg-brand-bg border border-brand-border px-3 py-2.5 text-base text-brand-text focus:outline-none focus:border-brand-gold/40 disabled:opacity-60"
                 >
                   <option value="">
                     {actionTargetsLoading ? t.tableDetailLoading : '--'}
@@ -1455,7 +1457,7 @@ function WaiterTableDetailInner({
                       {t.table} {table.display_name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
             </div>
             <ModalConfirmActions

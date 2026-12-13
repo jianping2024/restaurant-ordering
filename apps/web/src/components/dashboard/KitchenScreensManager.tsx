@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { ModalConfirmActions } from '@/components/ui/ModalConfirmActions';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { getMessages } from '@/lib/i18n/messages';
 import { KITCHEN_SCREEN_MAX_STATIONS } from '@/lib/kitchen-screen-limits';
@@ -204,6 +205,15 @@ export function KitchenScreensManager({ initialScreens, kitchenStations }: Props
         }}
         title={editing ? t.modalEdit : t.modalAdd}
         size="lg"
+        footer={
+          <ModalConfirmActions
+            cancelLabel={t.cancel}
+            confirmLabel={t.save}
+            onCancel={() => setModalOpen(false)}
+            onConfirm={() => void save()}
+            busy={saving}
+          />
+        }
       >
         <div className="space-y-4">
           <Input
@@ -266,19 +276,6 @@ export function KitchenScreensManager({ initialScreens, kitchenStations }: Props
             </div>
           ) : null}
           {error ? <p className="mesa-alert-danger text-sm px-4 py-2">{error}</p> : null}
-          <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
-            <Button onClick={() => void save()} loading={saving} className="flex-1">
-              {t.save}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setModalOpen(false)}
-              disabled={saving}
-              className="w-full sm:w-auto"
-            >
-              {t.cancel}
-            </Button>
-          </div>
         </div>
       </Modal>
 

@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { RESTAURANT_COUNTRY_OPTIONS, readGeoOrderRestrictionEnabled, type RestaurantCountryCode } from '@mesa/shared';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 import type { RestaurantSettingsProfile } from '@/types';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { getMessages } from '@/lib/i18n/messages';
@@ -210,7 +211,9 @@ export function SettingsForm({
                 <label className="mb-1.5 block text-sm font-medium text-brand-text-muted">
                   {t.countryCode}
                 </label>
-                <select
+                <NativeSelect
+                  variant="field"
+                  className="bg-brand-bg"
                   value={form.countryCode}
                   onChange={(e) =>
                     setForm((f) => ({
@@ -218,33 +221,33 @@ export function SettingsForm({
                       countryCode: e.target.value as RestaurantCountryCode,
                     }))
                   }
-                  className="w-full rounded-lg border border-brand-border bg-brand-bg px-4 py-2.5 text-base text-brand-text"
                 >
                   {RESTAURANT_COUNTRY_OPTIONS.map((opt) => (
                     <option key={opt.code} value={opt.code}>
                       {opt.label}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 <p className="mt-1 text-[13px] text-brand-text-muted">{t.countryCodeHint}</p>
               </div>
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-brand-text-muted">
                   {t.timezone}
                 </label>
-                <select
+                <NativeSelect
+                  variant="field"
+                  className="bg-brand-bg"
                   value={form.timezone}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, timezone: e.target.value as RestaurantTimeZone }))
                   }
-                  className="w-full rounded-lg border border-brand-border bg-brand-bg px-4 py-2.5 text-base text-brand-text"
                 >
                   {RESTAURANT_TIMEZONES.map((tz) => (
                     <option key={tz} value={tz}>
                       {timeZoneLabel[tz]}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 <p className="mt-1 text-[13px] text-brand-text-muted">{t.timezoneHint}</p>
                 {suggestedTimeZone && suggestedTimeZone !== form.timezone ? (
                   <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-brand-gold" role="status">

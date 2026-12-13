@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { ModalConfirmActions } from '@/components/ui/ModalConfirmActions';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 import { showToast } from '@/components/ui/Toast';
 import { SortOrderDragHandle } from '@/components/dashboard/SortOrderDragHandle';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -529,8 +530,9 @@ export function NotePresetsManager({ groups, presets, onChange }: Props) {
                 <label className="block text-[13px] text-brand-text-muted mb-1">
                   {t.notePresetBelongGroup}
                 </label>
-                <select
-                  className="w-full h-11 rounded-lg border border-brand-border bg-brand-card px-4 text-base text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-gold/50"
+                <NativeSelect
+                  variant="field"
+                  className="h-11"
                   value={editor.groupId ?? ''}
                   onChange={(e) =>
                     setEditor((prev) =>
@@ -544,7 +546,7 @@ export function NotePresetsManager({ groups, presets, onChange }: Props) {
                       {!g.active ? ` (${t.unavailableBadge})` : ''}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
             ) : null}
             <Input

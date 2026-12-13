@@ -24,6 +24,13 @@
   }
 }
 
+@layer utilities {
+  .appearance-none {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+}
+
 :root {
   /*
    * Latin body (--font-jost) is written only by next/font/local in layout.tsx.

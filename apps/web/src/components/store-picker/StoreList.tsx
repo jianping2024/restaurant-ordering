@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { restaurantApiPath } from '@/lib/dashboard-store-routes';
 import { STORE_PICKER_MESSAGES } from '@/lib/i18n/store-picker-messages';
+import { FORM_CONTROL_PLACEHOLDER_CLASS } from '@/lib/form-control-text';
 import type { AuthorizedRestaurant } from '@/lib/permissions/restaurant-access-rules';
 import {
   buildStoreListGroups,
@@ -172,7 +173,7 @@ export function StoreList({
         placeholder={t.searchPlaceholder}
         aria-label={t.searchPlaceholder}
         autoComplete="off"
-        className="h-11 w-full rounded-lg border border-brand-border bg-brand-bg px-3 text-base text-brand-text placeholder:text-brand-text-muted focus:border-brand-gold focus:outline-none"
+        className={`h-11 w-full rounded-lg border border-brand-border bg-brand-bg px-3 text-base text-brand-text ${FORM_CONTROL_PLACEHOLDER_CLASS} focus:border-brand-gold focus:outline-none`}
       />
       {favoriteError ? (
         <p role="alert" className="px-1 text-xs text-status-danger">

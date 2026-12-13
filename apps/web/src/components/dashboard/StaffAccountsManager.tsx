@@ -5,6 +5,7 @@ import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 import { PasswordInput } from '@mesa/ui';
 import { Modal } from '@/components/ui/Modal';
 import { showToast } from '@/components/ui/Toast';
@@ -113,8 +114,7 @@ function StaffRoleSelect({
   return (
     <div>
       <label className="text-sm text-brand-text-muted block mb-1.5">{t.fieldRole}</label>
-      <select
-        className="w-full bg-brand-card border border-brand-border rounded-lg px-4 py-2.5 text-base text-brand-text"
+      <NativeSelect
         value={value}
         onChange={(e) => {
           const roleId = e.target.value;
@@ -134,7 +134,7 @@ function StaffRoleSelect({
             </option>
           ))
         )}
-      </select>
+      </NativeSelect>
       {loadState === 'error' ? (
         <button
           type="button"

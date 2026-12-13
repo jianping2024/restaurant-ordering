@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { IntegerInput } from '@/components/ui/IntegerInput';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 import { RESTAURANT_TABLE_LIST_MAX } from '@/lib/restaurant-tables';
 import { TABLE_QR_ALL_GROUPS, TABLE_QR_UNGROUPED } from '@/lib/table-qr-list';
 import type { RestaurantTableGroup } from '@/lib/restaurant-table-groups';
@@ -110,10 +111,12 @@ export function TablesQrToolbar({
                   className="bg-brand-card px-3 py-1.5 focus:ring-brand-gold/40 focus:border-brand-gold/40"
                 />
               </div>
-              <select
+              <NativeSelect
+                variant="field"
+                wrapperClassName="w-full sm:w-36"
+                className="py-1.5 text-sm"
                 value={groupId}
                 onChange={(e) => onGroupChange(e.target.value)}
-                className="w-full sm:w-36 rounded-lg bg-brand-card border border-brand-border px-3 py-1.5 text-sm text-brand-text focus:outline-none focus:border-brand-gold/40"
               >
                 <option value={TABLE_QR_ALL_GROUPS}>{t.allGroups}</option>
                 <option value={TABLE_QR_UNGROUPED}>{t.ungrouped}</option>
@@ -122,7 +125,7 @@ export function TablesQrToolbar({
                     {group.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
               <Button type="button" size="sm" variant={batchMode ? 'gold' : 'outline'} onClick={onToggleBatchMode}>
                 {batchMode ? t.exitBatchManage : t.batchManage}
               </Button>

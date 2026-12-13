@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { fetchReceiptPrinters } from '@/lib/fetch-receipt-printers';
 import { getMessages } from '@/lib/i18n/messages';
@@ -73,10 +74,11 @@ export function ReceiptPrinterSelect({
         <p className="text-sm text-brand-text-muted">{t.receiptPrintersLoading}</p>
       ) : (
         <>
-          <select
+          <NativeSelect
+            variant="field"
+            className="bg-brand-bg py-2"
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            className="w-full bg-brand-bg border border-brand-border rounded-lg px-3 py-2 text-base text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-gold/40"
           >
             <option value="">{t.receiptPrinterNone}</option>
             {printers.map((p) => (
@@ -84,7 +86,7 @@ export function ReceiptPrinterSelect({
                 {p.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           {currentStatus ? (
             <p
               className={`text-[12px] mt-1.5 leading-snug ${value ? 'text-brand-gold/90' : 'text-brand-text-muted'}`}

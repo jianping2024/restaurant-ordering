@@ -1603,12 +1603,13 @@ export function MenuManager({
                 </div>
                 <div>
                   <label className="text-sm text-brand-text-muted font-medium block mb-1.5">{t.categoryPrintStation}</label>
-                  <select
+                  <NativeSelect
+                    variant="field"
+                    wrapperClassName="w-full max-w-md"
                     value={categoryDraft.print_station_id}
                     onChange={(e) =>
                       setCategoryDraft((prev) => ({ ...prev, print_station_id: e.target.value }))
                     }
-                    className="w-full max-w-md bg-brand-card border border-brand-border rounded-lg px-4 py-2.5 text-base text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-gold/50"
                   >
                     <option value="">{t.printStationCategoryNone}</option>
                     {printStations.map((ps) => (
@@ -1616,7 +1617,7 @@ export function MenuManager({
                         {getPrintStationDisplayName(ps, lang)}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                   <p className="text-[12px] text-brand-text-muted mt-1">{t.categoryPrintStationHint}</p>
                 </div>
                 {categoryError && (
@@ -2143,17 +2144,16 @@ export function MenuManager({
             />
             <div>
               <label className="text-sm text-brand-text-muted font-medium block mb-1.5">{t.vatRate}</label>
-              <select
+              <NativeSelect
                 value={itemForm.vat_rate}
                 onChange={(e) => setItemForm((f) => ({ ...f, vat_rate: e.target.value }))}
-                className="w-full bg-brand-card border border-brand-border rounded-lg px-4 py-2.5 text-base text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-gold/50"
               >
                 {MENU_VAT_RATE_OPTIONS.map((rate) => (
                   <option key={rate} value={String(rate)}>
                     {t.vatRateOption.replace('{rate}', String(rate))}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
           </div>
 
@@ -2300,10 +2300,9 @@ export function MenuManager({
 
           <div>
             <label className="text-sm text-brand-text-muted font-medium block mb-1.5">{t.category}</label>
-            <select
+            <NativeSelect
               value={itemForm.category_id}
               onChange={(e) => setItemForm((f) => ({ ...f, category_id: e.target.value }))}
-              className="w-full bg-brand-card border border-brand-border rounded-lg px-4 py-2.5 text-base text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-gold/50"
             >
               <option value="">{t.category}</option>
               {groupedCategoryOptions.map(({ top, children }) => (
@@ -2316,7 +2315,7 @@ export function MenuManager({
                   ))}
                 </optgroup>
               ))}
-            </select>
+            </NativeSelect>
           </div>
 
           {menuTimeSlots.length > 0 ? (
@@ -2579,17 +2578,16 @@ export function MenuManager({
                 <label className="text-sm text-brand-text-muted font-medium block mb-1.5">
                   {t.migrateDishesTo}
                 </label>
-                <select
+                <NativeSelect
                   value={deleteMigrateTargetId}
                   onChange={(e) => setDeleteMigrateTargetId(e.target.value)}
-                  className="w-full bg-brand-card border border-brand-border rounded-lg px-4 py-2.5 text-base text-brand-text focus:outline-none focus:ring-2 focus:ring-brand-gold/50"
                 >
                   {deleteCategoryMigrateOptions.map((c) => (
                     <option key={c.id} value={c.id}>
                       {getCategoryLabel(c)}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
             )}
             <div className="flex flex-wrap justify-end gap-2">

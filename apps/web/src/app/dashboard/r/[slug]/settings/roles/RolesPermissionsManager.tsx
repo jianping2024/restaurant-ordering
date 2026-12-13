@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Input } from '@/components/ui/Input';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 import { showToast } from '@/components/ui/Toast';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { rolePermissionsMessages } from '@/lib/i18n/role-permissions-messages';
@@ -504,8 +505,9 @@ export function RolesPermissionsManager({
             {draft.intent === 'create' ? (
               <label className="block text-sm text-brand-text">
                 <span className="font-medium">{t.copyFrom}</span>
-                <select
-                  className="mt-1 w-full rounded-lg border border-brand-border bg-brand-card px-3 py-2.5 text-base text-brand-text"
+                <NativeSelect
+                  variant="field"
+                  wrapperClassName="mt-1 w-full"
                   value={draft.copyFromId}
                   onChange={(e) => applyCopyFrom(e.target.value)}
                 >
@@ -515,7 +517,7 @@ export function RolesPermissionsManager({
                       {r.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
             ) : null}
 

@@ -829,6 +829,7 @@ export const MESSAGES_ES = {
     "hintFeatures": "Activa comportamientos opcionales del producto; si están desactivados, no se ejecuta la acción correspondiente.",
     "hintMenu": "Categorías, platos y puestos de impresión (pestaña de puestos). Empareja las impresoras físicas en el Asistente de impresión.",
     "hintBuffet": "Planes de bufé, franjas horarias y reglas de precio para festivos. Es independiente de las categorías de la carta; se usa para el precio por comensal.",
+    "hintWelcome": "Configura la pantalla de bienvenida al escanear el QR con cartel propio o plantilla de precios en vivo.",
     "hintPrintAssistant": "Opciones de impresión en cobro y en papel; descarga el agente y empareja impresoras. Puestos en la Carta; asignación en configure.",
     "hintSystemLogs": "Consulta los registros del backend web de este servidor (intervalo de tiempo + palabra clave). Solo para administradores del backend.",
     "tabProfile": "Perfil",
@@ -837,6 +838,7 @@ export const MESSAGES_ES = {
     "tabRoles": "Roles",
     "tabMenu": "Carta",
     "tabBuffet": "Precios de bufé",
+    "tabWelcome": "Bienvenida",
     "tabPrintAssistant": "Impresión",
     "tabSystemLogs": "Registros del sistema",
     "appVersion": "Mesa Web {version}"

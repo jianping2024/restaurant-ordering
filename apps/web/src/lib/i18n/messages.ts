@@ -1176,6 +1176,7 @@ export const MESSAGES = {
       hintFeatures: '勾选可选产品功能；关闭则不执行对应行为。',
       hintMenu: '先建分类与菜品，在「出品档口」Tab 定义窗口并绑定；打印机配对见「打印设置」。',
       hintBuffet: '配置自助餐方案、时段与节假日价格规则；与菜单分类独立，用于按人/时段计价。',
+      hintWelcome: '配置客人扫码后看到的欢迎页，支持直接上传海报图或自动同步自助餐价格的自定义模板。',
       hintPrintAssistant:
         '结账出票与纸面选项；下载打印助手并配对打印机。档口在菜单管理里配置，configure 将档口映射到本机打印机。',
       hintKitchenScreens: '编排后厨电视大屏：选择已开启后厨流程的档口（每屏最多 4 个）。',
@@ -1188,6 +1189,7 @@ export const MESSAGES = {
       tabPrintAssistant: '打印设置',
       tabKitchenScreens: '后厨大屏',
       tabBuffet: '自助餐定价',
+      tabWelcome: '欢迎页',
       tabSystemLogs: '系统日志',
       appVersion: 'Mesa Web {version}',
       hubEmpty:
@@ -2946,6 +2948,7 @@ export const MESSAGES = {
       hintMenu:
         'Categories, dishes, and print stations (stations tab). Pair physical printers under Print settings.',
       hintBuffet: 'Buffet plans, time slots, and holiday price rules. Separate from menu categories; used for per-guest pricing.',
+      hintWelcome: 'Configure the guest QR welcome screen with either an uploaded poster or live buffet pricing template.',
       hintPrintAssistant:
         'Checkout print options and paper settings; download the print agent and pair printers. Configure stations in Menu; map printers via configure.',
       hintKitchenScreens: 'Arrange kitchen TV screens: pick kitchen-enabled stations (max 4 per screen).',
@@ -2956,6 +2959,7 @@ export const MESSAGES = {
       tabRoles: 'Roles',
       tabMenu: 'Menu',
       tabBuffet: 'Buffet pricing',
+      tabWelcome: 'Welcome page',
       tabPrintAssistant: 'Print settings',
       tabKitchenScreens: 'Kitchen screens',
       tabSystemLogs: 'System logs',
@@ -4457,6 +4461,7 @@ export const MESSAGES = {
       hintMenu:
         'Categorias, pratos e estacoes (separador Estacoes). Emparelhe impressoras em Definicoes de impressao.',
       hintBuffet: 'Planos buffet, horarios e precos em feriados. Separado das categorias do menu.',
+      hintWelcome: 'Configure o ecrã de boas-vindas do QR com cartaz próprio ou modelo ligado aos preços do buffet.',
       hintPrintAssistant:
         'Opcoes de impressao no checkout e no papel; descarregar o agente e emparelhar impressoras. Estacoes no Menu; mapeamento no configure.',
       hintKitchenScreens: 'Configure ecrans de cozinha: escolha estacoes com fluxo de cozinha (max. 4 por ecran).',
@@ -4467,6 +4472,7 @@ export const MESSAGES = {
       tabRoles: 'Funções',
       tabMenu: 'Menu',
       tabBuffet: 'Buffet',
+      tabWelcome: 'Boas-vindas',
       tabPrintAssistant: 'Impressao',
       tabKitchenScreens: 'Ecrans cozinha',
       tabSystemLogs: 'Logs do sistema',

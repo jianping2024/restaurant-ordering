@@ -7,23 +7,36 @@ import {
   markCustomerOrderingIntroSeen,
   shouldShowCustomerOrderingIntro,
 } from '@/lib/customer-ordering-intro-preference';
+import type { GuestWelcomeConfig } from '@/lib/guest-welcome';
 
 type Params = {
   restaurantSlug: string;
   audience: CustomerOrderingAudience;
   sessionResolved: boolean;
+  welcomeConfig?: GuestWelcomeConfig | null;
 };
 
 export function useCustomerOrderingIntro({
   restaurantSlug,
   audience,
   sessionResolved,
+  welcomeConfig,
 }: Params) {
-  const [visible, setVisible] = useState(false);
+  const welcomeEnabled = Boolean(welcomeConfig?.enabled);
+
+  // When custom welcome screen is enabled for guests, always show on frame 0 (no cache/skip)
+  // until the guest explicitly taps the CTA button to enter the menu.
+  const [visible, setVisible] = useState(() => welcomeEnabled && audience === 'guest');
 
   useEffect(() => {
+    if (welcomeEnabled) {
+      if (audience !== 'guest') setVisible(false);
+      return;
+    }
+
     if (!sessionResolved) return;
     const hasSeenIntro = hasSeenCustomerOrderingIntro(restaurantSlug);
+
     setVisible(
       shouldShowCustomerOrderingIntro({
         audience,
@@ -31,12 +44,14 @@ export function useCustomerOrderingIntro({
         hasSeenIntro,
       }),
     );
-  }, [audience, restaurantSlug, sessionResolved]);
+  }, [audience, restaurantSlug, sessionResolved, welcomeEnabled]);
 
   const dismiss = useCallback(() => {
-    markCustomerOrderingIntroSeen(restaurantSlug);
+    if (!welcomeEnabled) {
+      markCustomerOrderingIntroSeen(restaurantSlug);
+    }
     setVisible(false);
-  }, [restaurantSlug]);
+  }, [restaurantSlug, welcomeEnabled]);
 
   return { visible, dismiss };
 }

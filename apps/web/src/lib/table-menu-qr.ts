@@ -5,6 +5,7 @@ import { TABLE_QR_SHORT_PATH_PREFIX } from '@/lib/table-short-code';
 const TABLE_QR_OPTIONS = {
   width: 200,
   margin: 2,
+  errorCorrectionLevel: 'M',
   color: { dark: '#0f0e0c', light: '#f5f0e8' },
 } as const;
 
@@ -23,9 +24,12 @@ function resolveOrigin(origin?: string): string {
   return origin?.replace(/\/$/, '') || getPublicWebOrigin();
 }
 
-/** Sole URL encoded into table QR codes and table preview links (`/t/{short_code}`). */
+/**
+ * Sole URL encoded into table QR codes and table preview links (`HTTPS://HOST/T/{SHORT_CODE}`).
+ * Uppercase keeps the payload in QR Alphanumeric Mode (25×25 V2 at M-level 15% ECC).
+ */
 export function buildTableMenuQrUrl(shortCode: string, origin?: string): string {
-  return `${resolveOrigin(origin)}${TABLE_QR_SHORT_PATH_PREFIX}/${encodeURIComponent(shortCode)}`;
+  return `${resolveOrigin(origin).toUpperCase()}${TABLE_QR_SHORT_PATH_PREFIX}/${encodeURIComponent(shortCode.toUpperCase())}`;
 }
 
 export function buildStaffLoginQrUrl(slug: string, origin?: string): string {

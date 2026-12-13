@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it, beforeEach } from 'node:test';
+import QRCode from 'qrcode';
 import {
   buildStaffLoginQrUrl,
   buildTableMenuQrUrl,
@@ -18,9 +19,12 @@ describe('table-menu-qr', () => {
     removeTableQrCache('table-b');
   });
 
-  it('buildTableMenuQrUrl uses explicit origin and short code path', () => {
-    const url = buildTableMenuQrUrl('k7x9m2p4', 'http://192.168.0.141');
-    assert.equal(url, 'http://192.168.0.141/t/k7x9m2p4');
+  it('buildTableMenuQrUrl uppercases origin and short code for QR Alphanumeric Mode (V2 25x25)', () => {
+    const url = buildTableMenuQrUrl('k7x9m2p4', 'https://yummy.oulin.eu');
+    assert.equal(url, 'HTTPS://YUMMY.OULIN.EU/T/K7X9M2P4');
+    const matrix = QRCode.create(url, { errorCorrectionLevel: 'M' });
+    assert.equal(matrix.version, 2);
+    assert.equal(matrix.modules.size, 25);
   });
 
   it('buildStaffLoginQrUrl points at staff login', () => {

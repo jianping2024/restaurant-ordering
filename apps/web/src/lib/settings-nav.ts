@@ -14,6 +14,7 @@ import type { PermissionKey } from '@/lib/permissions/registry';
 
 export type SettingsNavId =
   | 'profile'
+  | 'welcome'
   | 'features'
   | 'staff'
   | 'roles'
@@ -24,6 +25,7 @@ export type SettingsNavId =
 
 export type SettingsHubLabelKey =
   | 'tabProfile'
+  | 'tabWelcome'
   | 'tabFeatures'
   | 'tabStaff'
   | 'tabRoles'
@@ -34,6 +36,7 @@ export type SettingsHubLabelKey =
 
 export type SettingsHubHintKey =
   | 'hintProfile'
+  | 'hintWelcome'
   | 'hintFeatures'
   | 'hintBuffet'
   | 'hintPrintAssistant'
@@ -66,6 +69,15 @@ export const SETTINGS_NAV_TABS: SettingsNavItem[] = [
     icon: '🏪',
     permission: 'settings.profile.manage',
     isActive: (pathname) => dashboardStorePage(pathname) === '/settings',
+  },
+  {
+    id: 'welcome',
+    page: '/settings/welcome',
+    labelKey: 'tabWelcome',
+    hintKey: 'hintWelcome',
+    icon: '✨',
+    permission: 'settings.profile.manage',
+    isActive: (pathname) => storePageUnder(pathname, '/settings/welcome'),
   },
   {
     id: 'staff',

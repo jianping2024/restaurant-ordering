@@ -4,12 +4,19 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/Button';
 import { CustomerOrderingIntroSplitPreview } from '@/components/menu/CustomerOrderingIntroSplitPreview';
+import { CustomerWelcomeSurface } from '@/components/menu/CustomerWelcomeSurface';
 import type { UILanguage } from '@/lib/i18n';
 import {
   CUSTOMER_ORDERING_INTRO_SPLIT_STEP_INDEX,
   type CustomerOrderingIntroCopy,
 } from '@/lib/i18n/customer-ordering-intro-messages';
 import { useBodyScrollLock } from '@/lib/use-body-scroll-lock';
+import type {
+  GuestWelcomeBuffetCard,
+  GuestWelcomeConfig,
+  GuestWelcomeLang,
+} from '@/lib/guest-welcome';
+import { isGuestWelcomeLang } from '@/lib/guest-welcome';
 
 const STEP_ICONS = ['🛒', '📄', '🧾', '🔔'] as const;
 
@@ -20,6 +27,12 @@ type Props = {
   onDismiss: () => void;
   /** Classic guest intro shows split preview on step index 2; sushi round intro does not. */
   showSplitPreview?: boolean;
+  /** When enabled, replaces the default 4-step intro modal with the custom restaurant welcome page. */
+  welcomeConfig?: GuestWelcomeConfig | null;
+  welcomeBuffetCards?: readonly GuestWelcomeBuffetCard[];
+  restaurantName?: string;
+  restaurantLogoUrl?: string | null;
+  tableName?: string;
 };
 
 const overlayClassName =
@@ -31,6 +44,11 @@ export function CustomerOrderingIntroModal({
   copy,
   onDismiss,
   showSplitPreview = true,
+  welcomeConfig,
+  welcomeBuffetCards = [],
+  restaurantName = '',
+  restaurantLogoUrl = null,
+  tableName = '',
 }: Props) {
   const [mounted, setMounted] = useState(false);
 
@@ -40,7 +58,35 @@ export function CustomerOrderingIntroModal({
 
   useBodyScrollLock(open);
 
-  if (!open || !mounted) return null;
+  if (!open) return null;
+
+  // Render custom welcome screen inline (no portal/mounted gate) so SSR paints it on frame 0
+  // before the ordering menu is ever revealed. Follows the app's unified dark/light theme & language.
+  if (welcomeConfig?.enabled) {
+    const resolvedWelcomeLang: GuestWelcomeLang = isGuestWelcomeLang(lang) ? lang : 'pt';
+    return (
+      <div
+        className="fixed inset-0 z-[60] flex items-center justify-center bg-brand-bg sm:bg-black/80 sm:p-4 sm:backdrop-blur-sm"
+        role="dialog"
+        aria-modal="true"
+        aria-label={restaurantName || copy.title}
+      >
+        <div className="h-full w-full overflow-hidden bg-brand-bg sm:h-[min(92vh,840px)] sm:max-w-[440px] sm:rounded-3xl sm:border sm:border-brand-border sm:shadow-2xl">
+          <CustomerWelcomeSurface
+            config={welcomeConfig}
+            buffetCards={welcomeBuffetCards}
+            restaurantName={restaurantName}
+            restaurantLogoUrl={restaurantLogoUrl}
+            tableName={tableName}
+            lang={resolvedWelcomeLang}
+            onStartOrdering={onDismiss}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (!mounted) return null;
 
   return createPortal(
     <div className={overlayClassName} role="dialog" aria-modal="true" aria-labelledby="customer-ordering-intro-title">

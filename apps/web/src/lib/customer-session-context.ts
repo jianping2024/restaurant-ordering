@@ -11,6 +11,7 @@ import {
 import {
   type GuestOrderingNotice,
 } from '@/lib/guest-ordering-notice';
+import type { GuestWelcomeConfig } from '@/lib/guest-welcome';
 import { kitchenReadyAfterMinutesFromConfig } from '@/lib/print-agent-config';
 import { normalizeOrderingChannel } from '@/lib/instore-takeaway';
 import { currentTableBuffet } from '@/lib/buffet-order';
@@ -42,6 +43,7 @@ export type CustomerRestaurantRow = {
   guest_order_stop?: unknown;
   storefront_intro?: unknown;
   guest_ordering_notice?: GuestOrderingNotice | null;
+  guest_welcome_config?: GuestWelcomeConfig | null;
   /** Sushi round columns — SSR gate only; classic ignores. */
   sushi_round_ordering_enabled?: boolean | null;
   sushi_per_person_per_round_cap?: number | null;

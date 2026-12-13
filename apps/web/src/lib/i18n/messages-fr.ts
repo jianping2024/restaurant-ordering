@@ -833,6 +833,7 @@ export const MESSAGES_FR = {
     "hintFeatures": "Activez les comportements produit optionnels ; désactivés, l'action correspondante n'est pas exécutée.",
     "hintMenu": "Catégories, plats et postes d’impression (onglet Postes). Associez les imprimantes physiques dans Assistant d’impression.",
     "hintBuffet": "Formules buffet, créneaux horaires et règles tarifaires des jours fériés. Distinct des catégories du menu ; utilisé pour la tarification par convive.",
+    "hintWelcome": "Configurez l'écran d'accueil QR avec votre affiche ou le modèle de tarifs buffet en direct.",
     "hintPrintAssistant": "Options d’impression à l’encaissement et sur le papier ; téléchargez l’agent et associez les imprimantes. Postes dans Menu ; association via configure.",
     "hintSystemLogs": "Consultez les journaux du backend web de cet hôte (période + mot-clé). Réservé à l’administrateur backend.",
     "tabProfile": "Établissement",
@@ -841,6 +842,7 @@ export const MESSAGES_FR = {
     "tabRoles": "Rôles",
     "tabMenu": "Menu",
     "tabBuffet": "Tarifs buffet",
+    "tabWelcome": "Accueil QR",
     "tabPrintAssistant": "Impression",
     "tabSystemLogs": "Journaux système",
     "appVersion": "Mesa Web {version}"

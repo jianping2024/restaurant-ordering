@@ -118,6 +118,7 @@ import {
   getCustomerOrderingIntroCopy,
   type CustomerOrderingIntroCopy,
 } from '@/lib/i18n/customer-ordering-intro-messages';
+import type { GuestWelcomeBuffetCard } from '@/lib/guest-welcome';
 import { useCustomerOrderingIntro } from '@/lib/use-customer-ordering-intro';
 import type { UILanguage } from '@/lib/i18n';
 import { menuItemCodeLookupFromRows } from '@/lib/menu-item-code';
@@ -183,6 +184,7 @@ type Props = {
   displayName: string;
   orderCooldownSeconds: number;
   initialSessionContext?: CustomerSessionContext | null;
+  welcomeBuffetCards?: GuestWelcomeBuffetCard[];
   isDemo?: boolean;
 };
 
@@ -204,6 +206,7 @@ export function SushiMenuPage({
   displayName,
   orderCooldownSeconds,
   initialSessionContext = null,
+  welcomeBuffetCards = [],
   isDemo,
 }: Props) {
   const { lang } = useLanguage();
@@ -320,6 +323,7 @@ export function SushiMenuPage({
     restaurantSlug: restaurant.slug,
     audience: orderingAudience,
     sessionResolved,
+    welcomeConfig: restaurant.guest_welcome_config,
   });
   const introCopy = useMemo((): CustomerOrderingIntroCopy => {
     const base = getCustomerOrderingIntroCopy(lang as UILanguage);
@@ -1850,6 +1854,11 @@ export function SushiMenuPage({
         copy={introCopy}
         onDismiss={dismissIntro}
         showSplitPreview={false}
+        welcomeConfig={restaurant.guest_welcome_config}
+        welcomeBuffetCards={welcomeBuffetCards}
+        restaurantName={restaurant.name}
+        restaurantLogoUrl={restaurant.logo_url}
+        tableName={displayName}
       />
 
       <CustomerTableSessionRealtimeLazy

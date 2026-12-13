@@ -124,6 +124,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { useSubmitCooldownRemaining } from '@/lib/use-submit-cooldown-remaining';
 import { customerOrderingAudience } from '@/lib/customer-ordering-audience';
 import { getCustomerOrderingIntroCopy } from '@/lib/i18n/customer-ordering-intro-messages';
+import type { GuestWelcomeBuffetCard, GuestWelcomeConfig } from '@/lib/guest-welcome';
 import { useCustomerOrderingIntro } from '@/lib/use-customer-ordering-intro';
 import { menuItemCodeLookupFromRows } from '@/lib/menu-item-code';
 import {
@@ -180,6 +181,7 @@ export type MenuOrderingRestaurant = {
   guest_order_stop?: unknown;
   storefront_intro?: unknown;
   guest_ordering_notice?: GuestOrderingNotice | null;
+  guest_welcome_config?: GuestWelcomeConfig | null;
   sushi_round_ordering_enabled?: boolean | null;
   sushi_per_person_per_round_cap?: number | null;
   sushi_round_confirm_timeout_seconds?: number | null;
@@ -215,6 +217,7 @@ interface Props {
   tableInTakeawayGroup?: boolean;
   orderCooldownSeconds: number;
   initialSessionContext?: CustomerSessionContext | null;
+  welcomeBuffetCards?: GuestWelcomeBuffetCard[];
   isDemo?: boolean;
   staffAssisted?: StaffAssistedFlow | null;
   presentationMode?: MenuOrderingPresentationMode;
@@ -243,6 +246,7 @@ export function MenuOrderingController({
   tableInTakeawayGroup = false,
   orderCooldownSeconds,
   initialSessionContext = null,
+  welcomeBuffetCards = [],
   isDemo,
   staffAssisted = null,
   presentationMode = 'page',
@@ -340,6 +344,7 @@ export function MenuOrderingController({
     restaurantSlug: restaurant.slug,
     audience: orderingAudience,
     sessionResolved,
+    welcomeConfig: restaurant.guest_welcome_config,
   });
   const introCopy = getCustomerOrderingIntroCopy(lang);
 
@@ -1507,6 +1512,11 @@ export function MenuOrderingController({
         lang={lang}
         copy={introCopy}
         onDismiss={dismissIntro}
+        welcomeConfig={restaurant.guest_welcome_config}
+        welcomeBuffetCards={welcomeBuffetCards}
+        restaurantName={restaurant.name}
+        restaurantLogoUrl={restaurant.logo_url}
+        tableName={displayName}
       />
 
       <CustomerTableSessionRealtimeLazy

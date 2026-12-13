@@ -555,6 +555,10 @@ sole face `composeTableQrPng` + `TableQrCardContent` `{ displayName, restaurantN
 
 sole shell `NativeSelect` + `NativeSelectChevron` (`appearance-none` face + absolute SVG); dashboard compact face `DASHBOARD_COMPACT_SELECT_CLASS`. ListPaginationBar / BuffetToolbarSelect / MenuManager filter / value-analytics period reuse that shell — never a second OS disclosure triangle or parallel ▾ span.
 
+### Dashboard settings form controls & i18n
+
+后台设置页与表单统一用 `@/components/ui` 现成组件（`Input` / `NativeSelect` / `Button` / `Modal`）、`@/lib/mesa-selection-chip`（`mesaSelectionChip*`）、`@/lib/form-control-text`（`FORM_CONTROL_*`）、`.mesa-alert-success` / `.mesa-alert-danger` 与 `i18n` 字典；图片统一用 `next/image` + `MENU_IMAGE_UNOPTIMIZED`。禁止裸写 `<input type="text">` / `<select>` / `<img>` / 手拼选中态样式 / `isZh ? ... : ...` 硬编码文案。
+
 ### Dashboard list pagination
 
 sole Web footer is `ListPaginationBar` (icon first/prev/next/last + aria-labels; no visible prev/next text; no parallel pager in `TablesQrTable`); Ops sole `OpsListPagination` same four icons. MenuManager 菜品 tab 不分页，直接展示筛选排序后的全部 `visibleItems`（批量上下架/动图与拖拽排序均共用 `visibleItems`）。

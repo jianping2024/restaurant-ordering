@@ -10,6 +10,7 @@ import {
 } from '@/lib/customer-menu-catalog-client-cache';
 import { reconcileGuestOrderingNoticeOnEntry } from '@/lib/guest-ordering-notice-client';
 import type { GuestOrderingNotice } from '@/lib/guest-ordering-notice';
+import type { GuestWelcomeBuffetCard } from '@/lib/guest-welcome';
 import type { CustomerSessionContext } from '@/lib/customer-session-context';
 import type { StaffAssistedFlow } from '@/lib/staff-routes';
 import type { CartItem, MenuCategory, MenuItem } from '@/types';
@@ -40,6 +41,7 @@ interface Props {
   tableInTakeawayGroup?: boolean;
   orderCooldownSeconds: number;
   initialSessionContext?: CustomerSessionContext | null;
+  welcomeBuffetCards?: GuestWelcomeBuffetCard[];
   isDemo?: boolean;
   staffAssisted?: StaffAssistedFlow | null;
 }
@@ -53,6 +55,7 @@ export function MenuPage({
   tableInTakeawayGroup = false,
   orderCooldownSeconds,
   initialSessionContext = null,
+  welcomeBuffetCards = [],
   isDemo,
   staffAssisted = null,
 }: Props) {
@@ -172,6 +175,7 @@ export function MenuPage({
         displayName={displayName}
         orderCooldownSeconds={orderCooldownSeconds}
         initialSessionContext={initialSessionContext}
+        welcomeBuffetCards={welcomeBuffetCards}
         isDemo={isDemo}
       />
     ) : (
@@ -193,6 +197,7 @@ export function MenuPage({
         tableInTakeawayGroup={tableInTakeawayGroup}
         orderCooldownSeconds={orderCooldownSeconds}
         initialSessionContext={initialSessionContext}
+        welcomeBuffetCards={welcomeBuffetCards}
         isDemo={isDemo}
         staffAssisted={staffAssisted}
         presentationMode="page"

@@ -831,6 +831,7 @@ export const MESSAGES_DE = {
     "hintFeatures": "Optionale Produktverhalten aktivieren; ausgeschaltet wird die zugehörige Aktion nicht ausgeführt.",
     "hintMenu": "Kategorien, Gerichte und Druckstationen (Reiter „Stationen“). Physische Drucker koppeln Sie im Druckassistenten.",
     "hintBuffet": "Buffet-Pakete, Zeitfenster und Feiertagspreise. Getrennt von den Menükategorien; dient der Preisberechnung pro Gast.",
+    "hintWelcome": "Konfigurieren Sie den QR-Willkommensbildschirm mit eigenem Poster oder Live-Buffet-Preisen.",
     "hintPrintAssistant": "Druckoptionen für Kasse und Papier; Agent herunterladen und Drucker koppeln. Stationen im Menü; Zuordnung über „configure“.",
     "hintSystemLogs": "Web-Backend-Protokolle dieses Hosts einsehen (Zeitraum + Stichwort). Nur für Backend-Administratoren.",
     "tabProfile": "Stammdaten",
@@ -839,6 +840,7 @@ export const MESSAGES_DE = {
     "tabRoles": "Rollen",
     "tabMenu": "Speisekarte",
     "tabBuffet": "Buffetpreise",
+    "tabWelcome": "Willkommen",
     "tabPrintAssistant": "Druck",
     "tabSystemLogs": "Systemprotokolle",
     "appVersion": "Mesa Web {version}"

@@ -46,6 +46,16 @@ export function canDecrementOrderItem(
 }
 
 /**
+ * True when determining whether decrementing `item` reduces the bill requires inspecting
+ * session-wide orders (sushi limited dish with €0 base price and positive over-limit price).
+ */
+export function needsSessionOrdersForChargedDishCheck(item: OrderItem): boolean {
+  if (!isMenuCatalogItem(item) || isKitchenRemakeItem(item)) return false;
+  if (auditMoney(lineTotal({ price: item.price, qty: 1 })) > 0) return false;
+  return auditMoney(Number(item.over_limit_unit_price) || 0) > 0;
+}
+
+/**
  * Sole charged-dish predicate for staff decrement (UI confirm + backend abnormal audit):
  * returns the positive € unit amount that removing 1 unit reduces from the bill, or 0 for
  * free dishes and non-dish lines (buffet headcount, takeaway/packaging charges).
@@ -57,8 +67,8 @@ export function chargedDishDecrementUnitAmount(
   if (!isMenuCatalogItem(item) || isKitchenRemakeItem(item)) return 0;
   const directUnit = auditMoney(lineTotal({ price: item.price, qty: 1 }));
   if (directUnit > 0) return directUnit;
+  if (!needsSessionOrdersForChargedDishCheck(item) || !sessionOrders?.length) return 0;
   const overLimitUnit = auditMoney(Number(item.over_limit_unit_price) || 0);
-  if (overLimitUnit <= 0 || !sessionOrders?.length) return 0;
   const allocations = allocateSessionSushiLimitedLines(sessionOrders);
   let totalChargeable = 0;
   for (const order of sessionOrders) {

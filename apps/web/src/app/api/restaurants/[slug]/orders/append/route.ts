@@ -194,9 +194,16 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
       waiter_flow: waiterFlow,
       duration_ms: Date.now() - startedAt,
     });
+    const { data: replayOrderRow } = await admin
+      .from('orders')
+      .select('updated_at')
+      .eq('id', claim.result.orderId)
+      .maybeSingle();
     return NextResponse.json({
       ok: true,
       order_id: claim.result.orderId,
+      order_updated_at:
+        typeof replayOrderRow?.updated_at === 'string' ? replayOrderRow.updated_at : undefined,
       batch_id: claim.result.batchId,
       session_id: sessionId,
       enqueue_token,
@@ -316,9 +323,17 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     });
   }
 
+  const { data: writtenOrderRow } = await admin
+    .from('orders')
+    .select('updated_at')
+    .eq('id', writeResult.orderId)
+    .maybeSingle();
+
   return NextResponse.json({
     ok: true,
     order_id: writeResult.orderId,
+    order_updated_at:
+      typeof writtenOrderRow?.updated_at === 'string' ? writtenOrderRow.updated_at : undefined,
     batch_id: resolved.batchId,
     session_id: sessionId,
     enqueue_token,

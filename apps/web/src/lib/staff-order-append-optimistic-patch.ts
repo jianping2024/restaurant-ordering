@@ -8,7 +8,7 @@ import type { CartItem, MenuItem, Order, OrderItem } from '@/types';
 
 export type StaffOrderAppendOptimisticInput = {
   orders: Order[];
-  append: Pick<MenuOrderSubmitSuccess, 'orderId' | 'batchId' | 'sessionId'>;
+  append: Pick<MenuOrderSubmitSuccess, 'orderId' | 'orderUpdatedAt' | 'batchId' | 'sessionId'>;
   cart: CartItem[];
   menuItems: MenuItem[];
   restaurantId: string;
@@ -57,6 +57,7 @@ export function buildOptimisticOrderAfterStaffAppend(
 ): Order {
   const batchId = input.batchId ?? input.append.batchId ?? generateAppendBatchId();
   const addedAt = input.nowIso ?? new Date().toISOString();
+  const orderUpdatedAt = input.append.orderUpdatedAt ?? addedAt;
   const newItems = cartLinesToOrderItems(
     input.cart,
     menuItemById(input.menuItems),
@@ -77,7 +78,7 @@ export function buildOptimisticOrderAfterStaffAppend(
       items: mergedItems,
       status: nextStatus,
       total_amount,
-      updated_at: addedAt,
+      updated_at: orderUpdatedAt,
     };
   }
 
@@ -92,7 +93,7 @@ export function buildOptimisticOrderAfterStaffAppend(
     items: newItems,
     total_amount,
     created_at: addedAt,
-    updated_at: addedAt,
+    updated_at: orderUpdatedAt,
   };
 }
 

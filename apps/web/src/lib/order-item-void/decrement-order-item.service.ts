@@ -7,9 +7,9 @@ import { applyVoidReasonToItems } from '@/lib/order-item-void/apply-void-reason-
 import {
   applyOrderItemDecrement,
   chargedDishDecrementUnitAmount,
+  needsSessionOrdersForChargedDishCheck,
   type DecrementOrderItemCode,
 } from '@/lib/order-item-void/decrement-order-item';
-import { isMenuCatalogItem } from '@/lib/order-items';
 import { guardIndividualClaims } from '@/lib/individual-claim-guard';
 import { persistOrderItemsUpdate } from '@/lib/order-item-void/persist-order-items-update';
 import { validateVoidItemReason } from '@/lib/order-item-void/validate-void-reason';
@@ -109,12 +109,7 @@ export async function decrementOrderItemWithAudit(
   }
 
   let sessionOrdersBefore: Array<Pick<Order, 'id' | 'items' | 'status'>> | undefined;
-  const needsSessionOverageLookup =
-    isMenuCatalogItem(applied.before) &&
-    itemLineAmount({ ...applied.before, qty: 1 }) === 0 &&
-    Number(applied.before.over_limit_unit_price) > 0 &&
-    Boolean(input.existing.session_id);
-  if (needsSessionOverageLookup && input.existing.session_id) {
+  if (needsSessionOrdersForChargedDishCheck(applied.before) && input.existing.session_id) {
     const { data: sessionOrders } = await input.admin
       .from('orders')
       .select('id, items, status')

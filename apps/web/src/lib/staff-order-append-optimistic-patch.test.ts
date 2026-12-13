@@ -88,6 +88,25 @@ describe('buildOptimisticOrderAfterStaffAppend', () => {
     assert.equal(order.total_amount, 7);
     assert.equal(order.updated_at, '2026-01-01T00:00:02.000Z');
   });
+
+  it('prefers server orderUpdatedAt over client nowIso for optimistic concurrency', () => {
+    const order = buildOptimisticOrderAfterStaffAppend({
+      orders: [],
+      append: {
+        orderId: 'o-new',
+        orderUpdatedAt: '2026-01-01T00:00:01.456789+00:00',
+        batchId: 'b1',
+        sessionId: 's1',
+      },
+      cart: [cartLine],
+      menuItems,
+      restaurantId: 'r1',
+      tableId: 't1',
+      displayName: 'A-04',
+      nowIso: '2026-01-01T00:00:01.000Z',
+    });
+    assert.equal(order.updated_at, '2026-01-01T00:00:01.456789+00:00');
+  });
 });
 
 describe('optimisticAppendBatchTotal', () => {

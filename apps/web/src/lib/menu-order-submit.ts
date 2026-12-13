@@ -41,6 +41,7 @@ export type AppendOrderFailureCode =
 export type MenuOrderSubmitSuccess = {
   flow: MenuOrderSubmitFlow;
   orderId: string;
+  orderUpdatedAt?: string;
   batchId: string;
   enqueueToken: string;
   sessionId?: string;
@@ -86,6 +87,7 @@ type AppendApiResponse = {
   stop_at?: string;
   hours_label?: string;
   order_id?: string;
+  order_updated_at?: string;
   batch_id?: string;
   enqueue_token?: string;
   session_id?: string;
@@ -234,6 +236,7 @@ export async function postMenuOrderAppend(params: {
   | {
       ok: true;
       orderId: string;
+      orderUpdatedAt?: string;
       batchId: string;
       enqueueToken: string;
       sessionId?: string;
@@ -289,6 +292,7 @@ export async function postMenuOrderAppend(params: {
   return {
     ok: true,
     orderId,
+    orderUpdatedAt: typeof data.order_updated_at === 'string' ? data.order_updated_at : undefined,
     batchId,
     enqueueToken,
     sessionId: data.session_id,
@@ -387,6 +391,7 @@ export async function executeMenuOrderSubmit(params: {
     return {
       flow: params.flow,
       orderId: append.orderId,
+      orderUpdatedAt: append.orderUpdatedAt,
       batchId: append.batchId,
       enqueueToken: append.enqueueToken,
       sessionId: append.sessionId,

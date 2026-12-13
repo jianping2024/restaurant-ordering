@@ -1,17 +1,7 @@
 import JSZip from 'jszip';
+import type { TableQrStickerAsset } from '@/lib/build-table-qr-sticker-assets';
 import { tableQrDownloadFilename } from '@/lib/table-menu-qr';
 import type { RestaurantTableRow } from '@/lib/restaurant-tables';
-
-function dataUrlToUint8Array(dataUrl: string): Uint8Array {
-  const base64 = dataUrl.split(',')[1];
-  if (!base64) throw new Error('invalid_data_url');
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -24,17 +14,17 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
 
 export async function downloadTableQrsZip<T extends RestaurantTableRow>(
   rows: T[],
-  stickerDataUrls: Record<string, string>,
+  stickers: Record<string, TableQrStickerAsset>,
   zipFilename: string,
   resolveDisplayName?: (row: T) => string,
 ): Promise<number> {
   const zip = new JSZip();
   let count = 0;
   for (const row of rows) {
-    const dataUrl = stickerDataUrls[row.id];
-    if (!dataUrl) continue;
+    const asset = stickers[row.id];
+    if (!asset?.svg) continue;
     const displayName = resolveDisplayName?.(row) ?? row.display_name;
-    zip.file(tableQrDownloadFilename(displayName), dataUrlToUint8Array(dataUrl));
+    zip.file(tableQrDownloadFilename(displayName), asset.svg);
     count += 1;
   }
   if (count === 0) return 0;

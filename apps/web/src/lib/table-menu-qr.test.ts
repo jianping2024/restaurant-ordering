@@ -9,6 +9,10 @@ import {
   tableQrDownloadFilename,
 } from './table-menu-qr.ts';
 import {
+  composeTableQrSvg,
+  tableQrSvgToDataUrl,
+} from './compose-table-qr-svg.ts';
+import {
   buildTableMenuRedirectPath,
   parseTableShortCodeParam,
 } from './table-short-code.ts';
@@ -34,9 +38,9 @@ describe('table-menu-qr', () => {
     );
   });
 
-  it('tableQrDownloadFilename sanitizes display name', () => {
-    assert.equal(tableQrDownloadFilename('A-01'), 'table-A-01-qr.png');
-    assert.equal(tableQrDownloadFilename('  '), 'table-table-qr.png');
+  it('tableQrDownloadFilename sanitizes display name and uses .svg', () => {
+    assert.equal(tableQrDownloadFilename('A-01'), 'table-A-01-qr.svg');
+    assert.equal(tableQrDownloadFilename('  '), 'table-table-qr.svg');
   });
 
   it('generateTableQrDataUrl caches by origin, short code, and table id', async () => {
@@ -73,5 +77,27 @@ describe('table-short-code', () => {
       buildTableMenuRedirectPath('yummy-mwm9wkq7', 'f5bc3549-7435-47c0-b518-ab14aded0587'),
       '/yummy-mwm9wkq7/menu?table_id=f5bc3549-7435-47c0-b518-ab14aded0587',
     );
+  });
+});
+
+describe('composeTableQrSvg', () => {
+  it('outputs 50x55mm transparent-background pure-black vector SVG for laser engraving', async () => {
+    const svg = await composeTableQrSvg({
+      displayName: '03',
+      restaurantName: 'Yummy & Co',
+      qrUrl: 'HTTPS://YUMMY.OULIN.EU/T/K7X9M2P4',
+    });
+    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="50mm" height="55mm" viewBox="0 0 400 440">/);
+    assert.match(svg, /<\/svg>$/);
+    // Transparent background: no full-plate background rect
+    assert.doesNotMatch(svg, /width="400" height="440"/);
+    // Pure black solid fills, no strokes
+    assert.doesNotMatch(svg, /\bstroke=/);
+    assert.match(svg, /<path d="M[^"]+" fill="#000000" shape-rendering="crispEdges"\/>/);
+    // Escaped text content
+    assert.match(svg, />03<\/text>/);
+    assert.match(svg, />Yummy &amp; Co<\/text>/);
+    // Data URL helper produces valid SVG data URI
+    assert.match(tableQrSvgToDataUrl(svg), /^data:image\/svg\+xml;charset=utf-8,/);
   });
 });

@@ -151,7 +151,7 @@ export function TablesTabPanel({
     }
     let cancelled = false;
     void buildStickers([previewTable]).then((stickers) => {
-      if (!cancelled) setPreviewQrSrc(stickers[previewTable.id] ?? '');
+      if (!cancelled) setPreviewQrSrc(stickers[previewTable.id]?.dataUrl ?? '');
     });
     return () => {
       cancelled = true;
@@ -175,7 +175,7 @@ export function TablesTabPanel({
       printTableQrs({
         restaurantName: restaurant.name,
         rows,
-        stickerDataUrls: stickers,
+        stickers,
         labels: printLabels,
       });
     },

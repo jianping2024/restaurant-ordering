@@ -1,3 +1,4 @@
+import type { TableQrStickerAsset } from '@/lib/build-table-qr-sticker-assets';
 import type { RestaurantTableRow } from '@/lib/restaurant-tables';
 
 export type PrintTableQrsLabels = {
@@ -18,11 +19,11 @@ function escapeHtml(value: string): string {
 export function printTableQrs(options: {
   restaurantName: string;
   rows: RestaurantTableRow[];
-  stickerDataUrls: Record<string, string>;
+  stickers: Record<string, TableQrStickerAsset>;
   labels: PrintTableQrsLabels;
 }): boolean {
-  const { restaurantName, rows, stickerDataUrls, labels } = options;
-  const printable = rows.filter((row) => stickerDataUrls[row.id]);
+  const { restaurantName, rows, stickers, labels } = options;
+  const printable = rows.filter((row) => stickers[row.id]?.dataUrl);
   if (printable.length === 0) return false;
 
   const win = window.open('', '_blank');
@@ -48,7 +49,7 @@ export function printTableQrs(options: {
         <div class="grid">
           ${printable
             .map((row) => {
-              const stickerSrc = stickerDataUrls[row.id];
+              const stickerSrc = stickers[row.id].dataUrl;
               return `
             <div class="item">
               <img src="${stickerSrc}" alt="${escapeHtml(`${labels.table} ${row.display_name}`)}" />

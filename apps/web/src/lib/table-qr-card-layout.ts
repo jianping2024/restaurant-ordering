@@ -51,11 +51,11 @@ export const TABLE_QR_CARD_LAYOUT = {
   dividerColor: '#c4a35a',
 } as const;
 
-/** Sticker face only — one content shape for preview / print / ZIP. */
+/** Sticker face only — one content shape for preview / print / ZIP (sole SVG source). */
 export type TableQrCardContent = {
   displayName: string;
   restaurantName: string;
-  qrDataUrl: string;
+  qrUrl: string;
 };
 
 export function fitSingleLineFontSize(

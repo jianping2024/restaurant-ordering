@@ -2,10 +2,12 @@ import { getPublicWebOrigin } from '@/lib/site-origin';
 import type { RestaurantTableQrRow } from '@/lib/restaurant-tables';
 import { TABLE_QR_SHORT_PATH_PREFIX } from '@/lib/table-short-code';
 
+export const TABLE_QR_ERROR_CORRECTION_LEVEL = 'M' as const;
+
 const TABLE_QR_OPTIONS = {
   width: 200,
   margin: 2,
-  errorCorrectionLevel: 'M',
+  errorCorrectionLevel: TABLE_QR_ERROR_CORRECTION_LEVEL,
   color: { dark: '#0f0e0c', light: '#f5f0e8' },
 } as const;
 
@@ -38,7 +40,7 @@ export function buildStaffLoginQrUrl(slug: string, origin?: string): string {
 
 export function tableQrDownloadFilename(displayName: string): string {
   const safe = displayName.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'table';
-  return `table-${safe}-qr.png`;
+  return `table-${safe}-qr.svg`;
 }
 
 function tableQrCacheKey(target: TableQrTarget, origin: string): string {

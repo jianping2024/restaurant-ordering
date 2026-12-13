@@ -34,12 +34,14 @@ export function TableQrPreviewModal({
   return (
     <Modal open={open} onClose={onClose} title={t.title} size="sm">
       <div className="text-center space-y-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={target.stickerSrc}
-          alt={`${t.table} ${target.table.display_name}`}
-          className="mx-auto w-full max-w-[400px] rounded-lg"
-        />
+        <div className="mx-auto w-full max-w-[400px] rounded-lg bg-[#fbf5eb] p-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={target.stickerSrc}
+            alt={`${t.table} ${target.table.display_name}`}
+            className="mx-auto w-full rounded"
+          />
+        </div>
         <PreferBrowserHttpLink
           href={buildTableMenuQrUrl(target.table.short_code, webOrigin)}
           className="inline-block text-[13px] text-brand-gold hover:underline"

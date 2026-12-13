@@ -27,6 +27,10 @@ import type { PermissionKey } from '@/lib/permissions/registry';
 import { isRestaurantSuspended } from '@mesa/shared';
 import { resolveOperationLogRetentionDays } from '@/lib/operation-logs/retention-days';
 import {
+  normalizeRestaurantBusinessHours,
+  type RestaurantBusinessHours,
+} from '@/lib/restaurant-business-hours';
+import {
   emptyGuestOrderStopConfig,
   normalizeGuestOrderStopConfig,
   type GuestOrderStopConfig,
@@ -124,6 +128,8 @@ export type FeatureSettingsPageData = {
   kitchenReadyAfterMinutes: number;
   takeawayVatRate: number;
   guestOrderStop: GuestOrderStopConfig;
+  /** Read-only here: the order-stop hint shows what the gate enforces against these hours. */
+  businessHours: RestaurantBusinessHours;
   sushiRoundOrderingEnabled: boolean;
   sushiPerPersonPerRoundCap: number;
   sushiRoundConfirmTimeoutSeconds: number;
@@ -170,7 +176,7 @@ export async function loadFeatureSettingsPageData(
   const { data, error } = await supabase
     .from('restaurants')
     .select(
-      'print_agent_config, order_cooldown_seconds, operation_log_retention_days, takeaway_vat_rate, guest_order_stop, sushi_round_ordering_enabled, sushi_per_person_per_round_cap, sushi_round_confirm_timeout_seconds, sushi_round_cooldown_seconds, sushi_menu_vegetarian_filter_enabled, sushi_menu_allergen_filter_enabled',
+      'print_agent_config, order_cooldown_seconds, operation_log_retention_days, takeaway_vat_rate, guest_order_stop, business_hours, sushi_round_ordering_enabled, sushi_per_person_per_round_cap, sushi_round_confirm_timeout_seconds, sushi_round_cooldown_seconds, sushi_menu_vegetarian_filter_enabled, sushi_menu_allergen_filter_enabled',
     )
     .eq('id', restaurantId)
     .single();
@@ -197,6 +203,9 @@ export async function loadFeatureSettingsPageData(
     kitchenReadyAfterMinutes: kitchenReadyAfterMinutesFromConfig(data?.print_agent_config),
     takeawayVatRate: resolveTakeawayVatRate(isMigrationRequired ? undefined : data?.takeaway_vat_rate),
     guestOrderStop,
+    businessHours: normalizeRestaurantBusinessHours(
+      isMigrationRequired ? undefined : data?.business_hours,
+    ),
     sushiRoundOrderingEnabled: sushiApi.sushiRoundOrderingEnabled,
     sushiPerPersonPerRoundCap: sushiApi.sushiPerPersonPerRoundCap,
     sushiRoundConfirmTimeoutSeconds: sushiApi.sushiRoundConfirmTimeoutSeconds,

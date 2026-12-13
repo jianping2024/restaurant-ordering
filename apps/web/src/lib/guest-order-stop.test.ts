@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  describeGuestOrderStopCoverage,
   formatGuestOrderStopNotice,
   normalizeGuestOrderStopConfig,
   resolveGuestOrderStop,
@@ -153,5 +154,44 @@ describe('resolveGuestOrderStop restaurant time zone', () => {
       resolveGuestOrderStop({ enabled: true, config, businessHours: hours, timeZone: 'Atlantic/Azores', now: new Date('2026-07-06T22:45:00Z') }).blocked,
       true,
     );
+  });
+});
+
+describe('describeGuestOrderStopCoverage', () => {
+  it('flags empty business hours (gate never blocks)', () => {
+    const c = describeGuestOrderStopCoverage({
+      config: { times: ['13:56'], after_close_minutes: 60 },
+      businessHours: {},
+    });
+    assert.equal(c.hasBusinessHours, false);
+    assert.deepEqual(c.windows, []);
+    assert.deepEqual(c.unusedTimes, ['13:56']);
+  });
+
+  it('maps times to windows like the gate and lists out-of-window times', () => {
+    const c = describeGuestOrderStopCoverage({
+      config: { times: ['13:56', '17:00'], after_close_minutes: 60 },
+      businessHours: hours,
+    });
+    assert.equal(c.hasBusinessHours, true);
+    assert.deepEqual(c.windows, [
+      { open: '12:00', close: '15:00', stopAt: '13:56' },
+      { open: '19:00', close: '23:00', stopAt: '23:00' },
+    ]);
+    assert.deepEqual(c.unusedTimes, ['17:00']);
+  });
+
+  it('dedupes the same window across weekdays and handles overnight', () => {
+    const c = describeGuestOrderStopCoverage({
+      config: { times: ['01:00'] },
+      businessHours: {
+        week: {
+          '5': [{ open: '20:00', close: '02:00' }],
+          '6': [{ open: '20:00', close: '02:00' }],
+        },
+      },
+    });
+    assert.deepEqual(c.windows, [{ open: '20:00', close: '02:00', stopAt: '01:00' }]);
+    assert.deepEqual(c.unusedTimes, []);
   });
 });

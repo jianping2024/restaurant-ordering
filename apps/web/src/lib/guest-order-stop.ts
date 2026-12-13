@@ -181,29 +181,17 @@ function positionFromOpen(
   return pos;
 }
 
-function windowContainsBusiness(minutes: number, open: string, close: string): boolean {
-  return coverageContains(minutes, open, close, 0);
+/** A configured stop time counts for a window only inside [open, close) — never in grace. */
+function stopTimeInWindow(time: string, window: RestaurantHoursWindow): boolean {
+  return coverageContains(minutesOfDay(time), window.open, window.close, 0);
 }
 
+/** Sole per-window stop rule: earliest configured time inside the window, else close. */
 function stopForWindow(
   window: RestaurantHoursWindow,
   stopTimes: string[],
 ): string {
-  const openM = minutesOfDay(window.open);
-  const closeM = minutesOfDay(window.close);
-  const inWindow: string[] = [];
-  for (const t of stopTimes) {
-    const m = minutesOfDay(t);
-    // Must fall inside the business window (not grace).
-    if (windowContainsBusiness(m, window.open, window.close)) {
-      // Exclude exact close as a configured stop duplicate of default.
-      if (openM < closeM) {
-        if (m >= openM && m < closeM) inWindow.push(t);
-      } else if (m >= openM || m < closeM) {
-        inWindow.push(t);
-      }
-    }
-  }
+  const inWindow = stopTimes.filter((t) => stopTimeInWindow(t, window));
   if (!inWindow.length) return window.close;
   inWindow.sort((a, b) => {
     const pa = positionFromOpen(minutesOfDay(a), window.open, window.close, 0) ?? 0;
@@ -281,6 +269,45 @@ export function resolveGuestOrderStop(params: {
 
   if (!blockedStop) return { blocked: false };
   return { blocked: true, stopAt: blockedStop, hoursLabel };
+}
+
+export type GuestOrderStopCoverage = {
+  /** False → no business window on any day: the gate never blocks. */
+  hasBusinessHours: boolean;
+  /** Distinct weekly windows (by open–close) with the stop time the gate will use. */
+  windows: Array<{ open: string; close: string; stopAt: string }>;
+  /** Configured times that fall inside no business window on any day (ignored by the gate). */
+  unusedTimes: string[];
+};
+
+/**
+ * Settings-side view of what `resolveGuestOrderStop` will enforce — same
+ * `stopForWindow` / `stopTimeInWindow` rules, so the hint can never drift from the gate.
+ */
+export function describeGuestOrderStopCoverage(params: {
+  config: GuestOrderStopConfig | unknown;
+  businessHours: RestaurantBusinessHours | unknown;
+}): GuestOrderStopCoverage {
+  const config = normalizeGuestOrderStopConfig(params.config);
+  const hours = normalizeRestaurantBusinessHours(params.businessHours);
+
+  const byKey = new Map<string, RestaurantHoursWindow>();
+  for (const windows of Object.values(hours.week)) {
+    for (const w of windows ?? []) byKey.set(`${w.open}-${w.close}`, w);
+  }
+  const distinct = Array.from(byKey.values()).sort(
+    (a, b) => minutesOfDay(a.open) - minutesOfDay(b.open),
+  );
+
+  return {
+    hasBusinessHours: distinct.length > 0,
+    windows: distinct.map((w) => ({
+      open: w.open,
+      close: w.close,
+      stopAt: stopForWindow(w, config.times),
+    })),
+    unusedTimes: config.times.filter((t) => !distinct.some((w) => stopTimeInWindow(t, w))),
+  };
 }
 
 /** Guest-facing notice body (one sentence). */

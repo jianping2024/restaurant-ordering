@@ -37,6 +37,7 @@ import {
   ORDER_COOLDOWN_SECONDS_MAX,
   ORDER_COOLDOWN_SECONDS_MIN,
 } from '@/lib/order-submit-cooldown-client';
+import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
 import { FEATURES_INTEGER_INPUT } from '@/components/dashboard/feature-settings-control-chrome';
 import { GuestOrderStopSettingsFields } from '@/components/dashboard/GuestOrderStopSettingsFields';
 import {
@@ -58,6 +59,7 @@ type Props = {
   initialKitchenReadyAfterMinutes: number;
   initialTakeawayVatRate: number;
   initialGuestOrderStop?: GuestOrderStopConfig;
+  businessHours: RestaurantBusinessHours;
   initialSushiRoundOrderingEnabled: boolean;
   initialSushiPerPersonPerRoundCap: number;
   initialSushiRoundConfirmTimeoutSeconds: number;
@@ -76,6 +78,7 @@ export function FeatureFlagsManager({
   initialKitchenReadyAfterMinutes,
   initialTakeawayVatRate,
   initialGuestOrderStop,
+  businessHours,
   initialSushiRoundOrderingEnabled,
   initialSushiPerPersonPerRoundCap,
   initialSushiRoundConfirmTimeoutSeconds,
@@ -339,6 +342,8 @@ export function FeatureFlagsManager({
                   copy={t}
                   value={guestOrderStop}
                   onChange={setGuestOrderStop}
+                  businessHours={businessHours}
+                  businessHoursHref={dashboardStoreHref(storeSlug, '/settings')}
                 />
               ) : null}
             </div>

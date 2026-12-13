@@ -1060,6 +1060,10 @@ export const MESSAGES = {
       guestOrderStopTimesDesc:
         '可设多个，如午市、晚市各一个。钟点落在哪段就对该段生效；某段没有对应钟点则按该段关门时间。',
       guestOrderStopTimesEmpty: '当前未设钟点，将按各段关门时间停止。',
+      guestOrderStopNoHours: '未设营业时间，停止接单不会生效。',
+      guestOrderStopNoHoursLink: '去设置营业时间',
+      guestOrderStopEffective: '实际停止时间（按营业时间）',
+      guestOrderStopUnusedTimes: '{times} 不在任何营业时段内，不生效。',
       guestOrderStopAddTime: '添加钟点',
       guestOrderStopRemoveTime: '移除',
       guestOrderStopAfterClose: '关门后继续拦截',
@@ -2826,6 +2830,10 @@ export const MESSAGES = {
       guestOrderStopTimesDesc:
         'Add one or more (e.g. lunch and dinner). Each time applies to the window that contains it; a window with no matching time stops at close.',
       guestOrderStopTimesEmpty: 'No times set yet — each window will stop at its close time.',
+      guestOrderStopNoHours: 'No business hours set — stop taking orders will not take effect.',
+      guestOrderStopNoHoursLink: 'Set business hours',
+      guestOrderStopEffective: 'Effective stop times (by business hours)',
+      guestOrderStopUnusedTimes: '{times} falls in no business window and has no effect.',
       guestOrderStopAddTime: 'Add time',
       guestOrderStopRemoveTime: 'Remove',
       guestOrderStopAfterClose: 'Keep enforcing after close',
@@ -4337,6 +4345,10 @@ export const MESSAGES = {
       guestOrderStopTimesDesc:
         'Pode definir varias (ex.: almoco e jantar). Cada hora aplica-se a janela que a contem; sem hora correspondente, a janela para no fecho.',
       guestOrderStopTimesEmpty: 'Ainda sem horas — cada janela para no proprio fecho.',
+      guestOrderStopNoHours: 'Sem horario de funcionamento — a paragem de pedidos nao tem efeito.',
+      guestOrderStopNoHoursLink: 'Definir horario',
+      guestOrderStopEffective: 'Horas de corte efetivas (pelo horario)',
+      guestOrderStopUnusedTimes: '{times} fora de qualquer janela de horario, sem efeito.',
       guestOrderStopAddTime: 'Adicionar hora',
       guestOrderStopRemoveTime: 'Remover',
       guestOrderStopAfterClose: 'Manter a regra apos o fecho',

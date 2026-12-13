@@ -24,6 +24,7 @@ export default async function SettingsFeaturesPage({ params }: { params: { slug:
       initialKitchenReadyAfterMinutes={data.kitchenReadyAfterMinutes}
       initialTakeawayVatRate={data.takeawayVatRate}
       initialGuestOrderStop={data.guestOrderStop}
+      businessHours={data.businessHours}
       initialSushiRoundOrderingEnabled={data.sushiRoundOrderingEnabled}
       initialSushiPerPersonPerRoundCap={data.sushiPerPersonPerRoundCap}
       initialSushiRoundConfirmTimeoutSeconds={data.sushiRoundConfirmTimeoutSeconds}

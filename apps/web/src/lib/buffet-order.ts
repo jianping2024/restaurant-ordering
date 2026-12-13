@@ -160,6 +160,23 @@ function tableBuffetSelectionKey(selection: TableBuffetSelection | null): string
   return `${selection.buffetId}:${selection.adults}:${selection.children}`;
 }
 
+/**
+ * Whether `useWaiterTableBuffetForm` should overwrite local `draft` with `alignedDraft`.
+ * Context switches (different table or session) always align immediately; on the same
+ * table/session, passive server/Realtime updates defer while the user has an active local edit.
+ */
+export function shouldAlignBuffetDraft(params: {
+  lastContextKey: string | null;
+  contextKey: string;
+  lastAlignedKey: string | null;
+  alignKey: string;
+  preserveDraft: boolean;
+}): boolean {
+  if (params.lastContextKey !== params.contextKey) return true;
+  if (params.preserveDraft) return false;
+  return params.lastAlignedKey !== params.alignKey;
+}
+
 export function buffetFormAlignKey(
   tableId: string,
   sessionId: string | null,

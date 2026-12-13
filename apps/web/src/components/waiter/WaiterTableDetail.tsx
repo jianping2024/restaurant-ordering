@@ -286,6 +286,7 @@ function WaiterTableDetailInner({
   } = useWaiterDetailSessionBusy();
   const [demoCloseConfirmTableId, setDemoCloseConfirmTableId] = useState<string | null>(null);
   const [headcountConfirmMode, setHeadcountConfirmMode] = useState<'clear' | 'reduce' | null>(null);
+  const [buffetLocalEditActive, setBuffetLocalEditActive] = useState(false);
   const [decrementingKey, setDecrementingKey] = useState<string | null>(null);
   const [pendingChargedDecrement, setPendingChargedDecrement] = useState<{
     orderId: string;
@@ -378,6 +379,7 @@ function WaiterTableDetailInner({
     alignState: buffetFormAlign,
     activeBuffets: buffetOptions,
     buffetPricesByBuffetId: buffetPricesForForm,
+    preserveDraft: buffetLocalEditActive || headcountConfirmMode != null,
   });
   const buffetEditorReady = isBuffetPackagesEditorReady(
     buffetDraft,
@@ -397,6 +399,7 @@ function WaiterTableDetailInner({
     setOrderingOpen(false);
     setCartDraft([]);
     setHeadcountConfirmMode(null);
+    setBuffetLocalEditActive(false);
   }, [tableId, endDetailSessionBusy]);
 
   useEffect(() => {
@@ -1025,6 +1028,7 @@ function WaiterTableDetailInner({
       && !detailActions.buffetHeadcountLocked,
     onZeroHeadcountHeld: () => setHeadcountConfirmMode('clear'),
     onHeadcountDecrementHeld: () => setHeadcountConfirmMode('reduce'),
+    onLocalEditActiveChange: setBuffetLocalEditActive,
     onSuccess: applyModel,
     onStaleConflict: () => {
       void refresh();

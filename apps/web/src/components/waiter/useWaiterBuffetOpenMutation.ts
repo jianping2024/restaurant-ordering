@@ -67,6 +67,8 @@ type Params = {
   onHeadcountDecrementHeld?: () => void;
   onSuccess?: (model: WaiterTablePageModel) => void;
   onStaleConflict?: () => void | Promise<void>;
+  /** Fires whenever a debounced tap or in-flight save starts or settles. */
+  onLocalEditActiveChange?: (active: boolean) => void;
 };
 
 /**
@@ -88,6 +90,7 @@ export function useWaiterBuffetOpenMutation({
   onHeadcountDecrementHeld,
   onSuccess,
   onStaleConflict,
+  onLocalEditActiveChange,
 }: Params) {
   const t = WAITER_TEXT[lang];
   const [submitting, setSubmitting] = useState(false);
@@ -103,6 +106,7 @@ export function useWaiterBuffetOpenMutation({
   const onHeadcountDecrementHeldRef = useRef(onHeadcountDecrementHeld);
   const onSuccessRef = useRef(onSuccess);
   const onStaleConflictRef = useRef(onStaleConflict);
+  const onLocalEditActiveChangeRef = useRef(onLocalEditActiveChange);
   const inFlightRef = useRef(false);
   const retriggerRef = useRef(false);
 
@@ -117,6 +121,14 @@ export function useWaiterBuffetOpenMutation({
   onHeadcountDecrementHeldRef.current = onHeadcountDecrementHeld;
   onSuccessRef.current = onSuccess;
   onStaleConflictRef.current = onStaleConflict;
+  onLocalEditActiveChangeRef.current = onLocalEditActiveChange;
+
+  const autosaveTimerRef = useRef<number | null>(null);
+  const syncLocalEditActive = useCallback(() => {
+    onLocalEditActiveChangeRef.current?.(
+      autosaveTimerRef.current != null || inFlightRef.current,
+    );
+  }, []);
 
   const persist = useCallback(
     async (feedback: WaiterBuffetPersistFeedback): Promise<WaiterBuffetOpenMutationResult> => {
@@ -127,6 +139,7 @@ export function useWaiterBuffetOpenMutation({
 
       inFlightRef.current = true;
       setSubmitting(true);
+      syncLocalEditActive();
       let outcome: WaiterBuffetOpenMutationResult = { kind: 'blocked' };
 
       try {
@@ -189,11 +202,12 @@ export function useWaiterBuffetOpenMutation({
       } finally {
         inFlightRef.current = false;
         setSubmitting(false);
+        syncLocalEditActive();
       }
 
       return outcome;
     },
-    [restaurantSlug, t, tableId],
+    [restaurantSlug, syncLocalEditActive, t, tableId],
   );
 
   const submit = useCallback(
@@ -201,12 +215,12 @@ export function useWaiterBuffetOpenMutation({
     [persist],
   );
 
-  const autosaveTimerRef = useRef<number | null>(null);
   const cancelAutosave = useCallback(() => {
     if (autosaveTimerRef.current == null) return;
     window.clearTimeout(autosaveTimerRef.current);
     autosaveTimerRef.current = null;
-  }, []);
+    syncLocalEditActive();
+  }, [syncLocalEditActive]);
 
   /**
    * Sole autosave trigger — call only from a user −/+ tap. Loads, refreshes and
@@ -214,10 +228,15 @@ export function useWaiterBuffetOpenMutation({
    */
   const scheduleAutosave = useCallback(() => {
     if (!autosaveRef.current) return;
-    cancelAutosave();
+    if (autosaveTimerRef.current != null) {
+      window.clearTimeout(autosaveTimerRef.current);
+    }
     autosaveTimerRef.current = window.setTimeout(() => {
       autosaveTimerRef.current = null;
-      if (!autosaveRef.current) return;
+      if (!autosaveRef.current) {
+        syncLocalEditActive();
+        return;
+      }
       // Headcount rule first: with a minimum > 0 the「人数改为 0？」hold never shows.
       const draftNow = draftRef.current;
       const violation =
@@ -229,6 +248,7 @@ export function useWaiterBuffetOpenMutation({
             })
           : null;
       if (violation) {
+        syncLocalEditActive();
         toastBuffetGuestCountViolation(t, violation);
         onGuestCountRejectedRef.current?.();
         return;
@@ -236,18 +256,21 @@ export function useWaiterBuffetOpenMutation({
       if (
         buffetDraftClearsHeadcount(ordersRef.current, draftRef.current)
       ) {
+        syncLocalEditActive();
         onZeroHeadcountHeldRef.current?.();
         return;
       }
       if (
         buffetDraftReducesHeadcount(ordersRef.current, draftRef.current)
       ) {
+        syncLocalEditActive();
         onHeadcountDecrementHeldRef.current?.();
         return;
       }
       void persist('silent');
     }, BUFFET_GUEST_AUTOSAVE_DEBOUNCE_MS);
-  }, [cancelAutosave, persist, t]);
+    syncLocalEditActive();
+  }, [persist, syncLocalEditActive, t]);
 
   // A pending tap belongs to this table only; drop it on table switch / unmount / autosave off.
   useEffect(() => cancelAutosave, [cancelAutosave, tableId]);

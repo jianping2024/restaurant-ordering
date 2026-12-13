@@ -6,6 +6,7 @@ import {
   buffetGuestRuleFor,
   ensureTableBuffetDraftMinGuests,
   selectTableBuffetDraft,
+  shouldAlignBuffetDraft,
   type BuffetFormAlignState,
   type ResolvedBuffetPriceRow,
   type TableBuffetSelection,
@@ -22,6 +23,11 @@ type Params = {
    * fill for the table's current package). Not resolved per package in this hook.
    */
   buffetPricesByBuffetId: Record<string, ResolvedBuffetPriceRow | null>;
+  /**
+   * When true (debounced tap / in-flight save / confirmation open), defer passive
+   * server/Realtime alignment on the same table+session so rapid +/- taps never jump back.
+   */
+  preserveDraft?: boolean;
 };
 
 /**
@@ -68,6 +74,7 @@ export function useWaiterTableBuffetForm({
   alignState,
   activeBuffets,
   buffetPricesByBuffetId,
+  preserveDraft = false,
 }: Params) {
   const activeBuffetIds = useMemo(() => activeBuffets.map((b) => b.id), [activeBuffets]);
   const activeBuffetsRef = useRef(activeBuffets);
@@ -82,7 +89,9 @@ export function useWaiterTableBuffetForm({
     resolvedPricesForActiveBuffets(buffetPricesByBuffetId, activeBuffets.map((b) => b.id)),
   );
   const lastAlignedKeyRef = useRef<string | null>(null);
+  const lastContextKeyRef = useRef<string | null>(null);
 
+  const contextKey = `${tableId}|${sessionId ?? ''}`;
   const alignKey = useMemo(
     () => buffetFormAlignKey(tableId, sessionId, alignState),
     [alignState, sessionId, tableId],
@@ -96,10 +105,21 @@ export function useWaiterTableBuffetForm({
   alignedDraftRef.current = alignedDraft;
 
   useEffect(() => {
-    if (lastAlignedKeyRef.current === alignKey) return;
+    if (
+      !shouldAlignBuffetDraft({
+        lastContextKey: lastContextKeyRef.current,
+        contextKey,
+        lastAlignedKey: lastAlignedKeyRef.current,
+        alignKey,
+        preserveDraft,
+      })
+    ) {
+      return;
+    }
+    lastContextKeyRef.current = contextKey;
     lastAlignedKeyRef.current = alignKey;
     if (alignedDraft !== undefined) setDraft(alignedDraft);
-  }, [alignKey, alignedDraft]);
+  }, [alignKey, alignedDraft, contextKey, preserveDraft]);
 
   /** Drop an unsaved edit and show the table's authoritative headcount again. */
   const resetDraftToAligned = useCallback(() => {

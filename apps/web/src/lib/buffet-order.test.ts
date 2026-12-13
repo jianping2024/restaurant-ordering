@@ -25,6 +25,7 @@ import {
   listActiveBuffetLineSummaries,
   resolveBuffetFormAlignState,
   resolveBuffetOpenPricePreview,
+  shouldAlignBuffetDraft,
   aggregateBuffetHeadcountForOrders,
   totalGuestsFromCounts,
   BUFFET_MIN_GUEST_COUNT,
@@ -549,5 +550,56 @@ describe('buffetDraftReducesHeadcount & guestCountChangedDefinition', () => {
     const builtInc = guestCountChangedDefinition.build(increasedCtx);
     assert.equal(builtInc.abnormalType, undefined);
     assert.equal(builtInc.amountImpact, 0);
+  });
+});
+
+describe('shouldAlignBuffetDraft', () => {
+  it('defers passive server/Realtime overwrite while preserveDraft is true on same table/session', () => {
+    assert.equal(
+      shouldAlignBuffetDraft({
+        lastContextKey: 't1|s1',
+        contextKey: 't1|s1',
+        lastAlignedKey: 't1|s1|occ|b1|2|0',
+        alignKey: 't1|s1|occ|b1|3|0',
+        preserveDraft: true,
+      }),
+      false,
+    );
+  });
+
+  it('reconciles once preserveDraft clears and alignKey differs', () => {
+    assert.equal(
+      shouldAlignBuffetDraft({
+        lastContextKey: 't1|s1',
+        contextKey: 't1|s1',
+        lastAlignedKey: 't1|s1|occ|b1|2|0',
+        alignKey: 't1|s1|occ|b1|5|0',
+        preserveDraft: false,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldAlignBuffetDraft({
+        lastContextKey: 't1|s1',
+        contextKey: 't1|s1',
+        lastAlignedKey: 't1|s1|occ|b1|5|0',
+        alignKey: 't1|s1|occ|b1|5|0',
+        preserveDraft: false,
+      }),
+      false,
+    );
+  });
+
+  it('always aligns immediately on table or session switch even if preserveDraft is true', () => {
+    assert.equal(
+      shouldAlignBuffetDraft({
+        lastContextKey: 't1|s1',
+        contextKey: 't2|s2',
+        lastAlignedKey: 't1|s1|occ|b1|2|0',
+        alignKey: 't2|s2|occ|b1|4|0',
+        preserveDraft: true,
+      }),
+      true,
+    );
   });
 });

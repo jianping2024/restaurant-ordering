@@ -1,13 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { AUDIT_EVENT, scheduleRecordAudit } from '@/lib/audit';
+import { AUDIT_EVENT, recordAudit, scheduleRecordAudit } from '@/lib/audit';
 import { itemLineAmount } from '@/lib/audit/builders/item-void-audit-payload';
 import type { AuditActor } from '@/lib/audit/types';
 import { coerceCartQty } from '@/lib/cart-totals';
 import { applyVoidReasonToItems } from '@/lib/order-item-void/apply-void-reason-to-items';
 import {
   applyOrderItemDecrement,
+  chargedDishDecrementUnitAmount,
   type DecrementOrderItemCode,
 } from '@/lib/order-item-void/decrement-order-item';
+import { isMenuCatalogItem } from '@/lib/order-items';
 import { guardIndividualClaims } from '@/lib/individual-claim-guard';
 import { persistOrderItemsUpdate } from '@/lib/order-item-void/persist-order-items-update';
 import { validateVoidItemReason } from '@/lib/order-item-void/validate-void-reason';
@@ -106,6 +108,21 @@ export async function decrementOrderItemWithAudit(
     return { ok: false, code: 'claimed_by_ticket', lineKeys: claimGuard.lineKeys };
   }
 
+  let sessionOrdersBefore: Array<Pick<Order, 'id' | 'items' | 'status'>> | undefined;
+  const needsSessionOverageLookup =
+    isMenuCatalogItem(applied.before) &&
+    itemLineAmount({ ...applied.before, qty: 1 }) === 0 &&
+    Number(applied.before.over_limit_unit_price) > 0 &&
+    Boolean(input.existing.session_id);
+  if (needsSessionOverageLookup && input.existing.session_id) {
+    const { data: sessionOrders } = await input.admin
+      .from('orders')
+      .select('id, items, status')
+      .eq('restaurant_id', input.restaurantId)
+      .eq('session_id', input.existing.session_id);
+    sessionOrdersBefore = (sessionOrders ?? []) as Array<Pick<Order, 'id' | 'items' | 'status'>>;
+  }
+
   const persist = await persistOrderItemsUpdate(input.admin, {
     orderId: input.orderId,
     restaurantId: input.restaurantId,
@@ -119,7 +136,13 @@ export async function decrementOrderItemWithAudit(
 
   const qtyBefore = coerceCartQty(applied.before.qty);
   const qtyAfter = applied.outcome === 'voided' ? 0 : coerceCartQty(applied.after.qty);
-  scheduleRecordAudit(input.admin, AUDIT_EVENT.ITEM_QTY_DECREMENTED, {
+  const chargedDishUnit = chargedDishDecrementUnitAmount(applied.before, sessionOrdersBefore);
+  const isChargedDish = chargedDishUnit > 0;
+  const unitAmount = isChargedDish
+    ? chargedDishUnit
+    : itemLineAmount({ ...applied.before, qty: 1 });
+
+  const auditPayload = {
     restaurantId: input.restaurantId,
     actor: input.actor,
     context: {
@@ -133,9 +156,22 @@ export async function decrementOrderItemWithAudit(
       itemStatusBefore: applied.statusBefore,
       qtyBefore,
       qtyAfter,
-      unitAmount: itemLineAmount({ ...applied.before, qty: 1 }),
+      unitAmount,
+      isChargedDish,
     },
-  });
+    ...(isChargedDish
+      ? {
+          reason: input.voidReason?.trim() || VOID_ITEM_QTY_ADJUSTMENT_REASON,
+          reasonDetail: input.voidReasonDetail?.trim() || null,
+        }
+      : {}),
+  };
+
+  if (isChargedDish) {
+    await recordAudit(input.admin, AUDIT_EVENT.ITEM_QTY_DECREMENTED, auditPayload);
+  } else {
+    scheduleRecordAudit(input.admin, AUDIT_EVENT.ITEM_QTY_DECREMENTED, auditPayload);
+  }
 
   return { ok: true, order: persist.order, outcome: applied.outcome };
 }

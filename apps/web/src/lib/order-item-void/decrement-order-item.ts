@@ -1,6 +1,16 @@
-import { coerceCartQty } from '@/lib/cart-totals';
-import { isBuffetBaseItem, isTakeawayChargeItem } from '@/lib/order-items';
+import { auditMoney } from '@/lib/audit/money';
+import { coerceCartQty, lineTotal } from '@/lib/cart-totals';
+import {
+  isBuffetBaseItem,
+  isKitchenRemakeItem,
+  isMenuCatalogItem,
+  isTakeawayChargeItem,
+} from '@/lib/order-items';
 import { normalizeOrderItemStatus } from '@/lib/order-status';
+import {
+  allocateSessionSushiLimitedLines,
+  sushiLimitedLineKey,
+} from '@/lib/sushi-buffet-limits';
 import type { Order, OrderItem, OrderItemStatus } from '@/types';
 
 export type DecrementOrderItemCode =
@@ -33,6 +43,33 @@ export function canDecrementOrderItem(
   // Take-away charge never goes through the kitchen — voidable until voided.
   if (isTakeawayChargeItem(item)) return status !== 'voided';
   return status === 'pending' || status === 'cooking';
+}
+
+/**
+ * Sole charged-dish predicate for staff decrement (UI confirm + backend abnormal audit):
+ * returns the positive € unit amount that removing 1 unit reduces from the bill, or 0 for
+ * free dishes and non-dish lines (buffet headcount, takeaway/packaging charges).
+ */
+export function chargedDishDecrementUnitAmount(
+  item: OrderItem,
+  sessionOrders?: Array<Pick<Order, 'id' | 'items' | 'status'>>,
+): number {
+  if (!isMenuCatalogItem(item) || isKitchenRemakeItem(item)) return 0;
+  const directUnit = auditMoney(lineTotal({ price: item.price, qty: 1 }));
+  if (directUnit > 0) return directUnit;
+  const overLimitUnit = auditMoney(Number(item.over_limit_unit_price) || 0);
+  if (overLimitUnit <= 0 || !sessionOrders?.length) return 0;
+  const allocations = allocateSessionSushiLimitedLines(sessionOrders);
+  let totalChargeable = 0;
+  for (const order of sessionOrders) {
+    const items = order.items || [];
+    for (let i = 0; i < items.length; i += 1) {
+      if (items[i]?.id !== item.id) continue;
+      const alloc = allocations.get(sushiLimitedLineKey(order.id, i));
+      if (alloc) totalChargeable += alloc.chargeableQty;
+    }
+  }
+  return totalChargeable > 0 ? overLimitUnit : 0;
 }
 
 export function applyOrderItemDecrement(

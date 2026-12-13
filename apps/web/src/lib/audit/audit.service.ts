@@ -32,7 +32,12 @@ export async function recordAudit<TContext>(
     return { warnings };
   }
 
-  if (definition.createsAbnormal && (!payload.abnormalType || !payload.riskLevel)) {
+  const shouldCreateAbnormal =
+    typeof definition.createsAbnormal === 'function'
+      ? definition.createsAbnormal(input.context)
+      : definition.createsAbnormal;
+
+  if (shouldCreateAbnormal && (!payload.abnormalType || !payload.riskLevel)) {
     warnings.push('missing_abnormal_metadata');
     console.error('[audit] missing abnormal metadata', { eventKey, restaurantId: input.restaurantId });
     return { warnings };
@@ -68,7 +73,7 @@ export async function recordAudit<TContext>(
     operationLogId = logResult.id;
   }
 
-  if (!definition.createsAbnormal) {
+  if (!shouldCreateAbnormal) {
     return { operationLogId, warnings };
   }
 

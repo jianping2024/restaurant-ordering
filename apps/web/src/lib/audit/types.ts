@@ -88,7 +88,7 @@ export type AuditBuiltPayload = {
 export type AuditEventDefinition<TContext> = {
   actionType: AuditEventKey;
   entityType: AuditEntityType;
-  createsAbnormal: boolean;
+  createsAbnormal: boolean | ((context: TContext) => boolean);
   build: (context: TContext) => AuditBuiltPayload;
 };
 

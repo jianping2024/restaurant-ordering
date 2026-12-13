@@ -24,7 +24,11 @@ import { WaiterTableDetailHeader } from '@/components/waiter/WaiterTableDetailHe
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { showToast } from '@/components/ui/Toast';
-import { applyOrderItemDecrement } from '@/lib/order-item-void/decrement-order-item';
+import {
+  applyOrderItemDecrement,
+  chargedDishDecrementUnitAmount,
+} from '@/lib/order-item-void/decrement-order-item';
+import { formatOrderItemNameLabel } from '@/lib/order-list-display';
 import { computeOrderTotalsFromItems } from '@/lib/order-item-void/persist-order-items-update';
 import { useWaiterTableDetail } from '@/components/waiter/useWaiterTableDetail';
 import { useStaffAssistedMenuEntryPrefetch } from '@/components/waiter/useStaffAssistedMenuEntryPrefetch';
@@ -282,6 +286,12 @@ function WaiterTableDetailInner({
   const [demoCloseConfirmTableId, setDemoCloseConfirmTableId] = useState<string | null>(null);
   const [clearHeadcountConfirmOpen, setClearHeadcountConfirmOpen] = useState(false);
   const [decrementingKey, setDecrementingKey] = useState<string | null>(null);
+  const [pendingChargedDecrement, setPendingChargedDecrement] = useState<{
+    orderId: string;
+    itemIdx: number;
+    itemName: string;
+    unitAmount: number;
+  } | null>(null);
   const [servingKey, setServingKey] = useState<string | null>(null);
   const [orderingOpen, setOrderingOpen] = useState(false);
   const [cartDraft, setCartDraft] = useState<CartItem[]>([]);
@@ -1107,7 +1117,19 @@ function WaiterTableDetailInner({
     if (detailSessionBusy) return;
     const order = orders.find((row) => row.id === orderId);
     if (!order) return;
-    if (!order.items[itemIdx]) return;
+    const item = order.items[itemIdx];
+    if (!item) return;
+
+    const chargedUnitAmount = chargedDishDecrementUnitAmount(item, orders);
+    if (chargedUnitAmount > 0) {
+      setPendingChargedDecrement({
+        orderId,
+        itemIdx,
+        itemName: formatOrderItemNameLabel(item, lang),
+        unitAmount: chargedUnitAmount,
+      });
+      return;
+    }
 
     void executeDecrementOrderLine(orderId, itemIdx, order);
   };
@@ -1440,6 +1462,39 @@ function WaiterTableDetailInner({
               confirmDisabled={!sourceTable || !targetTable || detailSessionBusy}
             />
           </Modal>
+          <ConfirmModal
+            open={pendingChargedDecrement != null}
+            onClose={() => {
+              if (decrementingKey) return;
+              setPendingChargedDecrement(null);
+            }}
+            title={t.decrementChargedTitle}
+            message={
+              pendingChargedDecrement
+                ? t.decrementChargedMessage
+                    .replace('{item}', pendingChargedDecrement.itemName)
+                    .replace('{price}', pendingChargedDecrement.unitAmount.toFixed(2))
+                : ''
+            }
+            confirmLabel={t.decrementChargedConfirm}
+            cancelLabel={t.closeTableCancel}
+            variant="danger"
+            confirming={decrementingKey != null}
+            onConfirm={async () => {
+              if (!pendingChargedDecrement) return;
+              const target = pendingChargedDecrement;
+              const order = orders.find((row) => row.id === target.orderId);
+              if (!order || !order.items[target.itemIdx]) {
+                setPendingChargedDecrement(null);
+                return;
+              }
+              try {
+                await executeDecrementOrderLine(target.orderId, target.itemIdx, order);
+              } finally {
+                setPendingChargedDecrement(null);
+              }
+            }}
+          />
           <ConfirmModal
             open={clearHeadcountConfirmOpen}
             onClose={() => {

@@ -229,6 +229,18 @@ export function buffetDraftClearsHeadcount(
   return !next || totalGuestsFromCounts(next) <= 0;
 }
 
+/** True when the draft reduces adult or child headcount relative to the active buffet line. */
+export function buffetDraftReducesHeadcount(
+  orders: Array<Pick<Order, 'items' | 'status'>>,
+  draft: TableBuffetSelection | null,
+): boolean {
+  const current = currentTableBuffet(orders);
+  if (!current || totalGuestsFromCounts(current) <= 0) return false;
+  const next = effectiveTableBuffet(draft);
+  if (!next) return true;
+  return next.adults < current.adults || next.children < current.children;
+}
+
 /** Void every active buffet line, then append the table's one new line (if any). */
 export function applyTableBuffetLineToOrderItems(
   existingItems: OrderItem[],

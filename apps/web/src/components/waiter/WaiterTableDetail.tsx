@@ -7,6 +7,7 @@ import type { Order, CartItem } from '@/types';
 import {
   buffetGuestRuleForDraft,
   currentTableBuffet,
+  formatBuffetReceiptQtyLabel,
   resolveBuffetFormAlignState,
   type ResolvedBuffetPriceRow,
 } from '@/lib/buffet-order';
@@ -284,7 +285,7 @@ function WaiterTableDetailInner({
     end: endDetailSessionBusy,
   } = useWaiterDetailSessionBusy();
   const [demoCloseConfirmTableId, setDemoCloseConfirmTableId] = useState<string | null>(null);
-  const [clearHeadcountConfirmOpen, setClearHeadcountConfirmOpen] = useState(false);
+  const [headcountConfirmMode, setHeadcountConfirmMode] = useState<'clear' | 'reduce' | null>(null);
   const [decrementingKey, setDecrementingKey] = useState<string | null>(null);
   const [pendingChargedDecrement, setPendingChargedDecrement] = useState<{
     orderId: string;
@@ -395,7 +396,7 @@ function WaiterTableDetailInner({
     setItemCodeByMenuId({});
     setOrderingOpen(false);
     setCartDraft([]);
-    setClearHeadcountConfirmOpen(false);
+    setHeadcountConfirmMode(null);
   }, [tableId, endDetailSessionBusy]);
 
   useEffect(() => {
@@ -1022,7 +1023,8 @@ function WaiterTableDetailInner({
       && hasOpenSession
       && !detailSessionBusy
       && !detailActions.buffetHeadcountLocked,
-    onZeroHeadcountHeld: () => setClearHeadcountConfirmOpen(true),
+    onZeroHeadcountHeld: () => setHeadcountConfirmMode('clear'),
+    onHeadcountDecrementHeld: () => setHeadcountConfirmMode('reduce'),
     onSuccess: applyModel,
     onStaleConflict: () => {
       void refresh();
@@ -1496,21 +1498,47 @@ function WaiterTableDetailInner({
             }}
           />
           <ConfirmModal
-            open={clearHeadcountConfirmOpen}
+            open={headcountConfirmMode != null}
             onClose={() => {
               if (buffetSubmitting) return;
-              setClearHeadcountConfirmOpen(false);
+              setHeadcountConfirmMode(null);
               resetDraftToAligned();
             }}
-            title={t.buffetClearHeadcountTitle}
-            message={t.buffetClearHeadcountMessage}
-            confirmLabel={t.buffetClearHeadcountConfirm}
+            title={
+              headcountConfirmMode === 'clear'
+                ? t.buffetClearHeadcountTitle
+                : t.buffetReduceHeadcountTitle
+            }
+            message={
+              headcountConfirmMode === 'clear'
+                ? t.buffetClearHeadcountMessage
+                : t.buffetReduceHeadcountMessage
+                    .replace(
+                      '{from}',
+                      formatBuffetReceiptQtyLabel(
+                        currentTableBuffet(orders)?.adults ?? 0,
+                        currentTableBuffet(orders)?.children ?? 0,
+                      ) || '0',
+                    )
+                    .replace(
+                      '{to}',
+                      formatBuffetReceiptQtyLabel(
+                        buffetDraft?.adults ?? 0,
+                        buffetDraft?.children ?? 0,
+                      ) || '0',
+                    )
+            }
+            confirmLabel={
+              headcountConfirmMode === 'clear'
+                ? t.buffetClearHeadcountConfirm
+                : t.buffetReduceHeadcountConfirm
+            }
             cancelLabel={t.buffetClearHeadcountKeep}
             variant="danger"
             confirming={buffetSubmitting}
             onConfirm={async () => {
               const outcome = await submitBuffetOpen();
-              setClearHeadcountConfirmOpen(false);
+              setHeadcountConfirmMode(null);
               if (outcome.kind !== 'success') resetDraftToAligned();
             }}
           />

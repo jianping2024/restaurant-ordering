@@ -2,9 +2,14 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Order } from '@/types';
 import {
+  guestCountChangedDefinition,
+  isGuestCountReduced,
+} from '@/lib/audit/builders/staff-operations';
+import {
   applyTableBuffetLineToOrderItems,
   buildBuffetBaseLine,
   buffetDraftClearsHeadcount,
+  buffetDraftReducesHeadcount,
   buffetFormAlignKey,
   computeBuffetSubtotal,
   currentTableBuffet,
@@ -488,5 +493,61 @@ describe('ensureTableBuffetDraftMinGuests / selectTableBuffetDraft', () => {
       selectTableBuffetDraft(null, 'new', bothOn, { min_guest_count: 0 }),
       { buffetId: 'new', adults: 0, children: 0 },
     );
+  });
+});
+
+describe('buffetDraftReducesHeadcount & guestCountChangedDefinition', () => {
+  const activeOrders = [
+    {
+      status: 'pending' as const,
+      items: [buffetLine(buffetA, 3, 1, '2026-01-01T12:00:00.000Z')],
+    },
+  ];
+
+  it('detects adult or child reduction but not pure increases', () => {
+    assert.equal(buffetDraftReducesHeadcount(activeOrders, { buffetId: buffetA.id, adults: 2, children: 1 }), true);
+    assert.equal(buffetDraftReducesHeadcount(activeOrders, { buffetId: buffetA.id, adults: 3, children: 0 }), true);
+    assert.equal(buffetDraftReducesHeadcount(activeOrders, { buffetId: buffetA.id, adults: 2, children: 2 }), true);
+    assert.equal(buffetDraftReducesHeadcount(activeOrders, { buffetId: buffetA.id, adults: 3, children: 1 }), false);
+    assert.equal(buffetDraftReducesHeadcount(activeOrders, { buffetId: buffetA.id, adults: 4, children: 1 }), false);
+    assert.equal(buffetDraftReducesHeadcount(activeOrders, { buffetId: buffetA.id, adults: 3, children: 2 }), false);
+  });
+
+  it('flags abnormal ITEM_DELETED on guest count reduction and skips abnormal on increase', () => {
+    const reducedCtx = {
+      sessionId: 'sess-1',
+      tableId: 'tbl-1',
+      tableName: 'A-01',
+      previousAdultCount: 3,
+      previousChildCount: 1,
+      adultCount: 2,
+      childCount: 1,
+      amountImpact: 20,
+    };
+    assert.equal(isGuestCountReduced(reducedCtx), true);
+    assert.equal(
+      typeof guestCountChangedDefinition.createsAbnormal === 'function'
+        && guestCountChangedDefinition.createsAbnormal(reducedCtx),
+      true,
+    );
+    const builtReduced = guestCountChangedDefinition.build(reducedCtx);
+    assert.equal(builtReduced.abnormalType, 'ITEM_DELETED');
+    assert.equal(builtReduced.riskLevel, 'MEDIUM');
+    assert.equal(builtReduced.amountImpact, 20);
+    assert.equal(builtReduced.tableId, 'tbl-1');
+
+    const clearedCtx = { ...reducedCtx, adultCount: 0, childCount: 0, amountImpact: 70 };
+    assert.equal(guestCountChangedDefinition.build(clearedCtx).riskLevel, 'HIGH');
+
+    const increasedCtx = { ...reducedCtx, adultCount: 4, childCount: 1, amountImpact: 0 };
+    assert.equal(isGuestCountReduced(increasedCtx), false);
+    assert.equal(
+      typeof guestCountChangedDefinition.createsAbnormal === 'function'
+        && guestCountChangedDefinition.createsAbnormal(increasedCtx),
+      false,
+    );
+    const builtInc = guestCountChangedDefinition.build(increasedCtx);
+    assert.equal(builtInc.abnormalType, undefined);
+    assert.equal(builtInc.amountImpact, 0);
   });
 });

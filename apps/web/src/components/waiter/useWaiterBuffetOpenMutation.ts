@@ -15,6 +15,7 @@ import {
 } from '@/lib/waiter-buffet-open-failure-toast';
 import {
   buffetDraftClearsHeadcount,
+  buffetDraftReducesHeadcount,
   buffetGuestCountViolation,
   parseBuffetGuestCountViolation,
   type BuffetGuestRule,
@@ -59,6 +60,11 @@ type Params = {
    * Caller confirms (`submit`) or discards the edit.
    */
   onZeroHeadcountHeld?: () => void;
+  /**
+   * Autosave held because the edit reduces adult or child headcount (still > 0).
+   * Caller confirms (`submit`) or discards the edit.
+   */
+  onHeadcountDecrementHeld?: () => void;
   onSuccess?: (model: WaiterTablePageModel) => void;
   onStaleConflict?: () => void | Promise<void>;
 };
@@ -79,6 +85,7 @@ export function useWaiterBuffetOpenMutation({
   onGuestCountRejected,
   autosave = false,
   onZeroHeadcountHeld,
+  onHeadcountDecrementHeld,
   onSuccess,
   onStaleConflict,
 }: Params) {
@@ -93,6 +100,7 @@ export function useWaiterBuffetOpenMutation({
   const onGuestCountRejectedRef = useRef(onGuestCountRejected);
   const autosaveRef = useRef(autosave);
   const onZeroHeadcountHeldRef = useRef(onZeroHeadcountHeld);
+  const onHeadcountDecrementHeldRef = useRef(onHeadcountDecrementHeld);
   const onSuccessRef = useRef(onSuccess);
   const onStaleConflictRef = useRef(onStaleConflict);
   const inFlightRef = useRef(false);
@@ -106,6 +114,7 @@ export function useWaiterBuffetOpenMutation({
   onGuestCountRejectedRef.current = onGuestCountRejected;
   autosaveRef.current = autosave;
   onZeroHeadcountHeldRef.current = onZeroHeadcountHeld;
+  onHeadcountDecrementHeldRef.current = onHeadcountDecrementHeld;
   onSuccessRef.current = onSuccess;
   onStaleConflictRef.current = onStaleConflict;
 
@@ -228,6 +237,12 @@ export function useWaiterBuffetOpenMutation({
         buffetDraftClearsHeadcount(ordersRef.current, draftRef.current)
       ) {
         onZeroHeadcountHeldRef.current?.();
+        return;
+      }
+      if (
+        buffetDraftReducesHeadcount(ordersRef.current, draftRef.current)
+      ) {
+        onHeadcountDecrementHeldRef.current?.();
         return;
       }
       void persist('silent');

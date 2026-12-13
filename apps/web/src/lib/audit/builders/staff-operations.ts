@@ -37,23 +37,50 @@ export const sessionOpenedDefinition: AuditEventDefinition<SessionOpenedAuditCon
 
 export type GuestCountChangedAuditContext = {
   sessionId: string;
+  tableId?: string | null;
   tableName: string;
   previousAdultCount: number;
   previousChildCount: number;
   adultCount: number;
   childCount: number;
+  /** Euro reduction when adult or child headcount decreased (0 when only increased). */
+  amountImpact?: number;
 };
+
+export function isGuestCountReduced(
+  context: Pick<
+    GuestCountChangedAuditContext,
+    'previousAdultCount' | 'previousChildCount' | 'adultCount' | 'childCount'
+  >,
+): boolean {
+  return (
+    context.adultCount < context.previousAdultCount
+    || context.childCount < context.previousChildCount
+  );
+}
 
 export const guestCountChangedDefinition: AuditEventDefinition<GuestCountChangedAuditContext> = {
   actionType: AUDIT_EVENT.GUEST_COUNT_CHANGED,
   entityType: 'table_session',
-  createsAbnormal: false,
+  createsAbnormal: isGuestCountReduced,
   build(context) {
+    const reduced = isGuestCountReduced(context);
+    const amountImpact = reduced ? auditMoney(context.amountImpact ?? 0) : 0;
     return {
       entityId: context.sessionId,
       sessionId: context.sessionId,
+      tableId: context.tableId ?? null,
       tableName: context.tableName,
-      amountImpact: 0,
+      amountImpact,
+      ...(reduced
+        ? {
+            abnormalType: 'ITEM_DELETED' as const,
+            riskLevel:
+              context.adultCount + context.childCount === 0
+                ? ('HIGH' as const)
+                : ('MEDIUM' as const),
+          }
+        : {}),
       beforeData: {
         adultCount: context.previousAdultCount,
         childCount: context.previousChildCount,

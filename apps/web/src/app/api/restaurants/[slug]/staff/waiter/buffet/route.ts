@@ -10,7 +10,11 @@ import {
   isDependencyFailure,
 } from '@/lib/dependency-unavailable';
 import { dependencyUnavailableJsonResponse } from '@/lib/dependency-unavailable-response';
-import { AUDIT_EVENT, scheduleStaffRecordAudit } from '@/lib/audit';
+import { AUDIT_EVENT, recordAudit, scheduleStaffRecordAudit } from '@/lib/audit';
+import { isGuestCountReduced } from '@/lib/audit/builders/staff-operations';
+import { VOID_ITEM_QTY_ADJUSTMENT_REASON } from '@/lib/audit/reasons';
+import { loadStaffAuditActor } from '@/lib/audit/resolve-actor';
+import { formatBuffetReceiptQtyLabel } from '@/lib/buffet-order';
 import { logJsonConsoleEvent } from '@/lib/json-console-log';
 import { scheduleOpenTableReceiptPrint } from '@/lib/open-table-receipt-enqueue';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -275,19 +279,43 @@ export async function POST(
       typeof result.sessionId === 'string' &&
       result.sessionId
     ) {
-      scheduleStaffRecordAudit(admin, AUDIT_EVENT.GUEST_COUNT_CHANGED, {
-        restaurantId: ctx.restaurant_id,
-        userId: ctx.user_id,
-        role: ctx.role,
-        context: {
-          sessionId: result.sessionId,
-          tableName: result.tableName || '—',
-          previousAdultCount: result.previousAdultCount ?? 0,
-          previousChildCount: result.previousChildCount ?? 0,
-          adultCount: result.adultCount ?? 0,
-          childCount: result.childCount ?? 0,
-        },
-      });
+      const previousAdultCount = result.previousAdultCount ?? 0;
+      const previousChildCount = result.previousChildCount ?? 0;
+      const adultCount = result.adultCount ?? 0;
+      const childCount = result.childCount ?? 0;
+      const auditContext = {
+        sessionId: result.sessionId,
+        tableId,
+        tableName: result.tableName || '—',
+        previousAdultCount,
+        previousChildCount,
+        adultCount,
+        childCount,
+        amountImpact: result.amountReduced ?? 0,
+      };
+      if (isGuestCountReduced(auditContext)) {
+        const actor = await loadStaffAuditActor(admin, {
+          restaurantId: ctx.restaurant_id,
+          userId: ctx.user_id,
+          role: ctx.role,
+        });
+        const fromLabel = formatBuffetReceiptQtyLabel(previousAdultCount, previousChildCount) || '0';
+        const toLabel = formatBuffetReceiptQtyLabel(adultCount, childCount) || '0';
+        await recordAudit(admin, AUDIT_EVENT.GUEST_COUNT_CHANGED, {
+          restaurantId: ctx.restaurant_id,
+          actor,
+          context: auditContext,
+          reason: VOID_ITEM_QTY_ADJUSTMENT_REASON,
+          reasonDetail: `${fromLabel} → ${toLabel}`,
+        });
+      } else {
+        scheduleStaffRecordAudit(admin, AUDIT_EVENT.GUEST_COUNT_CHANGED, {
+          restaurantId: ctx.restaurant_id,
+          userId: ctx.user_id,
+          role: ctx.role,
+          context: auditContext,
+        });
+      }
     }
 
     return NextResponse.json({

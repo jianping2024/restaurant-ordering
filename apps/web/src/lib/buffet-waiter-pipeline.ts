@@ -123,6 +123,8 @@ export type BuffetWaiterPipelineSuccess = {
   childCount?: number;
   previousAdultCount?: number;
   previousChildCount?: number;
+  /** Positive euro reduction when headcount decreased (for abnormal_operations.amount_impact). */
+  amountReduced?: number;
 };
 
 export type BuffetWaiterPipelineFailure = {
@@ -275,6 +277,9 @@ export async function runBuffetWaiterOpenPipeline(
   const unchanged = isTableBuffetUnchanged(sessionOrders, target);
   const resolvedByBuffetId: Record<string, ResolvedBuffetPriceRow | null> = {};
 
+  let previousBuffetAmount = 0;
+  let nextBuffetAmount = 0;
+
   if (!unchanged) {
     if (!isColdOpen) {
       try {
@@ -311,6 +316,7 @@ export async function runBuffetWaiterOpenPipeline(
     }
 
     const currentLine = currentTableBuffetLine(sessionOrders);
+    previousBuffetAmount = currentLine ? Number(currentLine.price) * Number(currentLine.qty || 1) : 0;
     const currentBuffetId = currentLine?.buffet_id ?? null;
     // Occupied: package is fixed after open — any buffet id change is rejected.
     const buffetChanges = !isColdOpen && currentBuffetId !== (target?.buffetId ?? null);
@@ -352,6 +358,8 @@ export async function runBuffetWaiterOpenPipeline(
       }
       resolvedByBuffetId[target.buffetId] = resolved;
     }
+
+    nextBuffetAmount = line ? Number(line.price) * Number(line.qty || 1) : 0;
 
     const applied = await applyBuffetOpenToSession(admin, {
       restaurantId,
@@ -413,6 +421,10 @@ export async function runBuffetWaiterOpenPipeline(
             childCount: nextChildCount,
             previousAdultCount: previousHeadcount.adults,
             previousChildCount: previousHeadcount.children,
+            amountReduced: Math.max(
+              0,
+              Math.round((previousBuffetAmount - nextBuffetAmount) * 100) / 100,
+            ),
           }
         : {}),
   };

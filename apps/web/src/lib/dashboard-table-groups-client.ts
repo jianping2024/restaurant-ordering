@@ -1,6 +1,6 @@
 import { restaurantApiPath } from '@/lib/dashboard-store-routes';
 import type { RestaurantTableGroup, RestaurantTableGroupMember } from '@/lib/restaurant-table-groups';
-import type { RestaurantTableRow } from '@/lib/restaurant-tables';
+import type { RestaurantTableQrRow } from '@/lib/restaurant-tables';
 
 type ApiError = { error: string; message?: string };
 
@@ -27,7 +27,7 @@ async function request<T>(
 export type TableGroupsResponse = {
   groups: RestaurantTableGroup[];
   members: RestaurantTableGroupMember[];
-  tables?: RestaurantTableRow[];
+  tables?: RestaurantTableQrRow[];
 };
 
 export async function createTableGroupClient(slug: string, input: {

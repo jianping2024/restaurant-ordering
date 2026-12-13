@@ -21,6 +21,7 @@ export interface RestaurantTable {
   id: string;
   restaurant_id: string;
   display_name: string;
+  short_code: string;
   sort_order: number;
   seat_min: number;
   seat_max: number;
@@ -32,6 +33,8 @@ export type RestaurantTableRow = Pick<
   RestaurantTable,
   'id' | 'display_name' | 'sort_order' | 'seat_min' | 'seat_max'
 >;
+
+export type RestaurantTableQrRow = RestaurantTableRow & Pick<RestaurantTable, 'short_code'>;
 
 export function normalizeTableSeatCount(raw: unknown, fallback: number): number {
   const n = typeof raw === 'number' ? Math.floor(raw) : Number.parseInt(String(raw ?? ''), 10);
@@ -182,10 +185,10 @@ export function activeRestaurantTables(rows: RestaurantTable[]): RestaurantTable
 }
 
 /** Apply in-progress display_name drafts onto table rows. */
-export function mergeTableLabelDrafts(
-  tables: RestaurantTableRow[],
+export function mergeTableLabelDrafts<T extends RestaurantTableRow>(
+  tables: T[],
   labelDrafts: Record<string, string>,
-): RestaurantTableRow[] {
+): T[] {
   return tables.map((row) => {
     const raw = labelDrafts[row.id];
     if (raw === undefined) return row;
@@ -293,12 +296,12 @@ export function parseRestaurantTablePatchRows(
   return { updates };
 }
 
-export function prepareRestaurantTableSettingsSave(
-  tables: RestaurantTableRow[],
-  savedTables: RestaurantTableRow[],
+export function prepareRestaurantTableSettingsSave<T extends RestaurantTableRow>(
+  tables: T[],
+  savedTables: T[],
   labelDrafts: Record<string, string>,
 ):
-  | { merged: RestaurantTableRow[]; patches: RestaurantTableRow[] }
+  | { merged: T[]; patches: RestaurantTableRow[] }
   | { error: RestaurantTableSettingsValidationError } {
   const merged = mergeTableLabelDrafts(tables, labelDrafts);
   const validationError = validateRestaurantTableSettings(merged);

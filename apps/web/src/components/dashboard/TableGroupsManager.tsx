@@ -32,7 +32,7 @@ import {
   type RestaurantTableGroupMember,
 } from '@/lib/restaurant-table-groups';
 import { applyOrderedSortOrders, moveIdInOrderedList } from '@/lib/sort-order';
-import { sortRestaurantTables, type RestaurantTableRow } from '@/lib/restaurant-tables';
+import { sortRestaurantTables, type RestaurantTableQrRow } from '@/lib/restaurant-tables';
 
 type GroupForm = {
   name: string;
@@ -49,13 +49,13 @@ const defaultForm = (): GroupForm => ({
 });
 
 interface Props {
-  tables: RestaurantTableRow[];
+  tables: RestaurantTableQrRow[];
   initialGroups: RestaurantTableGroup[];
   initialMembers: RestaurantTableGroupMember[];
   onGroupsChange: (
     groups: RestaurantTableGroup[],
     members: RestaurantTableGroupMember[],
-    tables?: RestaurantTableRow[],
+    tables?: RestaurantTableQrRow[],
   ) => void;
   /** When set, parent renders the primary add action in the page toolbar. */
   onRegisterOpenCreate?: (openCreate: () => void) => void;
@@ -80,7 +80,7 @@ export function TableGroupsManager({
 
   const [groups, setGroups] = useState<RestaurantTableGroup[]>(() => sortTableGroups(initialGroups));
   const [members, setMembers] = useState<RestaurantTableGroupMember[]>(initialMembers);
-  const [localTables, setLocalTables] = useState<RestaurantTableRow[]>(tables);
+  const [localTables, setLocalTables] = useState<RestaurantTableQrRow[]>(tables);
   const [error, setError] = useState('');
   const [groupReorderBusy, setGroupReorderBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<RestaurantTableGroup | null>(null);
@@ -113,7 +113,7 @@ export function TableGroupsManager({
     () =>
       form.tableIds
         .map((id) => tableById.get(id))
-        .filter((row): row is RestaurantTableRow => !!row),
+        .filter((row): row is RestaurantTableQrRow => !!row),
     [form.tableIds, tableById],
   );
 
@@ -131,7 +131,7 @@ export function TableGroupsManager({
   const publish = (
     nextGroups: RestaurantTableGroup[],
     nextMembers: RestaurantTableGroupMember[],
-    nextTables?: RestaurantTableRow[],
+    nextTables?: RestaurantTableQrRow[],
   ) => {
     const sorted = sortTableGroups(nextGroups);
     setGroups(sorted);

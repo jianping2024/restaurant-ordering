@@ -1,26 +1,21 @@
 import { composeTableQrPng } from '@/lib/compose-table-qr-png';
 import { ensureTableQrCodes } from '@/lib/table-menu-qr';
-import type { RestaurantTableRow } from '@/lib/restaurant-tables';
+import type { RestaurantTableQrRow } from '@/lib/restaurant-tables';
 
 export type BuildTableQrStickerAssetsInput = {
-  slug: string;
   webOrigin: string;
   restaurantName: string;
-  rows: RestaurantTableRow[];
-  resolveDisplayName?: (row: RestaurantTableRow) => string;
+  rows: RestaurantTableQrRow[];
+  resolveDisplayName?: (row: RestaurantTableQrRow) => string;
 };
 
 export async function buildTableQrStickerAssets(
   input: BuildTableQrStickerAssetsInput,
 ): Promise<Record<string, string>> {
-  const { slug, webOrigin, restaurantName, rows, resolveDisplayName } = input;
+  const { webOrigin, restaurantName, rows, resolveDisplayName } = input;
   if (rows.length === 0) return {};
 
-  const qrCodes = await ensureTableQrCodes(
-    slug,
-    rows.map((row) => row.id),
-    webOrigin,
-  );
+  const qrCodes = await ensureTableQrCodes(rows, webOrigin);
 
   const entries = await Promise.all(
     rows.map(async (row) => {

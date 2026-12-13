@@ -18,7 +18,7 @@ import {
   type RestaurantTableGroup,
   type RestaurantTableGroupMember,
 } from '@/lib/restaurant-table-groups';
-import type { RestaurantTableRow } from '@/lib/restaurant-tables';
+import type { RestaurantTableQrRow } from '@/lib/restaurant-tables';
 import {
   paginateList,
   type ListPageSize,
@@ -36,7 +36,7 @@ import { useTableQrCodes } from '@/lib/use-table-qr-codes';
 interface TablesTabPanelProps {
   restaurant: { slug: string; name: string };
   webOrigin: string;
-  tables: RestaurantTableRow[];
+  tables: RestaurantTableQrRow[];
   groups: RestaurantTableGroup[];
   members: RestaurantTableGroupMember[];
   groupNameByTableId: Record<string, string>;
@@ -48,14 +48,14 @@ interface TablesTabPanelProps {
   addCount: number;
   maxAddCount: number;
   deleteSuccessNonce: number;
-  tableLabelForInput: (table: RestaurantTableRow) => string;
+  tableLabelForInput: (table: RestaurantTableQrRow) => string;
   onAddCountChange: (count: number) => void;
   onAddTables: (count: number) => void;
   onSaveTables: () => void;
-  onDeleteRequest: (tables: RestaurantTableRow[]) => void;
-  onLabelDraftFocus: (table: RestaurantTableRow) => void;
+  onDeleteRequest: (tables: RestaurantTableQrRow[]) => void;
+  onLabelDraftFocus: (table: RestaurantTableQrRow) => void;
   onLabelDraftChange: (tableId: string, value: string) => void;
-  onLabelBlur: (table: RestaurantTableRow) => void;
+  onLabelBlur: (table: RestaurantTableQrRow) => void;
   onSeatChange: (tableId: string, field: 'seat_min' | 'seat_max', value: string) => void;
 }
 
@@ -93,7 +93,7 @@ export function TablesTabPanel({
   const [groupFilter, setGroupFilter] = useState(TABLE_QR_ALL_GROUPS);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<ListPageSize>(20);
-  const [previewTable, setPreviewTable] = useState<RestaurantTableRow | null>(null);
+  const [previewTable, setPreviewTable] = useState<RestaurantTableQrRow | null>(null);
   const [previewQrSrc, setPreviewQrSrc] = useState('');
   const [batchBusy, setBatchBusy] = useState(false);
 
@@ -119,12 +119,7 @@ export function TablesTabPanel({
     [filteredTables, page, pageSize],
   );
 
-  const visibleTableIds = useMemo(
-    () => pagination.rows.map((row) => row.id),
-    [pagination.rows],
-  );
-
-  const { qrCodes } = useTableQrCodes(restaurant.slug, visibleTableIds, webOrigin);
+  const { qrCodes } = useTableQrCodes(pagination.rows, webOrigin);
 
   const { resetAfterDelete } = batch;
 
@@ -139,15 +134,14 @@ export function TablesTabPanel({
   }, [search, groupFilter, tables.length, pageSize]);
 
   const buildStickers = useCallback(
-    async (rows: RestaurantTableRow[]) =>
+    async (rows: RestaurantTableQrRow[]) =>
       buildTableQrStickerAssets({
-        slug: restaurant.slug,
         webOrigin,
         restaurantName: restaurant.name,
         rows,
         resolveDisplayName: tableLabelForInput,
       }),
-    [restaurant.name, restaurant.slug, tableLabelForInput, webOrigin],
+    [restaurant.name, tableLabelForInput, webOrigin],
   );
 
   useEffect(() => {
@@ -175,7 +169,7 @@ export function TablesTabPanel({
   );
 
   const printRows = useCallback(
-    async (rows: RestaurantTableRow[]) => {
+    async (rows: RestaurantTableQrRow[]) => {
       if (rows.length === 0) return;
       const stickers = await buildStickers(rows);
       printTableQrs({
@@ -318,7 +312,6 @@ export function TablesTabPanel({
       />
 
       <TablesQrTable
-        restaurantSlug={restaurant.slug}
         webOrigin={webOrigin}
         pageRows={pagination.rows}
         batchMode={batch.batchMode}
@@ -379,7 +372,6 @@ export function TablesTabPanel({
               }
             : null
         }
-        restaurantSlug={restaurant.slug}
         webOrigin={webOrigin}
         labels={{
           title: t.qrPreviewTitle,

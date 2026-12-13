@@ -22,11 +22,11 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-export async function downloadTableQrsZip(
-  rows: RestaurantTableRow[],
+export async function downloadTableQrsZip<T extends RestaurantTableRow>(
+  rows: T[],
   stickerDataUrls: Record<string, string>,
   zipFilename: string,
-  resolveDisplayName?: (row: RestaurantTableRow) => string,
+  resolveDisplayName?: (row: T) => string,
 ): Promise<number> {
   const zip = new JSZip();
   let count = 0;

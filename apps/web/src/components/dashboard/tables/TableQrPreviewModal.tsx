@@ -3,17 +3,16 @@
 import { PreferBrowserHttpLink } from '@/components/pwa/PreferBrowserHttpLink';
 import { Modal } from '@/components/ui/Modal';
 import { buildTableMenuQrUrl } from '@/lib/table-menu-qr';
-import type { RestaurantTableRow } from '@/lib/restaurant-tables';
+import type { RestaurantTableQrRow } from '@/lib/restaurant-tables';
 
 type PreviewTarget = {
-  table: RestaurantTableRow;
+  table: RestaurantTableQrRow;
   stickerSrc: string;
 };
 
 type Props = {
   open: boolean;
   target: PreviewTarget | null;
-  restaurantSlug: string;
   webOrigin: string;
   labels: {
     title: string;
@@ -26,7 +25,6 @@ type Props = {
 export function TableQrPreviewModal({
   open,
   target,
-  restaurantSlug,
   webOrigin,
   labels: t,
   onClose,
@@ -43,7 +41,7 @@ export function TableQrPreviewModal({
           className="mx-auto w-full max-w-[400px] rounded-lg"
         />
         <PreferBrowserHttpLink
-          href={buildTableMenuQrUrl(restaurantSlug, target.table.id, webOrigin)}
+          href={buildTableMenuQrUrl(target.table.short_code, webOrigin)}
           className="inline-block text-[13px] text-brand-gold hover:underline"
         >
           {t.openOrder}

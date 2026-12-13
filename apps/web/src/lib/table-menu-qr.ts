@@ -1,4 +1,6 @@
 import { getPublicWebOrigin } from '@/lib/site-origin';
+import type { RestaurantTableQrRow } from '@/lib/restaurant-tables';
+import { TABLE_QR_SHORT_PATH_PREFIX } from '@/lib/table-short-code';
 
 const TABLE_QR_OPTIONS = {
   width: 200,
@@ -12,15 +14,18 @@ const STAFF_LOGIN_QR_OPTIONS = {
   color: { dark: '#0f0e0c', light: '#f5f0e8' },
 } as const;
 
+export type TableQrTarget = Pick<RestaurantTableQrRow, 'id' | 'short_code'>;
+
 const tableQrCache = new Map<string, string>();
 let staffLoginQrCache: { key: string; dataUrl: string } | null = null;
 
 function resolveOrigin(origin?: string): string {
-  return (origin?.replace(/\/$/, '') || getPublicWebOrigin());
+  return origin?.replace(/\/$/, '') || getPublicWebOrigin();
 }
 
-export function buildTableMenuQrUrl(slug: string, tableId: string, origin?: string): string {
-  return `${resolveOrigin(origin)}/${slug}/menu?table_id=${encodeURIComponent(tableId)}`;
+/** Sole URL encoded into table QR codes and table preview links (`/t/{short_code}`). */
+export function buildTableMenuQrUrl(shortCode: string, origin?: string): string {
+  return `${resolveOrigin(origin)}${TABLE_QR_SHORT_PATH_PREFIX}/${encodeURIComponent(shortCode)}`;
 }
 
 export function buildStaffLoginQrUrl(slug: string, origin?: string): string {
@@ -32,8 +37,8 @@ export function tableQrDownloadFilename(displayName: string): string {
   return `table-${safe}-qr.png`;
 }
 
-function tableQrCacheKey(tableId: string, origin: string): string {
-  return `${origin}|${tableId}`;
+function tableQrCacheKey(target: TableQrTarget, origin: string): string {
+  return `${origin}|${target.short_code}|${target.id}`;
 }
 
 async function loadQrEncoder() {
@@ -42,17 +47,19 @@ async function loadQrEncoder() {
 }
 
 export async function generateTableQrDataUrl(
-  slug: string,
-  tableId: string,
+  target: TableQrTarget,
   origin?: string,
 ): Promise<string> {
   const base = resolveOrigin(origin);
-  const key = tableQrCacheKey(tableId, base);
+  const key = tableQrCacheKey(target, base);
   const cached = tableQrCache.get(key);
   if (cached) return cached;
 
   const QRCode = await loadQrEncoder();
-  const dataUrl = await QRCode.toDataURL(buildTableMenuQrUrl(slug, tableId, base), TABLE_QR_OPTIONS);
+  const dataUrl = await QRCode.toDataURL(
+    buildTableMenuQrUrl(target.short_code, base),
+    TABLE_QR_OPTIONS,
+  );
   tableQrCache.set(key, dataUrl);
   return dataUrl;
 }
@@ -65,13 +72,12 @@ export function removeTableQrCache(tableId: string): void {
 }
 
 export async function ensureTableQrCodes(
-  slug: string,
-  tableIds: string[],
+  targets: readonly TableQrTarget[],
   origin?: string,
 ): Promise<Record<string, string>> {
   const entries = await Promise.all(
-    tableIds.map(
-      async (tableId) => [tableId, await generateTableQrDataUrl(slug, tableId, origin)] as const,
+    targets.map(
+      async (target) => [target.id, await generateTableQrDataUrl(target, origin)] as const,
     ),
   );
   return Object.fromEntries(entries);

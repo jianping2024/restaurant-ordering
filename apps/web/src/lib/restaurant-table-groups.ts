@@ -294,14 +294,14 @@ export function buildWaiterBoardSections(
   return sections;
 }
 
-export function sortTablesForGroupPrint(
-  tables: RestaurantTableRow[],
+export function sortTablesForGroupPrint<T extends RestaurantTableRow>(
+  tables: T[],
   groups: RestaurantTableGroup[],
   members: RestaurantTableGroupMember[],
-): RestaurantTableRow[] {
+): T[] {
   const sections = buildWaiterBoardSections(groups, members, tables, '');
   const tableById = new Map(tables.map((t) => [t.id, t]));
-  const out: RestaurantTableRow[] = [];
+  const out: T[] = [];
   for (const section of sections) {
     for (const id of section.tableIds) {
       const row = tableById.get(id);

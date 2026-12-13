@@ -7,18 +7,17 @@ import {
 } from '@/components/ui/ListPaginationBar';
 import { buildTableMenuQrUrl } from '@/lib/table-menu-qr';
 import type { ListPageSize } from '@/lib/paginate-list';
-import type { RestaurantTableRow } from '@/lib/restaurant-tables';
+import type { RestaurantTableQrRow } from '@/lib/restaurant-tables';
 
 type Props = {
-  restaurantSlug: string;
   webOrigin: string;
-  pageRows: RestaurantTableRow[];
+  pageRows: RestaurantTableQrRow[];
   batchMode: boolean;
   selectedIds: ReadonlySet<string>;
   occupiedTableIds: ReadonlySet<string>;
   groupNameByTableId: Record<string, string>;
   qrCodes: Record<string, string>;
-  tableLabelForInput: (table: RestaurantTableRow) => string;
+  tableLabelForInput: (table: RestaurantTableQrRow) => string;
   page: number;
   totalPages: number;
   total: number;
@@ -41,20 +40,19 @@ type Props = {
     cannotRemoveWithSession: string;
   };
   onToggleRow: (tableId: string) => void;
-  onLabelDraftFocus: (table: RestaurantTableRow) => void;
+  onLabelDraftFocus: (table: RestaurantTableQrRow) => void;
   onLabelDraftChange: (tableId: string, value: string) => void;
-  onLabelBlur: (table: RestaurantTableRow) => void;
+  onLabelBlur: (table: RestaurantTableQrRow) => void;
   onSeatChange: (tableId: string, field: 'seat_min' | 'seat_max', value: string) => void;
-  onPreview: (table: RestaurantTableRow) => void;
-  onPrintRow: (table: RestaurantTableRow) => void;
-  onDeleteRow: (table: RestaurantTableRow) => void;
+  onPreview: (table: RestaurantTableQrRow) => void;
+  onPrintRow: (table: RestaurantTableQrRow) => void;
+  onDeleteRow: (table: RestaurantTableQrRow) => void;
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: ListPageSize) => void;
 };
 
 /** Table QR list — pagination is sole `ListPaginationBar` (no parallel prev/next). */
 export function TablesQrTable({
-  restaurantSlug,
   webOrigin,
   pageRows,
   batchMode,
@@ -199,7 +197,7 @@ export function TablesQrTable({
                           {t.printOne}
                         </button>
                         <PreferBrowserHttpLink
-                          href={buildTableMenuQrUrl(restaurantSlug, table.id, webOrigin)}
+                          href={buildTableMenuQrUrl(table.short_code, webOrigin)}
                           className="text-[12px] text-brand-gold hover:underline"
                         >
                           {t.openOrder}

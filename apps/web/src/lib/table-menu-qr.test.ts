@@ -7,6 +7,10 @@ import {
   removeTableQrCache,
   tableQrDownloadFilename,
 } from './table-menu-qr.ts';
+import {
+  buildTableMenuRedirectPath,
+  parseTableShortCodeParam,
+} from './table-short-code.ts';
 
 describe('table-menu-qr', () => {
   beforeEach(() => {
@@ -14,9 +18,9 @@ describe('table-menu-qr', () => {
     removeTableQrCache('table-b');
   });
 
-  it('buildTableMenuQrUrl uses explicit origin and encodes table id', () => {
-    const url = buildTableMenuQrUrl('demo-restaurant', 'abc-123', 'http://192.168.0.141');
-    assert.equal(url, 'http://192.168.0.141/demo-restaurant/menu?table_id=abc-123');
+  it('buildTableMenuQrUrl uses explicit origin and short code path', () => {
+    const url = buildTableMenuQrUrl('k7x9m2p4', 'http://192.168.0.141');
+    assert.equal(url, 'http://192.168.0.141/t/k7x9m2p4');
   });
 
   it('buildStaffLoginQrUrl points at staff login', () => {
@@ -31,18 +35,39 @@ describe('table-menu-qr', () => {
     assert.equal(tableQrDownloadFilename('  '), 'table-table-qr.png');
   });
 
-  it('generateTableQrDataUrl caches by origin and table id', async () => {
-    const first = await generateTableQrDataUrl('demo-restaurant', 'table-a', 'http://localhost:3000');
-    const second = await generateTableQrDataUrl('demo-restaurant', 'table-a', 'http://localhost:3000');
+  it('generateTableQrDataUrl caches by origin, short code, and table id', async () => {
+    const target = { id: 'table-a', short_code: 'k7x9m2p4' };
+    const first = await generateTableQrDataUrl(target, 'http://localhost:3000');
+    const second = await generateTableQrDataUrl(target, 'http://localhost:3000');
     assert.equal(first, second);
     assert.match(first, /^data:image\/png;base64,/);
   });
 
   it('removeTableQrCache forces regeneration', async () => {
-    const first = await generateTableQrDataUrl('demo-restaurant', 'table-b', 'http://localhost:3000');
+    const target = { id: 'table-b', short_code: 'a2b3c4d5' };
+    const first = await generateTableQrDataUrl(target, 'http://localhost:3000');
     removeTableQrCache('table-b');
-    const second = await generateTableQrDataUrl('demo-restaurant', 'table-b', 'http://localhost:3000');
+    const second = await generateTableQrDataUrl(target, 'http://localhost:3000');
     assert.match(first, /^data:image\/png;base64,/);
     assert.match(second, /^data:image\/png;base64,/);
+  });
+});
+
+describe('table-short-code', () => {
+  it('parseTableShortCodeParam normalizes valid Crockford base32 codes and rejects invalid input', () => {
+    assert.equal(parseTableShortCodeParam('  K7X9M2P4 '), 'k7x9m2p4');
+    assert.equal(parseTableShortCodeParam('012345'), '012345');
+    assert.equal(parseTableShortCodeParam('short'), null);
+    assert.equal(parseTableShortCodeParam('invalid_u'), null);
+    assert.equal(parseTableShortCodeParam('with-dash'), null);
+    assert.equal(parseTableShortCodeParam('../etc'), null);
+    assert.equal(parseTableShortCodeParam(null), null);
+  });
+
+  it('buildTableMenuRedirectPath targets the existing menu route with table_id', () => {
+    assert.equal(
+      buildTableMenuRedirectPath('yummy-mwm9wkq7', 'f5bc3549-7435-47c0-b518-ab14aded0587'),
+      '/yummy-mwm9wkq7/menu?table_id=f5bc3549-7435-47c0-b518-ab14aded0587',
+    );
   });
 });

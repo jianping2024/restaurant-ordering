@@ -14,20 +14,20 @@ export function normalizeTableQrSearch(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
-export function filterTablesBySearch(
-  tables: RestaurantTableRow[],
+export function filterTablesBySearch<T extends RestaurantTableRow>(
+  tables: T[],
   search: string,
-): RestaurantTableRow[] {
+): T[] {
   const q = normalizeTableQrSearch(search);
   if (!q) return tables;
   return tables.filter((row) => row.display_name.toLowerCase().includes(q));
 }
 
-export function filterTablesByGroup(
-  tables: RestaurantTableRow[],
+export function filterTablesByGroup<T extends RestaurantTableRow>(
+  tables: T[],
   groupId: TableQrGroupFilter,
   groupIdByTableId: Record<string, string>,
-): RestaurantTableRow[] {
+): T[] {
   if (groupId === TABLE_QR_ALL_GROUPS) return tables;
   if (groupId === TABLE_QR_UNGROUPED) {
     return tables.filter((row) => !groupIdByTableId[row.id]);
@@ -35,11 +35,11 @@ export function filterTablesByGroup(
   return tables.filter((row) => groupIdByTableId[row.id] === groupId);
 }
 
-export function applyTableQrListFilters(
-  tables: RestaurantTableRow[],
+export function applyTableQrListFilters<T extends RestaurantTableRow>(
+  tables: T[],
   filters: TableQrListFilters,
   groupIdByTableId: Record<string, string>,
-): RestaurantTableRow[] {
+): T[] {
   const byGroup = filterTablesByGroup(tables, filters.groupId, groupIdByTableId);
   return filterTablesBySearch(byGroup, filters.search);
 }
@@ -60,9 +60,9 @@ export function isPageFullySelected(
   return selectable.length > 0 && selectable.every((id) => selectedIds.has(id));
 }
 
-export function resolveSelectedTables(
-  tables: RestaurantTableRow[],
+export function resolveSelectedTables<T extends RestaurantTableRow>(
+  tables: T[],
   selectedIds: ReadonlySet<string>,
-): RestaurantTableRow[] {
+): T[] {
   return tables.filter((row) => selectedIds.has(row.id));
 }

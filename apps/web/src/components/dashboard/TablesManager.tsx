@@ -31,7 +31,7 @@ import {
   normalizeTableSeatCount,
   sortRestaurantTables,
   isValidTableAddCount,
-  type RestaurantTableRow,
+  type RestaurantTableQrRow,
 } from '@/lib/restaurant-tables';
 import { removeTableQrCache } from '@/lib/table-menu-qr';
 import { isRestaurantFeatureEnabled } from '@/lib/restaurant-features';
@@ -51,7 +51,7 @@ interface TablesManagerProps {
     print_locale: 'zh' | 'en' | 'pt' | null;
     feature_flags?: Record<string, unknown> | null;
   };
-  initialTables: RestaurantTableRow[];
+  initialTables: RestaurantTableQrRow[];
   initialGroups: RestaurantTableGroup[];
   initialMembers: RestaurantTableGroupMember[];
   initialOccupiedTableIds?: string[];
@@ -61,7 +61,7 @@ interface TablesManagerProps {
 }
 
 type TablesApiResponse = {
-  tables?: RestaurantTableRow[];
+  tables?: RestaurantTableQrRow[];
   error?: string;
   display_names?: string[];
 };
@@ -70,7 +70,7 @@ async function requestDashboardTables(
   storeSlug: string,
   method: 'POST' | 'PATCH',
   body: Record<string, unknown>,
-): Promise<RestaurantTableRow[] | null> {
+): Promise<RestaurantTableQrRow[] | null> {
   const res = await fetch(restaurantApiPath(storeSlug, '/tables'), {
     method,
     credentials: 'include',
@@ -87,7 +87,7 @@ async function requestDeleteTables(
   tableIds: string[],
   password: string,
 ): Promise<
-  | { ok: true; tables: RestaurantTableRow[] }
+  | { ok: true; tables: RestaurantTableQrRow[] }
   | { ok: false; error: string; displayNames?: string[] }
 > {
   const res = await fetch(restaurantApiPath(storeSlug, '/tables'), {
@@ -108,7 +108,7 @@ async function requestDeleteTables(
 }
 
 function formatTableDeleteMessage(
-  targets: RestaurantTableRow[],
+  targets: RestaurantTableQrRow[],
   t: ReturnType<typeof getMessages>['tables'],
 ): string {
   if (targets.length === 1) {
@@ -145,8 +145,8 @@ export function TablesManager({
   const [groups, setGroups] = useState<RestaurantTableGroup[]>(initialGroups);
   const [members, setMembers] = useState<RestaurantTableGroupMember[]>(initialMembers);
 
-  const [tables, setTables] = useState<RestaurantTableRow[]>(() => sortRestaurantTables(initialTables));
-  const [savedTables, setSavedTables] = useState<RestaurantTableRow[]>(() => sortRestaurantTables(initialTables));
+  const [tables, setTables] = useState<RestaurantTableQrRow[]>(() => sortRestaurantTables(initialTables));
+  const [savedTables, setSavedTables] = useState<RestaurantTableQrRow[]>(() => sortRestaurantTables(initialTables));
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addCount, setAddCount] = useState(1);
@@ -155,7 +155,7 @@ export function TablesManager({
   const [occupiedTableIds, setOccupiedTableIds] = useState<Set<string>>(
     () => new Set(initialOccupiedTableIds),
   );
-  const [pendingDelete, setPendingDelete] = useState<RestaurantTableRow[] | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<RestaurantTableQrRow[] | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteSuccessNonce, setDeleteSuccessNonce] = useState(0);
@@ -184,7 +184,7 @@ export function TablesManager({
     (
       nextGroups: RestaurantTableGroup[],
       nextMembers: RestaurantTableGroupMember[],
-      nextTables?: RestaurantTableRow[],
+      nextTables?: RestaurantTableQrRow[],
     ) => {
       setGroups(nextGroups);
       setMembers(nextMembers);
@@ -225,7 +225,7 @@ export function TablesManager({
     setOccupiedTableIds(new Set((sessions || []).map((row) => row.table_id as string)));
   }, [restaurant.id, supabase]);
 
-  const tableLabelForInput = (table: RestaurantTableRow) =>
+  const tableLabelForInput = (table: RestaurantTableQrRow) =>
     labelDrafts[table.id] ?? table.display_name;
 
   const commitTableLabel = (tableId: string, raw: string): boolean => {
@@ -253,7 +253,7 @@ export function TablesManager({
     return true;
   };
 
-  const blurTableLabel = (table: RestaurantTableRow) => {
+  const blurTableLabel = (table: RestaurantTableQrRow) => {
     const raw = labelDrafts[table.id] ?? table.display_name;
     commitTableLabel(table.id, raw);
     setLabelDrafts((prev) => {
@@ -331,7 +331,7 @@ export function TablesManager({
   };
 
   const handleDeleteRequest = useCallback(
-    (rows: RestaurantTableRow[]) => {
+    (rows: RestaurantTableQrRow[]) => {
       if (rows.length === 0) return;
       const blocked = rows.filter((row) => occupiedTableIds.has(row.id));
       if (blocked.length > 0) {

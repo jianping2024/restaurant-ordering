@@ -5,29 +5,35 @@ import {
   ensureTableQrCodes,
   generateTableQrDataUrl,
   generateStaffLoginQrDataUrl,
+  type TableQrTarget,
 } from '@/lib/table-menu-qr';
 
-export function useTableQrCodes(slug: string, tableIds: string[], webOrigin: string) {
+export function useTableQrCodes(targets: readonly TableQrTarget[], webOrigin: string) {
   const [qrCodes, setQrCodes] = useState<Record<string, string>>({});
-  const tableIdKey = useMemo(() => tableIds.join('|'), [tableIds]);
+  const targetKey = useMemo(
+    () => targets.map((t) => `${t.id}:${t.short_code}`).join('|'),
+    [targets],
+  );
 
   useEffect(() => {
     let cancelled = false;
 
     setQrCodes((prev) => {
       const next: Record<string, string> = {};
-      for (const tableId of tableIds) {
-        if (prev[tableId]) next[tableId] = prev[tableId];
+      for (const target of targets) {
+        if (prev[target.id]) next[target.id] = prev[target.id];
       }
       return next;
     });
 
     void (async () => {
       await Promise.all(
-        tableIds.map(async (tableId) => {
-          const dataUrl = await generateTableQrDataUrl(slug, tableId, webOrigin);
+        targets.map(async (target) => {
+          const dataUrl = await generateTableQrDataUrl(target, webOrigin);
           if (cancelled) return;
-          setQrCodes((prev) => (prev[tableId] === dataUrl ? prev : { ...prev, [tableId]: dataUrl }));
+          setQrCodes((prev) =>
+            prev[target.id] === dataUrl ? prev : { ...prev, [target.id]: dataUrl },
+          );
         }),
       );
     })();
@@ -35,13 +41,13 @@ export function useTableQrCodes(slug: string, tableIds: string[], webOrigin: str
     return () => {
       cancelled = true;
     };
-  }, [slug, tableIdKey, tableIds, webOrigin]);
+  }, [targetKey, targets, webOrigin]);
 
   const ensureAll = useCallback(async () => {
-    const codes = await ensureTableQrCodes(slug, tableIds, webOrigin);
+    const codes = await ensureTableQrCodes(targets, webOrigin);
     setQrCodes((prev) => ({ ...prev, ...codes }));
     return codes;
-  }, [slug, tableIds, webOrigin]);
+  }, [targets, webOrigin]);
 
   return { qrCodes, ensureAll };
 }

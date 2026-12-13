@@ -6,7 +6,11 @@ import {
   type RestaurantTableGroup,
   type RestaurantTableGroupMember,
 } from '@/lib/restaurant-table-groups';
-import { sortRestaurantTables, type RestaurantTable, type RestaurantTableRow } from '@/lib/restaurant-tables';
+import {
+  sortRestaurantTables,
+  type RestaurantTable,
+  type RestaurantTableQrRow,
+} from '@/lib/restaurant-tables';
 
 export type DashboardTables =
   | {
@@ -21,7 +25,7 @@ export type DashboardTables =
         print_locale: 'zh' | 'en' | 'pt' | null;
         feature_flags?: Record<string, unknown> | null;
       };
-      tables: RestaurantTableRow[];
+      tables: RestaurantTableQrRow[];
       groups: RestaurantTableGroup[];
       members: RestaurantTableGroupMember[];
       occupiedTableIds: string[];
@@ -56,7 +60,7 @@ export async function loadDashboardTables(restaurantId: string): Promise<Dashboa
       .maybeSingle(),
     ctx.admin
       .from('restaurant_tables')
-      .select('id, restaurant_id, display_name, sort_order, seat_min, seat_max, deleted_at, created_at')
+      .select('id, restaurant_id, display_name, short_code, sort_order, seat_min, seat_max, deleted_at, created_at')
       .eq('restaurant_id', ctx.restaurantId)
       .is('deleted_at', null),
     loadRestaurantTableGroups(ctx.admin, ctx.restaurantId),
@@ -81,10 +85,11 @@ export async function loadDashboardTables(restaurantId: string): Promise<Dashboa
     };
   }
 
-  const tables = sortRestaurantTables((data || []) as RestaurantTable[]).map(
-    ({ id, display_name, sort_order, seat_min, seat_max }) => ({
+  const tables: RestaurantTableQrRow[] = sortRestaurantTables((data || []) as RestaurantTable[]).map(
+    ({ id, display_name, short_code, sort_order, seat_min, seat_max }) => ({
       id,
       display_name,
+      short_code,
       sort_order,
       seat_min,
       seat_max,

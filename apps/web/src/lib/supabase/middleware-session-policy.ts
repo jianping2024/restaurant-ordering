@@ -10,12 +10,15 @@
 
 import { PWA_GUEST_TABLE_MANIFEST_PATH } from '@/lib/pwa/guest-table-pwa-manifest';
 import { PWA_SHELL_SW_PATH } from '@/lib/pwa/shell-sw';
+import { TABLE_QR_SHORT_PATH_PREFIX } from '@/lib/table-short-code';
 
 const SESSION_BYPASS_PREFIXES = [
   '/api/print-agent',
   '/api/cron',
   '/api/health',
   '/api/downloads',
+  /** Table QR short-link redirect — path sole source: TABLE_QR_SHORT_PATH_PREFIX. */
+  TABLE_QR_SHORT_PATH_PREFIX,
   /** PWA shell SW script — path sole source: PWA_SHELL_SW_PATH. */
   PWA_SHELL_SW_PATH,
   /** Per-table guest install manifest — path sole source: PWA_GUEST_TABLE_MANIFEST_PATH. */

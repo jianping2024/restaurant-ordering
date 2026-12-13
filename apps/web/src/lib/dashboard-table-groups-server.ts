@@ -8,7 +8,12 @@ import {
   type RestaurantTableGroup,
   type RestaurantTableGroupMember,
 } from '@/lib/restaurant-table-groups';
-import { parseTableIdParam, sortRestaurantTables, type RestaurantTableRow } from '@/lib/restaurant-tables';
+import {
+  parseTableIdParam,
+  sortRestaurantTables,
+  type RestaurantTable,
+  type RestaurantTableQrRow,
+} from '@/lib/restaurant-tables';
 import {
   nextSortOrder,
   orderedIdsMatchSiblingSet,
@@ -21,16 +26,16 @@ import { uniqueViolation } from '@/lib/dashboard-api-shared';
 export type TableGroupsPayload = {
   groups: RestaurantTableGroup[];
   members: RestaurantTableGroupMember[];
-  tables?: RestaurantTableRow[];
+  tables?: RestaurantTableQrRow[];
 };
 
 async function loadActiveRestaurantTableRows(
   admin: SupabaseClient,
   restaurantId: AuthorizedRestaurantId,
-): Promise<RestaurantTableRow[] | MutationError> {
+): Promise<RestaurantTableQrRow[] | MutationError> {
   const { data, error } = await admin
     .from('restaurant_tables')
-    .select('id, restaurant_id, display_name, sort_order, seat_min, seat_max, deleted_at, created_at')
+    .select('id, restaurant_id, display_name, short_code, sort_order, seat_min, seat_max, deleted_at, created_at')
     .eq('restaurant_id', restaurantId)
     .is('deleted_at', null);
 
@@ -38,10 +43,11 @@ async function loadActiveRestaurantTableRows(
     return { error: 'tables_query_failed', message: error.message, status: 500 };
   }
 
-  return sortRestaurantTables((data || []) as RestaurantTableRow[]).map(
-    ({ id, display_name, sort_order, seat_min, seat_max }) => ({
+  return sortRestaurantTables((data || []) as RestaurantTable[]).map(
+    ({ id, display_name, short_code, sort_order, seat_min, seat_max }) => ({
       id,
       display_name,
+      short_code,
       sort_order,
       seat_min,
       seat_max,
@@ -176,7 +182,7 @@ async function applyMemberTableOrderAdmin(
   admin: SupabaseClient,
   restaurantId: AuthorizedRestaurantId,
   orderedIds: string[],
-): Promise<{ tables: RestaurantTableRow[] } | MutationError> {
+): Promise<{ tables: RestaurantTableQrRow[] } | MutationError> {
   if (orderedIds.length < 2) {
     const tables = await loadActiveRestaurantTableRows(admin, restaurantId);
     if ('error' in tables) return tables;
@@ -185,7 +191,7 @@ async function applyMemberTableOrderAdmin(
 
   const { data: tableRows, error: tablesError } = await admin
     .from('restaurant_tables')
-    .select('id, restaurant_id, display_name, sort_order, seat_min, seat_max, deleted_at, created_at')
+    .select('id, restaurant_id, display_name, short_code, sort_order, seat_min, seat_max, deleted_at, created_at')
     .eq('restaurant_id', restaurantId)
     .is('deleted_at', null)
     .in('id', orderedIds);
@@ -194,7 +200,7 @@ async function applyMemberTableOrderAdmin(
     return { error: 'tables_query_failed', message: tablesError.message, status: 500 };
   }
 
-  const siblings = sortRestaurantTables((tableRows || []) as RestaurantTableRow[]);
+  const siblings = sortRestaurantTables((tableRows || []) as RestaurantTableQrRow[]);
   const assignments = permuteSortOrderAssignments(siblings, orderedIds);
   if (!assignments) {
     return { error: 'reorder_scope_mismatch', status: 400 };

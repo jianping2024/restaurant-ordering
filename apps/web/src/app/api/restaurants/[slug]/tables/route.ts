@@ -12,14 +12,14 @@ import {
   projectRestaurantTablePatches,
   restaurantTableSettingsEqual,
   validateRestaurantTableSettings,
-  type RestaurantTableRow,
+  type RestaurantTableQrRow,
 } from '@/lib/restaurant-tables';
 import { verifyStaffPassword } from '@/lib/verify-staff-password';
 import { requireStoreRestaurantId } from '@/lib/restaurant-api-store';
 
 export const runtime = 'nodejs';
 
-function jsonTables(tables: RestaurantTableRow[]) {
+function jsonTables(tables: RestaurantTableQrRow[]) {
   return NextResponse.json({ tables });
 }
 

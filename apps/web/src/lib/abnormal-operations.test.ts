@@ -119,7 +119,7 @@ describe('daysBetweenInclusive', () => {
 });
 
 describe('compareAbnormalOperations', () => {
-  it('sorts HIGH before MEDIUM before LOW, then newest first', () => {
+  it('sorts strictly by created_at DESC (newest first)', () => {
     const rows = [
       { risk_level: 'LOW' as const, created_at: '2026-06-26T10:00:00.000Z' },
       { risk_level: 'HIGH' as const, created_at: '2026-06-26T09:00:00.000Z' },
@@ -130,10 +130,10 @@ describe('compareAbnormalOperations', () => {
     assert.deepEqual(
       rows.map((row) => `${row.risk_level}:${row.created_at}`),
       [
-        'HIGH:2026-06-26T11:00:00.000Z',
-        'HIGH:2026-06-26T09:00:00.000Z',
         'MEDIUM:2026-06-26T12:00:00.000Z',
+        'HIGH:2026-06-26T11:00:00.000Z',
         'LOW:2026-06-26T10:00:00.000Z',
+        'HIGH:2026-06-26T09:00:00.000Z',
       ],
     );
   });

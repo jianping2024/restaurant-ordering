@@ -59,7 +59,6 @@ export type AbnormalOperationsListResult = {
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const RISK_SORT: Record<AbnormalRiskLevel, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
 
 const STATUS_TRANSITIONS: Record<AbnormalOperationStatus, AbnormalOperationStatus[]> = {
   PENDING: ['CONFIRMED', 'IGNORED'],
@@ -114,11 +113,9 @@ export function parseAbnormalOperationsDateRange(input: {
 }
 
 export function compareAbnormalOperations(
-  a: Pick<AbnormalOperationRow, 'risk_level' | 'created_at'>,
-  b: Pick<AbnormalOperationRow, 'risk_level' | 'created_at'>,
+  a: Pick<AbnormalOperationRow, 'created_at'>,
+  b: Pick<AbnormalOperationRow, 'created_at'>,
 ): number {
-  const riskDiff = RISK_SORT[a.risk_level] - RISK_SORT[b.risk_level];
-  if (riskDiff !== 0) return riskDiff;
   return b.created_at.localeCompare(a.created_at);
 }
 

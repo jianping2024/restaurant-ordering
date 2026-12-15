@@ -326,7 +326,7 @@ JSON
 trap - ERR
 write_upgrade "ok" "done" "upgrade succeeded" "true"
 
-# Idempotent: enable tunnel health timer when systemd is available (existing stores).
+# Idempotent: enable tunnel health + chain sync timers when systemd is available (existing stores).
 if [[ -n "${MESA_HOME:-}" ]] && command -v systemctl >/dev/null 2>&1 \
   && [[ -x "${TARGET_ONPREM}/scripts/tunnel-health.sh" ]]; then
   if [[ "$(id -u)" -eq 0 ]]; then
@@ -335,6 +335,14 @@ if [[ -n "${MESA_HOME:-}" ]] && command -v systemctl >/dev/null 2>&1 \
   else
     echo "NOTE: run as root to enable tunnel timer:"
     echo "  sudo MESA_HOME=${MESA_HOME} ${TARGET_ONPREM}/scripts/tunnel-health.sh install-timer"
+  fi
+fi
+
+if [[ -n "${MESA_HOME:-}" ]] && command -v systemctl >/dev/null 2>&1 \
+  && [[ -x "${TARGET_ONPREM}/scripts/chain-sync.sh" ]]; then
+  if [[ "$(id -u)" -eq 0 ]]; then
+    MESA_HOME="$MESA_HOME" "${TARGET_ONPREM}/scripts/chain-sync.sh" install-timer \
+      || echo "WARN: mesa-chain-sync.timer install failed" >&2
   fi
 fi
 

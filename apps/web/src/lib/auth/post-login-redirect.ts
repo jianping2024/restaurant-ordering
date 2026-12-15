@@ -14,6 +14,7 @@ import {
 } from '@/lib/permissions/resolve';
 
 export type PostLoginRedirect =
+  | { kind: 'chain_owner'; path: '/chain' }
   | { kind: 'owner'; path: string }
   | { kind: 'onboarding'; path: '/dashboard' }
   | {
@@ -52,7 +53,12 @@ export async function resolvePostLoginRedirect(
     throw new Error('server_misconfigured');
   }
 
-  const [ownedRestaurant, identity, memberships] = await Promise.all([
+  const [chainOwnerRes, ownedRestaurant, identity, memberships] = await Promise.all([
+    admin
+      .from('chain_owner_accounts')
+      .select('disabled_at')
+      .eq('user_id', userId)
+      .maybeSingle(),
     loadOwnerRestaurantForUser(admin, {
       userId,
       email: options?.email,
@@ -61,6 +67,13 @@ export async function resolvePostLoginRedirect(
     loadStaffIdentity(admin, userId),
     loadStaffMembershipsForUser(admin, userId),
   ]);
+
+  if (chainOwnerRes.data) {
+    if (chainOwnerRes.data.disabled_at) {
+      return { kind: 'staff_error', code: 'disabled' };
+    }
+    return { kind: 'chain_owner', path: '/chain' };
+  }
 
   if (ownedRestaurant) {
     // Same landing rule as staff + top-bar logo: capabilities → path (owner = * → waiter board).

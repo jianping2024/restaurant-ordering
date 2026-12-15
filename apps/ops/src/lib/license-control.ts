@@ -465,11 +465,20 @@ export type CheckInResult =
     }
   | { ok: false; error: string; status: number; detail?: string };
 
-export async function checkInOnPremInstallation(
+export type OnPremInstallationAuthResult =
+  | {
+      ok: true;
+      installationId: string;
+      restaurantId: string;
+    }
+  | { ok: false; error: string; status: number; detail?: string };
+
+/** Sole verifier for claimed on-prem installation Bearer credential (check-in + chain sync). */
+export async function authenticateOnPremInstallation(
   admin: SupabaseClient,
-  input: { checkinCredential: string; leaseSecret: string },
-): Promise<CheckInResult> {
-  const secret = input.checkinCredential.trim();
+  checkinCredential: string,
+): Promise<OnPremInstallationAuthResult> {
+  const secret = checkinCredential.trim();
   if (!secret) return { ok: false, error: 'credential_required', status: 400 };
   const hash = hashLicenseSecret(secret);
 
@@ -484,6 +493,21 @@ export async function checkInOnPremInstallation(
   if (!installation || installation.revoked_at) {
     return { ok: false, error: 'invalid_credential', status: 401 };
   }
+
+  return {
+    ok: true,
+    installationId: installation.id,
+    restaurantId: installation.restaurant_id,
+  };
+}
+
+export async function checkInOnPremInstallation(
+  admin: SupabaseClient,
+  input: { checkinCredential: string; leaseSecret: string },
+): Promise<CheckInResult> {
+  const auth = await authenticateOnPremInstallation(admin, input.checkinCredential);
+  if (!auth.ok) return auth;
+  const installation = { id: auth.installationId, restaurant_id: auth.restaurantId };
 
   const { data: restaurant, error: restError } = await admin
     .from('restaurants')

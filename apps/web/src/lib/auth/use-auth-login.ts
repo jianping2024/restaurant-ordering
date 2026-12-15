@@ -13,7 +13,7 @@ import { clearPwaShellCaches } from '@/lib/pwa/shell-sw';
 
 export type AuthLoginResponse = {
   ok?: boolean;
-  kind?: 'owner' | 'onboarding' | 'staff';
+  kind?: 'chain_owner' | 'owner' | 'onboarding' | 'staff';
   path?: string;
   slug?: string | null;
   role?: string;

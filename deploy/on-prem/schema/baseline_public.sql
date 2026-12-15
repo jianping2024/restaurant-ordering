@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict Xlq1mrcrzHAmQ2baIarP7PJkIbJCCoUaynFLzZTGQ8oYgm6Yb5PZey5xSvZ3mai
+\restrict vYklwUHQI85zKqDyeUmCjr5Lt9eAN1vEtBNSDxv4YITij1DjrfBaApDN4tFJOlu
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -3053,6 +3053,26 @@ CREATE FUNCTION public.individual_ticket_key(p_row jsonb) RETURNS text
       then 'n:' || lower(btrim(p_row ->> 'name'))
     else ''
   end;
+$$;
+
+
+--
+-- Name: is_active_chain_owner_for_restaurant(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.is_active_chain_owner_for_restaurant(p_restaurant_id uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.chain_owner_accounts a
+    JOIN public.chain_owner_restaurants r
+      ON r.owner_user_id = a.user_id
+    WHERE a.user_id = auth.uid()
+      AND a.disabled_at IS NULL
+      AND r.restaurant_id = p_restaurant_id
+  );
 $$;
 
 
@@ -6793,6 +6813,62 @@ COMMENT ON TABLE public.cash_drawer_jobs IS 'Short-TTL hang-queue: CASH collect 
 
 
 --
+-- Name: chain_owner_accounts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.chain_owner_accounts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    display_name text NOT NULL,
+    disabled_at timestamp with time zone,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    login_name text
+);
+
+
+--
+-- Name: chain_owner_restaurants; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.chain_owner_restaurants (
+    owner_user_id uuid NOT NULL,
+    restaurant_id uuid NOT NULL,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: chain_synced_table_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.chain_synced_table_sessions (
+    restaurant_id uuid NOT NULL,
+    source_session_id uuid NOT NULL,
+    business_date date NOT NULL,
+    display_name text NOT NULL,
+    ordering_channel text NOT NULL,
+    opened_at timestamp with time zone NOT NULL,
+    closed_at timestamp with time zone NOT NULL,
+    adult_count integer DEFAULT 0 NOT NULL,
+    child_count integer DEFAULT 0 NOT NULL,
+    payable_amount numeric(12,2) DEFAULT 0 NOT NULL,
+    discount_amount numeric(12,2) DEFAULT 0 NOT NULL,
+    payment_method text NOT NULL,
+    payment_breakdown jsonb DEFAULT '[]'::jsonb NOT NULL,
+    operator_name text,
+    items jsonb DEFAULT '[]'::jsonb NOT NULL,
+    synced_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT chain_synced_table_sessions_adult_count_check CHECK ((adult_count >= 0)),
+    CONSTRAINT chain_synced_table_sessions_child_count_check CHECK ((child_count >= 0)),
+    CONSTRAINT chain_synced_table_sessions_ordering_channel_check CHECK ((ordering_channel = ANY (ARRAY['dine_in'::text, 'takeaway'::text]))),
+    CONSTRAINT chain_synced_table_sessions_payment_method_check CHECK ((payment_method = ANY (ARRAY['MULTIBANCO'::text, 'CASH'::text, 'MIXED'::text])))
+);
+
+
+--
 -- Name: dish_feedback; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8424,6 +8500,38 @@ ALTER TABLE ONLY public.cash_drawer_jobs
 
 
 --
+-- Name: chain_owner_accounts chain_owner_accounts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_owner_accounts
+    ADD CONSTRAINT chain_owner_accounts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: chain_owner_accounts chain_owner_accounts_user_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_owner_accounts
+    ADD CONSTRAINT chain_owner_accounts_user_id_key UNIQUE (user_id);
+
+
+--
+-- Name: chain_owner_restaurants chain_owner_restaurants_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_owner_restaurants
+    ADD CONSTRAINT chain_owner_restaurants_pkey PRIMARY KEY (owner_user_id, restaurant_id);
+
+
+--
+-- Name: chain_synced_table_sessions chain_synced_table_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_synced_table_sessions
+    ADD CONSTRAINT chain_synced_table_sessions_pkey PRIMARY KEY (restaurant_id, source_session_id);
+
+
+--
 -- Name: dish_feedback dish_feedback_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9007,6 +9115,27 @@ CREATE INDEX idx_buffet_time_slots_restaurant ON public.buffet_time_slots USING 
 --
 
 CREATE INDEX idx_buffets_restaurant ON public.buffets USING btree (restaurant_id);
+
+
+--
+-- Name: idx_chain_owner_accounts_login_name_unique; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_chain_owner_accounts_login_name_unique ON public.chain_owner_accounts USING btree (lower(login_name)) WHERE (login_name IS NOT NULL);
+
+
+--
+-- Name: idx_chain_owner_restaurants_restaurant; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_chain_owner_restaurants_restaurant ON public.chain_owner_restaurants USING btree (restaurant_id);
+
+
+--
+-- Name: idx_chain_synced_table_sessions_rest_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_chain_synced_table_sessions_rest_date ON public.chain_synced_table_sessions USING btree (restaurant_id, business_date DESC, closed_at DESC);
 
 
 --
@@ -10086,6 +10215,54 @@ ALTER TABLE ONLY public.cash_drawer_jobs
 
 
 --
+-- Name: chain_owner_accounts chain_owner_accounts_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_owner_accounts
+    ADD CONSTRAINT chain_owner_accounts_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: chain_owner_accounts chain_owner_accounts_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_owner_accounts
+    ADD CONSTRAINT chain_owner_accounts_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: chain_owner_restaurants chain_owner_restaurants_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_owner_restaurants
+    ADD CONSTRAINT chain_owner_restaurants_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: chain_owner_restaurants chain_owner_restaurants_owner_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_owner_restaurants
+    ADD CONSTRAINT chain_owner_restaurants_owner_user_id_fkey FOREIGN KEY (owner_user_id) REFERENCES public.chain_owner_accounts(user_id) ON DELETE CASCADE;
+
+
+--
+-- Name: chain_owner_restaurants chain_owner_restaurants_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_owner_restaurants
+    ADD CONSTRAINT chain_owner_restaurants_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: chain_synced_table_sessions chain_synced_table_sessions_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_synced_table_sessions
+    ADD CONSTRAINT chain_synced_table_sessions_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: dish_feedback dish_feedback_menu_item_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10863,6 +11040,13 @@ CREATE POLICY analytics_daily_menu_item_consumption_owner_select ON public.analy
 
 
 --
+-- Name: analytics_daily_menu_item_consumption analytics_daily_menu_item_consumption_select_chain_owner; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY analytics_daily_menu_item_consumption_select_chain_owner ON public.analytics_daily_menu_item_consumption FOR SELECT TO authenticated USING (public.is_active_chain_owner_for_restaurant(restaurant_id));
+
+
+--
 -- Name: analytics_daily_menu_item_stats; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -10890,6 +11074,13 @@ ALTER TABLE public.analytics_daily_restaurant_stats ENABLE ROW LEVEL SECURITY;
 CREATE POLICY analytics_daily_restaurant_stats_owner_select ON public.analytics_daily_restaurant_stats FOR SELECT TO authenticated USING ((restaurant_id IN ( SELECT r.id
    FROM public.restaurants r
   WHERE (r.owner_id = auth.uid()))));
+
+
+--
+-- Name: analytics_daily_restaurant_stats analytics_daily_restaurant_stats_select_chain_owner; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY analytics_daily_restaurant_stats_select_chain_owner ON public.analytics_daily_restaurant_stats FOR SELECT TO authenticated USING (public.is_active_chain_owner_for_restaurant(restaurant_id));
 
 
 --
@@ -11131,6 +11322,45 @@ ALTER TABLE public.cash_drawer_jobs ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY cash_drawer_jobs_print_agent_select ON public.cash_drawer_jobs FOR SELECT TO authenticated USING (public.is_active_restaurant_staff(restaurant_id, ARRAY['print_agent'::text]));
+
+
+--
+-- Name: chain_owner_accounts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.chain_owner_accounts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: chain_owner_accounts chain_owner_accounts_select_self; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY chain_owner_accounts_select_self ON public.chain_owner_accounts FOR SELECT TO authenticated USING (((user_id = auth.uid()) AND (disabled_at IS NULL)));
+
+
+--
+-- Name: chain_owner_restaurants; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.chain_owner_restaurants ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: chain_owner_restaurants chain_owner_restaurants_select_self; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY chain_owner_restaurants_select_self ON public.chain_owner_restaurants FOR SELECT TO authenticated USING (public.is_active_chain_owner_for_restaurant(restaurant_id));
+
+
+--
+-- Name: chain_synced_table_sessions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.chain_synced_table_sessions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: chain_synced_table_sessions chain_synced_table_sessions_select_chain_owner; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY chain_synced_table_sessions_select_chain_owner ON public.chain_synced_table_sessions FOR SELECT TO authenticated USING (public.is_active_chain_owner_for_restaurant(restaurant_id));
 
 
 --
@@ -12092,7 +12322,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict Xlq1mrcrzHAmQ2baIarP7PJkIbJCCoUaynFLzZTGQ8oYgm6Yb5PZey5xSvZ3mai
+\unrestrict vYklwUHQI85zKqDyeUmCjr5Lt9eAN1vEtBNSDxv4YITij1DjrfBaApDN4tFJOlu
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

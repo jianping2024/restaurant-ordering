@@ -12,6 +12,7 @@ const NAV = [
 ];
 
 const ADMIN_NAV = [
+  { href: '/ops/chain-owners', label: '连锁老板' },
   { href: '/ops/settings/pro', label: '定价' },
   { href: '/ops/settings/admins', label: '账号' },
 ];

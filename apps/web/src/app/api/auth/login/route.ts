@@ -5,7 +5,7 @@ import {
   resolveAuthIdentifier,
   staffLoginNameFromAuthEmail,
 } from '@/lib/auth/resolve-auth-identifier';
-import { setStaffMustChangePassword } from '@mesa/shared';
+import { buildChainOwnerAuthEmail, setStaffMustChangePassword } from '@mesa/shared';
 import { resolveStaffLoginTarget } from '@/lib/permissions/restaurant-access';
 import {
   authLoginRateLimitCheck,
@@ -84,9 +84,36 @@ export async function POST(req: Request) {
     }
   }
 
-  if (isStaffAuthEmail(email)) {
+  let authEmail = resolved.email;
+  let isChainOwnerUsername = false;
+
+  if (resolved.kind === 'staff' && resolved.loginName) {
+    try {
+      const admin = createAdminClient();
+      const { data: chainOwner } = await admin
+        .from('chain_owner_accounts')
+        .select('login_name, disabled_at')
+        .ilike('login_name', resolved.loginName)
+        .maybeSingle();
+
+      if (chainOwner?.login_name) {
+        if (chainOwner.disabled_at) {
+          authLoginRecordFailure(email, ip);
+          return NextResponse.json({ error: 'disabled' }, { status: 403 });
+        }
+        authEmail = buildChainOwnerAuthEmail(chainOwner.login_name);
+        isChainOwnerUsername = true;
+      }
+    } catch (e) {
+      if (isDependencyFailure(e)) {
+        return dependencyUnavailableJsonResponse();
+      }
+    }
+  }
+
+  if (!isChainOwnerUsername && isStaffAuthEmail(authEmail)) {
     const loginName =
-      resolved.loginName ?? staffLoginNameFromAuthEmail(email);
+      resolved.loginName ?? staffLoginNameFromAuthEmail(authEmail);
     if (loginName) {
       try {
         const preflight = await resolveStaffLoginTarget(loginName);
@@ -116,7 +143,7 @@ export async function POST(req: Request) {
 
   const cookieStore = await cookies();
   const { supabase, attachCookies } = createRouteHandlerSupabaseAuth(cookieStore);
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email: authEmail, password });
 
   if (error || !data.user) {
     if (error && isDependencyFailure(error)) {

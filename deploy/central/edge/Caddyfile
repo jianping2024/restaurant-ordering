@@ -1,0 +1,38 @@
+# Central HQ edge: same-origin entry for Web + Supabase Kong.
+# Ops runs directly on loopback :3001 for dedicated ops.<domain> Tunnel routing,
+# and is also reachable via /ops/* & /api/platform/* if sharing one domain.
+
+:80 {
+	@health path /api/health/live /api/health/ready
+	log_skip @health
+
+	log {
+		output stdout
+		format filter {
+			wrap json {
+				duration_format ms
+			}
+			request>headers>Cookie delete
+			request>headers>Authorization delete
+			request>uri query {
+				delete apikey
+				delete access_token
+				delete token
+			}
+		}
+	}
+
+	@supabase path /auth/v1/* /rest/v1/* /realtime/v1/* /storage/v1/* /functions/v1/* /graphql/v1/*
+	handle @supabase {
+		reverse_proxy kong:8000
+	}
+
+	@ops path /ops /ops/* /api/ops/* /api/platform/*
+	handle @ops {
+		reverse_proxy ops:3001
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

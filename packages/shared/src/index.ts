@@ -9,6 +9,23 @@ export {
   printAgentLabel,
 } from './brand';
 export {
+  buildChainOwnerAuthEmail,
+  CHAIN_OWNER_EMAIL_DOMAIN,
+  normalizeChainOwnerLoginName,
+  validateChainOwnerLoginName,
+} from './chain-owner-identity';
+export {
+  normalizeChainSyncPayload,
+  type ChainSyncDailyStat,
+  type ChainSyncDishConsumption,
+  type ChainSyncOrderingChannel,
+  type ChainSyncPayload,
+  type ChainSyncPaymentMethod,
+  type ChainSyncPaymentPart,
+  type ChainSyncTableSession,
+  type ChainSyncTableSessionLine,
+} from './chain-sync';
+export {
   BUFFET_SERVICE_MODES,
   DEFAULT_BUFFET_SERVICE_MODE,
   isBuffetServiceMode,

@@ -1,4 +1,8 @@
-export type AbnormalOperationType = 'DISCOUNT_APPLIED' | 'ITEM_DELETED' | 'UNPAID_TABLE_CLOSED';
+export type AbnormalOperationType =
+  | 'DISCOUNT_APPLIED'
+  | 'ITEM_DELETED'
+  | 'UNPAID_TABLE_CLOSED'
+  | 'GUEST_COUNT_REDUCED';
 export type AbnormalRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
 export type AbnormalOperationStatus = 'PENDING' | 'CONFIRMED' | 'IGNORED';
 

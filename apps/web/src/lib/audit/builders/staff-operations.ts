@@ -74,7 +74,7 @@ export const guestCountChangedDefinition: AuditEventDefinition<GuestCountChanged
       amountImpact,
       ...(reduced
         ? {
-            abnormalType: 'ITEM_DELETED' as const,
+            abnormalType: 'GUEST_COUNT_REDUCED' as const,
             riskLevel:
               context.adultCount + context.childCount === 0
                 ? ('HIGH' as const)

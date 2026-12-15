@@ -17,6 +17,11 @@ export function abnormalOperationReasonLabel(
   if (type === 'ITEM_DELETED') {
     return messages.orderHistory.voidItemReasons[reason as keyof typeof messages.orderHistory.voidItemReasons] ?? reason;
   }
+  if (type === 'GUEST_COUNT_REDUCED') {
+    return reason === 'GUEST_COUNT_CHANGED'
+      ? messages.abnormalOps.typeGuestCountReduced
+      : reason;
+  }
   return messages.orderHistory.unpaidCloseReasons[reason as keyof typeof messages.orderHistory.unpaidCloseReasons] ?? reason;
 }
 

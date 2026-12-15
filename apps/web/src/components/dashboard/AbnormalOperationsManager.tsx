@@ -78,6 +78,7 @@ function typeLabel(
 ) {
   if (type === 'DISCOUNT_APPLIED') return t.typeDiscount;
   if (type === 'ITEM_DELETED') return t.typeItemDeleted;
+  if (type === 'GUEST_COUNT_REDUCED') return t.typeGuestCountReduced;
   return t.typeUnpaidClose;
 }
 
@@ -421,6 +422,7 @@ export function AbnormalOperationsManager({ restaurantId, restaurantSlug }: Prop
                   <option value="">{t.filterAll}</option>
                   <option value="DISCOUNT_APPLIED">{t.typeDiscount}</option>
                   <option value="ITEM_DELETED">{t.typeItemDeleted}</option>
+                  <option value="GUEST_COUNT_REDUCED">{t.typeGuestCountReduced}</option>
                   <option value="UNPAID_TABLE_CLOSED">{t.typeUnpaidClose}</option>
                 </NativeSelect>
               </label>

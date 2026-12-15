@@ -11,6 +11,7 @@ const TYPES = new Set<AbnormalOperationType>([
   'DISCOUNT_APPLIED',
   'ITEM_DELETED',
   'UNPAID_TABLE_CLOSED',
+  'GUEST_COUNT_REDUCED',
 ]);
 const RISKS = new Set<AbnormalRiskLevel>(['LOW', 'MEDIUM', 'HIGH']);
 const STATUSES = new Set<AbnormalOperationStatus>(['PENDING', 'CONFIRMED', 'IGNORED']);

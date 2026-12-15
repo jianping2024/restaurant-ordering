@@ -1,0 +1,37 @@
+---
+description: Will standing order — iron-clad frontend UI invariants (zero layout shift, uniform control baseline, scalable multi-item patterns, calm refresh, real tokens only, no dead-ends).
+alwaysApply: true
+---
+
+# Frontend UI Invariants (Non-Negotiable)
+
+**Will standing order.** Every new or edited web/ops UI surface must satisfy these six invariants before UAT.
+
+## 1. Zero Layout Shift on Switch (No Jumping)
+- Switching stores, tabs, filters, date ranges, or views must **never** cause surrounding sections or controls to jump vertically or horizontally.
+- Lock heights/min-heights on view-switching panes (e.g. overview list vs. single-store chart, list bodies above pagination) so lower sections keep the exact same Y coordinate.
+- Never conditionally mount/unmount sibling buttons or sub-bars that shift layout on state change — keep a fixed slot (or move the action inside the stable trigger/dropdown).
+- Dynamic async titles/names must never trap themselves in a narrower initial width or trigger a `ResizeObserver` shrink loop.
+
+## 2. Uniform Control Baseline & Geometry
+- Every control sitting on the same toolbar/filter row (dropdowns, segmented switches, date pickers, search inputs, action buttons) must share the **same height** (e.g. `h-9`), **same border radius** (e.g. `rounded-lg`), and **same vertical alignment**.
+- Segmented switches on the same page must use **one** consistent active style (never mix gold-fill, white-fill, and unhighlighted presets).
+
+## 3. Design for Scale by Default (3 → 50+ Items)
+- Never tile unbounded entities (stores, categories, staff, tags) as wrapping pill rows in a toolbar or tall un-capped card stacks that bloat the viewport when count grows.
+- Use a **fixed-width searchable dropdown** for scope selection and a **fixed-height scrollable compact list** (with search when `>5` items) for comparison views.
+
+## 4. Calm Refresh & Loading (No Flicker, No Width Jitter)
+- Never swap button label length during loading (`刷新` ↔ `刷新中…` jitters the header). Keep fixed label/width and spin an icon (`motion-safe:animate-spin`).
+- Never dim/flash the entire page (`opacity-65`) on fast data refreshes, and never add thin progress hairlines that blink in and out around typical API latency (~150–250ms).
+- Keep previous data crisp while fetching; show height-matched skeletons only on initial empty load.
+
+## 5. Real Tokens & Real Controls Only
+- Only use color classes actually registered in `tailwind.config.ts` (never invent unregistered `bg-status-*-border` / `bg-status-*-bg` classes that silently render transparent).
+- Never render decorative or non-functional controls (e.g. a language switcher on a hardcoded single-language page).
+- Keep numbers aligned (`tabular-nums`) with consistent thousands grouping across 4-digit and 5-digit values.
+
+## 6. No Dead-Ends & Honest Data Boundaries
+- Every error, empty, or unauthorized screen must provide a clear escape action (e.g. retry, switch account / sign out).
+- Adjacent cards with different time scopes must explicitly state their time range / independence.
+- Positive shares under 1% must display `<1%` with a minimum visible bar width — never `0%` with an empty bar.

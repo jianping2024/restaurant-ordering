@@ -11,8 +11,8 @@ import { staffTopBarChrome } from '@/lib/waiter-staff-sticky-chrome';
 export function ProductTopBarRestaurantName({ name }: { name: string }) {
   const slotRef = useRef<HTMLDivElement>(null);
   const probeRef = useRef<HTMLSpanElement>(null);
-  // Prefer full name for intrinsic brand width (desktop three-zone); fit only when the slot is actually clamped.
-  const [display, setDisplay] = useState(name);
+  const trimmedName = name.trim().replace(/\s+/g, ' ');
+  const [display, setDisplay] = useState(trimmedName);
 
   const measure = useCallback((text: string) => {
     const el = probeRef.current;
@@ -27,11 +27,12 @@ export function ProductTopBarRestaurantName({ name }: { name: string }) {
     const budget = slot.getBoundingClientRect().width;
     // Unclamped / not yet laid out: keep full name so brand can size to content (lg:flex-initial).
     if (budget <= 0) {
-      setDisplay(name.trim().replace(/\s+/g, ' '));
+      setDisplay(trimmedName);
       return;
     }
-    setDisplay(fitStaffTopBarRestaurantName(name, budget, measure).display);
-  }, [measure, name]);
+    // +1px sub-pixel tolerance prevents false truncation when slot sizes to the full-name sizer.
+    setDisplay(fitStaffTopBarRestaurantName(trimmedName, budget + 1, measure).display);
+  }, [measure, trimmedName]);
 
   useLayoutEffect(() => {
     recompute();
@@ -47,8 +48,15 @@ export function ProductTopBarRestaurantName({ name }: { name: string }) {
 
   return (
     <div ref={slotRef} className="min-w-0 overflow-hidden max-lg:flex-1">
-      <span className={staffTopBarChrome.restaurantNameClassName} title={name}>
+      <span className={staffTopBarChrome.restaurantNameClassName} title={trimmedName}>
         {display || '\u00a0'}
+      </span>
+      {/* Zero-height sizer preserves full-name intrinsic width under lg:w-auto so shortening display never triggers a ResizeObserver shrink loop. */}
+      <span
+        aria-hidden
+        className={`pointer-events-none block h-0 select-none overflow-hidden ${staffTopBarChrome.restaurantNameMeasureClassName}`}
+      >
+        {trimmedName}
       </span>
       <span
         ref={probeRef}

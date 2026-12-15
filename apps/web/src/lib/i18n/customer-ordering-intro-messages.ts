@@ -29,7 +29,7 @@ type IntroShell = Omit<CustomerOrderingIntroCopy, 'steps'> & {
 
 const CUSTOMER_ORDERING_INTRO_SHELL: Record<UILanguage, IntroShell> = {
   pt: {
-    title: 'Bem-vindo ao Mesa',
+    title: 'Bem-vindo ao Oulin',
     subtitle: 'Quatro passos simples para pedir e pagar',
     stepsWithoutSplit: [
       {
@@ -49,7 +49,7 @@ const CUSTOMER_ORDERING_INTRO_SHELL: Record<UILanguage, IntroShell> = {
     footnote: 'Mostrado apenas uma vez',
   },
   en: {
-    title: 'Welcome to Mesa ordering',
+    title: 'Welcome to Oulin ordering',
     subtitle: 'Four simple steps to order and pay',
     stepsWithoutSplit: [
       {
@@ -69,7 +69,7 @@ const CUSTOMER_ORDERING_INTRO_SHELL: Record<UILanguage, IntroShell> = {
     footnote: 'Shown once only',
   },
   zh: {
-    title: '欢迎使用 Mesa 点餐',
+    title: '欢迎使用 Oulin 点餐',
     subtitle: '简单四步，轻松用餐',
     stepsWithoutSplit: [
       {

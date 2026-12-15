@@ -11,4 +11,12 @@ describe('customer ordering intro copy', () => {
     assert.equal(copy.steps[CUSTOMER_ORDERING_INTRO_SPLIT_STEP_INDEX].title, split.title);
     assert.equal(copy.steps[CUSTOMER_ORDERING_INTRO_SPLIT_STEP_INDEX].body, split.body);
   });
+
+  it('uses Oulin instead of legacy Mesa in intro titles', () => {
+    for (const lang of ['zh', 'en', 'pt'] as const) {
+      const { title } = getCustomerOrderingIntroCopy(lang);
+      assert.match(title, /Oulin/);
+      assert.doesNotMatch(title, /\bMesa\b/);
+    }
+  });
 });

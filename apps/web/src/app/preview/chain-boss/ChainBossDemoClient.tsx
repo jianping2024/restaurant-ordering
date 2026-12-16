@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { DatePicker, DATE_PICKER_COMPACT_TRIGGER_CLASS } from '@mesa/ui';
+import { ChainDailyRevenueTrendChart } from '@/components/chain/ChainDailyRevenueTrendChart';
 import { AppearanceChromeGroup } from '@/components/ui/AppearanceChromeGroup';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -209,11 +210,6 @@ export function ChainBossDemoClient() {
       a.businessDate.localeCompare(b.businessDate),
     );
   }, [rangeStatsScoped]);
-
-  const maxTrendRevenue = useMemo(
-    () => Math.max(1, ...dailyTrend.map((d) => d.revenue)),
-    [dailyTrend],
-  );
 
   const focusedTrendPoint = useMemo(() => {
     if (dailyTrend.length === 0) return null;
@@ -664,41 +660,12 @@ export function ChainBossDemoClient() {
                     </Button>
                   </div>
 
-                  {/* Interactive Daily Column Bars */}
-                  <div className="mt-6 flex h-44 items-end gap-1.5 sm:gap-2">
-                    {dailyTrend.map((day) => {
-                      const heightPct = Math.max(8, Math.round((day.revenue / maxTrendRevenue) * 100));
-                      const isSelected = focusedTrendPoint?.businessDate === day.businessDate;
-                      return (
-                        <button
-                          key={day.businessDate}
-                          type="button"
-                          onMouseEnter={() => setFocusedDate(day.businessDate)}
-                          onClick={() => setFocusedDate(day.businessDate)}
-                          className="group flex h-full flex-1 flex-col items-center justify-end gap-1.5 focus:outline-none"
-                          title={`${day.businessDate}: ${formatEur(day.revenue)}`}
-                        >
-                          <div className="flex w-full flex-1 items-end">
-                            <div
-                              className={`w-full rounded-t-md transition-all duration-200 ${
-                                isSelected
-                                  ? 'bg-brand-gold'
-                                  : 'bg-brand-gold/35 group-hover:bg-brand-gold/70'
-                              }`}
-                              style={{ height: `${heightPct}%` }}
-                            />
-                          </div>
-                          <span
-                            className={`tabular-nums text-[10px] ${
-                              isSelected ? 'font-semibold text-brand-gold' : 'text-brand-text-muted'
-                            }`}
-                          >
-                            {formatShortDate(day.businessDate)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <ChainDailyRevenueTrendChart
+                    data={dailyTrend}
+                    focusedDate={focusedDate}
+                    onFocusDate={setFocusedDate}
+                    formatEur={formatEur}
+                  />
                 </>
               )}
             </div>

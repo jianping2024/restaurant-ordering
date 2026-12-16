@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DatePicker, DATE_PICKER_COMPACT_TRIGGER_CLASS } from '@mesa/ui';
+import { ChainDailyRevenueTrendChart } from '@/components/chain/ChainDailyRevenueTrendChart';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ListPaginationBar, type ListPaginationBarLabels } from '@/components/ui/ListPaginationBar';
@@ -972,7 +973,6 @@ export function ChainBossClient() {
     );
   }, [scopedStats]);
 
-  const maxTrendRevenue = Math.max(1, ...dailyTrend.map((d) => d.revenue));
   const focusedTrendPoint =
     (focusedDate ? dailyTrend.find((d) => d.businessDate === focusedDate) : null) ??
     dailyTrend[dailyTrend.length - 1] ??
@@ -1479,53 +1479,13 @@ export function ChainBossClient() {
                       </Button>
                     </div>
 
-                    {dailyTrend.length === 0 ? (
-                      <div className="flex flex-1 items-center justify-center text-sm text-brand-text-muted max-lg:py-12">
-                        该时间段暂无同步营业数据
-                      </div>
-                    ) : (
-                      <div className="mt-4 flex min-h-0 flex-1 items-end gap-1.5 max-lg:h-44 sm:gap-2">
-                        {dailyTrend.map((day) => {
-                          const heightPct = Math.max(
-                            8,
-                            Math.round((day.revenue / maxTrendRevenue) * 100),
-                          );
-                          const isSelected = focusedTrendPoint?.businessDate === day.businessDate;
-                          return (
-                            <button
-                              key={day.businessDate}
-                              type="button"
-                              aria-label={`${day.businessDate} 营业额 ${formatEur(day.revenue)}`}
-                              aria-pressed={isSelected}
-                              onMouseEnter={() => setFocusedDate(day.businessDate)}
-                              onFocus={() => setFocusedDate(day.businessDate)}
-                              onClick={() => setFocusedDate(day.businessDate)}
-                              className="group flex h-full flex-1 flex-col items-center justify-end gap-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold"
-                            >
-                              <div className="flex w-full flex-1 items-end">
-                                <div
-                                  className={`w-full rounded-t-md transition-[height,background-color] duration-200 ${
-                                    isSelected
-                                      ? 'bg-brand-gold'
-                                      : 'bg-brand-gold/35 group-hover:bg-brand-gold/70'
-                                  }`}
-                                  style={{ height: `${heightPct}%` }}
-                                />
-                              </div>
-                              <span
-                                className={`tabular-nums text-[10px] ${
-                                  isSelected
-                                    ? 'font-semibold text-brand-gold'
-                                    : 'text-brand-text-muted'
-                                }`}
-                              >
-                                {formatShortDate(day.businessDate)}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <ChainDailyRevenueTrendChart
+                      data={dailyTrend}
+                      focusedDate={focusedDate}
+                      onFocusDate={setFocusedDate}
+                      formatEur={formatEur}
+                      formatInt={formatInt}
+                    />
                   </>
                 )}
               </div>

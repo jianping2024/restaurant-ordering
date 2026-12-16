@@ -16,6 +16,10 @@ export {
 } from './chain-owner-identity';
 export {
   normalizeChainSyncPayload,
+  type ChainSyncAbnormalOperation,
+  type ChainSyncAbnormalRiskLevel,
+  type ChainSyncAbnormalStatus,
+  type ChainSyncAbnormalType,
   type ChainSyncDailyStat,
   type ChainSyncDishConsumption,
   type ChainSyncOrderingChannel,

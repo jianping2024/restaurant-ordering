@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   }
 
   const { restaurantId, installationId } = auth;
-  const { dailyStats, dishConsumption, tableSessions } = parsed.payload;
+  const { dailyStats, dishConsumption, tableSessions, abnormalOperations } = parsed.payload;
 
   if (dailyStats.length > 0) {
     const { error } = await admin.from('analytics_daily_restaurant_stats').upsert(
@@ -104,6 +104,39 @@ export async function POST(req: Request) {
     }
   }
 
+  if (abnormalOperations.length > 0) {
+    const { error } = await admin.from('chain_synced_abnormal_operations').upsert(
+      abnormalOperations.map((a) => ({
+        restaurant_id: restaurantId,
+        source_abnormal_id: a.sourceAbnormalId,
+        source_session_id: a.sourceSessionId,
+        business_date: a.businessDate,
+        type: a.type,
+        risk_level: a.riskLevel,
+        status: a.status,
+        table_name: a.tableName,
+        operator_name: a.operatorName,
+        operator_role: a.operatorRole,
+        amount_impact: a.amountImpact,
+        reason: a.reason,
+        reason_detail: a.reasonDetail,
+        before_data: a.beforeData,
+        after_data: a.afterData,
+        owner_note: a.ownerNote,
+        confirmed_at: a.confirmedAt,
+        occurred_at: a.occurredAt,
+        synced_at: nowIso,
+      })),
+      { onConflict: 'restaurant_id,source_abnormal_id' },
+    );
+    if (error) {
+      return NextResponse.json(
+        { error: 'upsert_abnormal_ops_failed', detail: error.message },
+        { status: 500 },
+      );
+    }
+  }
+
   await admin
     .from('restaurant_installations')
     .update({ last_checkin_at: nowIso })
@@ -116,6 +149,7 @@ export async function POST(req: Request) {
       dailyStats: dailyStats.length,
       dishConsumption: dishConsumption.length,
       tableSessions: tableSessions.length,
+      abnormalOperations: abnormalOperations.length,
     },
     syncedAt: nowIso,
   });

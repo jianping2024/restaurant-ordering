@@ -5,14 +5,25 @@ import { DatePicker, DATE_PICKER_COMPACT_TRIGGER_CLASS } from '@mesa/ui';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ListPaginationBar, type ListPaginationBarLabels } from '@/components/ui/ListPaginationBar';
+import {
+  DASHBOARD_COMPACT_SELECT_CLASS,
+  NativeSelect,
+} from '@/components/ui/NativeSelect';
 import { ProductTopBarBrand, ProductTopBarTrailing } from '@/components/ui/ProductTopBarChrome';
 import { RightPushPanel } from '@/components/ui/RightPushPanel';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { formatAbnormalOperationReasonText } from '@/lib/abnormal-operations/reason-display';
+import type {
+  AbnormalOperationStatus,
+  AbnormalOperationType,
+  AbnormalRiskLevel,
+} from '@/lib/abnormal-operations/types';
 import { type ListPageSize } from '@/lib/paginate-list';
 import { createClient } from '@/lib/supabase/client';
 
 type RankingPeriod = 'month' | 'quarter' | 'year';
 type DatePreset = 'today' | '7d' | 'month';
+type LowerLedgerTab = 'sessions' | 'abnormal';
 
 type StoreMeta = {
   id: string;
@@ -73,6 +84,29 @@ type DishRankRow = {
   absoluteRank: number;
 };
 
+type ChainAbnormalRow = {
+  id: string;
+  storeId: string;
+  storeName: string;
+  sessionKey: string | null;
+  businessDate: string;
+  type: AbnormalOperationType;
+  riskLevel: AbnormalRiskLevel;
+  status: AbnormalOperationStatus;
+  tableName: string | null;
+  operatorName: string;
+  operatorRole: string;
+  amountImpact: number;
+  reason: string;
+  reasonDetail: string | null;
+  beforeData: Record<string, unknown>;
+  afterData: Record<string, unknown>;
+  ownerNote: string | null;
+  confirmedAt: string | null;
+  occurredAt: string;
+  syncedAt: string | null;
+};
+
 type DashboardPayload = {
   owner: { displayName: string; email: string | null };
   today: string;
@@ -80,6 +114,7 @@ type DashboardPayload = {
   dailyStats: DailyStatRow[];
   tableSessions: SyncedSessionRow[];
   dishRanking: DishRankRow[];
+  abnormalOperations: ChainAbnormalRow[];
 };
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -158,6 +193,55 @@ const PERIOD_LABELS: Record<RankingPeriod, string> = {
   quarter: '本季',
   year: '本年',
 };
+
+const ABNORMAL_TYPE_LABEL: Record<AbnormalOperationType, string> = {
+  DISCOUNT_APPLIED: '打折优惠',
+  ITEM_DELETED: '删菜 / 退菜',
+  UNPAID_TABLE_CLOSED: '未结账关台',
+  GUEST_COUNT_REDUCED: '调减人数',
+};
+
+const ABNORMAL_RISK_LABEL: Record<AbnormalRiskLevel, string> = {
+  HIGH: '高风险',
+  MEDIUM: '中风险',
+  LOW: '低风险',
+};
+
+const ABNORMAL_STATUS_LABEL: Record<AbnormalOperationStatus, string> = {
+  PENDING: '待确认',
+  CONFIRMED: '已确认',
+  IGNORED: '已忽略',
+};
+
+function abnormalRiskBadgeClass(risk: AbnormalRiskLevel): string {
+  if (risk === 'HIGH') return 'bg-status-danger/12 text-status-danger';
+  if (risk === 'MEDIUM') return 'bg-status-warning/15 text-status-warning';
+  return 'bg-status-success/12 text-status-success';
+}
+
+function abnormalStatusBadgeClass(status: AbnormalOperationStatus): string {
+  if (status === 'CONFIRMED') return 'bg-status-success/12 text-status-success';
+  if (status === 'IGNORED') return 'bg-brand-border/60 text-brand-text-muted';
+  return 'bg-status-warning/15 text-status-warning';
+}
+
+function formatAbnormalReason(row: ChainAbnormalRow): string {
+  return formatAbnormalOperationReasonText('zh', {
+    type: row.type,
+    reason: row.reason,
+    reason_detail: row.reasonDetail,
+  });
+}
+
+function summarizeSnapshotObject(data: Record<string, unknown>): string[] {
+  const entries = Object.entries(data).filter(
+    ([, val]) => val !== null && val !== undefined && val !== '',
+  );
+  return entries.slice(0, 6).map(([key, val]) => {
+    if (typeof val === 'object') return `${key}: ${JSON.stringify(val)}`;
+    return `${key}: ${String(val)}`;
+  });
+}
 
 const PAGINATION_LABELS = (page: number, totalPages: number, total: number): ListPaginationBarLabels => ({
   pageInfo: `第 ${page} / ${totalPages} 页 · 共 ${formatInt(total)} 条`,
@@ -608,6 +692,7 @@ export function ChainBossClient() {
   const [loading, setLoading] = useState(true);
   const [errorCode, setErrorCode] = useState<string | null>(null);
 
+  const [lowerTab, setLowerTab] = useState<LowerLedgerTab>('sessions');
   const [channelFilter, setChannelFilter] = useState<'all' | 'dine_in' | 'takeaway'>('all');
   const [storeCompareQuery, setStoreCompareQuery] = useState('');
   const [hideEmptyZero, setHideEmptyZero] = useState(false);
@@ -615,6 +700,15 @@ export function ChainBossClient() {
   const [sessionPage, setSessionPage] = useState(1);
   const [sessionPageSize, setSessionPageSize] = useState<ListPageSize>(10);
   const [activeSession, setActiveSession] = useState<SyncedSessionRow | null>(null);
+
+  const [abnormalRiskFilter, setAbnormalRiskFilter] = useState<'all' | AbnormalRiskLevel>('all');
+  const [abnormalTypeFilter, setAbnormalTypeFilter] = useState<'' | AbnormalOperationType>('');
+  const [abnormalPendingOnly, setAbnormalPendingOnly] = useState(false);
+  const [abnormalSearch, setAbnormalSearch] = useState('');
+  const [abnormalPage, setAbnormalPage] = useState(1);
+  const [abnormalPageSize, setAbnormalPageSize] = useState<ListPageSize>(10);
+  const [activeAbnormal, setActiveAbnormal] = useState<ChainAbnormalRow | null>(null);
+  const [returnAbnormal, setReturnAbnormal] = useState<ChainAbnormalRow | null>(null);
 
   const [rankingSort, setRankingSort] = useState<'desc' | 'asc'>('desc');
   const [rankingPage, setRankingPage] = useState(1);
@@ -626,6 +720,7 @@ export function ChainBossClient() {
 
   const abortRef = useRef<AbortController | null>(null);
   const lastScrollYRef = useRef(0);
+  const lowerLedgerRef = useRef<HTMLDivElement | null>(null);
 
   // Auto-hide the filter bar when scrolling down to read data, reveal immediately on scroll up or near top
   useEffect(() => {
@@ -657,11 +752,15 @@ export function ChainBossClient() {
     const urlFrom = params.get('from');
     const urlTo = params.get('to');
     const urlPeriod = params.get('period');
+    const urlTab = params.get('tab');
     if (urlStore) setSelectedStore(urlStore);
     if (urlFrom && ISO_DATE_RE.test(urlFrom)) setStartDate(urlFrom);
     if (urlTo && ISO_DATE_RE.test(urlTo)) setEndDate(urlTo);
     if (urlPeriod === 'month' || urlPeriod === 'quarter' || urlPeriod === 'year') {
       setRankingPeriod(urlPeriod);
+    }
+    if (urlTab === 'abnormal') {
+      setLowerTab('abnormal');
     }
     setUrlHydrated(true);
   }, []);
@@ -674,9 +773,10 @@ export function ChainBossClient() {
     params.set('from', startDate);
     params.set('to', endDate);
     if (rankingPeriod !== 'month') params.set('period', rankingPeriod);
+    if (lowerTab === 'abnormal') params.set('tab', 'abnormal');
     const nextUrl = `${window.location.pathname}?${params.toString()}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [urlHydrated, selectedStore, startDate, endDate, rankingPeriod]);
+  }, [urlHydrated, selectedStore, startDate, endDate, rankingPeriod, lowerTab]);
 
   const load = useCallback(async () => {
     abortRef.current?.abort();
@@ -722,6 +822,74 @@ export function ChainBossClient() {
   const stores = useMemo(() => data?.stores ?? [], [data?.stores]);
   const dailyStats = useMemo(() => data?.dailyStats ?? [], [data?.dailyStats]);
 
+  const abnormalOps = useMemo(() => data?.abnormalOperations ?? [], [data?.abnormalOperations]);
+
+  const abnormalCountsByStore = useMemo(() => {
+    const map = new Map<string, { total: number; high: number }>();
+    for (const row of abnormalOps) {
+      const prev = map.get(row.storeId) ?? { total: 0, high: 0 };
+      prev.total += 1;
+      if (row.riskLevel === 'HIGH') prev.high += 1;
+      map.set(row.storeId, prev);
+    }
+    return map;
+  }, [abnormalOps]);
+
+  const abnormalSummary = useMemo(() => {
+    let high = 0;
+    let pending = 0;
+    let amountImpact = 0;
+    for (const row of abnormalOps) {
+      if (row.riskLevel === 'HIGH') high += 1;
+      if (row.status === 'PENDING') pending += 1;
+      amountImpact += row.amountImpact;
+    }
+    return {
+      total: abnormalOps.length,
+      high,
+      pending,
+      amountImpact: Math.round(amountImpact * 100) / 100,
+    };
+  }, [abnormalOps]);
+
+  const filteredAbnormals = useMemo(() => {
+    const q = abnormalSearch.trim().toLowerCase();
+    return abnormalOps.filter((row) => {
+      if (abnormalRiskFilter !== 'all' && row.riskLevel !== abnormalRiskFilter) return false;
+      if (abnormalTypeFilter && row.type !== abnormalTypeFilter) return false;
+      if (abnormalPendingOnly && row.status !== 'PENDING') return false;
+      if (q) {
+        const hitTable = (row.tableName || '').toLowerCase().includes(q);
+        const hitStore = row.storeName.toLowerCase().includes(q);
+        const hitOp = row.operatorName.toLowerCase().includes(q);
+        const hitReason = formatAbnormalReason(row).toLowerCase().includes(q);
+        if (!hitTable && !hitStore && !hitOp && !hitReason) return false;
+      }
+      return true;
+    });
+  }, [abnormalOps, abnormalRiskFilter, abnormalTypeFilter, abnormalPendingOnly, abnormalSearch]);
+
+  const filteredAbnormalAmount = useMemo(
+    () =>
+      Math.round(filteredAbnormals.reduce((sum, r) => sum + r.amountImpact, 0) * 100) / 100,
+    [filteredAbnormals],
+  );
+
+  const abnormalTotalPages = Math.max(1, Math.ceil(filteredAbnormals.length / abnormalPageSize));
+  const safeAbnormalPage = Math.min(abnormalPage, abnormalTotalPages);
+  const pagedAbnormals = filteredAbnormals.slice(
+    (safeAbnormalPage - 1) * abnormalPageSize,
+    safeAbnormalPage * abnormalPageSize,
+  );
+
+  const sessionById = useMemo(() => {
+    const map = new Map<string, SyncedSessionRow>();
+    for (const s of data?.tableSessions ?? []) {
+      map.set(s.id, s);
+    }
+    return map;
+  }, [data?.tableSessions]);
+
   // Rank stores by revenue descending so top contributors appear first in both switcher and comparison list
   const storeRollups = useMemo(() => {
     return stores
@@ -732,17 +900,20 @@ export function ChainBossClient() {
         const childCount = rows.reduce((s, r) => s + r.childCount, 0);
         const sessionCount = rows.reduce((s, r) => s + r.sessionCount, 0);
         const sync = formatSyncLabel(store);
+        const abnormalCounts = abnormalCountsByStore.get(store.id) ?? { total: 0, high: 0 };
         return {
           ...store,
           revenue,
           totalGuests: adultCount + childCount,
           sessionCount,
+          abnormalCount: abnormalCounts.total,
+          highRiskAbnormalCount: abnormalCounts.high,
           syncLabel: sync.label,
           syncHealthy: sync.healthy,
         };
       })
       .sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name));
-  }, [stores, dailyStats]);
+  }, [stores, dailyStats, abnormalCountsByStore]);
 
   const scopedStats = useMemo(
     () =>
@@ -875,14 +1046,28 @@ export function ChainBossClient() {
       setEndDate(today);
     }
     setSessionPage(1);
+    setAbnormalPage(1);
     setFocusedDate(null);
   };
 
   const selectStoreScope = (storeId: string) => {
     setSelectedStore(storeId);
     setSessionPage(1);
+    setAbnormalPage(1);
     setRankingPage(1);
     setFocusedDate(null);
+  };
+
+  const jumpToAbnormalTab = () => {
+    setLowerTab('abnormal');
+    setAbnormalPage(1);
+    lowerLedgerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const closeDetailPanel = () => {
+    setActiveSession(null);
+    setActiveAbnormal(null);
+    setReturnAbnormal(null);
   };
 
   const dateRangeShortLabel =
@@ -991,12 +1176,14 @@ export function ChainBossClient() {
                 setStartDate(val);
                 if (val > endDate) setEndDate(val);
                 setSessionPage(1);
+                setAbnormalPage(1);
                 setFocusedDate(null);
               }}
               onEndDateChange={(val) => {
                 setEndDate(val);
                 if (val < startDate) setStartDate(val);
                 setSessionPage(1);
+                setAbnormalPage(1);
                 setFocusedDate(null);
               }}
             />
@@ -1029,7 +1216,8 @@ export function ChainBossClient() {
                 <div className="h-5 w-40 rounded bg-brand-bg" />
                 <div className="h-11 w-56 rounded bg-brand-bg" />
                 <div className="h-2 w-full rounded-full bg-brand-bg" />
-                <div className="grid grid-cols-3 gap-4 border-t border-brand-border pt-4">
+                <div className="grid grid-cols-2 gap-4 border-t border-brand-border pt-4 sm:grid-cols-4">
+                  <div className="h-12 rounded bg-brand-bg" />
                   <div className="h-12 rounded bg-brand-bg" />
                   <div className="h-12 rounded bg-brand-bg" />
                   <div className="h-12 rounded bg-brand-bg" />
@@ -1102,7 +1290,7 @@ export function ChainBossClient() {
                   </div>
                 </div>
 
-                <div className="mt-6 grid grid-cols-3 gap-4 border-t border-brand-border pt-4">
+                <div className="mt-6 grid grid-cols-2 gap-4 border-t border-brand-border pt-4 sm:grid-cols-4">
                   <div>
                     <div className="text-xs text-brand-text-muted">总客流</div>
                     <div className="mt-1 tabular-nums text-xl font-semibold text-brand-text">
@@ -1132,6 +1320,43 @@ export function ChainBossClient() {
                     </div>
                     <div className="mt-0.5 text-[11px] text-brand-text-muted">按实收折算</div>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={jumpToAbnormalTab}
+                    className="group -m-1.5 rounded-lg p-1.5 text-left transition-colors hover:bg-brand-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold"
+                  >
+                    <div className="flex items-center gap-1.5 text-xs text-brand-text-muted">
+                      <span>异常记录</span>
+                      {abnormalSummary.high > 0 && (
+                        <span
+                          className="h-1.5 w-1.5 rounded-full bg-status-danger"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+                    <div
+                      className={`mt-1 tabular-nums text-xl font-semibold ${
+                        abnormalSummary.high > 0
+                          ? 'text-status-danger'
+                          : abnormalSummary.total > 0
+                            ? 'text-status-warning'
+                            : 'text-brand-text'
+                      }`}
+                    >
+                      {formatInt(abnormalSummary.total)}
+                      <span className="ml-1 text-xs font-normal text-brand-text-muted">条</span>
+                    </div>
+                    <div className="mt-0.5 tabular-nums text-[11px] text-brand-text-muted group-hover:text-brand-gold">
+                      {abnormalSummary.high > 0
+                        ? `高风险 ${formatInt(abnormalSummary.high)} 条 →`
+                        : abnormalSummary.pending > 0
+                          ? `待确认 ${formatInt(abnormalSummary.pending)} 条 →`
+                          : abnormalSummary.total > 0
+                            ? '查看异常明细 →'
+                            : '区间内无异常'}
+                    </div>
+                  </button>
                 </div>
               </div>
 
@@ -1198,6 +1423,17 @@ export function ChainBossClient() {
                                   <span className="truncate text-sm font-semibold text-brand-text group-hover:text-brand-gold">
                                     {store.name}
                                   </span>
+                                  {store.abnormalCount > 0 && (
+                                    <span
+                                      className={`shrink-0 rounded-full px-1.5 py-0.5 tabular-nums text-[10px] font-medium ${
+                                        store.highRiskAbnormalCount > 0
+                                          ? 'bg-status-danger/12 text-status-danger'
+                                          : 'bg-status-warning/15 text-status-warning'
+                                      }`}
+                                    >
+                                      异常 {formatInt(store.abnormalCount)}
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="flex shrink-0 items-baseline gap-2">
                                   <span className="tabular-nums text-sm font-semibold text-brand-gold">
@@ -1299,154 +1535,392 @@ export function ChainBossClient() {
 
         {/* Lower Operational Split */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="flex flex-col rounded-2xl border border-brand-border bg-brand-card lg:col-span-7">
-            <div className="flex flex-col gap-3 border-b border-brand-border p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <div>
-                <h2 className="text-base font-semibold text-brand-text">每日桌次与详情</h2>
-                <p className="mt-0.5 tabular-nums text-xs text-brand-text-muted">
-                  {dateRangeShortLabel} · 共 {formatInt(filteredSessions.length)} 桌 · 点击查看小票快照
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <SegmentedGroup
-                  label="筛选渠道"
-                  options={[
-                    { id: 'all', label: '全部' },
-                    { id: 'dine_in', label: '堂食' },
-                    { id: 'takeaway', label: '外卖' },
-                  ]}
-                  value={channelFilter}
-                  onChange={(next) => {
-                    setChannelFilter(next);
-                    setSessionPage(1);
-                  }}
-                />
-                <div className="w-40 sm:w-44">
-                  <Input
-                    value={searchQuery}
-                    aria-label="搜桌号、门店或菜名"
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setSessionPage(1);
-                    }}
-                    placeholder="搜桌号 / 菜名…"
-                    clearable
-                    clearLabel="清除搜索"
-                    className="!py-1.5 !text-xs"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex h-9 items-center justify-between border-b border-brand-border/60 bg-brand-bg/40 px-4 text-xs text-brand-text-muted sm:px-5">
-              <span className="tabular-nums">
-                {emptyZeroCount > 0 ? `含 ${formatInt(emptyZeroCount)} 笔 €0 空单` : '无 €0 空单'}
-              </span>
-              <label
-                className={`inline-flex items-center gap-1.5 select-none ${
-                  emptyZeroCount > 0 ? 'cursor-pointer hover:text-brand-text' : 'opacity-45'
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  disabled={emptyZeroCount === 0}
-                  checked={hideEmptyZero}
-                  onChange={(e) => {
-                    setHideEmptyZero(e.target.checked);
-                    setSessionPage(1);
-                  }}
-                  className="h-3.5 w-3.5 rounded border-brand-border accent-brand-gold"
-                />
-                <span>隐藏空单</span>
-              </label>
-            </div>
-
-            <div className="min-h-[260px] divide-y divide-brand-border/70">
-              {pagedSessions.length === 0 ? (
-                <div className="px-5 py-12 text-center text-sm text-brand-text-muted">
-                  {isInitialLoading ? '正在加载桌次记录…' : '当前筛选条件下暂无已同步的桌次记录'}
-                </div>
-              ) : (
-                pagedSessions.map((session) => {
-                  const emptyZero = isEmptyZeroSession(session);
-                  return (
-                    <button
-                      key={session.id}
-                      type="button"
-                      onClick={() => setActiveSession(session)}
-                      className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-brand-bg/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-gold sm:px-5 ${
-                        emptyZero ? 'opacity-70' : ''
+          <div
+            ref={lowerLedgerRef}
+            className="flex scroll-mt-24 flex-col rounded-2xl border border-brand-border bg-brand-card lg:col-span-7"
+          >
+            <div className="flex flex-col gap-3 border-b border-brand-border p-4 sm:px-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div
+                  role="tablist"
+                  aria-label="经营明细视图"
+                  className="inline-flex items-center gap-1 rounded-lg border border-brand-border bg-brand-bg p-0.5"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={lowerTab === 'sessions'}
+                    onClick={() => setLowerTab('sessions')}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${
+                      lowerTab === 'sessions'
+                        ? 'bg-brand-card text-brand-text shadow-sm'
+                        : 'text-brand-text-muted hover:text-brand-text'
+                    }`}
+                  >
+                    <span>每日桌次</span>
+                    <span className="tabular-nums text-xs font-normal text-brand-text-muted">
+                      {formatInt(filteredSessions.length)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={lowerTab === 'abnormal'}
+                    onClick={() => setLowerTab('abnormal')}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${
+                      lowerTab === 'abnormal'
+                        ? 'bg-brand-card text-brand-text shadow-sm'
+                        : 'text-brand-text-muted hover:text-brand-text'
+                    }`}
+                  >
+                    <span>异常记录</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 tabular-nums text-[11px] font-medium ${
+                        abnormalSummary.high > 0
+                          ? 'bg-status-danger/12 text-status-danger'
+                          : abnormalSummary.total > 0
+                            ? 'bg-status-warning/15 text-status-warning'
+                            : 'bg-brand-border/50 text-brand-text-muted'
                       }`}
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {selectedStore === 'all' && (
-                            <span className="rounded bg-brand-bg px-1.5 py-0.5 text-[11px] font-medium text-brand-ink">
-                              {session.storeName}
-                            </span>
-                          )}
-                          <span className="font-semibold text-brand-text">
-                            {session.displayName}
-                          </span>
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-[11px] ${
-                              session.channel === 'takeaway'
-                                ? 'bg-brand-ink/15 text-brand-ink'
-                                : 'bg-brand-border/50 text-brand-text-muted'
-                            }`}
-                          >
-                            {session.channel === 'takeaway' ? '外卖' : '堂食'}
-                          </span>
-                          {emptyZero && (
-                            <span className="rounded border border-brand-border px-1.5 py-0.5 text-[11px] text-brand-text-muted">
-                              空单
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums text-xs text-brand-text-muted">
-                          <span>
-                            {formatShortDate(session.businessDate)} {formatHm(session.openedAt)}–
-                            {formatHm(session.closedAt)}
-                          </span>
-                          <span>{PAYMENT_LABEL[session.paymentMethod]}</span>
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div
-                          className={`tabular-nums text-base font-semibold ${
-                            emptyZero ? 'text-brand-text-muted' : 'text-brand-gold'
-                          }`}
-                        >
-                          {formatEur(session.payableAmount)}
-                        </div>
-                        <div className="mt-0.5 tabular-nums text-[11px] text-brand-text-muted">
-                          {formatInt(session.items.length)} 项菜品
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })
+                      {formatInt(abnormalSummary.total)}
+                    </span>
+                  </button>
+                </div>
+
+                <p className="tabular-nums text-xs text-brand-text-muted">
+                  {lowerTab === 'sessions'
+                    ? `${dateRangeShortLabel} · 点击查看小票快照`
+                    : `${dateRangeShortLabel} · 点击查看异常详情`}
+                </p>
+              </div>
+
+              {lowerTab === 'sessions' ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <SegmentedGroup
+                    label="筛选渠道"
+                    options={[
+                      { id: 'all', label: '全部' },
+                      { id: 'dine_in', label: '堂食' },
+                      { id: 'takeaway', label: '外卖' },
+                    ]}
+                    value={channelFilter}
+                    onChange={(next) => {
+                      setChannelFilter(next);
+                      setSessionPage(1);
+                    }}
+                  />
+                  <div className="w-40 sm:w-48">
+                    <Input
+                      value={searchQuery}
+                      aria-label="搜桌号、门店或菜名"
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        setSessionPage(1);
+                      }}
+                      placeholder="搜桌号 / 菜名…"
+                      clearable
+                      clearLabel="清除搜索"
+                      className="!py-1.5 !text-xs"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <SegmentedGroup
+                      label="筛选风险等级"
+                      options={[
+                        { id: 'all', label: '全部' },
+                        { id: 'HIGH', label: '高风险' },
+                        { id: 'MEDIUM', label: '中风险' },
+                        { id: 'LOW', label: '低风险' },
+                      ]}
+                      value={abnormalRiskFilter}
+                      onChange={(next) => {
+                        setAbnormalRiskFilter(next);
+                        setAbnormalPage(1);
+                      }}
+                    />
+                    <NativeSelect
+                      aria-label="筛选异常类型"
+                      value={abnormalTypeFilter}
+                      onChange={(e) => {
+                        setAbnormalTypeFilter(e.target.value as '' | AbnormalOperationType);
+                        setAbnormalPage(1);
+                      }}
+                      className={DASHBOARD_COMPACT_SELECT_CLASS}
+                    >
+                      <option value="">全部类型</option>
+                      <option value="DISCOUNT_APPLIED">打折优惠</option>
+                      <option value="ITEM_DELETED">删菜 / 退菜</option>
+                      <option value="UNPAID_TABLE_CLOSED">未结账关台</option>
+                      <option value="GUEST_COUNT_REDUCED">调减人数</option>
+                    </NativeSelect>
+                  </div>
+                  <div className="w-40 sm:w-48">
+                    <Input
+                      value={abnormalSearch}
+                      aria-label="搜桌号、操作人或原因"
+                      onChange={(e) => {
+                        setAbnormalSearch(e.target.value);
+                        setAbnormalPage(1);
+                      }}
+                      placeholder="搜桌号 / 操作人 / 原因…"
+                      clearable
+                      clearLabel="清除异常搜索"
+                      className="!py-1.5 !text-xs"
+                    />
+                  </div>
+                </div>
               )}
             </div>
 
-            <div className="mt-auto border-t border-brand-border px-4 py-3 sm:px-5">
-              <ListPaginationBar
-                page={safeSessionPage}
-                totalPages={sessionTotalPages}
-                total={filteredSessions.length}
-                pageSize={sessionPageSize}
-                labels={PAGINATION_LABELS(
-                  safeSessionPage,
-                  sessionTotalPages,
-                  filteredSessions.length,
-                )}
-                onPageChange={setSessionPage}
-                onPageSizeChange={(size) => {
-                  setSessionPageSize(size);
-                  setSessionPage(1);
-                }}
-              />
-            </div>
+            {lowerTab === 'sessions' ? (
+              <>
+                <div className="flex h-9 items-center justify-between border-b border-brand-border/60 bg-brand-bg/40 px-4 text-xs text-brand-text-muted sm:px-5">
+                  <span className="tabular-nums">
+                    {emptyZeroCount > 0 ? `含 ${formatInt(emptyZeroCount)} 笔 €0 空单` : '无 €0 空单'}
+                  </span>
+                  <label
+                    className={`inline-flex items-center gap-1.5 select-none ${
+                      emptyZeroCount > 0 ? 'cursor-pointer hover:text-brand-text' : 'opacity-45'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={emptyZeroCount === 0}
+                      checked={hideEmptyZero}
+                      onChange={(e) => {
+                        setHideEmptyZero(e.target.checked);
+                        setSessionPage(1);
+                      }}
+                      className="h-3.5 w-3.5 rounded border-brand-border accent-brand-gold"
+                    />
+                    <span>隐藏空单</span>
+                  </label>
+                </div>
+
+                <div className="min-h-[260px] divide-y divide-brand-border/70">
+                  {pagedSessions.length === 0 ? (
+                    <div className="px-5 py-12 text-center text-sm text-brand-text-muted">
+                      {isInitialLoading ? '正在加载桌次记录…' : '当前筛选条件下暂无已同步的桌次记录'}
+                    </div>
+                  ) : (
+                    pagedSessions.map((session) => {
+                      const emptyZero = isEmptyZeroSession(session);
+                      return (
+                        <button
+                          key={session.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveAbnormal(null);
+                            setReturnAbnormal(null);
+                            setActiveSession(session);
+                          }}
+                          className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-brand-bg/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-gold sm:px-5 ${
+                            emptyZero ? 'opacity-70' : ''
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {selectedStore === 'all' && (
+                                <span className="rounded bg-brand-bg px-1.5 py-0.5 text-[11px] font-medium text-brand-ink">
+                                  {session.storeName}
+                                </span>
+                              )}
+                              <span className="font-semibold text-brand-text">
+                                {session.displayName}
+                              </span>
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[11px] ${
+                                  session.channel === 'takeaway'
+                                    ? 'bg-brand-ink/15 text-brand-ink'
+                                    : 'bg-brand-border/50 text-brand-text-muted'
+                                }`}
+                              >
+                                {session.channel === 'takeaway' ? '外卖' : '堂食'}
+                              </span>
+                              {emptyZero && (
+                                <span className="rounded border border-brand-border px-1.5 py-0.5 text-[11px] text-brand-text-muted">
+                                  空单
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums text-xs text-brand-text-muted">
+                              <span>
+                                {formatShortDate(session.businessDate)} {formatHm(session.openedAt)}–
+                                {formatHm(session.closedAt)}
+                              </span>
+                              <span>{PAYMENT_LABEL[session.paymentMethod]}</span>
+                            </div>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <div
+                              className={`tabular-nums text-base font-semibold ${
+                                emptyZero ? 'text-brand-text-muted' : 'text-brand-gold'
+                              }`}
+                            >
+                              {formatEur(session.payableAmount)}
+                            </div>
+                            <div className="mt-0.5 tabular-nums text-[11px] text-brand-text-muted">
+                              {formatInt(session.items.length)} 项菜品
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="mt-auto border-t border-brand-border px-4 py-3 sm:px-5">
+                  <ListPaginationBar
+                    page={safeSessionPage}
+                    totalPages={sessionTotalPages}
+                    total={filteredSessions.length}
+                    pageSize={sessionPageSize}
+                    labels={PAGINATION_LABELS(
+                      safeSessionPage,
+                      sessionTotalPages,
+                      filteredSessions.length,
+                    )}
+                    onPageChange={setSessionPage}
+                    onPageSizeChange={(size) => {
+                      setSessionPageSize(size);
+                      setSessionPage(1);
+                    }}
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex h-9 items-center justify-between gap-2 border-b border-brand-border/60 bg-brand-bg/40 px-4 text-xs text-brand-text-muted sm:px-5">
+                  <span className="truncate tabular-nums">
+                    共 {formatInt(filteredAbnormals.length)} 条 · 涉及金额{' '}
+                    {formatEur(filteredAbnormalAmount)}
+                  </span>
+                  <label
+                    className={`inline-flex shrink-0 items-center gap-1.5 select-none ${
+                      abnormalSummary.pending > 0
+                        ? 'cursor-pointer hover:text-brand-text'
+                        : 'opacity-45'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={abnormalSummary.pending === 0}
+                      checked={abnormalPendingOnly}
+                      onChange={(e) => {
+                        setAbnormalPendingOnly(e.target.checked);
+                        setAbnormalPage(1);
+                      }}
+                      className="h-3.5 w-3.5 rounded border-brand-border accent-brand-gold"
+                    />
+                    <span>只看待确认 ({formatInt(abnormalSummary.pending)})</span>
+                  </label>
+                </div>
+
+                <div className="min-h-[260px] divide-y divide-brand-border/70">
+                  {pagedAbnormals.length === 0 ? (
+                    <div className="px-5 py-12 text-center text-sm text-brand-text-muted">
+                      {isInitialLoading
+                        ? '正在加载异常记录…'
+                        : '当前筛选条件下暂无异常记录'}
+                    </div>
+                  ) : (
+                    pagedAbnormals.map((row) => {
+                      const reasonText = formatAbnormalReason(row);
+                      return (
+                        <button
+                          key={row.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveSession(null);
+                            setReturnAbnormal(null);
+                            setActiveAbnormal(row);
+                          }}
+                          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-brand-bg/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-gold sm:px-5"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {selectedStore === 'all' && (
+                                <span className="rounded bg-brand-bg px-1.5 py-0.5 text-[11px] font-medium text-brand-ink">
+                                  {row.storeName}
+                                </span>
+                              )}
+                              <span className="font-semibold text-brand-text">
+                                {ABNORMAL_TYPE_LABEL[row.type]}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${abnormalRiskBadgeClass(
+                                  row.riskLevel,
+                                )}`}
+                              >
+                                {ABNORMAL_RISK_LABEL[row.riskLevel]}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] ${abnormalStatusBadgeClass(
+                                  row.status,
+                                )}`}
+                              >
+                                {ABNORMAL_STATUS_LABEL[row.status]}
+                              </span>
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-brand-text-muted">
+                              <span className="tabular-nums">
+                                {formatShortDate(row.businessDate)} {formatHm(row.occurredAt)}
+                              </span>
+                              {row.tableName && <span>{row.tableName}</span>}
+                              <span>{row.operatorName}</span>
+                              {reasonText && (
+                                <span className="truncate text-brand-text/80">{reasonText}</span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <div
+                              className={`tabular-nums text-base font-semibold ${
+                                row.amountImpact > 0
+                                  ? row.riskLevel === 'HIGH'
+                                    ? 'text-status-danger'
+                                    : 'text-brand-gold'
+                                  : 'text-brand-text-muted'
+                              }`}
+                            >
+                              {row.amountImpact > 0 ? formatEur(row.amountImpact) : '—'}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-brand-text-muted">
+                              {row.sessionKey && sessionById.has(row.sessionKey)
+                                ? '含桌次快照'
+                                : '查看详情'}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="mt-auto border-t border-brand-border px-4 py-3 sm:px-5">
+                  <ListPaginationBar
+                    page={safeAbnormalPage}
+                    totalPages={abnormalTotalPages}
+                    total={filteredAbnormals.length}
+                    pageSize={abnormalPageSize}
+                    labels={PAGINATION_LABELS(
+                      safeAbnormalPage,
+                      abnormalTotalPages,
+                      filteredAbnormals.length,
+                    )}
+                    onPageChange={setAbnormalPage}
+                    onPageSizeChange={(size) => {
+                      setAbnormalPageSize(size);
+                      setAbnormalPage(1);
+                    }}
+                  />
+                </div>
+              </>
+            )}
           </div>
 
           <div className="flex flex-col rounded-2xl border border-brand-border bg-brand-card lg:col-span-5">
@@ -1562,17 +2036,32 @@ export function ChainBossClient() {
       </main>
 
       <RightPushPanel
-        open={activeSession !== null}
-        onClose={() => setActiveSession(null)}
+        open={activeSession !== null || activeAbnormal !== null}
+        onClose={closeDetailPanel}
         width="form"
         title={
           activeSession
             ? `${activeSession.storeName} · ${activeSession.displayName}`
-            : '桌次详情'
+            : activeAbnormal
+              ? `${activeAbnormal.storeName} · ${ABNORMAL_TYPE_LABEL[activeAbnormal.type]}`
+              : '详情'
         }
       >
         {activeSession && (
           <div className="space-y-5 overscroll-contain p-4 sm:p-5">
+            {returnAbnormal && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveAbnormal(returnAbnormal);
+                  setActiveSession(null);
+                  setReturnAbnormal(null);
+                }}
+                className="inline-flex items-center gap-1 text-xs font-medium text-brand-gold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold"
+              >
+                ← 返回异常详情
+              </button>
+            )}
             <div className="rounded-xl border border-brand-border bg-brand-bg p-4">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-xs text-brand-text-muted">实收金额</span>
@@ -1660,6 +2149,148 @@ export function ChainBossClient() {
             </div>
           </div>
         )}
+
+        {activeAbnormal && (() => {
+          const linkedSession = activeAbnormal.sessionKey
+            ? sessionById.get(activeAbnormal.sessionKey) ?? null
+            : null;
+          const beforeLines = summarizeSnapshotObject(activeAbnormal.beforeData);
+          const afterLines = summarizeSnapshotObject(activeAbnormal.afterData);
+          return (
+            <div className="space-y-5 overscroll-contain p-4 sm:p-5">
+              <div className="rounded-xl border border-brand-border bg-brand-bg p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${abnormalRiskBadgeClass(
+                        activeAbnormal.riskLevel,
+                      )}`}
+                    >
+                      {ABNORMAL_RISK_LABEL[activeAbnormal.riskLevel]}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs ${abnormalStatusBadgeClass(
+                        activeAbnormal.status,
+                      )}`}
+                    >
+                      {ABNORMAL_STATUS_LABEL[activeAbnormal.status]}
+                    </span>
+                  </div>
+                  <span
+                    className={`tabular-nums text-2xl font-semibold ${
+                      activeAbnormal.amountImpact > 0
+                        ? activeAbnormal.riskLevel === 'HIGH'
+                          ? 'text-status-danger'
+                          : 'text-brand-gold'
+                        : 'text-brand-text-muted'
+                    }`}
+                  >
+                    {activeAbnormal.amountImpact > 0
+                      ? formatEur(activeAbnormal.amountImpact)
+                      : '€0,00'}
+                  </span>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-y-2 border-t border-brand-border pt-3 text-xs">
+                  <div className="text-brand-text-muted">所属门店</div>
+                  <div className="text-right font-medium text-brand-text">
+                    {activeAbnormal.storeName}
+                  </div>
+                  <div className="text-brand-text-muted">发生时间</div>
+                  <div className="text-right tabular-nums text-brand-text">
+                    {activeAbnormal.businessDate} {formatHm(activeAbnormal.occurredAt)}
+                  </div>
+                  <div className="text-brand-text-muted">桌号</div>
+                  <div className="text-right text-brand-text">
+                    {activeAbnormal.tableName || '—'}
+                  </div>
+                  <div className="text-brand-text-muted">操作人</div>
+                  <div className="text-right text-brand-text">
+                    {activeAbnormal.operatorName}
+                    {activeAbnormal.operatorRole ? ` (${activeAbnormal.operatorRole})` : ''}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-semibold text-brand-text-muted">原因说明</h3>
+                <div className="mt-2 rounded-xl border border-brand-border bg-brand-bg/50 px-3.5 py-3 text-sm text-brand-text">
+                  {formatAbnormalReason(activeAbnormal) || '未填写原因'}
+                </div>
+              </div>
+
+              {(beforeLines.length > 0 || afterLines.length > 0) && (
+                <div>
+                  <h3 className="text-xs font-semibold text-brand-text-muted">变更前后快照</h3>
+                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="rounded-xl border border-brand-border bg-brand-bg/50 p-3">
+                      <div className="text-[11px] font-medium text-brand-text-muted">变更前</div>
+                      <div className="mt-1.5 space-y-1 text-xs text-brand-text">
+                        {beforeLines.length === 0 ? (
+                          <span className="text-brand-text-muted">—</span>
+                        ) : (
+                          beforeLines.map((line, i) => (
+                            <div key={i} className="break-all">
+                              {line}
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-brand-border bg-brand-bg/50 p-3">
+                      <div className="text-[11px] font-medium text-brand-text-muted">变更后</div>
+                      <div className="mt-1.5 space-y-1 text-xs text-brand-text">
+                        {afterLines.length === 0 ? (
+                          <span className="text-brand-text-muted">—</span>
+                        ) : (
+                          afterLines.map((line, i) => (
+                            <div key={i} className="break-all">
+                              {line}
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeAbnormal.ownerNote && (
+                <div>
+                  <h3 className="text-xs font-semibold text-brand-text-muted">门店老板备注</h3>
+                  <div className="mt-2 rounded-xl border border-brand-border bg-brand-bg/50 px-3.5 py-3 text-sm text-brand-text">
+                    {activeAbnormal.ownerNote}
+                  </div>
+                </div>
+              )}
+
+              {linkedSession && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => {
+                    setReturnAbnormal(activeAbnormal);
+                    setActiveAbnormal(null);
+                    setActiveSession(linkedSession);
+                  }}
+                >
+                  查看该桌小票快照（{linkedSession.displayName} ·{' '}
+                  {formatEur(linkedSession.payableAmount)}）
+                </Button>
+              )}
+
+              <div className="flex items-center justify-between rounded-lg border border-status-success/30 bg-status-success/10 px-3 py-2 text-xs text-status-success">
+                <span>
+                  {activeAbnormal.syncedAt ? '来自本地店异常快照' : '来自云端门店实时数据'}
+                </span>
+                {activeAbnormal.syncedAt && (
+                  <span className="tabular-nums">同步于 {formatHm(activeAbnormal.syncedAt)}</span>
+                )}
+              </div>
+            </div>
+          );
+        })()}
       </RightPushPanel>
     </div>
   );

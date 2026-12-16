@@ -7,13 +7,21 @@ export const dynamic = 'force-dynamic';
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const EMPTY_DAY_MARKER = '__mesa_empty_day__';
 
+function formatDateInTimezone(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
 function todayIso(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Lisbon',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
+  return formatDateInTimezone(new Date(), 'Europe/Lisbon');
 }
 
 function shiftDays(iso: string, deltaDays: number): string {
@@ -82,6 +90,7 @@ export async function GET(req: Request) {
       dailyStats: [],
       tableSessions: [],
       dishRanking: [],
+      abnormalOperations: [],
     });
   }
 
@@ -105,7 +114,7 @@ export async function GET(req: Request) {
   const [restaurantsRes, installationsRes, dailyRes, sessionsRes, dishRes] = await Promise.all([
     admin
       .from('restaurants')
-      .select('id, name, slug, deployment_mode')
+      .select('id, name, slug, deployment_mode, timezone')
       .in('id', boundIds)
       .order('name', { ascending: true }),
     admin
@@ -167,16 +176,134 @@ export async function GET(req: Request) {
   }
 
   const storeNameById = new Map<string, string>();
+  const storeTimezoneById = new Map<string, string>();
+  const onPremScopedIds: string[] = [];
+  const cloudScopedIds: string[] = [];
+  const scopedSet = new Set(scopedIds);
+
   const stores = (restaurantsRes.data ?? []).map((r) => {
     storeNameById.set(r.id, r.name);
+    storeTimezoneById.set(r.id, r.timezone || 'Europe/Lisbon');
+    const mode = r.deployment_mode as 'cloud' | 'on_prem';
+    if (scopedSet.has(r.id)) {
+      if (mode === 'on_prem') onPremScopedIds.push(r.id);
+      else cloudScopedIds.push(r.id);
+    }
     return {
       id: r.id,
       name: r.name,
       slug: r.slug,
-      deploymentMode: r.deployment_mode as 'cloud' | 'on_prem',
+      deploymentMode: mode,
       lastSyncedAt: lastCheckinByStore.get(r.id) ?? null,
     };
   });
+
+  const abnormalQueryStartIso = `${shiftDays(startDate, -1)}T00:00:00Z`;
+  const abnormalQueryEndIso = `${shiftDays(endDate, 1)}T23:59:59Z`;
+
+  const [syncedAbnormalRes, cloudAbnormalRes] = await Promise.all([
+    onPremScopedIds.length > 0
+      ? admin
+          .from('chain_synced_abnormal_operations')
+          .select(
+            'restaurant_id, source_abnormal_id, source_session_id, business_date, type, risk_level, status, table_name, operator_name, operator_role, amount_impact, reason, reason_detail, before_data, after_data, owner_note, confirmed_at, occurred_at, synced_at',
+          )
+          .in('restaurant_id', onPremScopedIds)
+          .gte('business_date', startDate)
+          .lte('business_date', endDate)
+          .order('occurred_at', { ascending: false })
+          .limit(500)
+      : Promise.resolve({ data: [], error: null }),
+    cloudScopedIds.length > 0
+      ? admin
+          .from('abnormal_operations')
+          .select(
+            'id, restaurant_id, session_id, type, risk_level, status, table_name, operator_name, operator_role, amount_impact, reason, reason_detail, before_data, after_data, owner_note, confirmed_at, created_at',
+          )
+          .in('restaurant_id', cloudScopedIds)
+          .gte('created_at', abnormalQueryStartIso)
+          .lte('created_at', abnormalQueryEndIso)
+          .order('created_at', { ascending: false })
+          .limit(500)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  if (syncedAbnormalRes.error || cloudAbnormalRes.error) {
+    return NextResponse.json(
+      {
+        error: 'abnormal_query_failed',
+        detail: syncedAbnormalRes.error?.message || cloudAbnormalRes.error?.message,
+      },
+      { status: 500 },
+    );
+  }
+
+  const abnormalOperations = [
+    ...(syncedAbnormalRes.data ?? []).map((a) => ({
+      id: `${a.restaurant_id}:${a.source_abnormal_id}`,
+      storeId: a.restaurant_id,
+      storeName: storeNameById.get(a.restaurant_id) ?? '门店',
+      sessionKey: a.source_session_id ? `${a.restaurant_id}:${a.source_session_id}` : null,
+      businessDate: a.business_date,
+      type: a.type as 'DISCOUNT_APPLIED' | 'ITEM_DELETED' | 'UNPAID_TABLE_CLOSED' | 'GUEST_COUNT_REDUCED',
+      riskLevel: a.risk_level as 'LOW' | 'MEDIUM' | 'HIGH',
+      status: a.status as 'PENDING' | 'CONFIRMED' | 'IGNORED',
+      tableName: a.table_name ?? null,
+      operatorName: a.operator_name,
+      operatorRole: a.operator_role,
+      amountImpact: Number(a.amount_impact ?? 0),
+      reason: a.reason,
+      reasonDetail: a.reason_detail ?? null,
+      beforeData:
+        a.before_data && typeof a.before_data === 'object' && !Array.isArray(a.before_data)
+          ? (a.before_data as Record<string, unknown>)
+          : {},
+      afterData:
+        a.after_data && typeof a.after_data === 'object' && !Array.isArray(a.after_data)
+          ? (a.after_data as Record<string, unknown>)
+          : {},
+      ownerNote: a.owner_note ?? null,
+      confirmedAt: a.confirmed_at ?? null,
+      occurredAt: a.occurred_at,
+      syncedAt: a.synced_at as string | null,
+    })),
+    ...(cloudAbnormalRes.data ?? [])
+      .map((a) => {
+        const tz = storeTimezoneById.get(a.restaurant_id) ?? 'Europe/Lisbon';
+        const businessDate = formatDateInTimezone(new Date(a.created_at), tz);
+        return {
+          id: `${a.restaurant_id}:${a.id}`,
+          storeId: a.restaurant_id,
+          storeName: storeNameById.get(a.restaurant_id) ?? '门店',
+          sessionKey: a.session_id ? `${a.restaurant_id}:${a.session_id}` : null,
+          businessDate,
+          type: a.type as 'DISCOUNT_APPLIED' | 'ITEM_DELETED' | 'UNPAID_TABLE_CLOSED' | 'GUEST_COUNT_REDUCED',
+          riskLevel: a.risk_level as 'LOW' | 'MEDIUM' | 'HIGH',
+          status: a.status as 'PENDING' | 'CONFIRMED' | 'IGNORED',
+          tableName: a.table_name ?? null,
+          operatorName: a.operator_name,
+          operatorRole: a.operator_role,
+          amountImpact: Number(a.amount_impact ?? 0),
+          reason: a.reason,
+          reasonDetail: a.reason_detail ?? null,
+          beforeData:
+            a.before_data && typeof a.before_data === 'object' && !Array.isArray(a.before_data)
+              ? (a.before_data as Record<string, unknown>)
+              : {},
+          afterData:
+            a.after_data && typeof a.after_data === 'object' && !Array.isArray(a.after_data)
+              ? (a.after_data as Record<string, unknown>)
+              : {},
+          ownerNote: a.owner_note ?? null,
+          confirmedAt: a.confirmed_at ?? null,
+          occurredAt: a.created_at,
+          syncedAt: null as string | null,
+        };
+      })
+      .filter((a) => a.businessDate >= startDate && a.businessDate <= endDate),
+  ]
+    .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))
+    .slice(0, 500);
 
   // Aggregate dish consumption over the ranking period
   const dishMap = new Map<
@@ -247,5 +374,6 @@ export async function GET(req: Request) {
       syncedAt: s.synced_at,
     })),
     dishRanking,
+    abnormalOperations,
   });
 }

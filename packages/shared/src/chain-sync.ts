@@ -5,6 +5,13 @@
 
 export type ChainSyncOrderingChannel = 'dine_in' | 'takeaway';
 export type ChainSyncPaymentMethod = 'MULTIBANCO' | 'CASH' | 'MIXED';
+export type ChainSyncAbnormalType =
+  | 'DISCOUNT_APPLIED'
+  | 'ITEM_DELETED'
+  | 'UNPAID_TABLE_CLOSED'
+  | 'GUEST_COUNT_REDUCED';
+export type ChainSyncAbnormalRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+export type ChainSyncAbnormalStatus = 'PENDING' | 'CONFIRMED' | 'IGNORED';
 
 export interface ChainSyncDailyStat {
   businessDate: string; // YYYY-MM-DD
@@ -62,10 +69,31 @@ export interface ChainSyncTableSession {
   items: ChainSyncTableSessionLine[];
 }
 
+export interface ChainSyncAbnormalOperation {
+  sourceAbnormalId: string; // UUID
+  sourceSessionId: string | null; // UUID
+  businessDate: string; // YYYY-MM-DD
+  type: ChainSyncAbnormalType;
+  riskLevel: ChainSyncAbnormalRiskLevel;
+  status: ChainSyncAbnormalStatus;
+  tableName: string | null;
+  operatorName: string;
+  operatorRole: string;
+  amountImpact: number;
+  reason: string;
+  reasonDetail: string | null;
+  beforeData: Record<string, unknown>;
+  afterData: Record<string, unknown>;
+  ownerNote: string | null;
+  confirmedAt: string | null;
+  occurredAt: string; // ISO timestamp
+}
+
 export interface ChainSyncPayload {
   dailyStats: ChainSyncDailyStat[];
   dishConsumption: ChainSyncDishConsumption[];
   tableSessions: ChainSyncTableSession[];
+  abnormalOperations: ChainSyncAbnormalOperation[];
 }
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -91,6 +119,31 @@ function isoOrNow(v: unknown, fallbackIso: string): string {
   return fallbackIso;
 }
 
+function isoOrNull(v: unknown): string | null {
+  if (typeof v === 'string' && !Number.isNaN(Date.parse(v))) return v;
+  return null;
+}
+
+function recordOrEmpty(v: unknown): Record<string, unknown> {
+  if (v && typeof v === 'object' && !Array.isArray(v)) {
+    return v as Record<string, unknown>;
+  }
+  return {};
+}
+
+const VALID_ABNORMAL_TYPES = new Set<ChainSyncAbnormalType>([
+  'DISCOUNT_APPLIED',
+  'ITEM_DELETED',
+  'UNPAID_TABLE_CLOSED',
+  'GUEST_COUNT_REDUCED',
+]);
+const VALID_ABNORMAL_RISKS = new Set<ChainSyncAbnormalRiskLevel>(['LOW', 'MEDIUM', 'HIGH']);
+const VALID_ABNORMAL_STATUSES = new Set<ChainSyncAbnormalStatus>([
+  'PENDING',
+  'CONFIRMED',
+  'IGNORED',
+]);
+
 export function normalizeChainSyncPayload(
   raw: unknown,
   nowIso = new Date().toISOString(),
@@ -103,8 +156,14 @@ export function normalizeChainSyncPayload(
   const rawDaily = Array.isArray(obj.dailyStats) ? obj.dailyStats : [];
   const rawDishes = Array.isArray(obj.dishConsumption) ? obj.dishConsumption : [];
   const rawSessions = Array.isArray(obj.tableSessions) ? obj.tableSessions : [];
+  const rawAbnormal = Array.isArray(obj.abnormalOperations) ? obj.abnormalOperations : [];
 
-  if (rawDaily.length > 100 || rawDishes.length > 5000 || rawSessions.length > 1000) {
+  if (
+    rawDaily.length > 100 ||
+    rawDishes.length > 5000 ||
+    rawSessions.length > 1000 ||
+    rawAbnormal.length > 1000
+  ) {
     return { ok: false, error: 'batch_too_large' };
   }
 
@@ -210,8 +269,58 @@ export function normalizeChainSyncPayload(
     });
   }
 
+  const abnormalOperations: ChainSyncAbnormalOperation[] = [];
+  for (const item of rawAbnormal) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const sourceAbnormalId =
+      typeof r.sourceAbnormalId === 'string' ? r.sourceAbnormalId.trim() : '';
+    const businessDate = typeof r.businessDate === 'string' ? r.businessDate.trim() : '';
+    const type = typeof r.type === 'string' ? (r.type.trim() as ChainSyncAbnormalType) : null;
+    const riskLevel =
+      typeof r.riskLevel === 'string' ? (r.riskLevel.trim() as ChainSyncAbnormalRiskLevel) : null;
+    if (
+      !UUID_RE.test(sourceAbnormalId) ||
+      !ISO_DATE_RE.test(businessDate) ||
+      !type ||
+      !VALID_ABNORMAL_TYPES.has(type) ||
+      !riskLevel ||
+      !VALID_ABNORMAL_RISKS.has(riskLevel)
+    ) {
+      continue;
+    }
+
+    const rawSessionId = typeof r.sourceSessionId === 'string' ? r.sourceSessionId.trim() : '';
+    const sourceSessionId = UUID_RE.test(rawSessionId) ? rawSessionId : null;
+    const rawStatus =
+      typeof r.status === 'string' ? (r.status.trim() as ChainSyncAbnormalStatus) : 'PENDING';
+    const status: ChainSyncAbnormalStatus = VALID_ABNORMAL_STATUSES.has(rawStatus)
+      ? rawStatus
+      : 'PENDING';
+
+    abnormalOperations.push({
+      sourceAbnormalId,
+      sourceSessionId,
+      businessDate,
+      type,
+      riskLevel,
+      status,
+      tableName: strOrNull(r.tableName),
+      operatorName: strOrNull(r.operatorName) ?? 'Staff',
+      operatorRole: strOrNull(r.operatorRole) ?? 'staff',
+      amountImpact: Math.round(num(r.amountImpact) * 100) / 100,
+      reason: strOrNull(r.reason) ?? '',
+      reasonDetail: strOrNull(r.reasonDetail),
+      beforeData: recordOrEmpty(r.beforeData),
+      afterData: recordOrEmpty(r.afterData),
+      ownerNote: strOrNull(r.ownerNote),
+      confirmedAt: isoOrNull(r.confirmedAt),
+      occurredAt: isoOrNow(r.occurredAt, nowIso),
+    });
+  }
+
   return {
     ok: true,
-    payload: { dailyStats, dishConsumption, tableSessions },
+    payload: { dailyStats, dishConsumption, tableSessions, abnormalOperations },
   };
 }

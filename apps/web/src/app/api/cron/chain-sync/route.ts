@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
 import type {
+  ChainSyncAbnormalOperation,
+  ChainSyncAbnormalRiskLevel,
+  ChainSyncAbnormalStatus,
+  ChainSyncAbnormalType,
   ChainSyncDailyStat,
   ChainSyncDishConsumption,
   ChainSyncPayload,
@@ -232,7 +236,7 @@ async function handleSync(req: Request) {
   const queryStartIso = `${shiftIsoDate(fromDate, -1)}T00:00:00Z`;
   const queryEndIso = `${shiftIsoDate(toDate, 1)}T23:59:59Z`;
 
-  const [dailyRes, dishRes, sessionsRes] = await Promise.all([
+  const [dailyRes, dishRes, sessionsRes, abnormalRes] = await Promise.all([
     admin
       .from('analytics_daily_restaurant_stats')
       .select(
@@ -261,14 +265,28 @@ async function handleSync(req: Request) {
       .lte('closed_at', queryEndIso)
       .order('closed_at', { ascending: false })
       .limit(950),
+    admin
+      .from('abnormal_operations')
+      .select(
+        'id, session_id, type, risk_level, status, table_name, operator_name, operator_role, amount_impact, reason, reason_detail, before_data, after_data, owner_note, confirmed_at, created_at',
+      )
+      .eq('restaurant_id', restaurant.id)
+      .gte('created_at', queryStartIso)
+      .lte('created_at', queryEndIso)
+      .order('created_at', { ascending: false })
+      .limit(950),
   ]);
 
-  if (dailyRes.error || dishRes.error || sessionsRes.error) {
+  if (dailyRes.error || dishRes.error || sessionsRes.error || abnormalRes.error) {
     return NextResponse.json(
       {
         ok: false,
         error: 'local_query_failed',
-        detail: dailyRes.error?.message || dishRes.error?.message || sessionsRes.error?.message,
+        detail:
+          dailyRes.error?.message ||
+          dishRes.error?.message ||
+          sessionsRes.error?.message ||
+          abnormalRes.error?.message,
       },
       { status: 500 },
     );
@@ -441,7 +459,43 @@ async function handleSync(req: Request) {
     dishConsumption.push(...Array.from(liveTodayDishes.values()));
   }
 
-  const payload: ChainSyncPayload = { dailyStats, dishConsumption, tableSessions };
+  const abnormalOperations: ChainSyncAbnormalOperation[] = (abnormalRes.data ?? [])
+    .map((a) => {
+      const businessDate = formatDateInTimezone(new Date(a.created_at), timeZone);
+      return {
+        sourceAbnormalId: a.id,
+        sourceSessionId: a.session_id ?? null,
+        businessDate,
+        type: a.type as ChainSyncAbnormalType,
+        riskLevel: a.risk_level as ChainSyncAbnormalRiskLevel,
+        status: a.status as ChainSyncAbnormalStatus,
+        tableName: a.table_name ?? null,
+        operatorName: a.operator_name,
+        operatorRole: a.operator_role,
+        amountImpact: Number(a.amount_impact ?? 0),
+        reason: a.reason,
+        reasonDetail: a.reason_detail ?? null,
+        beforeData:
+          a.before_data && typeof a.before_data === 'object' && !Array.isArray(a.before_data)
+            ? (a.before_data as Record<string, unknown>)
+            : {},
+        afterData:
+          a.after_data && typeof a.after_data === 'object' && !Array.isArray(a.after_data)
+            ? (a.after_data as Record<string, unknown>)
+            : {},
+        ownerNote: a.owner_note ?? null,
+        confirmedAt: a.confirmed_at ?? null,
+        occurredAt: a.created_at,
+      };
+    })
+    .filter((a) => a.businessDate >= fromDate && a.businessDate <= toDate);
+
+  const payload: ChainSyncPayload = {
+    dailyStats,
+    dishConsumption,
+    tableSessions,
+    abnormalOperations,
+  };
 
   try {
     const controller = new AbortController();
@@ -474,6 +528,7 @@ async function handleSync(req: Request) {
         dailyStats: dailyStats.length,
         dishConsumption: dishConsumption.length,
         tableSessions: tableSessions.length,
+        abnormalOperations: abnormalOperations.length,
       },
       central: json,
     });

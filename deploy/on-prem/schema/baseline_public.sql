@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict vYklwUHQI85zKqDyeUmCjr5Lt9eAN1vEtBNSDxv4YITij1DjrfBaApDN4tFJOlu
+\restrict zmntLcxWYU57vmpff4AAqfdCXvg4BrgKzN5kZtWW9qWjl18Z3PS57vlFhynv7Sv
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -65,28 +65,14 @@ CREATE FUNCTION public.abnormal_operations_owner_list(p_restaurant_id uuid, p_st
     SELECT coalesce(
       jsonb_agg(
         to_jsonb(p)
-        ORDER BY
-          CASE p.risk_level
-            WHEN 'HIGH' THEN 0
-            WHEN 'MEDIUM' THEN 1
-            WHEN 'LOW' THEN 2
-            ELSE 3
-          END,
-          p.created_at DESC
+        ORDER BY p.created_at DESC, p.id DESC
       ),
       '[]'::jsonb
     ) AS items
     FROM (
       SELECT f.*
       FROM filtered f
-      ORDER BY
-        CASE f.risk_level
-          WHEN 'HIGH' THEN 0
-          WHEN 'MEDIUM' THEN 1
-          WHEN 'LOW' THEN 2
-          ELSE 3
-        END,
-        f.created_at DESC
+      ORDER BY f.created_at DESC, f.id DESC
       OFFSET greatest(coalesce(p_page, 1) - 1, 0) * greatest(least(coalesce(p_page_size, 20), 50), 1)
       LIMIT greatest(least(coalesce(p_page_size, 20), 50), 1)
     ) p
@@ -6434,7 +6420,7 @@ CREATE TABLE public.abnormal_operations (
     CONSTRAINT abnormal_operations_amount_impact_nonneg CHECK ((amount_impact >= (0)::numeric)),
     CONSTRAINT abnormal_operations_risk_level_check CHECK ((risk_level = ANY (ARRAY['LOW'::text, 'MEDIUM'::text, 'HIGH'::text]))),
     CONSTRAINT abnormal_operations_status_check CHECK ((status = ANY (ARRAY['PENDING'::text, 'CONFIRMED'::text, 'IGNORED'::text]))),
-    CONSTRAINT abnormal_operations_type_check CHECK ((type = ANY (ARRAY['DISCOUNT_APPLIED'::text, 'ITEM_DELETED'::text, 'UNPAID_TABLE_CLOSED'::text])))
+    CONSTRAINT abnormal_operations_type_check CHECK ((type = ANY (ARRAY['DISCOUNT_APPLIED'::text, 'ITEM_DELETED'::text, 'UNPAID_TABLE_CLOSED'::text, 'GUEST_COUNT_REDUCED'::text])))
 );
 
 
@@ -6837,6 +6823,36 @@ CREATE TABLE public.chain_owner_restaurants (
     restaurant_id uuid NOT NULL,
     created_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: chain_synced_abnormal_operations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.chain_synced_abnormal_operations (
+    restaurant_id uuid NOT NULL,
+    source_abnormal_id uuid NOT NULL,
+    source_session_id uuid,
+    business_date date NOT NULL,
+    type text NOT NULL,
+    risk_level text NOT NULL,
+    status text DEFAULT 'PENDING'::text NOT NULL,
+    table_name text,
+    operator_name text NOT NULL,
+    operator_role text NOT NULL,
+    amount_impact numeric(12,2) DEFAULT 0 NOT NULL,
+    reason text NOT NULL,
+    reason_detail text,
+    before_data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    after_data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    owner_note text,
+    confirmed_at timestamp with time zone,
+    occurred_at timestamp with time zone NOT NULL,
+    synced_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT chain_synced_abnormal_operations_risk_level_check CHECK ((risk_level = ANY (ARRAY['LOW'::text, 'MEDIUM'::text, 'HIGH'::text]))),
+    CONSTRAINT chain_synced_abnormal_operations_status_check CHECK ((status = ANY (ARRAY['PENDING'::text, 'CONFIRMED'::text, 'IGNORED'::text]))),
+    CONSTRAINT chain_synced_abnormal_operations_type_check CHECK ((type = ANY (ARRAY['DISCOUNT_APPLIED'::text, 'ITEM_DELETED'::text, 'UNPAID_TABLE_CLOSED'::text, 'GUEST_COUNT_REDUCED'::text])))
 );
 
 
@@ -8524,6 +8540,14 @@ ALTER TABLE ONLY public.chain_owner_restaurants
 
 
 --
+-- Name: chain_synced_abnormal_operations chain_synced_abnormal_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_synced_abnormal_operations
+    ADD CONSTRAINT chain_synced_abnormal_operations_pkey PRIMARY KEY (restaurant_id, source_abnormal_id);
+
+
+--
 -- Name: chain_synced_table_sessions chain_synced_table_sessions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9129,6 +9153,13 @@ CREATE UNIQUE INDEX idx_chain_owner_accounts_login_name_unique ON public.chain_o
 --
 
 CREATE INDEX idx_chain_owner_restaurants_restaurant ON public.chain_owner_restaurants USING btree (restaurant_id);
+
+
+--
+-- Name: idx_chain_synced_abnormal_ops_rest_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_chain_synced_abnormal_ops_rest_date ON public.chain_synced_abnormal_operations USING btree (restaurant_id, business_date DESC, occurred_at DESC);
 
 
 --
@@ -10255,6 +10286,14 @@ ALTER TABLE ONLY public.chain_owner_restaurants
 
 
 --
+-- Name: chain_synced_abnormal_operations chain_synced_abnormal_operations_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_synced_abnormal_operations
+    ADD CONSTRAINT chain_synced_abnormal_operations_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
+
+
+--
 -- Name: chain_synced_table_sessions chain_synced_table_sessions_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11351,6 +11390,19 @@ CREATE POLICY chain_owner_restaurants_select_self ON public.chain_owner_restaura
 
 
 --
+-- Name: chain_synced_abnormal_operations; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.chain_synced_abnormal_operations ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: chain_synced_abnormal_operations chain_synced_abnormal_ops_select_chain_owner; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY chain_synced_abnormal_ops_select_chain_owner ON public.chain_synced_abnormal_operations FOR SELECT TO authenticated USING (public.is_active_chain_owner_for_restaurant(restaurant_id));
+
+
+--
 -- Name: chain_synced_table_sessions; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -12322,7 +12374,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict vYklwUHQI85zKqDyeUmCjr5Lt9eAN1vEtBNSDxv4YITij1DjrfBaApDN4tFJOlu
+\unrestrict zmntLcxWYU57vmpff4AAqfdCXvg4BrgKzN5kZtWW9qWjl18Z3PS57vlFhynv7Sv
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

@@ -24,6 +24,8 @@ set -euo pipefail
 
 ROOT="$(git -C "${CLAUDE_PROJECT_DIR:-$PWD}" rev-parse --show-toplevel)"
 cd "$ROOT"
+# This repository (all its worktrees share it); a hook rebound elsewhere compares against it.
+SELF_COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir)"
 
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 # Prefer shared dir; fall back to legacy .claude/gates if it already has markers.
@@ -283,8 +285,12 @@ cmd_hook_commit() {
   # Any `git … commit` segment (incl. `git -C dir commit`, `cd x && git commit`).
   grep -qE '(^|[;&|[:space:]])git[[:space:]][^;&|]*\bcommit([[:space:]]|$)' <<<"$command" || exit 0
   rebind_root_from_command "$command"
-  # Foreign repo (e.g. farvoo-fatura): no Mesa gate markers — do not block.
-  [[ -f "$ROOT/scripts/agent-gates/gate.sh" ]] || exit 0
+  # Another repository: its own gate decides (e.g. oulin: same stdin, its own markers);
+  # one without a gate (e.g. farvoo-fatura) is not ours to block.
+  if [[ "$(git rev-parse --path-format=absolute --git-common-dir)" != "$SELF_COMMON_DIR" ]]; then
+    [[ -f "$ROOT/scripts/agent-gates/gate.sh" ]] || exit 0
+    CLAUDE_PROJECT_DIR="$ROOT" exec bash "$ROOT/scripts/agent-gates/gate.sh" hook-commit <<<"$input"
+  fi
   # Conflict-resolution commit of a merge: content was gated on its branch.
   [[ -f "$(git rev-parse --git-path MERGE_HEAD)" ]] && exit 0
   [[ -n "$(changed_product_files)" ]] || exit 0

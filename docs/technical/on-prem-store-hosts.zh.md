@@ -10,13 +10,16 @@
 1. **先读本表再 scp / SSH**，按店名选行；**禁止**默认某一店（例如一律 Pirata）。
 2. 用户只说「scp 上去 / 升店机」而未点名 → **先问是哪一家**（或对照本表列出让用户选）。
 3. 解压目录约定：`/home/<ssh_user>/mesa-on-prem-<ver>/`（含 `manifest.json`）。
-4. 升级命令（店主本机 sudo；agent **不代跑** `sudo upgrade.sh`）：
+4. **默认交付模式（Will 约定）**：打包完成后，agent **直接帮 `scp` 到对应主机 `~/`**，再按主机逐条给出**一行可直接复制的 `ssh -t` 升级命令**，让用户挨个执行一次即可（agent 仍**不代跑** `sudo upgrade.sh` / `sudo ./install-central.sh`）：
 
-```bash
-export MESA_HOME=/opt/mesa
-cd /opt/mesa/current/deploy/on-prem
-sudo -E ./scripts/upgrade.sh /home/<ssh_user>/mesa-on-prem-<ver>
-```
+   - **店机一行命令模板**：
+     ```bash
+     ssh -t <ssh_user>@<Tailscale主机名> 'unzip -o ~/mesa-on-prem-<ver>.zip -d ~ && export MESA_HOME=/opt/mesa && cd /opt/mesa/current/deploy/on-prem && sudo -E ./scripts/upgrade.sh /home/<ssh_user>/mesa-on-prem-<ver>'
+     ```
+   - **中央/Ops 主机一行命令模板**：
+     ```bash
+     ssh -t beifen@100.125.77.98 'unzip -o ~/mesa-central-<stamp>.zip && cd ~/mesa-central-<stamp> && sudo ./install-central.sh'
+     ```
 
 5. Tailscale 主机名以 `tailscale status` 为准；变了就改本表。
 
@@ -27,6 +30,7 @@ sudo -E ./scripts/upgrade.sh /home/<ssh_user>/mesa-on-prem-<ver>
 | Pirata | `pirata-ms-7e05` | `100.83.99.13` | （现场 LAN） | `remoteadmin` | 本机经 Tailscale 时常为身份信任（`Authenticated using "none"`），**不代表已配密钥** | `/opt/mesa` | Mode B 样板店 |
 | Grande Fortuna | `grandefortuna-thinkcentre-m715q` | `100.122.40.70` | `192.168.1.199`（曾见） | `grandefortuna` | 需密码（或后续改 key / Tailscale SSH）；**无**本机「none」信任时勿假定能免密 | `/opt/mesa` | ThinkCentre M715q；公网 `https://grandefortuna.oulin.eu` |
 | Yummy | `yummy-thinkcentre-m715q` | `100.116.205.70` | （现场 LAN） | `yummy` | 需密码（或 Tailscale SSH）；勿假定免密 | `/opt/mesa` | ThinkCentre M715q |
+| 中央 / Ops（HQ） | `beifen-thinkcentre-m715q` | `100.125.77.98` | — | `beifen` | Tailscale / SSH；打包用 `deploy/central/scripts/pack-central.sh` | `/opt/mesa-central` | ThinkCentre M715q；`app.oulin.eu` / `ops.oulin.eu` |
 
 ### SSH 目标写法
 

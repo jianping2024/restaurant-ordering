@@ -74,6 +74,8 @@ Cursor：Hooks 设置页应能看到本仓库 hooks；改 `hooks.json` 后若未
 
 `hook-commit` / `hook-push` / Cursor 适配脚本：失败时 **exit 2 + stderr**（Cursor 另回 `permission: deny` JSON）。
 
+`hook-commit` 跟着命令里的 `cd` / `git -C` 找到目标仓：本仓（含各 worktree）查本仓标记；**别的仓**有自己的 `scripts/agent-gates/gate.sh`（如 oulin）就把同一份输入交给它的 `hook-commit`，由它按自己的标记放行或拦下；没有门禁的仓（如 farvoo-fatura）不拦。
+
 ### Worktree / 旁路 WIP（硬）
 
 - Hook 会从 shell 命令里的 `cd <path>` / `git -C <path>` **改绑**到实际提交/推送的 worktree，再算指纹与 `.mesa-agent-gates/<branch>/` 标记。

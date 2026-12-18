@@ -20,26 +20,38 @@
 ## 2. 入口与中枢位置
 
 - **入口**：老板在 Google Business Profile → Bookings → Add a link，粘贴欧邻短链 `https://<欧邻域名>/r/{slug}/reserve`。同一链接也可放欧邻店铺页、IG、官网。
-- **在 Google 地图上的样子**（2026-12-16 网页版实测，对照店 Dans le Noir ? Lisboa）：店铺详情信息列表里多一行「订座 / Find a table」，下面小字是链接域名（即欧邻域名），点开在浏览器里打开预订页。**不会**出现搜索列表里的「Reserve a table」按钮，也**不会**出现 Google 内选人数和时段的界面，那是原生合作方（DISH、TheFork、CoverManager 等）才有的，见 §10。门店若已接这类平台，原生按钮在上方，我们的链接只是下面这一行（对照店 Dragon Kitchen Portugal）。手机 App 的显示未实测。
+- **在 Google 地图上的样子**（2026-12-16 网页版实测，对照店 Dans le Noir ? Lisboa）：店铺详情信息列表里多一行「订座 / Find a table」，下面小字是链接域名（即欧邻域名），点开在浏览器里打开预订页。**不会**出现搜索列表里的「Reserve a table」按钮，也**不会**出现 Google 内选人数和时段的界面，那是原生合作方（DISH、TheFork、CoverManager 等）才有的，见 §10。门店若已接这类平台，原生按钮在上方，我们的链接只是下面这一行（对照店 Dragon Kitchen Portugal）。
+- **手机 App 实测**（2026-12-18，Washoku Sushi）：原生订座在 Google 内先选人数、日期、时间；门店同时接了 DIG-IN 和 DISH 两家，所以 Google 会弹出「Continue with」让客人选平台。我们的链接不在这个流程里，客人点信息列表里的「订座」那一行，直接用浏览器打开我们的页面，中间没有选平台这一步。
 - **中枢放在欧邻（`oulin`）云端**：没用点餐系统的餐厅也能用；欧邻已有邮件 / Bird 短信 / PWA / 小程序；部分点餐门店是 `on_prem`，不适合承接公网入口。
 
 ---
 
 ## 3. 客人端（`/r/{slug}/reserve`，免登录）
 
-1. **不可订时不报 404**：门店未开通、卡片下架或老板暂停接单时，显示友好页（店名、营业时间、一键拨号）。
-2. **一页填完**：
-   - 人数（超过 `maxPartySize` 提示直接致电）
-   - 日期 + 时段：按营业时间与 `slotIntervalMinutes` 生成；当天已过的时段不显示；时区固定按门店 `timezone`，不用客户端时区
-   - 姓名、电话（必填，默认 `+351`，提示「请留可接电话 / WhatsApp 的号码」）、邮箱（选填）、备注
-   - 底部隐私说明 + Turnstile 人机校验（欧邻已接入：`apps/api/src/auth/turnstile/turnstile-verifier.ts` + web 端 `NEXT_PUBLIC_TURNSTILE_SITE_KEY`，直接复用）
-3. **提交后**：显示「已收到，餐厅会通过电话或 WhatsApp 联系您确认」，附餐厅电话。**全程不出现「已预订 / 已确认」字样**。
+1. **不可订时不报 404**：门店未开通、卡片下架或老板暂停接单时，显示友好页（店名、联系快捷按钮、每周营业时间）。
+2. **店铺卡片 + 联系快捷按钮**（三个页面状态都有）：店名、类型、地址，下面并排「电话」「WhatsApp」两个按钮，**按店铺实际有的显示，不强制老板补**：
+   - **电话**：`tel:`。号码只来自欧邻现有的「接听电话」规则：帖子勾了 `contactSnapshot.acceptCalls`，且作者 `User.phone` 已短信验证（`apps/api/src/listings/listing-view.ts` 的 `callablePhone`）。不满足就不显示。
+   - **WhatsApp**：`https://wa.me/{digits}?text=…`，预填一句咨询订座的话术，按页面语言（pt / en / zh）。号码只来自 `contactSnapshot.channelType = 'whatsapp'` 时的 `channelValue`（已是不带 + 的 E.164 数字）。老板选的是微信，就不显示。
+   - 两个都没有时不显示按钮行。订座本身不受影响，客人在表单里留电话，由老板联系客人。
+   - 已核实：欧邻联系方式唯一来源是 `Listing.contactSnapshot`（`packages/validation/src/contact-snapshot.ts`），`channelType` 只能在 `wechat` / `whatsapp` 二选一；店铺资料里**没有**对外的 email 字段。本期不改这个结构。
+3. **订座选择：人数 / 日期 / 时间压成顶部一行**（参照 Google 原生订座和 TheFork 的格式），一进页面就有默认值，首屏能看到联系方式表单：
+   - 顶部一行三个按钮：`2 位 ▾`、`今天 12/18 ▾`、`19:30 ▾`。默认人数 2；默认日期为最近一个可订日；默认时间为当天最接近 19:30 的可订时段。
+   - **人数**：点开底部面板，− / + 步进器，也可直接输入，范围 1～99。**不设拦截上限**：人数 ≥ `largePartyHintSize` 时只提示「大桌请求同样可以提交，餐厅会联系您确认座位安排」，照样能提交。大桌最需要老板亲自确认，不应挡在门外。
+   - **日期**：点开底部面板，上面是快捷按钮「今天 / 明天 / 本周六 / 本周日」，下面是月历，可往后翻 `bookingWindowDays` 天。休息日、已过去的日子、当天已无可订时段的日子划线置灰，不可选。选完面板自动关闭；原来选的时间在新日期仍可订就保留，否则改选最接近 19:30 的时段。
+   - **时间**：三个按钮下面是当天时段的横向滑条，选中的一档滚到中间；点「时间」按钮也可在底部面板里看全部时段。时段按**所选那一天**的 `Listing.hours` 生成：每个营业段从开门起每 `slotIntervalMinutes` 一档，最后一档为打烊前 `lastSlotBeforeCloseMinutes`；分两段营业的店分两组（横条里用分隔线隔开）。当天已过的时段不显示。时区固定按门店 `timezone`，不用客户端时区。下方提示「想订的时间不在列表里，请写在备注里」。
+   - 不写死「午餐 / 晚餐」分组，也不写死固定天数的日期横条：每家店营业时间不同，有的周末不间断营业。
+4. **联系方式表单**：姓名、电话（必填，默认 `+351`，提示「请留可接电话 / WhatsApp 的号码」）、邮箱（选填）、备注（选填）；底部隐私说明 + Turnstile 人机校验（欧邻已接入：`apps/api/src/auth/turnstile/turnstile-verifier.ts` + web 端 `NEXT_PUBLIC_TURNSTILE_SITE_KEY`，直接复用）。提交栏固定在底部，上方显示摘要（如「2 位 · 12月20日 周六 19:30」）；未选时间时按钮不可点。
+5. **提交后**：显示「已收到您的订座请求，餐厅会通过电话或 WhatsApp 联系您确认座位」，列出人数、时间、客人留的电话，以及「再提交一个请求」。**全程不出现「已预订 / 已确认」字样**。联系餐厅用顶部店铺卡片的快捷按钮，页面里不再放第二组。
 
 ---
 
 ## 4. 通知老板（提交即发，无定时任务）
 
 - **通知接收人（已拍板）**：第一版只通知一人，即店铺作者 `Listing.authorId`（见 §6 第 4 条）。
+- **开通前提：接收人必须有已验证邮箱（已拍板）**：
+  - 已核实：欧邻发布店铺只要求昵称 + 已验证手机（`apps/api/src/auth/publish-gate.ts`），不要求邮箱，`User.email` 可为空。邮箱注册（点确认链接后验证）、Google 登录、Microsoft 登录（个人账号或域名已验证）会带邮箱；**微信登录（小程序 / 扫码）没有邮箱**。已有账号补邮箱的唯一途径是网页版「账号安全」绑定 Google / Microsoft（`apps/web/src/components/account/account-security.tsx`），原来没有邮箱的会写入对方邮箱并算已验证；没有「填邮箱 + 点链接验证」或改邮箱的功能。
+  - 做法：开通时要求老板账号有已验证邮箱，没有的现场在「账号安全」绑定 Google 或 Microsoft。**不新增**绑定邮箱功能。
+  - 平台后台开通接口做硬校验：作者 `User.email` 为空或 `emailVerifiedAt` 为空时拒绝开通，提示「请先让老板在账号安全里绑定 Google / Microsoft」。
 - 客人提交成功的同一次请求里，向接收人**并行**发出：
 
   | 渠道 | 默认 | 发到哪 | 开关 |
@@ -75,7 +87,7 @@
   - **WhatsApp**：`https://wa.me/{E164}?text=…`，按客人语言（pt / en / zh）预填确认或沟通话术
   - **拨号**：`tel:{guestPhone}`
 - 沟通后标记状态：`NEW`（新请求）→ `CONFIRMED`（已联系 / 已确认）或 `DECLINED`（已婉拒）。可写一条商家备注，例如「改到 20:00」。
-- 门店设置：暂停接单开关、时段间隔、单笔人数上限。
+- 门店设置：暂停接单开关、时段间隔、最后一档离打烊多久、可提前多少天订、几人以上提示大桌（字段见 §6）。
 
 ---
 
@@ -84,7 +96,8 @@
 1. **`BookingConfig`**（1:1 `Listing`；**由平台后台创建**，存在即表示已开通）
    - `listingId` (unique)、`slug` (unique，永久固定)
    - `accepting` (bool，老板暂停开关)、`timezone` (默认 `Europe/Lisbon`)
-   - `slotIntervalMinutes` (默认 30)、`maxPartySize` (默认 8)
+   - `slotIntervalMinutes` (默认 30)、`lastSlotBeforeCloseMinutes` (默认 60，每个营业段最后一档离打烊的分钟数)、`bookingWindowDays` (默认 90，可往后订多少天)
+   - `largePartyHintSize` (默认 9，人数 ≥ 此值时提示「餐厅会联系确认座位安排」，**只提示不拦截**；人数校验范围固定 1～99)
    - `emailDailyLimit`（默认 `50`，单店每日预订邮件上限）
    - `smsEnabled`（默认 `false`，**仅欧邻平台后台可勾选**）、`smsDailyLimit`（默认 `20`，单店每日通知短信上限，仅 `smsEnabled` 时生效，也只由平台后台修改）
    - 营业时间直接读 `Listing.hours`，不另存
@@ -107,12 +120,12 @@
 
 | 归属 | 方法与路径 | 说明 |
 |:---|:---|:---|
-| Admin | `POST /api/v1/admin/listings/:listingId/booking-config` | 开通、分配 slug；勾选短信 `smsEnabled`、设邮件 / 短信单店上限 |
-| Public | `GET /api/v1/public/reserve/:slug` | 店铺信息 + 可选日期时段 |
+| Admin | `POST /api/v1/admin/listings/:listingId/booking-config` | 开通、分配 slug；勾选短信 `smsEnabled`、设邮件 / 短信单店上限。作者无已验证邮箱时拒绝开通（见 §4） |
+| Public | `GET /api/v1/public/reserve/:slug` | 店铺信息、联系快捷方式（按 §3 第 2 条规则，可能为空）、营业时间与订座参数（可选日期时段） |
 | Public | `POST /api/v1/public/reserve/:slug` | 提交请求（Turnstile + 限流） |
 | Merchant | `GET /api/v1/merchant/reservations` | 列表 |
 | Merchant | `PATCH /api/v1/merchant/reservations/:id` | 改状态 / 写备注 |
-| Merchant | `PATCH /api/v1/merchant/booking-config/:listingId` | 暂停开关、时段间隔、单笔人数上限（不含短信与发送上限） |
+| Merchant | `PATCH /api/v1/merchant/booking-config/:listingId` | 暂停开关、时段间隔、最后一档离打烊、可提前天数、大桌提示人数（不含短信与发送上限） |
 | Push | `POST` / `DELETE /api/v1/push/subscriptions`，`POST /api/v1/push/test` | 订阅、注销、测试响铃 |
 
 权限：商家接口只返回自己有权限的门店的数据；客人 PII 只对该店通知接收人可见。
@@ -130,7 +143,7 @@
 ## 9. 待确认（开工前）
 
 1. ~~欧邻是否已有成员模型~~ **已查清并拍板**：没有成员表；第一版只通知店铺作者一人（见 §6 第 4 条）。
-2. 通知接收人必须有已验证的 `User.email`；勾选短信的门店还需 `User.phone`。**已拍板**：默认邮件 + PWA；短信由欧邻平台后台勾选，商家端不能改；上限默认值单店每天邮件 50、短信 20，平台预订邮件每天 2000（见 §4）。
+2. 通知接收人必须有已验证的 `User.email`；勾选短信的门店还需 `User.phone`。**已拍板**：没有已验证邮箱的老板（如微信登录）开通时绑定 Google / Microsoft，后台开通接口硬校验，不新增绑定邮箱功能（见 §4）；默认邮件 + PWA；短信由欧邻平台后台勾选，商家端不能改；上限默认值单店每天邮件 50、短信 20，平台预订邮件每天 2000（见 §4）。
 3. ~~新依赖~~ **已拍板**：同意新增 `web-push`；Turnstile 欧邻已接入，直接复用（见 §3）。
 4. ~~短链与 `next-intl` 是否冲突~~ **已查清**：
    - 现状：`apps/web/src/i18n/routing.ts` 设了 `localePrefix: 'always'`，所有页面都在 `app/[locale]/` 下，`proxy.ts` 的 matcher 只匹配 `/`、`/(zh-CN|pt-PT|en)/:path*`、`/api/v1/:path*`。所以现在访问不带语言前缀的 `/r/{slug}/reserve` 会 **404**。

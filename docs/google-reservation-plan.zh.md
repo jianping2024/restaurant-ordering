@@ -3,7 +3,7 @@
 > **订座原则（唯一准绳）**：**人数、时段、可联系、可沟通，预订实时出现在店里的桌面看板。**  
 > 系统只负责「让店里第一时间看到有人要订座，并能马上联系到客人」；座位由店里沟通后按实际安排，系统不算桌位、不自动确认。
 
-**2026-12-18 方向调整**：订座不再放在欧邻，整套做进点餐系统（`restaurant-ordering`）。订座页、预订数据、看板提示都在点餐系统里，每家店跑在自己的部署上（云端门店在云端，店机门店在店机自己的公网域名下）。开通走 ops 的 Pro 功能包。旧版欧邻方案见本文件的 git 历史（原文件名 `google-reservation-oulin-plan.zh.md`）。
+**2026-12-18 方向调整**：订座不再放在欧邻，整套做进点餐系统（`restaurant-ordering`）。订座页、预订数据、看板提示都在点餐系统里，每家店跑在自己的部署上（云端门店在云端，店机门店在店机自己的公网域名下）。开通走 ops 的 Pro 功能包。旧版欧邻方案见本文件的 git 历史（原文件名 `google-reservation-oulin-plan.zh.md`）。欧邻按旧方案做好的实现已撤掉不用，客人页前端和时段计算从它的归档分支搬，见 §12。
 
 ---
 
@@ -251,3 +251,22 @@ Google 店铺详情里的「订座」「菜单」「网站」三行，都是店�
 - **Google 政策红线**：
   - 不能用折扣、赠品换评价；
   - 不能只引导满意的客人（例如先内部打分，高分才显示 Google 链接）。链接必须对所有客人一视同仁地显示。
+
+---
+
+## 12. 实现来源：欧邻归档分支
+
+- **背景**：欧邻按旧方案做完了一版订座（ADR-046）。2026-12-18 拍板**撤掉不推**：已从欧邻本地 `main` 撤下，`main` 与远端一致。代码保留在欧邻仓库的**本地**分支 `archive/reservations-adr046`（提交 `3920b6d`），没有推到远端，只在这台机器的 `oulin` 仓库里有。
+- **只搬代码，不照搬它的做法**：它是按旧方案写的（数据在欧邻、开通要求邮箱、商家自己设置、邮件 / 推送 / 短信、Turnstile），这些以本文为准。
+
+| 搬什么 | 欧邻文件（在归档分支上） | 怎么改 |
+|:---|:---|:---|
+| 客人订座页 | `apps/web/src/components/reservations/booking-form.tsx`、`booking-pickers.tsx`、`booking-request-page.tsx`、`booking-paused.tsx` | 多语言从 next-intl 换成点餐系统的文案表；按钮、输入框换成 `@mesa/ui` 和品牌色；lucide 图标换成点餐系统自己的 SVG；去掉 Turnstile（本期只做限流，§8）；去掉 WhatsApp 按钮（§3）；店铺卡片改读点餐系统门店资料（§3） |
+| 时段计算 | `packages/validation/src/reservation.ts` 里的纯函数 `bookingDateRange`、`bookingSlots`、`closestBookingSlot`、`addBookingDays`、`bookingWeekday` | 原样搬；输入从欧邻 `Listing.hours` 格式改成点餐系统 `restaurants.business_hours`（`restaurant-business-hours.ts`），时区用 `restaurants.timezone` |
+| 表单校验规则 | 同一文件里的 zod schema（人数 1～99、E.164 电话、`composeGuestPhone` 等） | 点餐系统没装 zod，**不新增依赖**，改写成普通校验函数，规则照搬 |
+| 三语文案 | `packages/messages/src/{zh-CN,en,pt-PT}.json` 里订座相关的条目（每种约 127 条） | 只取客人页和预订页用得到的，放进点餐系统文案表；「暂停接单」改成「在线订座」的叫法（§5.3） |
+| 「预订」页底子 | `apps/web/src/components/reservations/reservations-inbox.tsx` | 权限改用 `can` / `requirePermission`，数据和实时改用本文 §4、§7.1 的做法 |
+| 业务规则（只参考） | `apps/api/src/reservations/reservations.service.ts` | 后端不搬代码，用 Next 接口 + Supabase 重写；同号同店 24 小时 ≤ 2 条、90 天脱敏、状态流转照搬规则 |
+
+- **不搬**：通知（`booking-notifier.ts`、`booking-push-card.tsx`、Web Push）、平台开通配置（`booking-config-admin.service.ts`）、商家设置卡片（`booking-settings-card.tsx`）、Prisma 迁移。
+- **未核实**：当初做这版的会话有没有把迁移 `20261218120000_booking_requests` 跑到欧邻的本地库或线上库。

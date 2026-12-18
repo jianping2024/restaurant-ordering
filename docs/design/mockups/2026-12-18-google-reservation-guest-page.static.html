@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>订座 · Washoku Sushi（静态预览 v3）</title>
+<style>
+  :root{--bg:#f6f4ef;--card:#fff;--ink:#1f1d1a;--muted:#77716a;--line:#e6e1d8;--accent:#b8862b;--soft:#f3e9d6;--ok:#2f7a4b}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;background:#d9d6cf;color:var(--ink)}
+  button{font-family:inherit;color:inherit}
+  .demo{position:sticky;top:0;z-index:30;display:flex;gap:6px;justify-content:center;padding:8px;background:#333;font-size:12px}
+  .demo button{border:0;border-radius:999px;padding:5px 10px;background:#555;color:#fff;cursor:pointer}
+  .demo button.on{background:var(--accent)}
+  .phone{max-width:420px;margin:0 auto;min-height:100vh;background:var(--bg);position:relative}
+  .hero{height:110px;background:linear-gradient(135deg,#3a2c1c,#7a5a2e);position:relative}
+  .lang{position:absolute;right:12px;top:12px;display:flex;background:rgba(255,255,255,.18);border-radius:999px;overflow:hidden}
+  .lang span{color:#fff;font-size:12px;padding:5px 9px}.lang span.on{background:rgba(255,255,255,.35)}
+  .store{margin:-36px 16px 0;position:relative;background:var(--card);border-radius:16px;padding:14px 16px;box-shadow:0 4px 16px rgba(0,0,0,.08)}
+  .store h1{margin:0;font-size:20px}.store p{margin:4px 0 0;color:var(--muted);font-size:13px}
+  .store a{color:var(--accent);text-decoration:none;font-weight:600}
+  section{margin:14px 16px;background:var(--card);border-radius:16px;padding:14px 16px}
+  h2{margin:0 0 10px;font-size:15px}
+  .hint{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5}
+  .hint.warm{color:#8a5a00;background:var(--soft);border-radius:8px;padding:8px 10px}
+
+  /* 顶部三连选择 */
+  .picks{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:8px}
+  .pick{border:1px solid var(--line);border-radius:12px;background:#fff;padding:7px 10px;text-align:left;cursor:pointer;min-height:54px}
+  .pick small{display:block;font-size:11px;color:var(--muted)}
+  .pick b{display:flex;justify-content:space-between;align-items:center;font-size:16px;margin-top:2px;white-space:nowrap}
+  .pick b::after{content:'▾';font-size:11px;color:var(--muted);margin-left:4px}
+  .pick.empty{border-color:var(--accent);background:var(--soft)}
+  .pick.empty b{color:#8a5a00}
+
+  /* 时段横条 */
+  .strip{display:flex;gap:8px;overflow-x:auto;margin:12px -16px 0;padding:2px 16px 4px;scroll-snap-type:x proximity;scrollbar-width:none}
+  .strip::-webkit-scrollbar{display:none}
+  .strip .sep{flex:0 0 auto;align-self:center;font-size:11px;color:var(--muted);padding:0 2px}
+  .slot{flex:0 0 auto;height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:15px;cursor:pointer;scroll-snap-align:start}
+  .slot.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .strip-note{font-size:12px;color:var(--muted);margin-top:6px}
+
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+  label b{color:#c0392b;font-weight:400}
+  input,textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:16px;font-family:inherit;background:#fff}
+  textarea{min-height:70px;resize:vertical}
+  .tel{display:flex;gap:8px}.tel input:first-child{width:84px;flex:0 0 auto}
+  .turnstile{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px;background:#fafafa;margin-top:12px}
+  .turnstile i{width:20px;height:20px;border-radius:50%;background:var(--ok)}
+  .privacy{font-size:12px;color:var(--muted);line-height:1.5;margin:10px 0 0}.privacy a{color:var(--accent)}
+  .submit{position:sticky;bottom:0;padding:10px 16px 20px;background:var(--bg);border-top:1px solid var(--line)}
+  .submit button{width:100%;height:52px;border:0;border-radius:14px;background:var(--accent);color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+  .submit button:disabled{background:#cfc6b6}
+  .summary{font-size:13px;text-align:center;color:var(--muted);margin-bottom:8px}
+
+  /* 底部面板 */
+  .mask{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:40}
+  .sheet{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:100%;max-width:420px;background:#fff;border-radius:20px 20px 0 0;z-index:41;padding:8px 16px 24px;max-height:85vh;overflow:auto}
+  .sheet .grip{width:40px;height:4px;border-radius:2px;background:#ddd;margin:0 auto 10px}
+  .sheet h3{margin:0 0 14px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+  .sheet h3 button{border:0;background:none;font-size:22px;color:var(--muted);cursor:pointer}
+  .done{width:100%;height:48px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-size:16px;font-weight:600;margin-top:16px;cursor:pointer}
+  .stepper{display:flex;align-items:center;justify-content:center;gap:20px;padding:8px 0}
+  .stepper button{width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:26px;cursor:pointer}
+  .stepper button:disabled{opacity:.35}
+  .stepper input{width:84px;height:52px;text-align:center;font-size:26px;font-weight:600;border:1px solid var(--line);border-radius:12px}
+  .quick{display:flex;gap:8px;margin-bottom:14px;overflow-x:auto}
+  .quick button{flex:0 0 auto;height:38px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:14px;cursor:pointer}
+  .quick button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .quick button:disabled{opacity:.35;text-decoration:line-through}
+  .cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+  .cal-head b{font-size:15px}
+  .cal-head button{width:36px;height:36px;border:0;background:none;font-size:20px;cursor:pointer}
+  .cal-head button:disabled{opacity:.25}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+  .cal .w{font-size:11px;color:var(--muted);padding:4px 0}
+  .cal button{aspect-ratio:1;border:0;border-radius:50%;background:none;font-size:15px;cursor:pointer;position:relative}
+  .cal button:disabled{color:#c9c3b9;cursor:default;text-decoration:line-through}
+  .cal button.today::after{content:'';position:absolute;bottom:5px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--accent)}
+  .cal button.on{background:var(--accent);color:#fff}.cal button.on::after{background:#fff}
+  .legend{font-size:12px;color:var(--muted);margin-top:8px}
+  .band{font-size:12px;color:var(--muted);margin:10px 0 6px}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .grid .slot{width:100%;padding:0;border-radius:10px}
+
+  .center{text-align:center;padding:28px 20px}
+  .big{width:64px;height:64px;border-radius:50%;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:32px;color:#fff}
+  .center h2{font-size:19px}.center p{color:var(--muted);font-size:14px;line-height:1.6}
+  .rows{text-align:left;border-top:1px solid var(--line);margin-top:14px;padding-top:10px;font-size:14px}
+  .rows div{display:flex;justify-content:space-between;padding:5px 0}.rows span{color:var(--muted)}
+  .btn{display:flex;align-items:center;justify-content:center;height:48px;border-radius:12px;font-weight:600;text-decoration:none;margin-top:10px}
+  .btn.call{background:var(--accent);color:#fff}.btn.ghost{border:1px solid var(--line);color:var(--ink)}
+  .hours{font-size:13px;text-align:left;margin-top:12px}.hours div{display:flex;justify-content:space-between;padding:3px 0}
+  /* 联系快捷方式 */
+  .contact{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .cbtn{display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border-radius:12px;font-size:15px;font-weight:600;text-decoration:none}
+  .cbtn svg{width:20px;height:20px;flex:0 0 auto}
+  .cbtn.tel{background:#fff;border:1px solid var(--line);color:var(--ink)}
+  .cbtn.wa{background:#25D366;color:#fff}
+  .center .contact{margin-top:16px}
+  .center .cbtn{height:48px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="demo">
+  <button class="on" data-v="form">填写</button>
+  <button data-v="done">提交成功</button>
+  <button data-v="paused">暂停接单</button>
+</div>
+
+<div class="phone">
+  <div class="hero"><div class="lang"><span>PT</span><span>EN</span><span class="on">中文</span></div></div>
+  <div class="store">
+    <h1>Washoku Sushi</h1>
+    <p>日本料理 · Av. da Liberdade 120, Lisboa</p>
+    <div class="contact" data-contact></div>
+  </div>
+
+  <div id="v-form">
+    <section>
+      <h2>订座</h2>
+      <div class="picks">
+        <button class="pick" data-sheet="party"><small>人数</small><b id="pParty"></b></button>
+        <button class="pick" data-sheet="date"><small>日期</small><b id="pDate"></b></button>
+        <button class="pick" id="pTimeBtn" data-sheet="time"><small>时间</small><b id="pTime"></b></button>
+      </div>
+      <div class="hint warm" id="bigHint" hidden>大桌请求同样可以提交，餐厅会联系您确认座位安排。</div>
+      <div class="strip" id="strip"></div>
+      <div class="strip-note" id="stripNote"></div>
+    </section>
+
+    <section>
+      <h2>联系方式</h2>
+      <label>姓名 <b>*</b></label><input placeholder="例如 Maria Silva">
+      <label>电话 <b>*</b></label>
+      <div class="tel"><input value="+351"><input inputmode="tel" placeholder="912 345 678"></div>
+      <div class="hint">请留可接电话 / WhatsApp 的号码，餐厅会通过它联系您</div>
+      <label>邮箱（选填）</label><input type="email" placeholder="you@example.com">
+      <label>备注（选填）</label><textarea placeholder="如：有小孩、过敏、想坐包间、希望 20:15 到"></textarea>
+      <div class="turnstile"><i></i>成功！<span style="margin-left:auto;color:#999;font-size:11px">Cloudflare Turnstile</span></div>
+      <p class="privacy">您的姓名和电话仅用于餐厅联系您确认订座，90 天后自动删除。详见 <a href="#">隐私政策</a>。</p>
+    </section>
+
+    <div class="submit">
+      <div class="summary" id="summary"></div>
+      <button id="go">提交订座请求</button>
+    </div>
+  </div>
+
+  <section id="v-done" class="center" hidden>
+    <div class="big" style="background:var(--ok)">✓</div>
+    <h2>已收到您的订座请求</h2>
+    <p>餐厅会通过电话或 WhatsApp 联系您确认座位。<br>如需更改，可通过上方电话或 WhatsApp 联系餐厅。</p>
+    <div class="rows">
+      <div><span>人数</span><b id="d-party"></b></div>
+      <div><span>时间</span><b id="d-time"></b></div>
+      <div><span>联系电话</span><b>+351 912 345 678</b></div>
+    </div>
+    <a class="btn ghost" href="#" data-v="form">再提交一个请求</a>
+  </section>
+
+  <section id="v-paused" class="center" hidden>
+    <div class="big" style="background:#9a948b">⏸</div>
+    <h2>暂不接受在线订座</h2>
+    <p>请通过上方电话或 WhatsApp 联系餐厅预约。</p>
+    <div class="hours" id="hoursList"></div>
+  </section>
+</div>
+
+<!-- 底部面板 -->
+<div class="mask" id="mask" hidden></div>
+<div class="sheet" id="sh-party" hidden>
+  <div class="grip"></div>
+  <h3>人数 <button data-close>×</button></h3>
+  <div class="stepper">
+    <button id="minus" aria-label="减少">−</button>
+    <input id="party" inputmode="numeric" aria-label="人数">
+    <button id="plus" aria-label="增加">+</button>
+  </div>
+  <div class="hint warm" id="bigHint2" hidden>大桌请求同样可以提交，餐厅会联系您确认座位安排。</div>
+  <button class="done" data-close>确定</button>
+</div>
+<div class="sheet" id="sh-date" hidden>
+  <div class="grip"></div>
+  <h3>选择日期 <button data-close>×</button></h3>
+  <div class="quick" id="quick"></div>
+  <div class="cal-head"><button id="prev" aria-label="上个月">‹</button><b id="month"></b><button id="next" aria-label="下个月">›</button></div>
+  <div class="cal" id="cal"></div>
+  <div class="legend">划线的日期为休息日或已无可订时段</div>
+</div>
+<div class="sheet" id="sh-time" hidden>
+  <div class="grip"></div>
+  <h3 id="timeTitle">选择时间 <button data-close>×</button></h3>
+  <div id="timeGrid"></div>
+  <div class="hint">按餐厅当地时间（里斯本）。想订的时间不在列表里？请写在备注里。</div>
+</div>
+
+<script>
+/* 示例营业时间（实际读 Listing.hours）：周一休息；周二至五两段；周末不间断 */
+const HOURS={0:[[720,1380]],1:[],2:[[720,900],[1140,1380]],3:[[720,900],[1140,1380]],4:[[720,900],[1140,1380]],5:[[720,900],[1140,1410]],6:[[720,1410]]};
+const STEP=30, LAST_BEFORE_CLOSE=60, WINDOW_DAYS=90, BIG=9, PREFERRED=1170; /* 默认 19:30 */
+const wk=['日','一','二','三','四','五','六'];
+const $=id=>document.getElementById(id);
+const hm=m=>String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const today=new Date();today.setHours(0,0,0,0);
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const lastDay=addDays(today,WINDOW_DAYS);
+const nowMin=new Date().getHours()*60+new Date().getMinutes();
+
+function periods(d){const isToday=+d===+today;
+  return HOURS[d.getDay()].map(([o,c])=>{const arr=[];for(let m=o;m<=c-LAST_BEFORE_CLOSE;m+=STEP)if(!isToday||m>nowMin)arr.push(m);return{o,c,arr}}).filter(p=>p.arr.length)}
+const allSlots=d=>periods(d).flatMap(p=>p.arr);
+const open=d=>d>=today&&d<=lastDay&&allSlots(d).length>0;
+function pickTime(d,prev){const s=allSlots(d);if(prev!=null&&s.includes(prev))return prev;
+  return s.reduce((b,m)=>Math.abs(m-PREFERRED)<Math.abs(b-PREFERRED)?m:b,s[0])}
+function dayLabel(d){const diff=Math.round((d-today)/864e5);
+  const pre=diff===0?'今天':diff===1?'明天':'周'+wk[d.getDay()];return `${pre} ${d.getMonth()+1}/${d.getDate()}`}
+
+let st={party:2,day:null,time:null};
+for(let i=0;i<=WINDOW_DAYS;i++){const d=addDays(today,i);if(open(d)){st.day=d;break}}
+st.time=pickTime(st.day,null);st.view=new Date(st.day.getFullYear(),st.day.getMonth(),1);
+
+function setDay(d){st.day=d;st.time=pickTime(d,st.time);render()}
+
+function render(){
+  $('pParty').textContent=st.party+' 位';
+  $('pDate').textContent=dayLabel(st.day);
+  $('pTime').textContent=st.time!=null?hm(st.time):'选择';
+  $('pTimeBtn').classList.toggle('empty',st.time==null);
+  $('bigHint').hidden=$('bigHint2').hidden=st.party<BIG;
+  $('party').value=st.party;$('minus').disabled=st.party<=1;
+
+  /* 横条 */
+  const strip=$('strip');strip.innerHTML='';const ps=periods(st.day);
+  ps.forEach((p,i)=>{if(i>0){const s=document.createElement('span');s.className='sep';s.textContent='|';strip.append(s)}
+    p.arr.forEach(m=>{const b=document.createElement('button');b.className='slot'+(st.time===m?' on':'');b.textContent=hm(m);b.onclick=()=>{st.time=m;render()};strip.append(b)})});
+  $('stripNote').textContent='当天营业 '+HOURS[st.day.getDay()].map(([o,c])=>hm(o)+'–'+hm(c)).join('、')+' · 左右滑动查看更多';
+  const on=strip.querySelector('.slot.on');if(on)strip.scrollLeft=on.offsetLeft-strip.clientWidth/2+on.clientWidth/2;
+
+  /* 时间面板 */
+  const tg=$('timeGrid');tg.innerHTML='';
+  ps.forEach(p=>{if(ps.length>1){const t=document.createElement('div');t.className='band';t.textContent=hm(p.o)+'–'+hm(p.c);tg.append(t)}
+    const g=document.createElement('div');g.className='grid';
+    p.arr.forEach(m=>{const b=document.createElement('button');b.className='slot'+(st.time===m?' on':'');b.textContent=hm(m);b.onclick=()=>{st.time=m;close();render()};g.append(b)});tg.append(g)});
+
+  /* 日期面板：快捷 */
+  const q=$('quick');q.innerHTML='';
+  const sat=addDays(today,(6-today.getDay()+7)%7);
+  [[today,'今天'],[addDays(today,1),'明天'],[sat,'本周六'],[addDays(sat,1),'本周日']]
+   .filter((x,i,a)=>a.findIndex(y=>+y[0]===+x[0])===i)
+   .forEach(([d,t])=>{const b=document.createElement('button');b.textContent=t;b.disabled=!open(d);b.classList.toggle('on',+d===+st.day);b.onclick=()=>{setDay(d);close()};q.append(b)});
+  /* 日期面板：月历 */
+  const v=st.view;$('month').textContent=`${v.getFullYear()}年${v.getMonth()+1}月`;
+  $('prev').disabled=v<=new Date(today.getFullYear(),today.getMonth(),1);
+  $('next').disabled=new Date(v.getFullYear(),v.getMonth()+1,1)>lastDay;
+  const cal=$('cal');cal.innerHTML=wk.map(w=>`<div class="w">${w}</div>`).join('');
+  for(let i=0;i<v.getDay();i++)cal.append(document.createElement('div'));
+  const days=new Date(v.getFullYear(),v.getMonth()+1,0).getDate();
+  for(let n=1;n<=days;n++){const d=new Date(v.getFullYear(),v.getMonth(),n);const b=document.createElement('button');b.textContent=n;
+    b.disabled=!open(d);if(+d===+today)b.classList.add('today');if(+d===+st.day)b.classList.add('on');
+    b.onclick=()=>{setDay(d);close()};cal.append(b)}
+
+  const dt=`${st.day.getMonth()+1}月${st.day.getDate()}日 周${wk[st.day.getDay()]}`;
+  $('go').disabled=st.time==null;
+  $('summary').textContent=st.time!=null?`${st.party} 位 · ${dt} ${hm(st.time)}`:'请选择时间';
+  $('d-party').textContent=st.party+' 位';$('d-time').textContent=st.time!=null?`${dt} ${hm(st.time)}`:'';
+}
+
+function openSheet(k){$('mask').hidden=false;['party','date','time'].forEach(x=>$('sh-'+x).hidden=x!==k);
+  if(k==='date')st.view=new Date(st.day.getFullYear(),st.day.getMonth(),1);render()}
+function close(){$('mask').hidden=true;['party','date','time'].forEach(x=>$('sh-'+x).hidden=true)}
+document.querySelectorAll('[data-sheet]').forEach(b=>b.onclick=()=>openSheet(b.dataset.sheet));
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=close);
+$('mask').onclick=close;
+$('minus').onclick=()=>{st.party=Math.max(1,st.party-1);render()};
+$('plus').onclick=()=>{st.party=Math.min(99,st.party+1);render()};
+$('party').oninput=e=>{const n=parseInt(e.target.value,10);if(n>=1&&n<=99){st.party=n;render()}};
+$('prev').onclick=()=>{st.view=new Date(st.view.getFullYear(),st.view.getMonth()-1,1);render()};
+$('next').onclick=()=>{st.view=new Date(st.view.getFullYear(),st.view.getMonth()+1,1);render()};
+$('go').onclick=()=>show('done');
+/* 示例门店联系方式（实际读店铺资料）：电话与 WhatsApp 可以是不同号码 */
+const STORE_TEL='+351210000000', STORE_WA='351912000000';
+const WA_TEXT='您好，我想咨询订座。';
+const ICON_TEL='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>';
+const ICON_WA='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.15l-.3-.18-3 .78.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.25-.12-1.46-.72-1.69-.8s-.39-.12-.55.12-.63.8-.77.96-.28.19-.53.06a6.7 6.7 0 0 1-3.34-2.92c-.25-.43.25-.4.72-1.33a.45.45 0 0 0-.02-.43c-.06-.12-.55-1.33-.76-1.82s-.4-.41-.55-.42h-.47a.9.9 0 0 0-.65.3 2.7 2.7 0 0 0-.85 2.02 4.7 4.7 0 0 0 .99 2.5 10.8 10.8 0 0 0 4.14 3.66c1.54.66 2.14.72 2.91.6a2.5 2.5 0 0 0 1.64-1.16 2 2 0 0 0 .14-1.16c-.06-.1-.22-.16-.47-.28z"/></svg>';
+document.querySelectorAll('[data-contact]').forEach(el=>el.innerHTML=
+  `<a class="cbtn tel" href="tel:${STORE_TEL}">${ICON_TEL}电话</a>`+
+  `<a class="cbtn wa" href="https://wa.me/${STORE_WA}?text=${encodeURIComponent(WA_TEXT)}" target="_blank" rel="noopener">${ICON_WA}WhatsApp</a>`);
+$('hoursList').innerHTML=[1,2,3,4,5,6,0].map(i=>`<div><span>周${wk[i]}</span><span>${HOURS[i].length?HOURS[i].map(([o,c])=>hm(o)+'–'+hm(c)).join(', '):'休息'}</span></div>`).join('');
+function show(v){close();['form','done','paused'].forEach(k=>$('v-'+k).hidden=k!==v);
+  document.querySelectorAll('.demo button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));window.scrollTo(0,0)}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-v]');if(!t)return;e.preventDefault();show(t.dataset.v)});
+render();
+</script>
+</body>
+</html>

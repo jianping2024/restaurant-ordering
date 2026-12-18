@@ -28,6 +28,8 @@
 
 ## 3. 客人端（`/r/{slug}/reserve`，免登录）
 
+> 静态效果图：[`design/mockups/2026-12-18-google-reservation-guest-page.static.html`](./design/mockups/2026-12-18-google-reservation-guest-page.static.html)（顶部可切换填写 / 提交成功 / 暂停接单；营业时间、号码为示例数据）。
+
 1. **不可订时不报 404**：门店未开通、卡片下架或老板暂停接单时，显示友好页（店名、联系快捷按钮、每周营业时间）。
 2. **店铺卡片 + 联系快捷按钮**（三个页面状态都有）：店名、类型、地址，下面并排「电话」「WhatsApp」两个按钮，**按店铺实际有的显示，不强制老板补**：
    - **电话**：`tel:`。号码只来自欧邻现有的「接听电话」规则：帖子勾了 `contactSnapshot.acceptCalls`，且作者 `User.phone` 已短信验证（`apps/api/src/listings/listing-view.ts` 的 `callablePhone`）。不满足就不显示。

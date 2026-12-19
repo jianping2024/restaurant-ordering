@@ -104,6 +104,8 @@ export type ReservationMessages = {
     bannerAction: string;
     today: string;
     tomorrow: string;
+    soundLabel: string;
+    soundTest: string;
   };
   settings: {
     title: string;
@@ -217,6 +219,8 @@ const ZH: ReservationMessages = {
     bannerAction: '去处理',
     today: '今天',
     tomorrow: '明天',
+    soundLabel: '新预订语音提醒',
+    soundTest: '试听',
   },
   settings: {
     title: '订座',
@@ -331,6 +335,8 @@ const EN: ReservationMessages = {
     bannerAction: 'Open',
     today: 'Today',
     tomorrow: 'Tomorrow',
+    soundLabel: 'New reservation voice alert',
+    soundTest: 'Test',
   },
   settings: {
     title: 'Reservations',
@@ -445,6 +451,8 @@ const PT: ReservationMessages = {
     bannerAction: 'Ver',
     today: 'Hoje',
     tomorrow: 'Amanhã',
+    soundLabel: 'Alerta de voz para novas reservas',
+    soundTest: 'Testar',
   },
   settings: {
     title: 'Reservas',

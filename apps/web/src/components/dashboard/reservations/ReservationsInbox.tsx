@@ -15,6 +15,10 @@ import {
   type ReservationMessages,
 } from '@/lib/i18n/reservation-messages';
 import {
+  playReservationAlertSound,
+  unlockReservationAlertSound,
+} from '@/lib/reservations/reservation-alert-sound';
+import {
   RESERVATION_MERCHANT_NOTE_MAX,
   reservationWhatsAppUrl,
   type ReservationRow,
@@ -44,7 +48,8 @@ const STATUS_BADGE_CLASS: Record<ReservationStatus, string> = {
  * APIs and are applied locally right away (Realtime brings everyone else up to date).
  */
 export function ReservationsInbox({ restaurantName, canManage, canToggleOnline }: Props) {
-  const { status, today, reservations, onlinePaused, reload } = useReservations();
+  const { status, today, reservations, onlinePaused, soundEnabled, setSoundEnabled, reload } =
+    useReservations();
   const { lang } = useLanguage();
   const t = getReservationMessages(lang).staff;
 
@@ -81,9 +86,33 @@ export function ReservationsInbox({ restaurantName, canManage, canToggleOnline }
 
   return (
     <div className="w-full max-w-3xl overflow-x-hidden">
-      <div className="mb-5">
-        <h1 className="font-heading text-2xl text-brand-gold">{t.title}</h1>
-        <p className="mt-1 text-sm text-brand-text-muted">{t.subtitle}</p>
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-heading text-2xl text-brand-gold">{t.title}</h1>
+          <p className="mt-1 text-sm text-brand-text-muted">{t.subtitle}</p>
+        </div>
+        <div className="flex items-center gap-3 pt-1">
+          <label className="flex cursor-pointer select-none items-center gap-2 text-sm text-brand-text-muted">
+            <input
+              type="checkbox"
+              checked={soundEnabled}
+              onChange={(e) => setSoundEnabled(e.target.checked)}
+              className="rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
+            />
+            {t.soundLabel}
+          </label>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              unlockReservationAlertSound();
+              playReservationAlertSound();
+            }}
+          >
+            {t.soundTest}
+          </Button>
+        </div>
       </div>
 
       <OnlineSwitch paused={onlinePaused} canToggle={canToggleOnline} t={t} />

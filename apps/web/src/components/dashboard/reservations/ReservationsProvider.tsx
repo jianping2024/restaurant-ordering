@@ -1,12 +1,18 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ReservationsContext,
   type ReservationsLoadStatus,
 } from '@/components/dashboard/reservations/reservations-context';
 import { restaurantApiPath } from '@/lib/dashboard-store-routes';
+import {
+  loadReservationSoundEnabled,
+  playReservationAlertSound,
+  saveReservationSoundEnabled,
+  unlockReservationAlertSound,
+} from '@/lib/reservations/reservation-alert-sound';
 import type { ReservationRow } from '@/lib/reservations/reservation-rules';
 import { createClient } from '@/lib/supabase/client';
 import { useRestaurantStaffEntryReconcile } from '@/lib/use-restaurant-staff-entry-reconcile';
@@ -44,9 +50,41 @@ export function ReservationsProvider({ restaurantId, restaurantSlug, enabled, ch
   const [reservations, setReservations] = useState<ReservationRow[]>([]);
   const [onlinePaused, setOnlinePaused] = useState(false);
   const [arrivalSeq, setArrivalSeq] = useState(0);
+  const [soundEnabled, setSoundEnabledState] = useState(true);
   const seenIdsRef = useRef<Set<string> | null>(null);
+  const lastPlayedArrivalRef = useRef(0);
   const reloadSeqRef = useRef(0);
   const supabase = useMemo(() => createClient(), []);
+
+  useEffect(() => {
+    setSoundEnabledState(loadReservationSoundEnabled());
+  }, []);
+
+  const setSoundEnabled = useCallback((next: boolean) => {
+    setSoundEnabledState(next);
+    saveReservationSoundEnabled(next);
+    if (next) unlockReservationAlertSound();
+  }, []);
+
+  useEffect(() => {
+    if (!enabled || !soundEnabled) return;
+    const unlock = () => {
+      unlockReservationAlertSound();
+    };
+    window.addEventListener('pointerdown', unlock, { capture: true, passive: true, once: true });
+    window.addEventListener('keydown', unlock, { capture: true, passive: true, once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock, { capture: true });
+      window.removeEventListener('keydown', unlock, { capture: true });
+    };
+  }, [enabled, soundEnabled]);
+
+  useEffect(() => {
+    if (!enabled || !soundEnabled || arrivalSeq === 0) return;
+    if (arrivalSeq === lastPlayedArrivalRef.current) return;
+    lastPlayedArrivalRef.current = arrivalSeq;
+    playReservationAlertSound();
+  }, [arrivalSeq, enabled, soundEnabled]);
 
   const reload = useCallback(async () => {
     if (!enabled) return;
@@ -93,11 +131,24 @@ export function ReservationsProvider({ restaurantId, restaurantSlug, enabled, ch
       newCount: reservations.filter((row) => row.status === 'new').length,
       onlinePaused,
       arrivalSeq,
+      soundEnabled,
+      setSoundEnabled,
       reload,
       applyReservation,
       setOnlinePaused,
     }),
-    [enabled, status, today, reservations, onlinePaused, arrivalSeq, reload, applyReservation],
+    [
+      enabled,
+      status,
+      today,
+      reservations,
+      onlinePaused,
+      arrivalSeq,
+      soundEnabled,
+      setSoundEnabled,
+      reload,
+      applyReservation,
+    ],
   );
 
   return (

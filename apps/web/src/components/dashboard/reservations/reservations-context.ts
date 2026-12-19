@@ -20,6 +20,8 @@ type ReservationsContextValue = {
   onlinePaused: boolean;
   /** Bumps when a reload brings a reservation id not seen before (banner highlight). */
   arrivalSeq: number;
+  soundEnabled: boolean;
+  setSoundEnabled: (enabled: boolean) => void;
   reload: () => Promise<void>;
   /** Apply a row returned by a staff PATCH without waiting for the Realtime doorbell. */
   applyReservation: (row: ReservationRow) => void;

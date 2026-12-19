@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict zmntLcxWYU57vmpff4AAqfdCXvg4BrgKzN5kZtWW9qWjl18Z3PS57vlFhynv7Sv
+\restrict mTUJtkvghYagAsgQ2GZuhFMdU4w6H6Y1mldlndQrUXEPmpu2QOf2axqYEHjPfkc
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -1969,6 +1969,104 @@ exception
     );
 end;
 $$;
+
+
+--
+-- Name: create_reservation(uuid, uuid, date, text, integer, text, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.create_reservation(p_restaurant_id uuid, p_client_request_id uuid, p_reservation_date date, p_slot_time text, p_party_size integer, p_guest_name text, p_guest_phone text, p_guest_email text, p_guest_locale text, p_guest_note text, p_source text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  c_phone_daily_cap constant integer := 5;
+  c_pii_retention constant interval := interval '90 days';
+  v_id uuid;
+  v_count integer;
+BEGIN
+  SELECT r.id INTO v_id
+  FROM public.reservations r
+  WHERE r.restaurant_id = p_restaurant_id
+    AND r.client_request_id = p_client_request_id;
+  IF v_id IS NOT NULL THEN
+    RETURN jsonb_build_object('status', 'duplicate', 'id', v_id);
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(
+    hashtextextended(
+      'reservation:' || p_restaurant_id::text || ':' || p_guest_phone || ':' || p_reservation_date::text,
+      0
+    )
+  );
+
+  SELECT count(*) INTO v_count
+  FROM public.reservations r
+  WHERE r.restaurant_id = p_restaurant_id
+    AND r.guest_phone = p_guest_phone
+    AND r.reservation_date = p_reservation_date;
+  IF v_count >= c_phone_daily_cap THEN
+    RETURN jsonb_build_object('status', 'phone_limit');
+  END IF;
+
+  INSERT INTO public.reservations (
+    restaurant_id,
+    client_request_id,
+    reservation_date,
+    slot_time,
+    party_size,
+    guest_name,
+    guest_phone,
+    guest_email,
+    guest_locale,
+    guest_note,
+    source
+  )
+  VALUES (
+    p_restaurant_id,
+    p_client_request_id,
+    p_reservation_date,
+    p_slot_time,
+    p_party_size,
+    p_guest_name,
+    p_guest_phone,
+    p_guest_email,
+    p_guest_locale,
+    p_guest_note,
+    p_source
+  )
+  ON CONFLICT (restaurant_id, client_request_id) DO NOTHING
+  RETURNING id INTO v_id;
+
+  IF v_id IS NULL THEN
+    SELECT r.id INTO v_id
+    FROM public.reservations r
+    WHERE r.restaurant_id = p_restaurant_id
+      AND r.client_request_id = p_client_request_id;
+    RETURN jsonb_build_object('status', 'duplicate', 'id', v_id);
+  END IF;
+
+  UPDATE public.reservations r
+  SET guest_name = NULL,
+      guest_phone = NULL,
+      guest_email = NULL,
+      guest_note = NULL,
+      merchant_note = NULL,
+      updated_at = now()
+  WHERE r.restaurant_id = p_restaurant_id
+    AND r.guest_phone IS NOT NULL
+    AND r.created_at < now() - c_pii_retention;
+
+  RETURN jsonb_build_object('status', 'created', 'id', v_id);
+END;
+$$;
+
+
+--
+-- Name: FUNCTION create_reservation(p_restaurant_id uuid, p_client_request_id uuid, p_reservation_date date, p_slot_time text, p_party_size integer, p_guest_name text, p_guest_phone text, p_guest_email text, p_guest_locale text, p_guest_note text, p_source text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.create_reservation(p_restaurant_id uuid, p_client_request_id uuid, p_reservation_date date, p_slot_time text, p_party_size integer, p_guest_name text, p_guest_phone text, p_guest_email text, p_guest_locale text, p_guest_note text, p_source text) IS 'Sole guest reservation insert: idempotent client_request_id, ≤5 per phone/store/day, scrubs store PII > 90 days in the same transaction.';
 
 
 --
@@ -7691,7 +7789,7 @@ CREATE TABLE public.pro_feature_products (
     price_year_eur numeric(12,2) DEFAULT 0 NOT NULL,
     active boolean DEFAULT true NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT pro_feature_products_feature_key_check CHECK ((feature_key = ANY (ARRAY['value_analytics'::text, 'abnormal_ops'::text, 'operation_logs'::text, 'menu_dish_video'::text, 'menu_dish_list_video'::text]))),
+    CONSTRAINT pro_feature_products_feature_key_check CHECK ((feature_key = ANY (ARRAY['value_analytics'::text, 'abnormal_ops'::text, 'operation_logs'::text, 'menu_dish_video'::text, 'menu_dish_list_video'::text, 'online_reservation'::text]))),
     CONSTRAINT pro_feature_products_price_month_eur_check CHECK ((price_month_eur >= (0)::numeric)),
     CONSTRAINT pro_feature_products_price_year_eur_check CHECK ((price_year_eur >= (0)::numeric))
 );
@@ -7702,6 +7800,48 @@ CREATE TABLE public.pro_feature_products (
 --
 
 COMMENT ON TABLE public.pro_feature_products IS 'Platform Pro product catalog: monthly/yearly EUR list prices per premium feature key.';
+
+
+--
+-- Name: reservations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reservations (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    restaurant_id uuid NOT NULL,
+    reservation_date date NOT NULL,
+    slot_time text NOT NULL,
+    party_size integer NOT NULL,
+    guest_name text,
+    guest_phone text,
+    guest_email text,
+    guest_locale text NOT NULL,
+    guest_note text,
+    status text DEFAULT 'new'::text NOT NULL,
+    merchant_note text,
+    handled_by_user_id uuid,
+    handled_at timestamp with time zone,
+    source text,
+    client_request_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    handled_by_name text,
+    CONSTRAINT reservations_guest_locale_check CHECK ((guest_locale = ANY (ARRAY['pt'::text, 'en'::text, 'zh'::text]))),
+    CONSTRAINT reservations_guest_phone_check CHECK (((guest_phone IS NULL) OR (guest_phone ~ '^\+[1-9][0-9]{7,14}$'::text))),
+    CONSTRAINT reservations_party_size_check CHECK (((party_size >= 1) AND (party_size <= 99))),
+    CONSTRAINT reservations_slot_time_check CHECK ((slot_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text)),
+    CONSTRAINT reservations_source_check CHECK (((source IS NULL) OR (source ~ '^[a-z0-9_-]{1,32}$'::text))),
+    CONSTRAINT reservations_status_check CHECK ((status = ANY (ARRAY['new'::text, 'confirmed'::text, 'declined'::text])))
+);
+
+ALTER TABLE ONLY public.reservations REPLICA IDENTITY FULL;
+
+
+--
+-- Name: TABLE reservations; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.reservations IS 'Guest online reservation requests (人数/时段/联系方式). Staff confirm by phone/WhatsApp; no capacity. Writes: service role only.';
 
 
 --
@@ -7740,7 +7880,7 @@ CREATE TABLE public.restaurant_pro_feature_grants (
     restaurant_id uuid NOT NULL,
     feature_key text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT restaurant_pro_feature_grants_feature_key_check CHECK ((feature_key = ANY (ARRAY['value_analytics'::text, 'abnormal_ops'::text, 'operation_logs'::text, 'menu_dish_video'::text, 'menu_dish_list_video'::text])))
+    CONSTRAINT restaurant_pro_feature_grants_feature_key_check CHECK ((feature_key = ANY (ARRAY['value_analytics'::text, 'abnormal_ops'::text, 'operation_logs'::text, 'menu_dish_video'::text, 'menu_dish_list_video'::text, 'online_reservation'::text])))
 );
 
 
@@ -7891,6 +8031,8 @@ CREATE TABLE public.restaurants (
     guest_order_stop jsonb DEFAULT '{"times": [], "after_close_minutes": 60}'::jsonb NOT NULL,
     timezone text DEFAULT 'Europe/Lisbon'::text NOT NULL,
     guest_welcome_config jsonb DEFAULT '{}'::jsonb NOT NULL,
+    reservation_settings jsonb DEFAULT jsonb_build_object('slot_interval_minutes', 30, 'last_slot_before_close_minutes', 60, 'booking_window_days', 90, 'large_party_hint_size', 9) NOT NULL,
+    reservation_online_paused boolean DEFAULT false NOT NULL,
     CONSTRAINT restaurants_buffet_service_mode_check CHECK ((buffet_service_mode = ANY (ARRAY['classic'::text, 'sushi'::text]))),
     CONSTRAINT restaurants_cloud_owner_required CHECK (((deployment_mode <> 'cloud'::text) OR (owner_id IS NOT NULL))),
     CONSTRAINT restaurants_country_code_check CHECK ((country_code ~ '^[A-Z]{2}$'::text)),
@@ -8119,6 +8261,20 @@ COMMENT ON COLUMN public.restaurants.timezone IS 'Sole restaurant IANA zone for 
 --
 
 COMMENT ON COLUMN public.restaurants.guest_welcome_config IS 'Guest QR-scan welcome screen config (enabled, mode: template|poster, theme, frequency, default_lang, poster_urls, localized hero/child/legend/cta copy, buffet visibility/order). Prices always read live from buffets + buffet_price_rules.';
+
+
+--
+-- Name: COLUMN restaurants.reservation_settings; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.reservation_settings IS 'Online reservation slot rules {slot_interval_minutes, last_slot_before_close_minutes, booking_window_days, large_party_hint_size}; hours = business_hours, zone = timezone.';
+
+
+--
+-- Name: COLUMN restaurants.reservation_online_paused; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.reservation_online_paused IS 'Staff pause of the guest reservation link (在线订座已暂停). Phone bookings unaffected.';
 
 
 --
@@ -8809,6 +8965,22 @@ ALTER TABLE ONLY public.print_stations
 
 ALTER TABLE ONLY public.pro_feature_products
     ADD CONSTRAINT pro_feature_products_pkey PRIMARY KEY (feature_key);
+
+
+--
+-- Name: reservations reservations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservations
+    ADD CONSTRAINT reservations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: reservations reservations_restaurant_client_request_unique; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservations
+    ADD CONSTRAINT reservations_restaurant_client_request_unique UNIQUE (restaurant_id, client_request_id);
 
 
 --
@@ -9657,6 +9829,27 @@ CREATE UNIQUE INDEX menu_recommended_items_restaurant_item_unique ON public.menu
 --
 
 CREATE UNIQUE INDEX menu_recommended_items_restaurant_sort_unique ON public.menu_recommended_items USING btree (restaurant_id, sort_order);
+
+
+--
+-- Name: reservations_restaurant_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX reservations_restaurant_date_idx ON public.reservations USING btree (restaurant_id, reservation_date);
+
+
+--
+-- Name: reservations_restaurant_phone_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX reservations_restaurant_phone_date_idx ON public.reservations USING btree (restaurant_id, guest_phone, reservation_date);
+
+
+--
+-- Name: reservations_restaurant_status_created_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX reservations_restaurant_status_created_idx ON public.reservations USING btree (restaurant_id, status, created_at);
 
 
 --
@@ -10699,6 +10892,22 @@ ALTER TABLE ONLY public.print_jobs
 
 ALTER TABLE ONLY public.print_stations
     ADD CONSTRAINT print_stations_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: reservations reservations_handled_by_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservations
+    ADD CONSTRAINT reservations_handled_by_user_id_fkey FOREIGN KEY (handled_by_user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: reservations reservations_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservations
+    ADD CONSTRAINT reservations_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
 
 
 --
@@ -11997,6 +12206,19 @@ CREATE POLICY print_stations_public_read ON public.print_stations FOR SELECT USI
 ALTER TABLE public.pro_feature_products ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: reservations; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.reservations ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: reservations reservations_staff_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY reservations_staff_select ON public.reservations FOR SELECT TO authenticated USING (((restaurant_id IN ( SELECT public.auth_owned_restaurant_ids() AS auth_owned_restaurant_ids)) OR public.staff_has_restaurant_permission(restaurant_id, ARRAY['dashboard.reservations.view'::text])));
+
+
+--
 -- Name: restaurant_installations; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -12374,7 +12596,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict zmntLcxWYU57vmpff4AAqfdCXvg4BrgKzN5kZtWW9qWjl18Z3PS57vlFhynv7Sv
+\unrestrict mTUJtkvghYagAsgQ2GZuhFMdU4w6H6Y1mldlndQrUXEPmpu2QOf2axqYEHjPfkc
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
+import { ReservationLinkCard } from '@/components/dashboard/reservations/ReservationLinkCard';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { IntegerInput } from '@/components/ui/IntegerInput';
@@ -31,19 +32,8 @@ export function ReservationSettingsManager({ link, initialSettings }: Props) {
   const { lang } = useLanguage();
   const t = getReservationMessages(lang).settings;
   const [settings, setSettings] = useState(initialSettings);
-  const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<'saved' | 'failed' | null>(null);
-
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* clipboard denied — the link stays selectable */
-    }
-  };
 
   const save = async () => {
     setSaving(true);
@@ -72,22 +62,7 @@ export function ReservationSettingsManager({ link, initialSettings }: Props) {
   return (
     <div className="w-full max-w-2xl space-y-6">
       <h1 className="font-heading text-3xl text-brand-text">{t.title}</h1>
-      <section className="rounded-xl border border-brand-border bg-brand-card p-4 sm:p-6">
-        <h2 className="text-sm font-semibold text-brand-text">{t.link}</h2>
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <input
-            readOnly
-            value={link}
-            onFocus={(event) => event.currentTarget.select()}
-            aria-label={t.link}
-            className="min-w-0 flex-1 rounded-lg border border-brand-border bg-brand-bg px-3 py-2 font-mono text-sm text-brand-text"
-          />
-          <Button type="button" variant="outline" onClick={() => void copyLink()}>
-            {copied ? t.copied : t.copy}
-          </Button>
-        </div>
-        <p className="mt-2 text-[13px] leading-relaxed text-brand-text-muted">{t.linkHint}</p>
-      </section>
+      <ReservationLinkCard link={link} />
 
       <section className="rounded-xl border border-brand-border bg-brand-card p-4 sm:p-6">
         <h2 className="text-sm font-semibold text-brand-text">{t.rulesTitle}</h2>

@@ -25,6 +25,7 @@ import {
   RestaurantStorefrontSettingsSection,
   restaurantStorefrontDraftFromProfile,
 } from '@/components/dashboard/RestaurantStorefrontSettingsSection';
+import { ReservationLinkCard } from '@/components/dashboard/reservations/ReservationLinkCard';
 import { ClearBusinessDataSection } from '@/components/dashboard/ClearBusinessDataSection';
 import {
   RESTAURANT_TIMEZONES,
@@ -36,11 +37,14 @@ export function SettingsForm({
   restaurant,
   embedded,
   isOwner = false,
+  reservationLink,
 }: {
   restaurant: RestaurantSettingsProfile;
   embedded?: boolean;
   /** Backend owner (`restaurants.owner_id`) only — clear business data gate. */
   isOwner?: boolean;
+  /** Present when online reservation Pro add-on is enabled for this store. */
+  reservationLink?: string;
 }) {
   const { slug: storeSlug } = useDashboardStore();
   const router = useRouter();
@@ -174,6 +178,12 @@ export function SettingsForm({
           <p className="text-brand-text-muted text-sm mt-1">{t.desc}</p>
         </div>
       )}
+
+      {reservationLink ? (
+        <div className="mb-4">
+          <ReservationLinkCard link={reservationLink} />
+        </div>
+      ) : null}
 
       <form onSubmit={handleSave} className="w-full space-y-4">
         <div className="rounded-2xl border border-brand-border bg-brand-card p-6">

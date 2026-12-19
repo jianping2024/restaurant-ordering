@@ -17,9 +17,19 @@ import {
   type ReservationSubmitInput,
   type ReservationUpdateInput,
 } from '@/lib/reservations/reservation-rules';
+import { isOnPremInstallHost } from '@/lib/license-on-prem-host';
 import { calendarDateInTimezone, parseRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-time';
 
 export const RESERVATION_PREMIUM_KEY: PremiumKey = 'online_reservation';
+
+/**
+ * Sole guest reservation public link builder for dashboard settings:
+ * on-prem hosts use the short `/reserve` path; cloud multi-tenant uses `/{slug}/reserve`.
+ */
+export function buildReservationPublicLink(origin: string, slug: string): string {
+  const path = isOnPremInstallHost() ? '/reserve' : `/${slug}/reserve`;
+  return `${origin}${path}?src=google`;
+}
 
 /** Upcoming list bound (one store; ≤ 2 per phone per day keeps real volume far below). */
 const UPCOMING_LIST_LIMIT = 500;

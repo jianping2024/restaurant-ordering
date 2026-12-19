@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { redirect } from 'next/navigation';
 import { SettingsForm } from '@/components/dashboard/SettingsForm';
@@ -6,10 +7,16 @@ import type { PermissionKey } from '@/lib/permissions/registry';
 import { requirePermission } from '@/lib/permissions/require';
 import { requireDashboardStore } from '@/lib/dashboard-access-cached';
 import { dashboardStoreHref } from '@/lib/dashboard-store-routes';
+import { loadRestaurantProEntitledKeys, resolvePremiumGate } from '@/lib/premium/access';
+import {
+  buildReservationPublicLink,
+  RESERVATION_PREMIUM_KEY,
+} from '@/lib/reservations/reservations-server';
 import {
   requireRestaurantForSettingsPermission,
   toSettingsProfile,
 } from '@/lib/settings-page-data';
+import { getPublicWebOrigin } from '@/lib/site-origin';
 import { resolveSettingsHubDestination } from '@/lib/settings-nav';
 
 /**
@@ -26,15 +33,24 @@ export default async function SettingsPage({ params }: { params: { slug: string 
   if (dest.kind === 'redirect') redirect(dashboardStoreHref(params.slug, dest.page));
   if (dest.kind === 'empty') return <SettingsHubEmpty />;
 
-  const restaurant = await requireRestaurantForSettingsPermission(
-    'settings.profile.manage',
-    store.restaurant.id,
-  );
+  const [restaurant, entitledKeys] = await Promise.all([
+    requireRestaurantForSettingsPermission('settings.profile.manage', store.restaurant.id),
+    loadRestaurantProEntitledKeys(store.restaurant.id),
+  ]);
+  const reservationProOn = resolvePremiumGate(
+    store.restaurant,
+    RESERVATION_PREMIUM_KEY,
+    entitledKeys,
+  ).ok;
+  const reservationLink = reservationProOn
+    ? buildReservationPublicLink(getPublicWebOrigin(headers()), store.restaurant.slug)
+    : undefined;
   return (
     <SettingsForm
       embedded
       restaurant={toSettingsProfile(restaurant)}
       isOwner={auth.principal.kind === 'owner'}
+      reservationLink={reservationLink}
     />
   );
 }

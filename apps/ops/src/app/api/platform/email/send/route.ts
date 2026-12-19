@@ -1,0 +1,74 @@
+import { NextResponse } from 'next/server';
+import { parsePlatformEmailSendBody, sendResendEmail } from '@mesa/shared';
+import { authenticateOnPremInstallation } from '@/lib/license-control';
+import { createAdminClient } from '@/lib/supabase/admin';
+
+export const runtime = 'nodejs';
+
+/**
+ * On-prem store -> Central Ops email relay.
+ * Auth = Bearer check-in credential (sole store identity, same as check-in / chain sync).
+ * Keeps RESEND_API_KEY solely on Ops instead of distributing it to every store host.
+ */
+export async function POST(req: Request) {
+  const authHeader = req.headers.get('authorization') || '';
+  const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+
+  const admin = createAdminClient();
+  const auth = await authenticateOnPremInstallation(admin, bearer);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error, detail: auth.detail }, { status: auth.status });
+  }
+
+  const { data: restaurant, error: restError } = await admin
+    .from('restaurants')
+    .select('id, suspended_at')
+    .eq('id', auth.restaurantId)
+    .maybeSingle();
+  if (restError || !restaurant) {
+    return NextResponse.json({ error: 'restaurant_missing' }, { status: 404 });
+  }
+  if (restaurant.suspended_at) {
+    return NextResponse.json({ error: 'restaurant_suspended' }, { status: 403 });
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'invalid_json' }, { status: 400 });
+  }
+  const message = parsePlatformEmailSendBody(rawBody);
+  if (!message) {
+    return NextResponse.json({ error: 'invalid_email_payload' }, { status: 400 });
+  }
+
+  const provider = process.env.EMAIL_PROVIDER?.trim();
+  if (provider === 'fake' || (!provider && process.env.NODE_ENV === 'test')) {
+    return NextResponse.json({
+      ok: true,
+      provider: 'fake',
+      providerMessageId: `fake-ops-${Date.now()}`,
+    });
+  }
+
+  const apiKey = process.env.RESEND_API_KEY?.trim() || '';
+  if (!apiKey) {
+    return NextResponse.json({ error: 'email_provider_not_configured' }, { status: 503 });
+  }
+
+  try {
+    const result = await sendResendEmail(message, {
+      apiKey,
+      fromEnv: process.env.EMAIL_FROM,
+    });
+    return NextResponse.json({
+      ok: true,
+      provider: result.provider,
+      providerMessageId: result.providerMessageId,
+    });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'email_send_failed';
+    return NextResponse.json({ error: 'email_send_failed', detail: detail.slice(0, 240) }, { status: 502 });
+  }
+}

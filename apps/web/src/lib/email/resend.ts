@@ -1,36 +1,23 @@
+import 'server-only';
+
+import {
+  sendResendEmail,
+  type OutboundEmailMessage,
+  type OutboundEmailResult,
+} from '@mesa/shared';
+import { loadPlatformLicenseConfig } from '@/lib/license-platform-config';
+
+const RELAY_TIMEOUT_MS = 12_000;
+
+export type EmailMessage = OutboundEmailMessage;
+export type EmailSendResult = OutboundEmailResult;
+
 /**
- * Sole outbound email transport (mirrors `oulin` `ResendEmailSender`).
- * Reads `EMAIL_PROVIDER` (`resend` default | `fake`), `RESEND_API_KEY`, `EMAIL_FROM` (default `hello@oulin.eu`).
+ * Sole outbound email transport for `web`:
+ * 1. `EMAIL_PROVIDER=fake` (or `NODE_ENV=test`) → no-op fake
+ * 2. Local `RESEND_API_KEY` (cloud deploy) → Resend directly
+ * 3. Claimed on-prem store (`readLicensePlatformConfig`) → Central Ops `/api/platform/email/send`
  */
-
-const RESEND_URL = 'https://api.resend.com/emails';
-const DEFAULT_FROM_EMAIL = 'hello@oulin.eu';
-const SEND_TIMEOUT_MS = 10_000;
-const ERROR_BODY_SNIPPET_MAX = 300;
-
-export type EmailMessage = {
-  to: string;
-  /** Optional display name prepended when `EMAIL_FROM` is a bare address. */
-  fromName?: string;
-  subject: string;
-  text: string;
-  html: string;
-  idempotencyKey?: string;
-  tags?: Record<string, string>;
-};
-
-export type EmailSendResult = {
-  provider: 'resend' | 'fake';
-  providerMessageId: string | null;
-};
-
-function resolveFromHeader(fromName?: string): string {
-  const raw = process.env.EMAIL_FROM?.trim() || DEFAULT_FROM_EMAIL;
-  if (raw.includes('<') && raw.includes('>')) return raw;
-  const label = fromName?.replace(/[\r\n<>"]/g, '').trim();
-  return label ? `${label} <${raw}>` : `OULIN <${raw}>`;
-}
-
 export async function sendEmail(message: EmailMessage): Promise<EmailSendResult> {
   const provider = process.env.EMAIL_PROVIDER?.trim();
   if (provider === 'fake' || (!provider && process.env.NODE_ENV === 'test')) {
@@ -40,47 +27,41 @@ export async function sendEmail(message: EmailMessage): Promise<EmailSendResult>
     throw new Error(`Unknown EMAIL_PROVIDER "${provider}" (expected resend|fake)`);
   }
 
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error('RESEND_API_KEY is not configured');
+  const localApiKey = process.env.RESEND_API_KEY?.trim();
+  if (localApiKey) {
+    return sendResendEmail(message, {
+      apiKey: localApiKey,
+      fromEnv: process.env.EMAIL_FROM,
+    });
   }
 
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${apiKey}`,
-    'Content-Type': 'application/json',
-  };
-  if (message.idempotencyKey) {
-    headers['Idempotency-Key'] = message.idempotencyKey;
+  const platform = loadPlatformLicenseConfig();
+  if (platform) {
+    const res = await fetch(`${platform.platformUrl}/api/platform/email/send`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${platform.checkinCredential}`,
+        'Content-Type': 'application/json',
+      },
+      signal: AbortSignal.timeout(RELAY_TIMEOUT_MS),
+      body: JSON.stringify(message),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+      detail?: string;
+      providerMessageId?: string | null;
+    };
+    if (!res.ok || !json.ok) {
+      throw new Error(
+        `Ops email relay failed: ${res.status} ${json.detail || json.error || 'unknown_error'}`,
+      );
+    }
+    return {
+      provider: 'ops_relay',
+      providerMessageId: typeof json.providerMessageId === 'string' ? json.providerMessageId : null,
+    };
   }
 
-  const res = await fetch(RESEND_URL, {
-    method: 'POST',
-    headers,
-    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-    body: JSON.stringify({
-      from: resolveFromHeader(message.fromName),
-      to: [message.to],
-      subject: message.subject,
-      html: message.html,
-      text: message.text,
-      ...(message.tags
-        ? { tags: Object.entries(message.tags).map(([name, value]) => ({ name, value })) }
-        : {}),
-    }),
-  });
-
-  const raw = await res.text();
-  if (!res.ok) {
-    throw new Error(`Resend send failed: ${res.status} ${raw.slice(0, ERROR_BODY_SNIPPET_MAX)}`);
-  }
-
-  let providerMessageId: string | null = null;
-  try {
-    const json = JSON.parse(raw) as { id?: unknown };
-    if (typeof json.id === 'string' && json.id.length > 0) providerMessageId = json.id;
-  } catch {
-    // 2xx without JSON body: accepted without id.
-  }
-
-  return { provider: 'resend', providerMessageId };
+  throw new Error('RESEND_API_KEY is not configured (and no Ops platform relay configured)');
 }

@@ -291,3 +291,9 @@ export {
   type LinkStaffMembershipResult,
   type LinkableRole,
 } from './staff-membership-link';
+export {
+  parsePlatformEmailSendBody,
+  sendResendEmail,
+  type OutboundEmailMessage,
+  type OutboundEmailResult,
+} from './resend-email';

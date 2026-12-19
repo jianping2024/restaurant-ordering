@@ -18,6 +18,7 @@ const FEATURE_LABEL_KEY: Record<PremiumKey, keyof ReturnType<typeof getMessages>
   operation_logs: 'operationLogs',
   menu_dish_video: 'menuDishVideo',
   menu_dish_list_video: 'menuDishListVideo',
+  online_reservation: 'onlineReservation',
 };
 
 /** Pro upgrade gate — contact channels reuse landing sole source (`LandingContactChannels`). */

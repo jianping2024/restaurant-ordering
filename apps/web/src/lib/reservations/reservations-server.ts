@@ -1,0 +1,207 @@
+import 'server-only';
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { PremiumKey } from '@mesa/shared';
+import { loadRestaurantProEntitledKeys, resolvePremiumGate } from '@/lib/premium/access';
+import {
+  normalizeRestaurantBusinessHours,
+  type RestaurantBusinessHours,
+} from '@/lib/restaurant-business-hours';
+import {
+  firstBookableReservationDate,
+  normalizeReservationSettings,
+  reservationSettingsToDbJson,
+  reservationSlots,
+  type ReservationRow,
+  type ReservationSettings,
+  type ReservationSubmitInput,
+  type ReservationUpdateInput,
+} from '@/lib/reservations/reservation-rules';
+import { calendarDateInTimezone, parseRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-time';
+
+export const RESERVATION_PREMIUM_KEY: PremiumKey = 'online_reservation';
+
+/** Upcoming list bound (one store; ≤ 2 per phone per day keeps real volume far below). */
+const UPCOMING_LIST_LIMIT = 500;
+
+const RESERVATION_ROW_SELECT =
+  'id, reservation_date, slot_time, party_size, guest_name, guest_phone, guest_email, guest_locale, guest_note, status, merchant_note, handled_by_name, handled_at, source, created_at';
+
+type ReservationStore = {
+  restaurantId: string;
+  plan: string | null;
+  pro_valid_until: string | null;
+  license_valid_until: string | null;
+  timeZone: RestaurantTimeZone;
+  hours: RestaurantBusinessHours;
+  settings: ReservationSettings;
+  onlinePaused: boolean;
+};
+
+/** One store's reservation state (tier fields for the Pro gate + hours + settings + pause). */
+export async function loadReservationStore(
+  admin: SupabaseClient,
+  restaurantId: string,
+): Promise<ReservationStore | null> {
+  const { data, error } = await admin
+    .from('restaurants')
+    .select(
+      'id, plan, pro_valid_until, license_valid_until, timezone, business_hours, reservation_settings, reservation_online_paused',
+    )
+    .eq('id', restaurantId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return {
+    restaurantId: data.id as string,
+    plan: (data.plan as string | null) ?? null,
+    pro_valid_until: (data.pro_valid_until as string | null) ?? null,
+    license_valid_until: (data.license_valid_until as string | null) ?? null,
+    timeZone: parseRestaurantTimeZone(data.timezone),
+    hours: normalizeRestaurantBusinessHours(data.business_hours),
+    settings: normalizeReservationSettings(data.reservation_settings),
+    onlinePaused: data.reservation_online_paused === true,
+  };
+}
+
+/** Pro on + `online_reservation` granted (sole commercial gate). */
+async function reservationProEnabled(store: ReservationStore): Promise<boolean> {
+  const entitled = await loadRestaurantProEntitledKeys(store.restaurantId);
+  return resolvePremiumGate(store, RESERVATION_PREMIUM_KEY, entitled).ok;
+}
+
+/**
+ * Guest link state: `open` only when Pro is on, staff did not pause, and at least one day in
+ * the window has a bookable time. Anything else → the friendly «暂停在线订座» page.
+ */
+export async function resolveGuestReservationOpen(store: ReservationStore, now = new Date()): Promise<boolean> {
+  if (store.onlinePaused) return false;
+  if (!(await reservationProEnabled(store))) return false;
+  return firstBookableReservationDate(store.hours, store.timeZone, store.settings, now) != null;
+}
+
+type GuestReservationSubmitResult =
+  | { ok: true; id: string }
+  | { ok: false; status: number; error: 'reservation_unavailable' | 'reservation_slot_unavailable' | 'reservation_phone_limit' | 'reservation_failed' };
+
+/** Guest write: pause/Pro/slot re-checked server-side, then the sole RPC (idempotent + caps + scrub). */
+export async function submitGuestReservation(
+  admin: SupabaseClient,
+  restaurantId: string,
+  input: ReservationSubmitInput,
+  now = new Date(),
+): Promise<GuestReservationSubmitResult> {
+  const store = await loadReservationStore(admin, restaurantId);
+  if (!store || store.onlinePaused || !(await reservationProEnabled(store))) {
+    return { ok: false, status: 409, error: 'reservation_unavailable' };
+  }
+  if (!reservationSlots(store.hours, store.timeZone, store.settings, input.date, now).includes(input.slotTime)) {
+    return { ok: false, status: 422, error: 'reservation_slot_unavailable' };
+  }
+  const { data, error } = await admin.rpc('create_reservation', {
+    p_restaurant_id: restaurantId,
+    p_client_request_id: input.clientRequestId,
+    p_reservation_date: input.date,
+    p_slot_time: input.slotTime,
+    p_party_size: input.partySize,
+    p_guest_name: input.guestName,
+    p_guest_phone: input.guestPhone,
+    p_guest_email: input.guestEmail,
+    p_guest_locale: input.locale,
+    p_guest_note: input.guestNote,
+    p_source: input.source,
+  });
+  if (error || !data || typeof data !== 'object') {
+    return { ok: false, status: 500, error: 'reservation_failed' };
+  }
+  const result = data as { status?: string; id?: string };
+  if (result.status === 'phone_limit') {
+    return { ok: false, status: 429, error: 'reservation_phone_limit' };
+  }
+  if ((result.status === 'created' || result.status === 'duplicate') && result.id) {
+    return { ok: true, id: result.id };
+  }
+  return { ok: false, status: 500, error: 'reservation_failed' };
+}
+
+/** Staff read model: today onward (store day), date → slot → arrival order. */
+export async function listUpcomingReservations(
+  admin: SupabaseClient,
+  restaurantId: string,
+  timeZone: string,
+  now = new Date(),
+): Promise<{ ok: true; today: string; reservations: ReservationRow[] } | { ok: false }> {
+  const today = calendarDateInTimezone(now, timeZone);
+  const { data, error } = await admin
+    .from('reservations')
+    .select(RESERVATION_ROW_SELECT)
+    .eq('restaurant_id', restaurantId)
+    .gte('reservation_date', today)
+    .order('reservation_date', { ascending: true })
+    .order('slot_time', { ascending: true })
+    .order('created_at', { ascending: true })
+    .limit(UPCOMING_LIST_LIMIT);
+  if (error || !data) return { ok: false };
+  return { ok: true, today, reservations: data as ReservationRow[] };
+}
+
+/** Status / merchant note; a status change stamps who handled it and when. */
+export async function updateReservation(
+  admin: SupabaseClient,
+  restaurantId: string,
+  reservationId: string,
+  update: ReservationUpdateInput,
+  handler: { userId: string; displayName: string },
+): Promise<{ ok: true; reservation: ReservationRow } | { ok: false; status: number; error: string }> {
+  const { data: current, error: readError } = await admin
+    .from('reservations')
+    .select('status')
+    .eq('restaurant_id', restaurantId)
+    .eq('id', reservationId)
+    .maybeSingle();
+  if (readError) return { ok: false, status: 500, error: 'reservation_update_failed' };
+  if (!current) return { ok: false, status: 404, error: 'reservation_not_found' };
+
+  const nowIso = new Date().toISOString();
+  const patch: Record<string, unknown> = { updated_at: nowIso };
+  if (update.merchantNote !== undefined) patch.merchant_note = update.merchantNote;
+  if (update.status !== undefined && update.status !== current.status) {
+    patch.status = update.status;
+    patch.handled_by_user_id = handler.userId;
+    patch.handled_by_name = handler.displayName || null;
+    patch.handled_at = nowIso;
+  }
+
+  const { data, error } = await admin
+    .from('reservations')
+    .update(patch)
+    .eq('restaurant_id', restaurantId)
+    .eq('id', reservationId)
+    .select(RESERVATION_ROW_SELECT)
+    .maybeSingle();
+  if (error || !data) return { ok: false, status: 500, error: 'reservation_update_failed' };
+  return { ok: true, reservation: data as ReservationRow };
+}
+
+export async function setReservationOnlinePaused(
+  admin: SupabaseClient,
+  restaurantId: string,
+  paused: boolean,
+): Promise<boolean> {
+  const { error } = await admin
+    .from('restaurants')
+    .update({ reservation_online_paused: paused })
+    .eq('id', restaurantId);
+  return !error;
+}
+
+export async function saveReservationSettings(
+  admin: SupabaseClient,
+  restaurantId: string,
+  settings: ReservationSettings,
+): Promise<boolean> {
+  const { error } = await admin
+    .from('restaurants')
+    .update({ reservation_settings: reservationSettingsToDbJson(settings) })
+    .eq('id', restaurantId);
+  return !error;
+}

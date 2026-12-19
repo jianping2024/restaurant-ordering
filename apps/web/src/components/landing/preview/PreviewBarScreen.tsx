@@ -1,7 +1,7 @@
 'use client';
 
 import { PREVIEW_BAR_ORDERS, getPreviewMenuItem } from '@/lib/landing/preview-data';
-import { formatPreviewCopy } from '@/lib/landing/preview-copy';
+import { fillTemplate } from '@/lib/i18n/fill-template';
 import { useLandingPreviewCopy } from '@/lib/landing/use-landing-preview-copy';
 import { resolveMenuItemLocalizedName } from '@/lib/menu-item-display';
 import {
@@ -41,7 +41,7 @@ export function PreviewBarContent({ showLabel = true }: FrameOptions) {
             >
               <div className="flex items-center justify-between">
                 <p className="font-heading text-2xl text-brand-text">
-                  {formatPreviewCopy(copy.shared.tableLabel, { name: order.table })}
+                  {fillTemplate(copy.shared.tableLabel, { name: order.table })}
                 </p>
                 <span
                   className={`rounded-full px-3 py-1 text-[12px] font-medium ${STATUS_CLASS[order.status]}`}
@@ -61,7 +61,7 @@ export function PreviewBarContent({ showLabel = true }: FrameOptions) {
                       className="flex items-center justify-between rounded-lg bg-brand-bg px-3 py-2 text-[14px]"
                     >
                       <span className="text-brand-text">
-                        {formatPreviewCopy(copy.bar.lineQty, { name, qty: line.qty })}
+                        {fillTemplate(copy.bar.lineQty, { name, qty: line.qty })}
                       </span>
                       <span className="rounded-md border border-brand-border px-2 py-1 text-[12px] text-brand-text-muted">
                         {copy.bar.doneBadge}

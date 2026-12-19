@@ -7,7 +7,7 @@ import {
   PREVIEW_MENU_PHONE_ITEMS,
   PREVIEW_TABLE,
 } from '@/lib/landing/preview-data';
-import { formatPreviewCopy } from '@/lib/landing/preview-copy';
+import { fillTemplate } from '@/lib/i18n/fill-template';
 import { useLandingPreviewCopy } from '@/lib/landing/use-landing-preview-copy';
 import { resolveMenuItemLocalizedName } from '@/lib/menu-item-display';
 import {
@@ -31,14 +31,14 @@ export function PreviewMenuContent({ showLabel = true }: FrameOptions) {
   return (
     <PreviewDeviceFrame
       variant="phone"
-      label={formatPreviewCopy(copy.shared.tableLabel, { name: PREVIEW_TABLE.displayName })}
+      label={fillTemplate(copy.shared.tableLabel, { name: PREVIEW_TABLE.displayName })}
       showLabel={showLabel}
     >
       <div className="bg-brand-bg">
         <div className="border-b border-brand-border px-4 py-4">
           <p className="font-heading text-lg text-brand-text">{copy.shared.restaurantName}</p>
           <PreviewMuted>
-            {formatPreviewCopy(copy.menu.subtitle, { outlet: copy.menu.outletBar })}
+            {fillTemplate(copy.menu.subtitle, { outlet: copy.menu.outletBar })}
           </PreviewMuted>
         </div>
         <div className="flex gap-2 overflow-x-auto px-4 py-3">
@@ -74,7 +74,7 @@ export function PreviewMenuContent({ showLabel = true }: FrameOptions) {
         <div className="border-t border-brand-border bg-brand-card px-4 py-3">
           <div className="flex items-center justify-between">
             <span className="text-[13px] text-brand-text-muted">
-              {formatPreviewCopy(copy.menu.cartSummary, { count: PREVIEW_CART_LINES.length })}
+              {fillTemplate(copy.menu.cartSummary, { count: PREVIEW_CART_LINES.length })}
             </span>
             <span className="font-semibold text-brand-gold">{formatEuro(PREVIEW_CART_TOTAL)}</span>
           </div>

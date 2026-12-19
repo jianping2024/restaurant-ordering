@@ -1,7 +1,7 @@
 'use client';
 
 import { PREVIEW_TABLE } from '@/lib/landing/preview-data';
-import { formatPreviewCopy } from '@/lib/landing/preview-copy';
+import { fillTemplate } from '@/lib/i18n/fill-template';
 import { useLandingPreviewCopy } from '@/lib/landing/use-landing-preview-copy';
 import {
   PreviewDeviceFrame,
@@ -31,7 +31,7 @@ export function PreviewWaiterOpenContent({ showLabel = true }: FrameOptions) {
         <div className="flex items-center justify-between border-b border-brand-border pb-4">
           <div>
             <PreviewSectionTitle>
-              {formatPreviewCopy(copy.shared.tableLabel, { name: PREVIEW_TABLE.displayName })}
+              {fillTemplate(copy.shared.tableLabel, { name: PREVIEW_TABLE.displayName })}
             </PreviewSectionTitle>
             <PreviewMuted>{copy.waiterOpen.roleHint}</PreviewMuted>
           </div>

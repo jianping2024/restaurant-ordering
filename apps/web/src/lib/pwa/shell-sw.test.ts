@@ -61,6 +61,7 @@ describe('pwa shell sw — one representation', () => {
 
     assert.equal(isPwaDynamicCustomerNavigationPath('/lucky-tea/menu'), true);
     assert.equal(isPwaDynamicCustomerNavigationPath('/lucky-tea/bill'), true);
+    assert.equal(isPwaDynamicCustomerNavigationPath('/lucky-tea/reserve'), true);
     assert.equal(isPwaDynamicCustomerNavigationPath('/demo/menu'), false);
     assert.equal(isPwaDynamicCustomerNavigationPath('/preview/menu'), false);
     assert.equal(isPwaDynamicCustomerNavigationPath('/dashboard/menu'), false);

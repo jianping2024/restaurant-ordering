@@ -9,14 +9,7 @@ import {
   type ProFeatureProduct,
   type SubscriptionBaseProduct,
 } from '@mesa/shared';
-
-const PREMIUM_LABELS: Record<PremiumKey, string> = {
-  value_analytics: '增值分析',
-  abnormal_ops: '异常操作',
-  operation_logs: '操作记录',
-  menu_dish_video: '菜品动图',
-  menu_dish_list_video: '点餐列表动图',
-};
+import { PREMIUM_LABELS } from '@/lib/premium-labels';
 
 type FeatureDraft = Record<PremiumKey, { priceMonthEur: string; priceYearEur: string; active: boolean }>;
 

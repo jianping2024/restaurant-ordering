@@ -5,4 +5,5 @@ export const NAV_PREMIUM_KEY = {
   valueAnalytics: 'value_analytics',
   abnormalOps: 'abnormal_ops',
   operationLogs: 'operation_logs',
+  reservations: 'online_reservation',
 } as const satisfies Record<string, PremiumKey>;

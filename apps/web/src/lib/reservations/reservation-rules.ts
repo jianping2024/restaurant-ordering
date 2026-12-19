@@ -1,0 +1,363 @@
+/**
+ * Sole online-reservation rules (docs/google-reservation-plan.zh.md §3, §5.2, §6, §8):
+ * store slot settings, bookable dates/slots in `restaurants.timezone`, guest + staff input
+ * parsing. Client-safe (guest page + APIs share it). No capacity, no auto-confirm.
+ */
+
+import type { UILanguage } from '@/lib/i18n';
+import {
+  restaurantDayWindows,
+  type RestaurantBusinessHours,
+  type RestaurantWeekdayKey,
+} from '@/lib/restaurant-business-hours';
+import {
+  addCalendarDays,
+  calendarDateInTimezone,
+  zonedWeekdayMinutes,
+} from '@/lib/zoned-time';
+
+// ---- settings (restaurants.reservation_settings) --------------------------------------------
+
+export type ReservationSettings = {
+  slotIntervalMinutes: number;
+  lastSlotBeforeCloseMinutes: number;
+  bookingWindowDays: number;
+  /** Only a hint (大桌请求同样可以提交); party size is always 1–99. */
+  largePartyHintSize: number;
+};
+
+export const RESERVATION_SETTINGS_DEFAULT: ReservationSettings = {
+  slotIntervalMinutes: 30,
+  lastSlotBeforeCloseMinutes: 60,
+  bookingWindowDays: 90,
+  largePartyHintSize: 9,
+};
+
+export const RESERVATION_PARTY_MIN = 1;
+export const RESERVATION_PARTY_MAX = 99;
+
+export const RESERVATION_SETTINGS_BOUNDS: Record<keyof ReservationSettings, { min: number; max: number }> = {
+  slotIntervalMinutes: { min: 5, max: 240 },
+  lastSlotBeforeCloseMinutes: { min: 0, max: 600 },
+  bookingWindowDays: { min: 1, max: 365 },
+  largePartyHintSize: { min: 2, max: RESERVATION_PARTY_MAX },
+};
+
+const SETTINGS_DB_KEY: Record<keyof ReservationSettings, string> = {
+  slotIntervalMinutes: 'slot_interval_minutes',
+  lastSlotBeforeCloseMinutes: 'last_slot_before_close_minutes',
+  bookingWindowDays: 'booking_window_days',
+  largePartyHintSize: 'large_party_hint_size',
+};
+
+const SETTINGS_KEYS = Object.keys(SETTINGS_DB_KEY) as Array<keyof ReservationSettings>;
+
+function boundedInt(raw: unknown, key: keyof ReservationSettings): number | null {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
+  if (!Number.isInteger(n)) return null;
+  const { min, max } = RESERVATION_SETTINGS_BOUNDS[key];
+  return n >= min && n <= max ? n : null;
+}
+
+/** DB jsonb (snake_case) → settings; invalid / missing keys fall back to defaults. */
+export function normalizeReservationSettings(raw: unknown): ReservationSettings {
+  const row = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const out = { ...RESERVATION_SETTINGS_DEFAULT };
+  for (const key of SETTINGS_KEYS) {
+    const n = boundedInt(row[SETTINGS_DB_KEY[key]], key);
+    if (n != null) out[key] = n;
+  }
+  return out;
+}
+
+export function reservationSettingsToDbJson(settings: ReservationSettings): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const key of SETTINGS_KEYS) out[SETTINGS_DB_KEY[key]] = settings[key];
+  return out;
+}
+
+/** Settings PATCH body (camelCase, all four keys) → settings or the first bad field. */
+export function parseReservationSettingsBody(
+  raw: unknown,
+): { ok: true; settings: ReservationSettings } | { ok: false; field: keyof ReservationSettings } {
+  const row = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const out = { ...RESERVATION_SETTINGS_DEFAULT };
+  for (const key of SETTINGS_KEYS) {
+    const n = boundedInt(row[key], key);
+    if (n == null) return { ok: false, field: key };
+    out[key] = n;
+  }
+  return { ok: true, settings: out };
+}
+
+// ---- dates & slots (store wall clock) -------------------------------------------------------
+
+/** Default time the guest page preselects (closest bookable slot to it). */
+const RESERVATION_PREFERRED_TIME = '19:30';
+
+const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function toMinutes(hm: string): number {
+  return Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+}
+
+function toHm(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+/** ISO weekday key (1=Mon … 7=Sun) of a `YYYY-MM-DD` calendar date. */
+export function reservationWeekdayKey(ymd: string): RestaurantWeekdayKey {
+  const day = new Date(`${ymd}T12:00:00Z`).getUTCDay();
+  return String(day === 0 ? 7 : day) as RestaurantWeekdayKey;
+}
+
+/** First (store today) and last bookable calendar day. */
+export function reservationDateRange(
+  timeZone: string,
+  settings: Pick<ReservationSettings, 'bookingWindowDays'>,
+  now: Date,
+): { first: string; last: string } {
+  const first = calendarDateInTimezone(now, timeZone);
+  return { first, last: addCalendarDays(first, settings.bookingWindowDays) };
+}
+
+/**
+ * Bookable times on `date`, one group per business window of that weekday: from opening every
+ * `slotIntervalMinutes` up to close − `lastSlotBeforeCloseMinutes` (an overnight window stops at
+ * 23:59 — the date picked is the date of the visit). On store-today only times still ahead.
+ * Empty list = not bookable (closed, past, outside the window).
+ */
+export function reservationSlotGroups(
+  hours: RestaurantBusinessHours,
+  timeZone: string,
+  settings: ReservationSettings,
+  date: string,
+  now: Date,
+): string[][] {
+  if (!YMD_RE.test(date)) return [];
+  const { first, last } = reservationDateRange(timeZone, settings, now);
+  if (date < first || date > last) return [];
+  const after = date === first ? zonedWeekdayMinutes(now, timeZone).minutes : -1;
+  const groups: string[][] = [];
+  for (const window of restaurantDayWindows(hours, reservationWeekdayKey(date))) {
+    const open = toMinutes(window.open);
+    let close = toMinutes(window.close);
+    if (close <= open) close += 24 * 60;
+    const lastStart = Math.min(close - settings.lastSlotBeforeCloseMinutes, 24 * 60 - 1);
+    const slots: string[] = [];
+    for (let t = open; t <= lastStart; t += settings.slotIntervalMinutes) {
+      if (t > after) slots.push(toHm(t));
+    }
+    if (slots.length) groups.push(slots);
+  }
+  return groups;
+}
+
+export function reservationSlots(
+  hours: RestaurantBusinessHours,
+  timeZone: string,
+  settings: ReservationSettings,
+  date: string,
+  now: Date,
+): string[] {
+  return reservationSlotGroups(hours, timeZone, settings, date, now).flat();
+}
+
+/** The slot closest to `target` (ties → the earlier one); null when there is none. */
+export function closestReservationSlot(
+  slots: readonly string[],
+  target = RESERVATION_PREFERRED_TIME,
+): string | null {
+  const goal = toMinutes(target);
+  let best: string | null = null;
+  for (const slot of slots) {
+    if (best === null || Math.abs(toMinutes(slot) - goal) < Math.abs(toMinutes(best) - goal)) {
+      best = slot;
+    }
+  }
+  return best;
+}
+
+/** First day in the window with a bookable time (null = nothing bookable in the window). */
+export function firstBookableReservationDate(
+  hours: RestaurantBusinessHours,
+  timeZone: string,
+  settings: ReservationSettings,
+  now: Date,
+): string | null {
+  const { first, last } = reservationDateRange(timeZone, settings, now);
+  for (let d = first; d <= last; d = addCalendarDays(d, 1)) {
+    if (reservationSlots(hours, timeZone, settings, d, now).length) return d;
+  }
+  return null;
+}
+
+// ---- guest input ----------------------------------------------------------------------------
+
+export type ReservationGuestLocale = 'pt' | 'en' | 'zh';
+
+/** Page language → stored guest language (hidden UI languages fall back to English). */
+export function reservationGuestLocale(lang: UILanguage): ReservationGuestLocale {
+  return lang === 'pt' || lang === 'zh' ? lang : 'en';
+}
+
+/** International number in E.164 (`+` country code + digits). */
+const RESERVATION_GUEST_PHONE_RE = /^\+[1-9]\d{7,14}$/;
+
+export const RESERVATION_DEFAULT_DIAL = '351';
+
+/**
+ * Sole guest-phone composer (dial code + typed number → E.164): a number typed with `+` / `00`
+ * wins over the dial code; the national trunk `0` is dropped (not for Italy, where the leading
+ * 0 belongs to landline numbers).
+ */
+export function composeReservationGuestPhone(dial: string, typed: string): string {
+  const t = typed.trim();
+  const digits = t.replace(/\D/g, '');
+  if (t.startsWith('+')) return `+${digits}`;
+  if (t.startsWith('00')) return `+${digits.slice(2)}`;
+  const dialDigits = dial.replace(/\D/g, '');
+  return `+${dialDigits}${dialDigits === '39' ? digits : digits.replace(/^0+/, '')}`;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SOURCE_RE = /^[a-z0-9_-]{1,32}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const RESERVATION_NAME_MAX = 80;
+const RESERVATION_EMAIL_MAX = 254;
+export const RESERVATION_GUEST_NOTE_MAX = 500;
+export const RESERVATION_MERCHANT_NOTE_MAX = 300;
+
+/** `?src=` on the reservation link (e.g. `google`) → stored source, or null. */
+export function parseReservationSource(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim().toLowerCase();
+  return SOURCE_RE.test(s) ? s : null;
+}
+
+export type ReservationSubmitInput = {
+  date: string;
+  slotTime: string;
+  partySize: number;
+  guestName: string;
+  guestPhone: string;
+  guestEmail: string | null;
+  guestNote: string | null;
+  locale: ReservationGuestLocale;
+  source: string | null;
+  clientRequestId: string;
+};
+
+export type ReservationSubmitField = 'date' | 'slot' | 'party' | 'name' | 'phone' | 'email' | 'note' | 'request';
+
+function optionalText(raw: unknown, max: number): string | null | false {
+  if (raw == null) return null;
+  if (typeof raw !== 'string') return false;
+  const v = raw.trim();
+  if (!v) return null;
+  return v.length <= max ? v : false;
+}
+
+/** Guest POST body (snake_case wire) → input, or the first bad field. */
+export function parseReservationSubmitBody(
+  raw: unknown,
+): { ok: true; input: ReservationSubmitInput } | { ok: false; field: ReservationSubmitField } {
+  const b = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const date = typeof b.date === 'string' ? b.date : '';
+  if (!YMD_RE.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { ok: false, field: 'date' };
+  const slotTime = typeof b.slot_time === 'string' ? b.slot_time : '';
+  if (!HM_RE.test(slotTime)) return { ok: false, field: 'slot' };
+  const partySize = b.party_size;
+  if (
+    typeof partySize !== 'number' ||
+    !Number.isInteger(partySize) ||
+    partySize < RESERVATION_PARTY_MIN ||
+    partySize > RESERVATION_PARTY_MAX
+  ) {
+    return { ok: false, field: 'party' };
+  }
+  const guestName = typeof b.guest_name === 'string' ? b.guest_name.trim() : '';
+  if (!guestName || guestName.length > RESERVATION_NAME_MAX) return { ok: false, field: 'name' };
+  const guestPhone = typeof b.guest_phone === 'string' ? b.guest_phone.trim() : '';
+  if (!RESERVATION_GUEST_PHONE_RE.test(guestPhone)) return { ok: false, field: 'phone' };
+  const email = optionalText(b.guest_email, RESERVATION_EMAIL_MAX);
+  if (email === false || (email && !EMAIL_RE.test(email))) return { ok: false, field: 'email' };
+  const guestNote = optionalText(b.guest_note, RESERVATION_GUEST_NOTE_MAX);
+  if (guestNote === false) return { ok: false, field: 'note' };
+  const clientRequestId = typeof b.client_request_id === 'string' ? b.client_request_id : '';
+  if (!UUID_RE.test(clientRequestId)) return { ok: false, field: 'request' };
+  const locale: ReservationGuestLocale =
+    b.locale === 'pt' || b.locale === 'zh' || b.locale === 'en' ? b.locale : 'en';
+  return {
+    ok: true,
+    input: {
+      date,
+      slotTime,
+      partySize,
+      guestName,
+      guestPhone,
+      guestEmail: email ? email.toLowerCase() : null,
+      guestNote,
+      locale,
+      source: parseReservationSource(b.source),
+      clientRequestId: clientRequestId.toLowerCase(),
+    },
+  };
+}
+
+// ---- staff ----------------------------------------------------------------------------------
+
+const RESERVATION_STATUSES = ['new', 'confirmed', 'declined'] as const;
+export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
+
+function isReservationStatus(value: unknown): value is ReservationStatus {
+  return typeof value === 'string' && (RESERVATION_STATUSES as readonly string[]).includes(value);
+}
+
+/** One request as staff see it (API wire = DB columns). Guest fields null after the 90-day scrub. */
+export type ReservationRow = {
+  id: string;
+  reservation_date: string;
+  slot_time: string;
+  party_size: number;
+  guest_name: string | null;
+  guest_phone: string | null;
+  guest_email: string | null;
+  guest_locale: ReservationGuestLocale;
+  guest_note: string | null;
+  status: ReservationStatus;
+  merchant_note: string | null;
+  handled_by_name: string | null;
+  handled_at: string | null;
+  source: string | null;
+  created_at: string;
+};
+
+export type ReservationUpdateInput = {
+  status?: ReservationStatus;
+  /** null clears the note. */
+  merchantNote?: string | null;
+};
+
+/** Staff PATCH body → update, or null when nothing valid to change. */
+export function parseReservationUpdateBody(raw: unknown): ReservationUpdateInput | null {
+  const b = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const out: ReservationUpdateInput = {};
+  if (b.status !== undefined) {
+    if (!isReservationStatus(b.status)) return null;
+    out.status = b.status;
+  }
+  if (b.merchant_note !== undefined) {
+    const note = optionalText(b.merchant_note, RESERVATION_MERCHANT_NOTE_MAX);
+    if (note === false) return null;
+    out.merchantNote = note;
+  }
+  return out.status !== undefined || out.merchantNote !== undefined ? out : null;
+}
+
+/** WhatsApp chat with the guest's number, message prefilled. */
+export function reservationWhatsAppUrl(guestPhone: string, text: string): string {
+  return `https://wa.me/${guestPhone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+}

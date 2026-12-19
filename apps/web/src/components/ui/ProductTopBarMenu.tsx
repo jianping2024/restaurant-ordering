@@ -14,8 +14,9 @@ import {
   type ProductTopNavItem,
 } from '@/lib/dashboard-top-nav';
 import { shouldPrefetchDashboardNav } from '@/lib/dashboard-paths';
+import type { DashboardNavBadgeCounts } from '@/lib/dashboard-feature-registry';
 
-function topNavCheckoutCountBadge(count: number) {
+function topNavCountBadge(count: number) {
   if (count <= 0) return null;
   return (
     <span className="inline-flex min-w-[1.125rem] items-center justify-center rounded-full bg-amber-600 px-1 text-[10px] font-semibold text-white">
@@ -28,7 +29,7 @@ type NavContext = {
   items: ProductTopNavItem[];
   pathname: string;
   navT: ReturnType<typeof getMessages>['nav'];
-  checkoutCount: number;
+  badgeCounts: Partial<DashboardNavBadgeCounts>;
   prefetch: boolean;
   onNavigate?: () => void;
 };
@@ -37,12 +38,12 @@ function resolveNavItemDisplay(
   item: ProductTopNavItem,
   pathname: string,
   navT: ReturnType<typeof getMessages>['nav'],
-  checkoutCount: number,
+  badgeCounts: Partial<DashboardNavBadgeCounts>,
 ) {
   return {
     active: isNavItemActive(pathname, item),
     label: topNavItemLabel(item, navT),
-    badge: item.checkoutBadge ? checkoutCount : undefined,
+    badge: item.badge ? (badgeCounts[item.badge] ?? 0) : undefined,
   };
 }
 
@@ -100,7 +101,7 @@ function NavDesktopLinks({
   items,
   pathname,
   navT,
-  checkoutCount,
+  badgeCounts,
   prefetch,
   onNavigate,
 }: NavContext) {
@@ -112,7 +113,7 @@ function NavDesktopLinks({
           item,
           pathname,
           navT,
-          checkoutCount,
+          badgeCounts,
         );
 
         return (
@@ -131,7 +132,7 @@ function NavDesktopLinks({
               </span>
             ) : null}
             {badge != null && badge > 0 ? (
-              <span className="ml-1">{topNavCheckoutCountBadge(badge)}</span>
+              <span className="ml-1">{topNavCountBadge(badge)}</span>
             ) : null}
           </TopNavItemLink>
         );
@@ -144,7 +145,7 @@ function NavMenuRows({
   items,
   pathname,
   navT,
-  checkoutCount,
+  badgeCounts,
   prefetch,
   onNavigate,
 }: NavContext & { onNavigate: () => void }) {
@@ -155,7 +156,7 @@ function NavMenuRows({
           item,
           pathname,
           navT,
-          checkoutCount,
+          badgeCounts,
         );
 
         return (
@@ -170,7 +171,7 @@ function NavMenuRows({
           >
             <span aria-hidden>{item.icon}</span>
             <span className="flex-1 text-left">{label}</span>
-            {badge != null && badge > 0 ? topNavCheckoutCountBadge(badge) : null}
+            {badge != null && badge > 0 ? topNavCountBadge(badge) : null}
             {item.external ? (
               <span className="text-[10px] opacity-60" aria-hidden>
                 ↗
@@ -187,7 +188,7 @@ type Props = {
   items: ProductTopNavItem[];
   pathname: string;
   navT: ReturnType<typeof getMessages>['nav'];
-  checkoutCount?: number;
+  badgeCounts?: Partial<DashboardNavBadgeCounts>;
   prefetch?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -199,7 +200,7 @@ export function ProductTopBarMenu({
   items,
   pathname,
   navT,
-  checkoutCount = 0,
+  badgeCounts = {},
   prefetch = false,
   open,
   onOpenChange,
@@ -213,13 +214,13 @@ export function ProductTopBarMenu({
     items,
     pathname,
     navT,
-    checkoutCount,
+    badgeCounts,
     prefetch,
     onNavigate,
   };
   const hasActiveItem = items.some((item) => isNavItemActive(pathname, item));
   const menuBadgeCount = items.reduce(
-    (sum, item) => (item.checkoutBadge ? sum + checkoutCount : sum),
+    (sum, item) => (item.badge ? sum + (badgeCounts[item.badge] ?? 0) : sum),
     0,
   );
   const closeMenu = () => onOpenChange(false);
@@ -246,7 +247,7 @@ export function ProductTopBarMenu({
           <span aria-hidden>☰</span>
           {menuBadgeCount > 0 && !open ? (
             <span className="absolute -right-0.5 -top-0.5">
-              {topNavCheckoutCountBadge(menuBadgeCount)}
+              {topNavCountBadge(menuBadgeCount)}
             </span>
           ) : null}
           {hasActiveItem && !open && menuBadgeCount <= 0 ? (

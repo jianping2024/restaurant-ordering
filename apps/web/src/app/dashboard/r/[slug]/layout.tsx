@@ -8,6 +8,8 @@ import { DashboardAccessError } from '@/components/dashboard/DashboardAccessErro
 import { PrintAgentCredentialExpiryAlert } from '@/components/dashboard/PrintAgentCredentialExpiryAlert';
 import { CheckoutRequestsProvider } from '@/components/dashboard/CheckoutRequestsProvider';
 import { WaiterBoardProvider } from '@/components/dashboard/WaiterBoardProvider';
+import { ReservationsProvider } from '@/components/dashboard/reservations/ReservationsProvider';
+import { ReservationsBanner } from '@/components/dashboard/reservations/ReservationsBanner';
 import { getPrintAgentDevicesNeedingRenewal } from '@/lib/print-agent-devices-server';
 import { can, toCapabilitiesPayload } from '@/lib/permissions/can';
 import { loadStoreSwitchData } from '@/lib/store-switch-server';
@@ -57,6 +59,8 @@ export default async function DashboardStoreLayout({
     loadStoreSwitchData(principalCaps.principal),
   ]);
   const premiumLockedNavIds = computePremiumLockedNavIds(access.restaurant, entitledKeys);
+  const reservationsEnabled =
+    can(caps, 'dashboard.reservations.view') && !premiumLockedNavIds.has('reservations');
 
   return (
     <DashboardStoreProvider
@@ -74,6 +78,11 @@ export default async function DashboardStoreLayout({
         restaurant={{ id: access.restaurant.id, slug: access.restaurant.slug }}
         enabled={waiterBoardEnabled}
       >
+      <ReservationsProvider
+        restaurantId={access.restaurant.id}
+        restaurantSlug={access.restaurant.slug}
+        enabled={reservationsEnabled}
+      >
         <DashboardShell
           restaurant={access.restaurant}
           shellMode={isOwner ? 'owner' : 'staff'}
@@ -90,8 +99,10 @@ export default async function DashboardStoreLayout({
               <OwnerPrintExpiryBanner restaurantId={access.restaurant.id} />
             </Suspense>
           ) : null}
+          <ReservationsBanner />
           {children}
         </DashboardShell>
+      </ReservationsProvider>
       </WaiterBoardProvider>
     </CheckoutRequestsProvider>
     </DashboardStoreProvider>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { SUPPORTED_UI_LANGS } from '../i18n';
 import { resolveMenuItemLocalizedName } from '../menu-item-display';
-import { formatPreviewCopy, getLandingPreviewCopy } from './preview-copy';
+import { getLandingPreviewCopy } from './preview-copy';
 import { PREVIEW_CART_TOTAL, PREVIEW_MENU_ITEMS, getPreviewMenuItem } from './preview-data';
 
 describe('getLandingPreviewCopy', () => {
@@ -18,16 +18,6 @@ describe('getLandingPreviewCopy', () => {
       assert.ok(copy.shared.tableLabel.includes('{name}'));
       assert.deepEqual(Object.keys(copy).sort(), Object.keys(zh).sort());
     }
-  });
-});
-
-describe('formatPreviewCopy', () => {
-  it('replaces placeholders', () => {
-    assert.equal(formatPreviewCopy('Mesa {name}', { name: '8' }), 'Mesa 8');
-    assert.equal(
-      formatPreviewCopy('{name} ×{qty}', { name: 'Cola', qty: 2 }),
-      'Cola ×2',
-    );
   });
 });
 

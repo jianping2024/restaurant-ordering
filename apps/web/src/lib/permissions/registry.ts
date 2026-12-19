@@ -79,6 +79,26 @@ export const PERMISSIONS = {
     requires: ['dashboard.waiter_board.view'],
   },
   'dashboard.guest_notice.view': { group: 'dashboard_nav', labelKey: 'dashboardGuestNotice' },
+  /** 「预订」page + banner + nav badge; sees guest phone / email (Pro `online_reservation`). */
+  'dashboard.reservations.view': {
+    group: 'dashboard_nav',
+    labelKey: 'dashboardReservations',
+    premiumKey: 'online_reservation',
+  },
+  /** Mark confirmed / declined + merchant note. */
+  'dashboard.reservations.manage': {
+    group: 'dashboard_nav',
+    labelKey: 'reservationsManage',
+    requires: ['dashboard.reservations.view'],
+    premiumKey: 'online_reservation',
+  },
+  /** Pause / resume the guest reservation link (在线订座). */
+  'dashboard.reservations.online.manage': {
+    group: 'dashboard_nav',
+    labelKey: 'reservationsOnlineManage',
+    requires: ['dashboard.reservations.view'],
+    premiumKey: 'online_reservation',
+  },
 
   // Settings (formerly owner-only; grantable to any role per product)
   'settings.profile.manage': {
@@ -112,6 +132,13 @@ export const PERMISSIONS = {
     group: 'settings',
     labelKey: 'settingsPrintAssistant',
     requires: ['dashboard.settings.view'],
+  },
+  /** Reservation link + slot rules (settings «订座»). */
+  'settings.reservations.manage': {
+    group: 'settings',
+    labelKey: 'settingsReservations',
+    requires: ['dashboard.settings.view'],
+    premiumKey: 'online_reservation',
   },
 
   // Checkout actions
@@ -177,6 +204,7 @@ export const NAV_PERMISSION: Record<string, PermissionKey> = {
   menu: 'dashboard.menu.view',
   waiterBoard: 'dashboard.waiter_board.view',
   guestNotice: 'dashboard.guest_notice.view',
+  reservations: 'dashboard.reservations.view',
 };
 
 /** Store-relative dashboard page prefix → required permission (longest match wins; `''` = every other page). */
@@ -192,6 +220,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: { prefix: string; permission: Permissi
   { prefix: '/abnormal-operations', permission: 'dashboard.abnormal_ops.view' },
   { prefix: '/operation-logs', permission: 'dashboard.operation_logs.view' },
   { prefix: '/guest-notice', permission: 'dashboard.guest_notice.view' },
+  { prefix: '/reservations', permission: 'dashboard.reservations.view' },
   { prefix: '', permission: 'dashboard.overview.view' },
 ];
 

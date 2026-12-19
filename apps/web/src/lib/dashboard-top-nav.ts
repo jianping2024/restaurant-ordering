@@ -3,7 +3,7 @@ import {
   buttonPressReliefSoftClass,
   buttonPressReliefStrongClass,
 } from '@/components/ui/button-press-relief';
-import { DASHBOARD_NAV_ITEMS } from '@/lib/dashboard-feature-registry';
+import { DASHBOARD_NAV_ITEMS, type DashboardNavBadgeKind } from '@/lib/dashboard-feature-registry';
 import {
   dashboardStoreHref,
   dashboardStorePage,
@@ -28,7 +28,7 @@ export type ProductTopNavItem = {
   icon: string;
   exact?: boolean;
   matchPrefix?: string;
-  checkoutBadge?: boolean;
+  badge?: DashboardNavBadgeKind;
   external?: boolean;
 };
 
@@ -41,6 +41,7 @@ export const DASHBOARD_TOP_NAV_ORDER = [
   'waiterBoard',
   'kitchenBoard',
   'checkout',
+  'reservations',
   'orders',
   'dishHistory',
   'guestNotice',
@@ -244,7 +245,7 @@ export function buildDashboardTopNavItems(input: {
       icon: item.icon,
       exact: item.exact,
       matchPrefix: item.matchPage ? dashboardStoreHref(restaurantSlug, item.matchPage) : undefined,
-      checkoutBadge: item.checkoutBadge,
+      badge: proLocked ? undefined : item.badge,
     });
   }
 

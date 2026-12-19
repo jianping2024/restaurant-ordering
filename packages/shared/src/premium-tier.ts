@@ -15,10 +15,20 @@ export const PREMIUM_KEYS = [
   'operation_logs',
   'menu_dish_video',
   'menu_dish_list_video',
+  'online_reservation',
 ] as const;
 export type PremiumKey = (typeof PREMIUM_KEYS)[number];
 
-export const DEFAULT_PREMIUM_KEYS: readonly PremiumKey[] = [...PREMIUM_KEYS];
+/**
+ * Add-ons Ops turns on per store only after we set it up — never seeded with the Pro trial
+ * (online reservation needs our settings + a link handed to the store first).
+ */
+const OPS_ONLY_PREMIUM_KEYS: readonly PremiumKey[] = ['online_reservation'];
+
+/** Pro trial / new-store seed grants. */
+export const DEFAULT_PREMIUM_KEYS: readonly PremiumKey[] = PREMIUM_KEYS.filter(
+  (key) => !OPS_ONLY_PREMIUM_KEYS.includes(key),
+);
 
 /**
  * Child Pro add-on → required parent grant.

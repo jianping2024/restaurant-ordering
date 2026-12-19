@@ -21,6 +21,7 @@ export type SettingsNavId =
   | 'buffet'
   | 'print-assistant'
   | 'kitchen-screens'
+  | 'reservations'
   | 'system-logs';
 
 export type SettingsHubLabelKey =
@@ -32,6 +33,7 @@ export type SettingsHubLabelKey =
   | 'tabBuffet'
   | 'tabPrintAssistant'
   | 'tabKitchenScreens'
+  | 'tabReservations'
   | 'tabSystemLogs';
 
 export type SettingsHubHintKey =
@@ -41,6 +43,7 @@ export type SettingsHubHintKey =
   | 'hintBuffet'
   | 'hintPrintAssistant'
   | 'hintKitchenScreens'
+  | 'hintReservations'
   | 'hintSystemLogs';
 
 export type SettingsNavItem = {
@@ -130,6 +133,15 @@ export const SETTINGS_NAV_TABS: SettingsNavItem[] = [
     icon: '📺',
     permission: 'floor.kitchen_screens.manage',
     isActive: (pathname) => storePageUnder(pathname, '/settings/kitchen-screens'),
+  },
+  {
+    id: 'reservations',
+    page: '/settings/reservations',
+    labelKey: 'tabReservations',
+    hintKey: 'hintReservations',
+    icon: '📅',
+    permission: 'settings.reservations.manage',
+    isActive: (pathname) => storePageUnder(pathname, '/settings/reservations'),
   },
   {
     id: 'system-logs',

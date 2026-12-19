@@ -158,7 +158,7 @@
 
 ### 7.1 后台「预订」页与醒目提示
 
-- **入口**：后台导航新增「预订」，旁边显示未处理（`new`）数徽标。徽标沿用顶栏现有结账徽标的做法（`apps/web/src/lib/dashboard-top-nav.ts` 的 `checkoutBadge`），不另做一套。
+- **入口**：后台导航新增「预订」，旁边显示未处理（`new`）数徽标。徽标沿用顶栏现有结账徽标的做法，不另做一套：原 `checkoutBadge` 布尔已改为按种类计数（`dashboard-feature-registry.ts` 的 `badge: DashboardNavBadgeKind` + 顶栏 `badgeCounts`）。
 - **醒目提示（提示条）**：就是之前说的「显著提示」。有未处理预订时，后台页面顶部显示一条横幅「有 N 条新预订待确认」+「去处理」按钮，点了进「预订」页；新预订到达时横幅刷新并短暂高亮。样式参照后台布局里现有的打印助手到期横幅（`PrintAgentCredentialExpiryAlert`，`variant="bar"`）。
   - **出现在哪里（已核实布局）**：挂在后台公共布局 `apps/web/src/app/dashboard/r/[slug]/layout.tsx`。这个布局包着所有后台页，**包括楼面看板**（`dashboard/r/[slug]/waiter` 嵌在它下面），所以开着任何后台页都能看到。厨房屏（`/[slug]/kitchen`）不在这个布局里，不显示。
   - **订阅只挂一处**：Realtime 订阅和未处理数放在布局里的一个 Provider，参照同一布局里现有的 `CheckoutRequestsProvider`（呼叫结账也是全后台都能收到）。横幅、导航徽标、「预订」页都读这一份，不各自订阅。

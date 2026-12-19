@@ -1,0 +1,481 @@
+import type { UILanguage } from '@/lib/i18n';
+import type { ReservationGuestLocale } from '@/lib/reservations/reservation-rules';
+
+/**
+ * Online reservation copy (guest page, dashboard 「预订」, settings «订座»).
+ * Wording per docs/google-reservation-plan.zh.md: never «已预订 / 已确认» on the guest side;
+ * the switch is called «在线订座». Hidden UI languages (es/fr/de) read English.
+ */
+export type ReservationMessages = {
+  guest: {
+    metaTitle: string;
+    title: string;
+    party: string;
+    /** `{count}` */
+    partyValue: string;
+    date: string;
+    time: string;
+    pickTime: string;
+    today: string;
+    tomorrow: string;
+    thisSaturday: string;
+    thisSunday: string;
+    largePartyHint: string;
+    timeNote: string;
+    pickDate: string;
+    pickTimeTitle: string;
+    prevMonth: string;
+    nextMonth: string;
+    calendarLegend: string;
+    decrease: string;
+    increase: string;
+    done: string;
+    contactTitle: string;
+    name: string;
+    namePlaceholder: string;
+    phone: string;
+    dialCode: string;
+    phonePlaceholder: string;
+    phoneHint: string;
+    email: string;
+    note: string;
+    notePlaceholder: string;
+    privacy: string;
+    /** `{party}` `{date}` `{time}` */
+    summary: string;
+    summaryEmpty: string;
+    submit: string;
+    submitting: string;
+    doneTitle: string;
+    doneBody: string;
+    doneParty: string;
+    doneTime: string;
+    donePhone: string;
+    again: string;
+    pausedTitle: string;
+    pausedBody: string;
+    errors: {
+      slot: string;
+      phoneLimit: string;
+      unavailable: string;
+      rateLimited: string;
+      generic: string;
+      name: string;
+      phone: string;
+      email: string;
+    };
+  };
+  staff: {
+    title: string;
+    subtitle: string;
+    online: string;
+    onlineOpen: string;
+    onlinePaused: string;
+    pauseOnline: string;
+    resumeOnline: string;
+    pausedHint: string;
+    newSection: string;
+    empty: string;
+    loadFailed: string;
+    retry: string;
+    /** `{count}` */
+    partySize: string;
+    status: Record<'new' | 'confirmed' | 'declined', string>;
+    confirm: string;
+    decline: string;
+    reopen: string;
+    call: string;
+    whatsapp: string;
+    merchantNote: string;
+    notePlaceholder: string;
+    saveNote: string;
+    noteSaved: string;
+    guestNote: string;
+    scrubbed: string;
+    /** `{source}` */
+    source: string;
+    /** `{name}` `{time}` */
+    handledBy: string;
+    /** `{time}` */
+    createdAt: string;
+    actionFailed: string;
+    /** `{count}` */
+    bannerText: string;
+    bannerAction: string;
+    today: string;
+    tomorrow: string;
+  };
+  settings: {
+    title: string;
+    link: string;
+    linkHint: string;
+    copy: string;
+    copied: string;
+    rulesTitle: string;
+    hoursNote: string;
+    slotInterval: string;
+    lastBeforeClose: string;
+    window: string;
+    largeParty: string;
+    largePartyHint: string;
+    /** `{min}` `{max}` */
+    range: string;
+    save: string;
+    saved: string;
+    saveFailed: string;
+  };
+};
+
+const ZH: ReservationMessages = {
+  guest: {
+    metaTitle: '订座 · {store}',
+    title: '订座',
+    party: '人数',
+    partyValue: '{count} 位',
+    date: '日期',
+    time: '时间',
+    pickTime: '选择',
+    today: '今天',
+    tomorrow: '明天',
+    thisSaturday: '本周六',
+    thisSunday: '本周日',
+    largePartyHint: '大桌请求同样可以提交，餐厅会联系您确认座位安排。',
+    timeNote: '按餐厅当地时间。想订的时间不在列表里，请写在备注里。',
+    pickDate: '选择日期',
+    pickTimeTitle: '选择时间',
+    prevMonth: '上个月',
+    nextMonth: '下个月',
+    calendarLegend: '划线的日期为休息日或已无可订时段',
+    decrease: '减少',
+    increase: '增加',
+    done: '确定',
+    contactTitle: '联系方式',
+    name: '姓名',
+    namePlaceholder: '例如 Maria Silva',
+    phone: '电话',
+    dialCode: '国家码',
+    phonePlaceholder: '912 345 678',
+    phoneHint: '请留可接电话 / WhatsApp 的号码，餐厅会通过它联系您',
+    email: '邮箱（选填）',
+    note: '备注（选填）',
+    notePlaceholder: '如：有小孩、过敏、想坐包间、希望 20:15 到',
+    privacy: '您留下的姓名、电话和邮箱只用于餐厅联系您确认订座，90 天后自动删除。',
+    summary: '{party} · {date} {time}',
+    summaryEmpty: '请选择时间',
+    submit: '提交订座请求',
+    submitting: '提交中…',
+    doneTitle: '已收到您的订座请求',
+    doneBody: '餐厅会通过电话或 WhatsApp 联系您确认座位。',
+    doneParty: '人数',
+    doneTime: '时间',
+    donePhone: '联系电话',
+    again: '再提交一个请求',
+    pausedTitle: '本店暂停在线订座，请致电餐厅',
+    pausedBody: '电话和营业时间见上方。',
+    errors: {
+      slot: '这个时间已不可订，请换一个时间。',
+      phoneLimit: '这个号码在当天的订座请求已达上限，请直接致电餐厅。',
+      unavailable: '本店暂停在线订座，请致电餐厅。',
+      rateLimited: '提交太频繁，请稍后再试。',
+      generic: '提交失败，请稍后重试。',
+      name: '请填写姓名',
+      phone: '请填写有效的电话号码',
+      email: '邮箱格式不正确',
+    },
+  },
+  staff: {
+    title: '预订',
+    subtitle: '客人通过订座链接发来的请求。联系客人后标记状态。',
+    online: '在线订座',
+    onlineOpen: '开放中',
+    onlinePaused: '已暂停',
+    pauseOnline: '暂停在线订座',
+    resumeOnline: '恢复在线订座',
+    pausedHint: '暂停后客人打开订座链接只看到电话和营业时间；店里照样可以接电话订座。',
+    newSection: '待确认',
+    empty: '暂无预订',
+    loadFailed: '加载失败',
+    retry: '重试',
+    partySize: '{count} 位',
+    status: { new: '待确认', confirmed: '已确认', declined: '已婉拒' },
+    confirm: '已确认',
+    decline: '已婉拒',
+    reopen: '改回待确认',
+    call: '拨号',
+    whatsapp: 'WhatsApp',
+    merchantNote: '商家备注',
+    notePlaceholder: '例如：改到 20:00',
+    saveNote: '保存备注',
+    noteSaved: '备注已保存',
+    guestNote: '客人备注',
+    scrubbed: '客人信息已按 90 天规则删除',
+    source: '来源 {source}',
+    handledBy: '{name} · {time}',
+    createdAt: '{time} 提交',
+    actionFailed: '操作失败，请重试',
+    bannerText: '有 {count} 条新预订待确认',
+    bannerAction: '去处理',
+    today: '今天',
+    tomorrow: '明天',
+  },
+  settings: {
+    title: '订座',
+    link: '本店订座链接',
+    linkHint:
+      '复制后发给客户，由客户配置到 Google 商家资料（Bookings → Add a link）或 IG、官网。链接按当前打开后台的域名生成：店机门店请用店机公网域名打开后台再复制。',
+    copy: '复制',
+    copied: '已复制',
+    rulesTitle: '订座时段',
+    hoursNote: '时段按「基本资料」里的营业时间生成，按门店时区计算。',
+    slotInterval: '时段间隔（分钟）',
+    lastBeforeClose: '最后一档离打烊（分钟）',
+    window: '可提前预订（天）',
+    largeParty: '几人以上提示大桌',
+    largePartyHint: '只提示，不拦截；人数范围固定 1～99。',
+    range: '{min}～{max}',
+    save: '保存',
+    saved: '已保存',
+    saveFailed: '保存失败，请检查数值',
+  },
+};
+
+const EN: ReservationMessages = {
+  guest: {
+    metaTitle: 'Book a table · {store}',
+    title: 'Book a table',
+    party: 'Guests',
+    partyValue: '{count} guests',
+    date: 'Date',
+    time: 'Time',
+    pickTime: 'Pick',
+    today: 'Today',
+    tomorrow: 'Tomorrow',
+    thisSaturday: 'Saturday',
+    thisSunday: 'Sunday',
+    largePartyHint: 'Large groups can still send a request; the restaurant will contact you about seating.',
+    timeNote: 'Restaurant local time. Time not listed? Write it in the note.',
+    pickDate: 'Pick a date',
+    pickTimeTitle: 'Pick a time',
+    prevMonth: 'Previous month',
+    nextMonth: 'Next month',
+    calendarLegend: 'Crossed-out days are closed or have no times left',
+    decrease: 'Fewer',
+    increase: 'More',
+    done: 'Done',
+    contactTitle: 'Your details',
+    name: 'Name',
+    namePlaceholder: 'e.g. Maria Silva',
+    phone: 'Phone',
+    dialCode: 'Country code',
+    phonePlaceholder: '912 345 678',
+    phoneHint: 'A number you answer by phone or WhatsApp; the restaurant uses it to reach you',
+    email: 'Email (optional)',
+    note: 'Note (optional)',
+    notePlaceholder: 'e.g. kids, allergies, private room, arriving 20:15',
+    privacy:
+      'Your name, phone and email are only used by the restaurant to confirm your table and are deleted after 90 days.',
+    summary: '{party} · {date} {time}',
+    summaryEmpty: 'Pick a time',
+    submit: 'Send booking request',
+    submitting: 'Sending…',
+    doneTitle: 'Booking request received',
+    doneBody: 'The restaurant will call or WhatsApp you to confirm your table.',
+    doneParty: 'Guests',
+    doneTime: 'Time',
+    donePhone: 'Your phone',
+    again: 'Send another request',
+    pausedTitle: 'Online booking is paused — please call the restaurant',
+    pausedBody: 'Phone and opening hours are above.',
+    errors: {
+      slot: 'That time can no longer be booked. Please pick another.',
+      phoneLimit: 'This number has reached the request limit for that day. Please call the restaurant.',
+      unavailable: 'Online booking is paused — please call the restaurant.',
+      rateLimited: 'Too many attempts. Please try again later.',
+      generic: 'Could not send. Please try again later.',
+      name: 'Enter your name',
+      phone: 'Enter a valid phone number',
+      email: 'Email looks wrong',
+    },
+  },
+  staff: {
+    title: 'Reservations',
+    subtitle: 'Requests guests sent through your reservation link. Mark each one after you contact the guest.',
+    online: 'Online reservations',
+    onlineOpen: 'Open',
+    onlinePaused: 'Paused',
+    pauseOnline: 'Pause online reservations',
+    resumeOnline: 'Resume online reservations',
+    pausedHint: 'While paused, the reservation link only shows your phone and hours; phone bookings still work.',
+    newSection: 'To confirm',
+    empty: 'No reservations',
+    loadFailed: 'Could not load',
+    retry: 'Retry',
+    partySize: '{count} guests',
+    status: { new: 'To confirm', confirmed: 'Confirmed', declined: 'Declined' },
+    confirm: 'Confirmed',
+    decline: 'Declined',
+    reopen: 'Back to “to confirm”',
+    call: 'Call',
+    whatsapp: 'WhatsApp',
+    merchantNote: 'Your note',
+    notePlaceholder: 'e.g. moved to 20:00',
+    saveNote: 'Save note',
+    noteSaved: 'Note saved',
+    guestNote: 'Guest note',
+    scrubbed: 'Guest details deleted after 90 days',
+    source: 'Source {source}',
+    handledBy: '{name} · {time}',
+    createdAt: 'Sent {time}',
+    actionFailed: 'Something went wrong. Please retry.',
+    bannerText: '{count} new reservation(s) to confirm',
+    bannerAction: 'Open',
+    today: 'Today',
+    tomorrow: 'Tomorrow',
+  },
+  settings: {
+    title: 'Reservations',
+    link: 'Reservation link',
+    linkHint:
+      'Send it to the store; they add it to Google Business Profile (Bookings → Add a link), Instagram or their website. The link uses the domain this dashboard is open on — for on-prem stores open the dashboard on the store’s public domain first.',
+    copy: 'Copy',
+    copied: 'Copied',
+    rulesTitle: 'Booking slots',
+    hoursNote: 'Slots come from the opening hours in Profile, in the store time zone.',
+    slotInterval: 'Slot interval (min)',
+    lastBeforeClose: 'Last slot before closing (min)',
+    window: 'Bookable days ahead',
+    largeParty: 'Large-group hint from',
+    largePartyHint: 'Hint only, never blocks; party size is always 1–99.',
+    range: '{min}–{max}',
+    save: 'Save',
+    saved: 'Saved',
+    saveFailed: 'Could not save — check the values',
+  },
+};
+
+const PT: ReservationMessages = {
+  guest: {
+    metaTitle: 'Reservar mesa · {store}',
+    title: 'Reservar mesa',
+    party: 'Pessoas',
+    partyValue: '{count} pessoas',
+    date: 'Data',
+    time: 'Hora',
+    pickTime: 'Escolher',
+    today: 'Hoje',
+    tomorrow: 'Amanhã',
+    thisSaturday: 'Sábado',
+    thisSunday: 'Domingo',
+    largePartyHint: 'Grupos grandes também podem enviar o pedido; o restaurante contacta-o para combinar os lugares.',
+    timeNote: 'Hora local do restaurante. A hora que quer não aparece? Escreva-a na nota.',
+    pickDate: 'Escolher data',
+    pickTimeTitle: 'Escolher hora',
+    prevMonth: 'Mês anterior',
+    nextMonth: 'Mês seguinte',
+    calendarLegend: 'Os dias riscados estão fechados ou já sem horários',
+    decrease: 'Menos',
+    increase: 'Mais',
+    done: 'Concluir',
+    contactTitle: 'Os seus dados',
+    name: 'Nome',
+    namePlaceholder: 'ex.: Maria Silva',
+    phone: 'Telefone',
+    dialCode: 'Indicativo',
+    phonePlaceholder: '912 345 678',
+    phoneHint: 'Um número onde atende chamadas ou WhatsApp; o restaurante contacta-o por ele',
+    email: 'Email (opcional)',
+    note: 'Nota (opcional)',
+    notePlaceholder: 'ex.: crianças, alergias, sala privada, chegada às 20:15',
+    privacy:
+      'O seu nome, telefone e email só servem para o restaurante confirmar a reserva e são apagados após 90 dias.',
+    summary: '{party} · {date} {time}',
+    summaryEmpty: 'Escolha uma hora',
+    submit: 'Enviar pedido de reserva',
+    submitting: 'A enviar…',
+    doneTitle: 'Pedido de reserva recebido',
+    doneBody: 'O restaurante vai ligar-lhe ou enviar WhatsApp para confirmar a mesa.',
+    doneParty: 'Pessoas',
+    doneTime: 'Hora',
+    donePhone: 'O seu telefone',
+    again: 'Enviar outro pedido',
+    pausedTitle: 'Reservas online em pausa — ligue para o restaurante',
+    pausedBody: 'O telefone e o horário estão acima.',
+    errors: {
+      slot: 'Essa hora já não está disponível. Escolha outra.',
+      phoneLimit: 'Este número atingiu o limite de pedidos para esse dia. Ligue para o restaurante.',
+      unavailable: 'Reservas online em pausa — ligue para o restaurante.',
+      rateLimited: 'Demasiadas tentativas. Tente mais tarde.',
+      generic: 'Não foi possível enviar. Tente mais tarde.',
+      name: 'Indique o seu nome',
+      phone: 'Indique um telefone válido',
+      email: 'Email inválido',
+    },
+  },
+  staff: {
+    title: 'Reservas',
+    subtitle: 'Pedidos enviados pelo link de reserva. Marque cada um depois de contactar o cliente.',
+    online: 'Reservas online',
+    onlineOpen: 'Abertas',
+    onlinePaused: 'Em pausa',
+    pauseOnline: 'Pausar reservas online',
+    resumeOnline: 'Retomar reservas online',
+    pausedHint: 'Em pausa, o link mostra só o telefone e o horário; as reservas por telefone continuam.',
+    newSection: 'Por confirmar',
+    empty: 'Sem reservas',
+    loadFailed: 'Falha ao carregar',
+    retry: 'Tentar de novo',
+    partySize: '{count} pessoas',
+    status: { new: 'Por confirmar', confirmed: 'Confirmada', declined: 'Recusada' },
+    confirm: 'Confirmada',
+    decline: 'Recusada',
+    reopen: 'Voltar a «por confirmar»',
+    call: 'Ligar',
+    whatsapp: 'WhatsApp',
+    merchantNote: 'Nota sua',
+    notePlaceholder: 'ex.: passou para as 20:00',
+    saveNote: 'Guardar nota',
+    noteSaved: 'Nota guardada',
+    guestNote: 'Nota do cliente',
+    scrubbed: 'Dados do cliente apagados após 90 dias',
+    source: 'Origem {source}',
+    handledBy: '{name} · {time}',
+    createdAt: 'Enviado {time}',
+    actionFailed: 'Algo correu mal. Tente de novo.',
+    bannerText: '{count} reserva(s) nova(s) por confirmar',
+    bannerAction: 'Ver',
+    today: 'Hoje',
+    tomorrow: 'Amanhã',
+  },
+  settings: {
+    title: 'Reservas',
+    link: 'Link de reservas',
+    linkHint:
+      'Envie à loja; ela adiciona-o no Perfil da Empresa no Google (Reservas → Adicionar link), no Instagram ou no site. O link usa o domínio em que abriu o painel — nas lojas on-prem abra o painel no domínio público da loja antes de copiar.',
+    copy: 'Copiar',
+    copied: 'Copiado',
+    rulesTitle: 'Horários de reserva',
+    hoursNote: 'Os horários vêm do horário de funcionamento no Perfil, no fuso da loja.',
+    slotInterval: 'Intervalo (min)',
+    lastBeforeClose: 'Último horário antes de fechar (min)',
+    window: 'Dias de antecedência',
+    largeParty: 'Aviso de grupo a partir de',
+    largePartyHint: 'Só avisa, nunca bloqueia; pessoas sempre entre 1 e 99.',
+    range: '{min}–{max}',
+    save: 'Guardar',
+    saved: 'Guardado',
+    saveFailed: 'Não foi possível guardar — verifique os valores',
+  },
+};
+
+const BY_LANG: Record<ReservationGuestLocale, ReservationMessages> = { zh: ZH, en: EN, pt: PT };
+
+export function getReservationMessages(lang: UILanguage): ReservationMessages {
+  return lang === 'zh' || lang === 'pt' ? BY_LANG[lang] : BY_LANG.en;
+}
+
+/** WhatsApp prefill in the guest's language. `{name}` `{store}` `{party}` `{date}` `{time}`. */
+export const RESERVATION_WHATSAPP_TEXT: Record<ReservationGuestLocale, string> = {
+  zh: '您好 {name}，这里是 {store}。我们收到了您 {date} {time} {party} 位的订座请求。',
+  en: 'Hi {name}, this is {store}. We received your table request for {party} on {date} at {time}.',
+  pt: 'Olá {name}, fala o {store}. Recebemos o seu pedido de reserva para {party} pessoas em {date} às {time}.',
+};

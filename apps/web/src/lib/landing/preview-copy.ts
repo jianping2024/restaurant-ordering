@@ -367,13 +367,3 @@ const LANDING_PREVIEW_COPY: Record<LandingLanguage, LandingPreviewCopy> = {
 export function getLandingPreviewCopy(lang: LandingLanguage): LandingPreviewCopy {
   return LANDING_PREVIEW_COPY[lang];
 }
-
-/** Replace `{key}` placeholders in preview copy templates. */
-export function formatPreviewCopy(
-  template: string,
-  vars: Record<string, string | number>,
-): string {
-  return template.replace(/\{(\w+)\}/g, (_, key: string) =>
-    Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : `{${key}}`,
-  );
-}

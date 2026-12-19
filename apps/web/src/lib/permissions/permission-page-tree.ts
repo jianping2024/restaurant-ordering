@@ -120,6 +120,16 @@ export const ROLE_PERMISSION_PAGE_TREE: readonly PermissionTreeNode[] = [
     },
   ]),
   navPage('guestNotice'),
+  navPage('reservations', [
+    {
+      permission: 'dashboard.reservations.manage',
+      label: { source: 'action', labelKey: 'reservationsManage' },
+    },
+    {
+      permission: 'dashboard.reservations.online.manage',
+      label: { source: 'action', labelKey: 'reservationsOnlineManage' },
+    },
+  ]),
   navPage('waiterBoard', [
     {
       permission: 'dashboard.waiter_board.dining_headcount.view',

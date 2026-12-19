@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   canUsePremiumFeature,
+  DEFAULT_PREMIUM_KEYS,
+  isPremiumKey,
   isProEffective,
   isProMembershipUnexpired,
   normalizePremiumKeyGrants,
@@ -165,6 +167,12 @@ describe('premium-tier', () => {
       'menu_dish_video',
       'menu_dish_list_video',
     ]);
+  });
+
+  it('online_reservation is a grantable key but never a trial seed default', () => {
+    assert.equal(isPremiumKey('online_reservation'), true);
+    assert.equal(DEFAULT_PREMIUM_KEYS.includes('online_reservation'), false);
+    assert.deepEqual(normalizePremiumKeyGrants(['online_reservation']), ['online_reservation']);
   });
 
   it('normalizePremiumKeyGrants keeps empty and drops invalid', () => {

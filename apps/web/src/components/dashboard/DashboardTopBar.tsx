@@ -5,6 +5,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { getMessages } from '@/lib/i18n/messages';
 import type { DashboardNavRestaurant, DashboardShellMode } from '@/lib/dashboard-access';
 import { useCheckoutRequestsPendingCount } from '@/components/dashboard/checkout-requests-context';
+import { useReservationsNewCount } from '@/components/dashboard/reservations/reservations-context';
 import { dashboardSignOutAndRedirect } from '@/lib/auth/sign-out-client';
 import { DashboardLicenseRenewalHost } from '@/components/dashboard/DashboardLicenseRenewalHost';
 import { PersonalSettingsMenu } from '@/components/staff/PersonalSettingsMenu';
@@ -41,6 +42,7 @@ export function DashboardTopBar({
   const { lang } = useLanguage();
   const navT = getMessages(lang).nav;
   const pendingCount = useCheckoutRequestsPendingCount();
+  const reservationsNewCount = useReservationsNewCount();
   const navItems = buildDashboardTopNavItems({
     capabilities,
     restaurantSlug: restaurant.slug,
@@ -74,7 +76,7 @@ export function DashboardTopBar({
           navItems={navItems}
           navOpen={openPanel === 'nav'}
           onNavOpenChange={(open) => setOpenPanel(open ? 'nav' : 'none')}
-          checkoutCount={pendingCount}
+          badgeCounts={{ checkout: pendingCount, reservations: reservationsNewCount }}
           prefetch
           onNavigate={() => setOpenPanel('none')}
           trailingStart={trailingStart}

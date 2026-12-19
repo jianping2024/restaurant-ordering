@@ -1,7 +1,7 @@
 'use client';
 
 import { PREVIEW_BILL, PREVIEW_TABLE } from '@/lib/landing/preview-data';
-import { formatPreviewCopy } from '@/lib/landing/preview-copy';
+import { fillTemplate } from '@/lib/i18n/fill-template';
 import { useLandingPreviewCopy } from '@/lib/landing/use-landing-preview-copy';
 import {
   PreviewDeviceFrame,
@@ -23,7 +23,7 @@ export function PreviewBillContent({ showLabel = true }: FrameOptions) {
   return (
     <PreviewDeviceFrame
       variant="phone"
-      label={`${formatPreviewCopy(copy.shared.tableLabel, {
+      label={`${fillTemplate(copy.shared.tableLabel, {
         name: PREVIEW_TABLE.displayName,
       })}${copy.bill.frameSuffix}`}
       showLabel={showLabel}
@@ -61,7 +61,7 @@ export function PreviewBillContent({ showLabel = true }: FrameOptions) {
           ))}
         </div>
         <p className="mt-4 text-[13px] text-brand-text-muted">
-          {formatPreviewCopy(copy.bill.perGuestSummary, {
+          {fillTemplate(copy.bill.perGuestSummary, {
             guests: PREVIEW_BILL.guests,
             avg,
           })}

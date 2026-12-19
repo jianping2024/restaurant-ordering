@@ -24,6 +24,7 @@ export type DashboardNavItemKey =
   | 'tables'
   | 'menu'
   | 'guestNotice'
+  | 'reservations'
   | 'viewWaiter';
 
 export type DashboardNavItemDef = {
@@ -35,10 +36,15 @@ export type DashboardNavItemDef = {
   exact?: boolean;
   /** Store-relative page prefix that also marks this item active. */
   matchPage?: DashboardPagePath;
-  /** Show checkout request badge on this nav item. */
-  checkoutBadge?: boolean;
+  /** Live count badge source for this nav item (sole badge representation). */
+  badge?: DashboardNavBadgeKind;
   featureId: string;
 };
+
+/** Top-nav count badges, each fed by its one layout-level provider. */
+export type DashboardNavBadgeKind = 'checkout' | 'reservations';
+
+export type DashboardNavBadgeCounts = Record<DashboardNavBadgeKind, number>;
 
 export type DashboardFeature = {
   id: string;
@@ -93,7 +99,7 @@ export const DASHBOARD_NAV_ITEMS: Record<string, DashboardNavItemDef> = {
     page: '/checkout',
     key: 'checkout',
     icon: '💳',
-    checkoutBadge: true,
+    badge: 'checkout',
     featureId: 'checkout',
   },
   orders: {
@@ -130,6 +136,14 @@ export const DASHBOARD_NAV_ITEMS: Record<string, DashboardNavItemDef> = {
     key: 'guestNotice',
     icon: '📢',
     featureId: 'guest-notice',
+  },
+  reservations: {
+    id: 'reservations',
+    page: '/reservations',
+    key: 'reservations',
+    icon: '📅',
+    badge: 'reservations',
+    featureId: 'reservations',
   },
   waiterBoard: {
     id: 'waiterBoard',

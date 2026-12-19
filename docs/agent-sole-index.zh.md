@@ -272,7 +272,7 @@ sole unit price `menuItemUnitPriceForChannel({ item, channel, buffetId, buffetPr
 
 ### Guest geo fence browser position
 
-sole `getBrowserPositionForGeoFence` (permission pre-check + stop immediately on `PERMISSION_DENIED`; settings anchor prefers high accuracy, guest checks coarse-within-fence first then high-accuracy refinement) for settings anchor + `resolveCustomerGeoForOrder`; default `order_radius_meters` 500; guest menu browse is unblocked (gate runs at order/round send via sole `CustomerGeoPromptModal`, `takeaway` channel exempt, silent warm-up only when `permissions === 'granted'`); dynamic guest HTML navigations (`/{slug}/menu`, `/{slug}/bill`) use `networkFirst` in `shell-sw.ts`. Never a parallel guest-only `PositionOptions` beside `getBrowserPositionForGeoFence`.
+sole `getBrowserPositionForGeoFence` (permission pre-check + stop immediately on `PERMISSION_DENIED`; settings anchor prefers high accuracy, guest checks coarse-within-fence first then high-accuracy refinement) for settings anchor + `resolveCustomerGeoForOrder`; default `order_radius_meters` 500; guest menu browse is unblocked (gate runs at order/round send via sole `CustomerGeoPromptModal`, `takeaway` channel exempt, silent warm-up only when `permissions === 'granted'`); dynamic guest HTML navigations (`/{slug}/menu`, `/{slug}/bill`, `/{slug}/reserve`) use `networkFirst` in `shell-sw.ts` (sole regex `DYNAMIC_CUSTOMER_NAV_PATH_REGEX_SOURCE` — a new live guest route goes there, never cache-then-network). Never a parallel guest-only `PositionOptions` beside `getBrowserPositionForGeoFence`.
 
 ### Menu dish list row
 

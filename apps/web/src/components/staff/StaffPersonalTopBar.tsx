@@ -6,6 +6,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { getMessages } from '@/lib/i18n/messages';
 import { ProductTopBarBrand, ProductTopBarTrailing } from '@/components/ui/ProductTopBarChrome';
 import { ProductTopBarMenu } from '@/components/ui/ProductTopBarMenu';
+import type { DashboardNavBadgeCounts } from '@/lib/dashboard-feature-registry';
 import type { ProductTopNavItem } from '@/lib/dashboard-top-nav';
 import { staffTopBarChrome } from '@/lib/waiter-staff-sticky-chrome';
 
@@ -20,7 +21,7 @@ type Props = {
   trailingStart?: ReactNode;
   navOpen?: boolean;
   onNavOpenChange?: (open: boolean) => void;
-  checkoutCount?: number;
+  badgeCounts?: Partial<DashboardNavBadgeCounts>;
   prefetch?: boolean;
   onNavigate?: () => void;
 };
@@ -35,7 +36,7 @@ export function StaffPersonalTopBar({
   trailingStart,
   navOpen: controlledNavOpen,
   onNavOpenChange,
-  checkoutCount,
+  badgeCounts,
   prefetch,
   onNavigate,
 }: Props) {
@@ -62,7 +63,7 @@ export function StaffPersonalTopBar({
             items={navItems}
             pathname={pathname}
             navT={navT}
-            checkoutCount={checkoutCount}
+            badgeCounts={badgeCounts}
             prefetch={prefetch}
             open={navOpen}
             onOpenChange={setNavOpen}

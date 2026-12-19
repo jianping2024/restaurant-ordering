@@ -294,6 +294,9 @@ export {
 export {
   parsePlatformEmailSendBody,
   sendResendEmail,
+  EmailDeliveryError,
+  EMAIL_FAILURE_CODES,
+  type EmailFailureCode,
   type OutboundEmailMessage,
   type OutboundEmailResult,
 } from './resend-email';

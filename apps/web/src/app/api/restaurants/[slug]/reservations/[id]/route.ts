@@ -4,7 +4,7 @@ import { requireStoreRestaurantId } from '@/lib/restaurant-api-store';
 import { parseReservationUpdateBody } from '@/lib/reservations/reservation-rules';
 import { updateReservation } from '@/lib/reservations/reservations-server';
 import { loadReservationStaffContext } from '@/lib/reservations/staff-context';
-import { getPublicWebOrigin } from '@/lib/site-origin';
+import { originFromAbsoluteHttpUrl } from '@/lib/site-origin';
 
 export const runtime = 'nodejs';
 
@@ -38,7 +38,7 @@ export async function PATCH(req: Request, { params }: { params: { slug: string; 
     reservationId,
     update,
     ctx.handler,
-    getPublicWebOrigin(req.headers),
+    originFromAbsoluteHttpUrl(process.env.MESA_STORE_PUBLIC_ORIGIN || process.env.NEXT_PUBLIC_BASE_URL),
   );
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({ reservation: result.reservation });

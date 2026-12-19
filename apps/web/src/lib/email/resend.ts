@@ -2,6 +2,8 @@ import 'server-only';
 
 import {
   sendResendEmail,
+  EmailDeliveryError,
+  EMAIL_FAILURE_CODES,
   type OutboundEmailMessage,
   type OutboundEmailResult,
 } from '@mesa/shared';
@@ -24,7 +26,7 @@ export async function sendEmail(message: EmailMessage): Promise<EmailSendResult>
     return { provider: 'fake', providerMessageId: `fake-${Date.now()}` };
   }
   if (provider && provider !== 'resend') {
-    throw new Error(`Unknown EMAIL_PROVIDER "${provider}" (expected resend|fake)`);
+    throw new EmailDeliveryError('email_not_configured');
   }
 
   const localApiKey = process.env.RESEND_API_KEY?.trim();
@@ -37,7 +39,9 @@ export async function sendEmail(message: EmailMessage): Promise<EmailSendResult>
 
   const platform = loadPlatformLicenseConfig();
   if (platform) {
-    const res = await fetch(`${platform.platformUrl}/api/platform/email/send`, {
+    let res: Response;
+    try {
+      res = await fetch(`${platform.platformUrl}/api/platform/email/send`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${platform.checkinCredential}`,
@@ -45,17 +49,19 @@ export async function sendEmail(message: EmailMessage): Promise<EmailSendResult>
       },
       signal: AbortSignal.timeout(RELAY_TIMEOUT_MS),
       body: JSON.stringify(message),
-    });
+      });
+    } catch {
+      throw new EmailDeliveryError('email_unavailable');
+    }
     const json = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       error?: string;
-      detail?: string;
       providerMessageId?: string | null;
     };
     if (!res.ok || !json.ok) {
-      throw new Error(
-        `Ops email relay failed: ${res.status} ${json.detail || json.error || 'unknown_error'}`,
-      );
+      const code = EMAIL_FAILURE_CODES.find((code) => code === json.error)
+        ?? (res.status === 401 || res.status === 403 ? 'email_authentication_failed' : 'email_unavailable');
+      throw new EmailDeliveryError(code);
     }
     return {
       provider: 'ops_relay',
@@ -63,5 +69,5 @@ export async function sendEmail(message: EmailMessage): Promise<EmailSendResult>
     };
   }
 
-  throw new Error('RESEND_API_KEY is not configured (and no Ops platform relay configured)');
+  throw new EmailDeliveryError('email_not_configured');
 }

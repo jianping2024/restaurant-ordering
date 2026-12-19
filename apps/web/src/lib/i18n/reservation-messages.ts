@@ -1,3 +1,4 @@
+import type { EmailFailureCode } from '@mesa/shared';
 import type { UILanguage } from '@/lib/i18n';
 import type { ReservationGuestLocale } from '@/lib/reservations/reservation-rules';
 
@@ -112,6 +113,9 @@ export type ReservationMessages = {
     filterDeclined: string;
     emailSent: string;
     emailFailed: string;
+    emailErrors: Record<EmailFailureCode, string>;
+    emailStatusSaveFailed: string;
+    emailNotSendable: string;
     resendEmail: string;
     senderHint: string;
     missingLogoHint: string;
@@ -237,8 +241,18 @@ const ZH: ReservationMessages = {
     filterDeclined: '已拒绝',
     emailSent: '已发邮件',
     emailFailed: '邮件发送失败',
+    emailErrors: {
+      "email_not_configured": "预订已保存，但邮件服务尚未配置，请联系管理员。",
+      "email_authentication_failed": "预订已保存，但邮件服务认证失败，请联系管理员。",
+      "email_sender_forbidden": "预订已保存，但发件域名未获授权，请管理员检查发件地址与密钥。",
+      "email_rate_limited": "预订已保存，但邮件发送过于频繁，请稍后重试。",
+      "email_unavailable": "预订已保存，但暂时无法确认邮件发送结果，请稍后重试。",
+      "email_rejected": "预订已保存，但邮件被发送服务拒绝，请联系管理员。"
+},
+    emailStatusSaveFailed: "邮件可能已发送，但发送状态保存失败。请刷新后核对，勿立即重复发送。",
+    emailNotSendable: "当前预订无法发送邮件，请刷新后检查预订状态和邮箱。",
     resendEmail: '重新发送邮件',
-    senderHint: '发件人：hello@oulin.eu',
+    senderHint: '邮件由 OULIN 代发',
     missingLogoHint: '本店尚未上传 Logo，客人邮件将显示店名首字母徽标。',
     uploadLogoLink: '去上传 Logo',
   },
@@ -363,8 +377,18 @@ const EN: ReservationMessages = {
     filterDeclined: 'Declined',
     emailSent: 'Email sent',
     emailFailed: 'Email failed',
+    emailErrors: {
+      "email_not_configured": "Reservation saved, but email is not configured. Contact your administrator.",
+      "email_authentication_failed": "Reservation saved, but email authentication failed. Contact your administrator.",
+      "email_sender_forbidden": "Reservation saved, but the sender domain is not authorized. Ask your administrator to check the sender and API key.",
+      "email_rate_limited": "Reservation saved, but email is rate limited. Please try again later.",
+      "email_unavailable": "Reservation saved, but the email result could not be confirmed. Please try again later.",
+      "email_rejected": "Reservation saved, but the email service rejected the message. Contact your administrator."
+},
+    emailStatusSaveFailed: "The email may have been sent, but its status could not be saved. Refresh and check before sending again.",
+    emailNotSendable: "This reservation cannot be emailed. Refresh and check its status and email address.",
     resendEmail: 'Resend email',
-    senderHint: 'From: hello@oulin.eu',
+    senderHint: 'Sent via OULIN',
     missingLogoHint: 'No store logo uploaded yet — guest emails will use a letter badge.',
     uploadLogoLink: 'Upload logo',
   },
@@ -489,8 +513,18 @@ const PT: ReservationMessages = {
     filterDeclined: 'Recusadas',
     emailSent: 'Email enviado',
     emailFailed: 'Falha ao enviar email',
+    emailErrors: {
+      "email_not_configured": "Reserva guardada, mas o email não está configurado. Contacte o administrador.",
+      "email_authentication_failed": "Reserva guardada, mas a autenticação do email falhou. Contacte o administrador.",
+      "email_sender_forbidden": "Reserva guardada, mas o domínio do remetente não está autorizado. Peça ao administrador para verificar o remetente e a chave API.",
+      "email_rate_limited": "Reserva guardada, mas o limite de envio foi atingido. Tente mais tarde.",
+      "email_unavailable": "Reserva guardada, mas não foi possível confirmar o envio. Tente mais tarde.",
+      "email_rejected": "Reserva guardada, mas o serviço rejeitou o email. Contacte o administrador."
+},
+    emailStatusSaveFailed: "O email pode ter sido enviado, mas não foi possível guardar o estado. Atualize e verifique antes de reenviar.",
+    emailNotSendable: "Não é possível enviar email para esta reserva. Atualize e verifique o estado e o endereço de email.",
     resendEmail: 'Reenviar email',
-    senderHint: 'Remetente: hello@oulin.eu',
+    senderHint: 'Enviado por OULIN',
     missingLogoHint: 'A loja ainda não tem logo — os emails usarão a inicial do nome.',
     uploadLogoLink: 'Carregar logo',
   },

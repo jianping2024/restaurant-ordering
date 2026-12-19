@@ -1,7 +1,8 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { PremiumKey } from '@mesa/shared';
+import { EmailDeliveryError, type PremiumKey } from '@mesa/shared';
 import { loadRestaurantProEntitledKeys, resolvePremiumGate } from '@/lib/premium/access';
 import {
   normalizeRestaurantBusinessHours,
@@ -207,7 +208,11 @@ export async function updateReservation(
   const shouldResend = update.resendEmail === true && isDecision;
 
   if ((shouldAutoEmail || shouldResend) && latest.guest_email) {
-    latest = await deliverDecisionEmail(admin, restaurantId, latest, publicOrigin, shouldResend);
+    const delivery = await deliverDecisionEmail(admin, restaurantId, latest, publicOrigin);
+    if (!delivery) return { ok: false, status: 500, error: 'reservation_email_status_save_failed' };
+    latest = delivery;
+  } else if (update.resendEmail) {
+    return { ok: false, status: 409, error: 'reservation_email_not_sendable' };
   }
 
   return { ok: true, reservation: latest };
@@ -218,8 +223,7 @@ async function deliverDecisionEmail(
   restaurantId: string,
   row: ReservationRow,
   publicOrigin: string | null | undefined,
-  isManualResend: boolean,
-): Promise<ReservationRow> {
+): Promise<ReservationRow | null> {
   if ((row.status !== 'confirmed' && row.status !== 'declined') || !row.guest_email) {
     return row;
   }
@@ -245,9 +249,12 @@ async function deliverDecisionEmail(
     merchantNote: row.merchant_note,
   });
 
-  const idempotencyKey = isManualResend
-    ? `reservation-${row.id}-${row.status}-resend-${Date.now()}`
-    : `reservation-${row.id}-${row.status}`;
+  // Retrying identical content (including concurrent clicks) must reuse the provider key.
+  // A changed decision/note/recipient produces a new key; never mint a key per attempt.
+  const contentKey = createHash('sha256')
+    .update(JSON.stringify([row.handled_at, row.guest_email, storeName, mail]))
+    .digest('hex');
+  const idempotencyKey = `reservation-${row.id}-${contentKey}`;
 
   let emailPatch: Record<string, unknown>;
   try {
@@ -267,21 +274,21 @@ async function deliverDecisionEmail(
       last_emailed_status: row.status,
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'email_send_failed';
     emailPatch = {
       email_status: 'failed',
-      email_error: message.slice(0, 240),
+      email_error: err instanceof EmailDeliveryError ? err.code : 'email_unavailable',
     };
   }
 
-  const { data } = await admin
+  const { data, error } = await admin
     .from('reservations')
     .update(emailPatch)
     .eq('restaurant_id', restaurantId)
     .eq('id', row.id)
+    .eq('status', row.status)
     .select(RESERVATION_ROW_SELECT)
     .maybeSingle();
-  return (data as ReservationRow | null) ?? { ...row, ...(emailPatch as Partial<ReservationRow>) };
+  return error ? null : (data as ReservationRow | null);
 }
 
 export async function setReservationOnlinePaused(

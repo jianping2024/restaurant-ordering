@@ -3,10 +3,19 @@
  */
 
 const RESEND_URL = 'https://api.resend.com/emails';
-const DEFAULT_FROM_EMAIL = 'hello@oulin.eu';
+const DEFAULT_FROM_EMAIL = 'noreply@mail.oulin.eu';
 const SEND_TIMEOUT_MS = 10_000;
-const ERROR_BODY_SNIPPET_MAX = 300;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const EMAIL_FAILURE_CODES = ['email_not_configured', 'email_authentication_failed', 'email_sender_forbidden', 'email_rate_limited', 'email_unavailable', 'email_rejected'] as const;
+export type EmailFailureCode = (typeof EMAIL_FAILURE_CODES)[number];
+
+export class EmailDeliveryError extends Error {
+  constructor(public readonly code: EmailFailureCode) {
+    super(code);
+    this.name = 'EmailDeliveryError';
+  }
+}
 
 export type OutboundEmailMessage = {
   to: string;
@@ -70,7 +79,7 @@ export async function sendResendEmail(
   opts: { apiKey: string; fromEnv?: string },
 ): Promise<OutboundEmailResult> {
   const apiKey = opts.apiKey.trim();
-  if (!apiKey) throw new Error('RESEND_API_KEY is not configured');
+  if (!apiKey) throw new EmailDeliveryError('email_not_configured');
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${apiKey}`,
@@ -80,12 +89,15 @@ export async function sendResendEmail(
     headers['Idempotency-Key'] = message.idempotencyKey;
   }
 
-  const res = await fetch(RESEND_URL, {
+  let res: Response;
+  try {
+    res = await fetch(RESEND_URL, {
     method: 'POST',
     headers,
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     body: JSON.stringify({
       from: resolveFromHeader(message.fromName, opts.fromEnv),
+      reply_to: process.env.EMAIL_REPLY_TO?.trim() || 'hello@oulin.eu',
       to: [message.to],
       subject: message.subject,
       html: message.html,
@@ -94,11 +106,19 @@ export async function sendResendEmail(
         ? { tags: Object.entries(message.tags).map(([name, value]) => ({ name, value })) }
         : {}),
     }),
-  });
+    });
+  } catch {
+    throw new EmailDeliveryError('email_unavailable');
+  }
 
   const raw = await res.text();
   if (!res.ok) {
-    throw new Error(`Resend send failed: ${res.status} ${raw.slice(0, ERROR_BODY_SNIPPET_MAX)}`);
+    throw new EmailDeliveryError(
+      res.status === 401 ? 'email_authentication_failed'
+        : res.status === 403 ? 'email_sender_forbidden'
+          : res.status === 429 ? 'email_rate_limited'
+            : res.status >= 500 ? 'email_unavailable' : 'email_rejected',
+    );
   }
 
   let providerMessageId: string | null = null;

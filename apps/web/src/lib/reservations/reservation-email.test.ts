@@ -6,6 +6,14 @@ import {
 } from '@/lib/reservations/reservation-email';
 
 describe('resolvePublicEmailLogoUrl', () => {
+  it('uses the supplied store origin for relative logos and declines LAN or ambiguous URLs', () => {
+    for (const host of ['one.example.com', 'two.example.com']) {
+      assert.equal(resolvePublicEmailLogoUrl('/storage/v1/logo.png', 'https://' + host), 'https://' + host + '/storage/v1/logo.png');
+    }
+    assert.equal(resolvePublicEmailLogoUrl('/logo.png', 'https://192.168.1.199'), null);
+    assert.equal(resolvePublicEmailLogoUrl('//other.example.com/logo.png', 'https://one.example.com'), null);
+  });
+
   it('keeps https URLs unchanged', () => {
     assert.equal(
       resolvePublicEmailLogoUrl('https://cdn.oulin.eu/logo.webp', 'https://grandefortuna.oulin.eu'),

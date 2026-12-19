@@ -124,12 +124,19 @@ export function resolvePublicEmailLogoUrl(
   publicOrigin: string | null | undefined,
 ): string | null {
   const display = resolveMenuImageDisplayUrl(logoUrl);
-  if (!display) return null;
-  if (/^https:\/\//i.test(display)) return display;
-  if (display.startsWith('/') && publicOrigin && /^https:\/\//i.test(publicOrigin)) {
-    return `${publicOrigin.replace(/\/+$/, '')}${display}`;
+  if (!display || display.startsWith('//') || display.includes('\\')) return null;
+  try {
+    const url = display.startsWith('/') && publicOrigin
+      ? new URL(display, publicOrigin)
+      : new URL(display);
+    const host = url.hostname;
+    if (url.protocol !== 'https:' || url.username || url.password ||
+        !host.includes('.') || host.endsWith('.localhost') || host.endsWith('.local') ||
+        /^\d+\.\d+\.\d+\.\d+$/.test(host)) return null;
+    return url.href;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 export function buildReservationDecisionEmail(params: ReservationEmailParams): {

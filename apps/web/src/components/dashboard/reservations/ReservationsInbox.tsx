@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { useReservations } from '@/components/dashboard/reservations/reservations-context';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -312,10 +312,13 @@ function ReservationCard({
   t: StaffMessages;
 }) {
   const { api, timeZone } = useDashboardStore();
-  const { applyReservation } = useReservations();
+  const { applyReservation, reload } = useReservations();
   const [note, setNote] = useState(row.merchant_note ?? '');
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const busy = pendingAction !== null;
+  const [failure, setFailure] = useState<string | null>(null);
+  const [emailFeedback, setEmailFeedback] = useState(false);
   const [noteSaved, setNoteSaved] = useState(false);
   const scrubbed = row.guest_phone === null;
 
@@ -328,8 +331,11 @@ function ReservationCard({
     merchant_note?: string | null;
     resend_email?: boolean;
   }) => {
-    setBusy(true);
-    setFailed(false);
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setPendingAction(body.resend_email ? 'resend' : body.status ?? 'note');
+    setFailure(null);
+    setEmailFeedback(false);
     setNoteSaved(false);
     try {
       const res = await fetch(api(`/reservations/${row.id}`), {
@@ -338,18 +344,23 @@ function ReservationCard({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const json = (await res.json().catch(() => ({}))) as { reservation?: ReservationRow };
+      const json = (await res.json().catch(() => ({}))) as { reservation?: ReservationRow; error?: string };
       if (!res.ok || !json.reservation) {
-        setFailed(true);
+        setFailure(json.error === 'reservation_email_status_save_failed'
+          ? t.emailStatusSaveFailed
+          : json.error === 'reservation_email_not_sendable' ? t.emailNotSendable : t.actionFailed);
+        void reload();
         return;
       }
       applyReservation(json.reservation);
       setNote(json.reservation.merchant_note ?? '');
+      setEmailFeedback(body.resend_email === true || body.status === 'confirmed' || body.status === 'declined');
       if (body.merchant_note !== undefined && body.status === undefined) setNoteSaved(true);
     } catch {
-      setFailed(true);
+      setFailure(t.actionFailed);
     } finally {
-      setBusy(false);
+      inFlight.current = false;
+      setPendingAction(null);
     }
   };
 
@@ -454,6 +465,7 @@ function ReservationCard({
           variant="outline"
           size="sm"
           disabled={busy || note.trim() === savedNote}
+          loading={pendingAction === 'note'}
           onClick={() => void patch({ merchant_note: note.trim() || null })}
         >
           {t.saveNote}
@@ -473,9 +485,9 @@ function ReservationCard({
                 type="button"
                 variant="gold"
                 size="sm"
-                loading={busy}
                 disabled={busy}
-                onClick={() => decide('confirmed')}
+                loading={pendingAction === 'confirmed'}
+                  onClick={() => decide('confirmed')}
               >
                 ✓ {t.confirm}
               </Button>
@@ -485,7 +497,8 @@ function ReservationCard({
                 size="sm"
                 className="border-red-200 text-red-700 hover:bg-red-50"
                 disabled={busy}
-                onClick={() => decide('declined')}
+                loading={pendingAction === 'declined'}
+                  onClick={() => decide('declined')}
               >
                 ✕ {t.decline}
               </Button>
@@ -512,6 +525,7 @@ function ReservationCard({
                   variant="outline"
                   size="sm"
                   disabled={busy}
+                  loading={pendingAction === 'resend'}
                   onClick={() => void patch({ resend_email: true })}
                 >
                   {t.resendEmail}
@@ -522,7 +536,8 @@ function ReservationCard({
                 variant="ghost"
                 size="sm"
                 disabled={busy}
-                onClick={() => void patch({ status: 'new' })}
+                loading={pendingAction === 'new'}
+                  onClick={() => void patch({ status: 'new' })}
               >
                 {t.reopen}
               </Button>
@@ -530,9 +545,15 @@ function ReservationCard({
           </div>
         )}
       </div>
-      {failed ? (
+      {emailFeedback && row.email_status ? (
+        <p className={`mt-2 text-xs ${row.email_status === 'failed' ? 'mesa-text-danger' : 'text-emerald-600'}`} role={row.email_status === 'failed' ? 'alert' : 'status'}>
+          {row.email_status === 'sent' ? t.emailSent :
+            t.emailErrors[row.email_error as keyof typeof t.emailErrors] ?? t.emailErrors.email_unavailable}
+        </p>
+      ) : null}
+      {failure ? (
         <p className="mt-2 text-xs mesa-text-danger" role="alert">
-          {t.actionFailed}
+          {failure}
         </p>
       ) : null}
     </article>

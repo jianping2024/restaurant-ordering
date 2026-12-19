@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { parsePlatformEmailSendBody, sendResendEmail } from '@mesa/shared';
+import { EmailDeliveryError, parsePlatformEmailSendBody, sendResendEmail } from '@mesa/shared';
 import { authenticateOnPremInstallation } from '@/lib/license-control';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
 
   const apiKey = process.env.RESEND_API_KEY?.trim() || '';
   if (!apiKey) {
-    return NextResponse.json({ error: 'email_provider_not_configured' }, { status: 503 });
+    return NextResponse.json({ error: 'email_not_configured' }, { status: 503 });
   }
 
   try {
@@ -68,7 +68,8 @@ export async function POST(req: Request) {
       providerMessageId: result.providerMessageId,
     });
   } catch (err) {
-    const detail = err instanceof Error ? err.message : 'email_send_failed';
-    return NextResponse.json({ error: 'email_send_failed', detail: detail.slice(0, 240) }, { status: 502 });
+    const error = err instanceof EmailDeliveryError ? err.code : 'email_unavailable';
+    // A provider failure is a structured service error, not a proxy-generated 502 page.
+    return NextResponse.json({ error }, { status: 503 });
   }
 }

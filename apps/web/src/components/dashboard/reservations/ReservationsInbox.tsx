@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { useReservations } from '@/components/dashboard/reservations/reservations-context';
@@ -30,11 +31,11 @@ type StaffMessages = ReservationMessages['staff'];
 
 type Props = {
   restaurantName: string;
-  /** `dashboard.reservations.manage` — status + merchant note. */
-  canManage: boolean;
-  /** `dashboard.reservations.online.manage` — pause / resume the guest link. */
-  canToggleOnline: boolean;
+  restaurantSlug: string;
+  hasLogo: boolean;
 };
+
+type FilterTab = 'all' | ReservationStatus;
 
 const STATUS_BADGE_CLASS: Record<ReservationStatus, string> = {
   new: 'mesa-badge-warning',
@@ -42,28 +43,69 @@ const STATUS_BADGE_CLASS: Record<ReservationStatus, string> = {
   declined: 'border-brand-border/60 bg-brand-bg/40 text-brand-text-muted',
 };
 
+function PhoneIcon() {
+  return (
+    <svg
+      className="h-4 w-4 shrink-0"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+    </svg>
+  );
+}
+
+function WhatsAppIcon() {
+  return (
+    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.46 0 .1 5.36.1 11.96c0 2.11.55 4.17 1.6 5.98L0 24l6.22-1.63a11.93 11.93 0 0 0 5.84 1.49h.01c6.6 0 11.96-5.36 11.96-11.96 0-3.2-1.25-6.2-3.51-8.42zM12.07 21.8h-.01a9.9 9.9 0 0 1-5.04-1.38l-.36-.21-3.69.97.99-3.6-.23-.37a9.86 9.86 0 0 1-1.51-5.25c0-5.46 4.44-9.9 9.9-9.9 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.9 7c0 5.46-4.45 9.84-9.95 9.84zm5.43-7.42c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.95 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35z" />
+    </svg>
+  );
+}
+
 /**
- * 「预订」 page: online switch on top, then `new` requests pinned (newest first), then the rest
- * grouped by date. Reads the layout's sole reservation read model; writes go through the staff
- * APIs and are applied locally right away (Realtime brings everyone else up to date).
+ * 「预订」 page: centered inbox with online switch, status filter tabs, `new` requests pinned
+ * (newest first), then the rest grouped by date.
  */
-export function ReservationsInbox({ restaurantName, canManage, canToggleOnline }: Props) {
+export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: Props) {
   const { status, today, reservations, onlinePaused, soundEnabled, setSoundEnabled, reload } =
     useReservations();
   const { lang } = useLanguage();
   const t = getReservationMessages(lang).staff;
+  const [filter, setFilter] = useState<FilterTab>('all');
+
+  const counts = useMemo(() => {
+    let newCount = 0;
+    let confirmedCount = 0;
+    let declinedCount = 0;
+    for (const row of reservations) {
+      if (row.status === 'new') newCount += 1;
+      else if (row.status === 'confirmed') confirmedCount += 1;
+      else if (row.status === 'declined') declinedCount += 1;
+    }
+    return { all: reservations.length, new: newCount, confirmed: confirmedCount, declined: declinedCount };
+  }, [reservations]);
 
   const { pinned, groups } = useMemo(() => {
-    const pinnedRows = reservations
-      .filter((row) => row.status === 'new')
-      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const pinnedRows =
+      filter === 'all' || filter === 'new'
+        ? reservations
+            .filter((row) => row.status === 'new')
+            .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        : [];
     const byDate = new Map<string, ReservationRow[]>();
     for (const row of reservations) {
       if (row.status === 'new') continue;
+      if (filter !== 'all' && row.status !== filter) continue;
       byDate.set(row.reservation_date, [...(byDate.get(row.reservation_date) ?? []), row]);
     }
     return { pinned: pinnedRows, groups: Array.from(byDate.entries()) };
-  }, [reservations]);
+  }, [reservations, filter]);
 
   const dayLabel = (ymd: string) => {
     const day = formatCalendarDayWithWeekday(lang, ymd);
@@ -78,14 +120,20 @@ export function ReservationsInbox({ restaurantName, canManage, canToggleOnline }
       row={row}
       whenLabel={`${dayLabel(row.reservation_date)} ${row.slot_time}`}
       restaurantName={restaurantName}
-      canManage={canManage}
       lang={lang}
       t={t}
     />
   );
 
+  const filterTabs: { id: FilterTab; label: string; count: number }[] = [
+    { id: 'all', label: t.filterAll, count: counts.all },
+    { id: 'new', label: t.filterNew, count: counts.new },
+    { id: 'confirmed', label: t.filterConfirmed, count: counts.confirmed },
+    { id: 'declined', label: t.filterDeclined, count: counts.declined },
+  ];
+
   return (
-    <div className="w-full max-w-3xl overflow-x-hidden">
+    <div className="mx-auto w-full max-w-3xl overflow-x-hidden">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-heading text-2xl text-brand-gold">{t.title}</h1>
@@ -115,7 +163,38 @@ export function ReservationsInbox({ restaurantName, canManage, canToggleOnline }
         </div>
       </div>
 
-      <OnlineSwitch paused={onlinePaused} canToggle={canToggleOnline} t={t} />
+      <OnlineSwitch paused={onlinePaused} t={t} />
+
+      {!hasLogo ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-border/80 bg-brand-card px-4 py-2.5 text-xs text-brand-text-muted">
+          <span>{t.missingLogoHint}</span>
+          <Link
+            href={`/dashboard/r/${restaurantSlug}/settings`}
+            className="font-semibold text-brand-gold hover:underline"
+          >
+            {t.uploadLogoLink}
+          </Link>
+        </div>
+      ) : null}
+
+      {reservations.length > 0 ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {filterTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFilter(tab.id)}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                filter === tab.id
+                  ? 'border-brand-text bg-brand-text text-brand-bg'
+                  : 'border-brand-border bg-brand-card text-brand-text-muted hover:text-brand-text'
+              }`}
+            >
+              {tab.label} ({tab.count})
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {status === 'loading' ? (
         <div className="mt-5 h-24 animate-pulse rounded-xl border border-brand-border bg-brand-card" />
@@ -126,7 +205,7 @@ export function ReservationsInbox({ restaurantName, canManage, canToggleOnline }
             {t.retry}
           </Button>
         </div>
-      ) : reservations.length === 0 ? (
+      ) : pinned.length === 0 && groups.length === 0 ? (
         <p className="py-12 text-center text-sm text-brand-text-muted">{t.empty}</p>
       ) : (
         <div className="mt-5 space-y-6">
@@ -151,15 +230,7 @@ export function ReservationsInbox({ restaurantName, canManage, canToggleOnline }
   );
 }
 
-function OnlineSwitch({
-  paused,
-  canToggle,
-  t,
-}: {
-  paused: boolean;
-  canToggle: boolean;
-  t: StaffMessages;
-}) {
+function OnlineSwitch({ paused, t }: { paused: boolean; t: StaffMessages }) {
   const { api } = useDashboardStore();
   const { setOnlinePaused } = useReservations();
   const [busy, setBusy] = useState(false);
@@ -197,17 +268,15 @@ function OnlineSwitch({
             {paused ? t.onlinePaused : t.onlineOpen}
           </span>
         </p>
-        {canToggle ? (
-          <Button
-            type="button"
-            variant={paused ? 'gold' : 'outline'}
-            size="sm"
-            loading={busy}
-            onClick={() => void toggle()}
-          >
-            {paused ? t.resumeOnline : t.pauseOnline}
-          </Button>
-        ) : null}
+        <Button
+          type="button"
+          variant={paused ? 'gold' : 'outline'}
+          size="sm"
+          loading={busy}
+          onClick={() => void toggle()}
+        >
+          {paused ? t.resumeOnline : t.pauseOnline}
+        </Button>
       </div>
       {paused ? <p className="mt-2 text-[13px] text-brand-text-muted">{t.pausedHint}</p> : null}
       {failed ? (
@@ -233,14 +302,12 @@ function ReservationCard({
   row,
   whenLabel,
   restaurantName,
-  canManage,
   lang,
   t,
 }: {
   row: ReservationRow;
   whenLabel: string;
   restaurantName: string;
-  canManage: boolean;
   lang: UILanguage;
   t: StaffMessages;
 }) {
@@ -256,7 +323,11 @@ function ReservationCard({
     setNote(row.merchant_note ?? '');
   }, [row.merchant_note]);
 
-  const patch = async (body: { status?: ReservationStatus; merchant_note?: string | null }) => {
+  const patch = async (body: {
+    status?: ReservationStatus;
+    merchant_note?: string | null;
+    resend_email?: boolean;
+  }) => {
     setBusy(true);
     setFailed(false);
     setNoteSaved(false);
@@ -274,7 +345,7 @@ function ReservationCard({
       }
       applyReservation(json.reservation);
       setNote(json.reservation.merchant_note ?? '');
-      if (body.merchant_note !== undefined) setNoteSaved(true);
+      if (body.merchant_note !== undefined && body.status === undefined) setNoteSaved(true);
     } catch {
       setFailed(true);
     } finally {
@@ -283,6 +354,14 @@ function ReservationCard({
   };
 
   const savedNote = row.merchant_note ?? '';
+  const decide = (nextStatus: 'confirmed' | 'declined') => {
+    const trimmed = note.trim();
+    const body: { status: ReservationStatus; merchant_note?: string | null } = { status: nextStatus };
+    if (trimmed !== savedNote) {
+      body.merchant_note = trimmed || null;
+    }
+    void patch(body);
+  };
   const meta = [
     row.guest_email,
     fillTemplate(t.createdAt, { time: formatCollectedPaymentTime(lang, row.created_at, timeZone) }),
@@ -311,11 +390,22 @@ function ReservationCard({
             )}
           </p>
         </div>
-        <span
-          className={`inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${STATUS_BADGE_CLASS[row.status]}`}
-        >
-          {t.status[row.status]}
-        </span>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+          {row.email_status === 'sent' ? (
+            <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+              ✉ {t.emailSent}
+            </span>
+          ) : row.email_status === 'failed' ? (
+            <span className="inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700">
+              ⚠ {t.emailFailed}
+            </span>
+          ) : null}
+          <span
+            className={`inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium ${STATUS_BADGE_CLASS[row.status]}`}
+          >
+            {t.status[row.status]}
+          </span>
+        </div>
       </div>
 
       {row.guest_note ? (
@@ -330,72 +420,103 @@ function ReservationCard({
         <div className="mt-3 grid grid-cols-2 gap-2">
           <a
             href={`tel:${row.guest_phone}`}
-            className={buttonClasses({ variant: 'outline', size: 'sm' })}
+            className={`${buttonClasses({ variant: 'outline', size: 'sm' })} gap-1.5 bg-brand-bg/60`}
           >
+            <PhoneIcon />
             {t.call}
           </a>
           <a
             href={reservationWhatsAppUrl(row.guest_phone, whatsAppText(row, restaurantName))}
             target="_blank"
             rel="noopener noreferrer"
-            className={buttonClasses({ variant: 'outline', size: 'sm' })}
+            className={`${buttonClasses({ variant: 'outline', size: 'sm' })} gap-1.5 border-[#25d366] bg-[#eefbf3] text-[#128c7e] hover:bg-[#dff7e8]`}
           >
+            <WhatsAppIcon />
             {t.whatsapp}
           </a>
         </div>
       ) : null}
 
-      {canManage ? (
-        <>
-          <div className="mt-3 flex gap-2">
-            <Input
-              aria-label={t.merchantNote}
-              className="flex-1"
-              maxLength={RESERVATION_MERCHANT_NOTE_MAX}
-              placeholder={t.notePlaceholder}
-              value={note}
-              onChange={(event) => {
-                setNote(event.target.value);
-                setNoteSaved(false);
-              }}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy || note.trim() === savedNote}
-              onClick={() => void patch({ merchant_note: note.trim() || null })}
-            >
-              {t.saveNote}
-            </Button>
-          </div>
-          {noteSaved ? (
-            <p className="mt-1 text-xs text-emerald-600" role="status">
-              {t.noteSaved}
-            </p>
-          ) : null}
-          <div className="mt-3 flex flex-wrap gap-2">
-            {row.status === 'new' ? (
-              <>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => void patch({ status: 'confirmed' })}
-                >
-                  {t.confirm}
-                </Button>
+      <div className="mt-3 flex gap-2">
+        <Input
+          aria-label={t.merchantNote}
+          className="flex-1"
+          maxLength={RESERVATION_MERCHANT_NOTE_MAX}
+          placeholder={t.notePlaceholder}
+          value={note}
+          onChange={(event) => {
+            setNote(event.target.value);
+            setNoteSaved(false);
+          }}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy || note.trim() === savedNote}
+          onClick={() => void patch({ merchant_note: note.trim() || null })}
+        >
+          {t.saveNote}
+        </Button>
+      </div>
+      {noteSaved ? (
+        <p className="mt-1 text-xs text-emerald-600" role="status">
+          {t.noteSaved}
+        </p>
+      ) : null}
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-brand-border pt-3">
+        {row.status === 'new' ? (
+          <>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="gold"
+                size="sm"
+                loading={busy}
+                disabled={busy}
+                onClick={() => decide('confirmed')}
+              >
+                ✓ {t.confirm}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="border-red-200 text-red-700 hover:bg-red-50"
+                disabled={busy}
+                onClick={() => decide('declined')}
+              >
+                ✕ {t.decline}
+              </Button>
+            </div>
+            <span className="text-xs text-brand-text-muted">{t.senderHint}</span>
+          </>
+        ) : (
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            {row.handled_at && row.handled_by_name ? (
+              <span className="text-xs text-brand-text-muted">
+                {t.status[row.status]} ·{' '}
+                {fillTemplate(t.handledBy, {
+                  name: row.handled_by_name,
+                  time: formatCollectedPaymentTime(lang, row.handled_at, timeZone),
+                })}
+              </span>
+            ) : (
+              <span />
+            )}
+            <div className="flex flex-wrap gap-2">
+              {row.email_status === 'failed' && row.guest_email ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   disabled={busy}
-                  onClick={() => void patch({ status: 'declined' })}
+                  onClick={() => void patch({ resend_email: true })}
                 >
-                  {t.decline}
+                  {t.resendEmail}
                 </Button>
-              </>
-            ) : (
+              ) : null}
               <Button
                 type="button"
                 variant="ghost"
@@ -405,25 +526,10 @@ function ReservationCard({
               >
                 {t.reopen}
               </Button>
-            )}
+            </div>
           </div>
-        </>
-      ) : row.merchant_note ? (
-        <p className="mt-2 text-sm text-brand-text">
-          <span className="text-brand-text-muted">{t.merchantNote}：</span>
-          {row.merchant_note}
-        </p>
-      ) : null}
-
-      {row.handled_at && row.handled_by_name ? (
-        <p className="mt-2 text-xs text-brand-text-muted">
-          {t.status[row.status]} ·{' '}
-          {fillTemplate(t.handledBy, {
-            name: row.handled_by_name,
-            time: formatCollectedPaymentTime(lang, row.handled_at, timeZone),
-          })}
-        </p>
-      ) : null}
+        )}
+      </div>
       {failed ? (
         <p className="mt-2 text-xs mesa-text-danger" role="alert">
           {t.actionFailed}

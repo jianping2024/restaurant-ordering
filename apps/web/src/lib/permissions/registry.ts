@@ -79,24 +79,10 @@ export const PERMISSIONS = {
     requires: ['dashboard.waiter_board.view'],
   },
   'dashboard.guest_notice.view': { group: 'dashboard_nav', labelKey: 'dashboardGuestNotice' },
-  /** 「预订」page + banner + nav badge; sees guest phone / email (Pro `online_reservation`). */
+  /** 「预订」page + banner + nav badge + manage status/online toggle (Pro `online_reservation`). */
   'dashboard.reservations.view': {
     group: 'dashboard_nav',
     labelKey: 'dashboardReservations',
-    premiumKey: 'online_reservation',
-  },
-  /** Mark confirmed / declined + merchant note. */
-  'dashboard.reservations.manage': {
-    group: 'dashboard_nav',
-    labelKey: 'reservationsManage',
-    requires: ['dashboard.reservations.view'],
-    premiumKey: 'online_reservation',
-  },
-  /** Pause / resume the guest reservation link (在线订座). */
-  'dashboard.reservations.online.manage': {
-    group: 'dashboard_nav',
-    labelKey: 'reservationsOnlineManage',
-    requires: ['dashboard.reservations.view'],
     premiumKey: 'online_reservation',
   },
 

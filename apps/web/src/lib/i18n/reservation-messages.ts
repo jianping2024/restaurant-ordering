@@ -106,6 +106,16 @@ export type ReservationMessages = {
     tomorrow: string;
     soundLabel: string;
     soundTest: string;
+    filterAll: string;
+    filterNew: string;
+    filterConfirmed: string;
+    filterDeclined: string;
+    emailSent: string;
+    emailFailed: string;
+    resendEmail: string;
+    senderHint: string;
+    missingLogoHint: string;
+    uploadLogoLink: string;
   };
   settings: {
     title: string;
@@ -158,7 +168,7 @@ const ZH: ReservationMessages = {
     dialCode: '国家码',
     phonePlaceholder: '912 345 678',
     phoneHint: '请留可接电话 / WhatsApp 的号码，餐厅会通过它联系您',
-    email: '邮箱（选填）',
+    email: '邮箱',
     note: '备注（选填）',
     notePlaceholder: '如：有小孩、过敏、想坐包间、希望 20:15 到',
     privacy: '您留下的姓名、电话和邮箱只用于餐厅联系您确认订座，90 天后自动删除。',
@@ -182,7 +192,7 @@ const ZH: ReservationMessages = {
       generic: '提交失败，请稍后重试。',
       name: '请填写姓名',
       phone: '请填写有效的电话号码',
-      email: '邮箱格式不正确',
+      email: '请填写有效的邮箱',
     },
   },
   staff: {
@@ -200,8 +210,8 @@ const ZH: ReservationMessages = {
     retry: '重试',
     partySize: '{count} 位',
     status: { new: '待确认', confirmed: '已确认', declined: '已婉拒' },
-    confirm: '已确认',
-    decline: '已婉拒',
+    confirm: '接受预订并发邮件',
+    decline: '拒绝预订并发邮件',
     reopen: '改回待确认',
     call: '拨号',
     whatsapp: 'WhatsApp',
@@ -221,6 +231,16 @@ const ZH: ReservationMessages = {
     tomorrow: '明天',
     soundLabel: '新预订语音提醒',
     soundTest: '试听',
+    filterAll: '全部',
+    filterNew: '待确认',
+    filterConfirmed: '已接受',
+    filterDeclined: '已拒绝',
+    emailSent: '已发邮件',
+    emailFailed: '邮件发送失败',
+    resendEmail: '重新发送邮件',
+    senderHint: '发件人：hello@oulin.eu',
+    missingLogoHint: '本店尚未上传 Logo，客人邮件将显示店名首字母徽标。',
+    uploadLogoLink: '去上传 Logo',
   },
   settings: {
     title: '订座',
@@ -273,7 +293,7 @@ const EN: ReservationMessages = {
     dialCode: 'Country code',
     phonePlaceholder: '912 345 678',
     phoneHint: 'A number you answer by phone or WhatsApp; the restaurant uses it to reach you',
-    email: 'Email (optional)',
+    email: 'Email',
     note: 'Note (optional)',
     notePlaceholder: 'e.g. kids, allergies, private room, arriving 20:15',
     privacy:
@@ -298,7 +318,7 @@ const EN: ReservationMessages = {
       generic: 'Could not send. Please try again later.',
       name: 'Enter your name',
       phone: 'Enter a valid phone number',
-      email: 'Email looks wrong',
+      email: 'Please enter a valid email',
     },
   },
   staff: {
@@ -316,8 +336,8 @@ const EN: ReservationMessages = {
     retry: 'Retry',
     partySize: '{count} guests',
     status: { new: 'To confirm', confirmed: 'Confirmed', declined: 'Declined' },
-    confirm: 'Confirmed',
-    decline: 'Declined',
+    confirm: 'Accept & send email',
+    decline: 'Decline & send email',
     reopen: 'Back to “to confirm”',
     call: 'Call',
     whatsapp: 'WhatsApp',
@@ -337,6 +357,16 @@ const EN: ReservationMessages = {
     tomorrow: 'Tomorrow',
     soundLabel: 'New reservation voice alert',
     soundTest: 'Test',
+    filterAll: 'All',
+    filterNew: 'To confirm',
+    filterConfirmed: 'Accepted',
+    filterDeclined: 'Declined',
+    emailSent: 'Email sent',
+    emailFailed: 'Email failed',
+    resendEmail: 'Resend email',
+    senderHint: 'From: hello@oulin.eu',
+    missingLogoHint: 'No store logo uploaded yet — guest emails will use a letter badge.',
+    uploadLogoLink: 'Upload logo',
   },
   settings: {
     title: 'Reservations',
@@ -389,7 +419,7 @@ const PT: ReservationMessages = {
     dialCode: 'Indicativo',
     phonePlaceholder: '912 345 678',
     phoneHint: 'Um número onde atende chamadas ou WhatsApp; o restaurante contacta-o por ele',
-    email: 'Email (opcional)',
+    email: 'Email',
     note: 'Nota (opcional)',
     notePlaceholder: 'ex.: crianças, alergias, sala privada, chegada às 20:15',
     privacy:
@@ -414,7 +444,7 @@ const PT: ReservationMessages = {
       generic: 'Não foi possível enviar. Tente mais tarde.',
       name: 'Indique o seu nome',
       phone: 'Indique um telefone válido',
-      email: 'Email inválido',
+      email: 'Introduza um email válido',
     },
   },
   staff: {
@@ -432,8 +462,8 @@ const PT: ReservationMessages = {
     retry: 'Tentar de novo',
     partySize: '{count} pessoas',
     status: { new: 'Por confirmar', confirmed: 'Confirmada', declined: 'Recusada' },
-    confirm: 'Confirmada',
-    decline: 'Recusada',
+    confirm: 'Aceitar e enviar email',
+    decline: 'Recusar e enviar email',
     reopen: 'Voltar a «por confirmar»',
     call: 'Ligar',
     whatsapp: 'WhatsApp',
@@ -453,6 +483,16 @@ const PT: ReservationMessages = {
     tomorrow: 'Amanhã',
     soundLabel: 'Alerta de voz para novas reservas',
     soundTest: 'Testar',
+    filterAll: 'Todas',
+    filterNew: 'Por confirmar',
+    filterConfirmed: 'Aceites',
+    filterDeclined: 'Recusadas',
+    emailSent: 'Email enviado',
+    emailFailed: 'Falha ao enviar email',
+    resendEmail: 'Reenviar email',
+    senderHint: 'Remetente: hello@oulin.eu',
+    missingLogoHint: 'A loja ainda não tem logo — os emails usarão a inicial do nome.',
+    uploadLogoLink: 'Carregar logo',
   },
   settings: {
     title: 'Reservas',

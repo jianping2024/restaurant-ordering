@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict mTUJtkvghYagAsgQ2GZuhFMdU4w6H6Y1mldlndQrUXEPmpu2QOf2axqYEHjPfkc
+\restrict FPBVRTzHs09OSQ2fJ3eoT5Gidg9q9UGYRVRQ1wgUJHXuHNGN7DweaijPxw7EsP1
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -7826,8 +7826,14 @@ CREATE TABLE public.reservations (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     handled_by_name text,
+    email_status text,
+    email_sent_at timestamp with time zone,
+    email_error text,
+    last_emailed_status text,
+    CONSTRAINT reservations_email_status_check CHECK (((email_status IS NULL) OR (email_status = ANY (ARRAY['sent'::text, 'failed'::text])))),
     CONSTRAINT reservations_guest_locale_check CHECK ((guest_locale = ANY (ARRAY['pt'::text, 'en'::text, 'zh'::text]))),
     CONSTRAINT reservations_guest_phone_check CHECK (((guest_phone IS NULL) OR (guest_phone ~ '^\+[1-9][0-9]{7,14}$'::text))),
+    CONSTRAINT reservations_last_emailed_status_check CHECK (((last_emailed_status IS NULL) OR (last_emailed_status = ANY (ARRAY['confirmed'::text, 'declined'::text])))),
     CONSTRAINT reservations_party_size_check CHECK (((party_size >= 1) AND (party_size <= 99))),
     CONSTRAINT reservations_slot_time_check CHECK ((slot_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text)),
     CONSTRAINT reservations_source_check CHECK (((source IS NULL) OR (source ~ '^[a-z0-9_-]{1,32}$'::text))),
@@ -7842,6 +7848,20 @@ ALTER TABLE ONLY public.reservations REPLICA IDENTITY FULL;
 --
 
 COMMENT ON TABLE public.reservations IS 'Guest online reservation requests (人数/时段/联系方式). Staff confirm by phone/WhatsApp; no capacity. Writes: service role only.';
+
+
+--
+-- Name: COLUMN reservations.email_status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.reservations.email_status IS 'Latest guest decision email delivery state: sent | failed | null (not attempted yet).';
+
+
+--
+-- Name: COLUMN reservations.last_emailed_status; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.reservations.last_emailed_status IS 'Which decision (confirmed | declined) was last successfully emailed, to prevent duplicate sends.';
 
 
 --
@@ -12596,7 +12616,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict mTUJtkvghYagAsgQ2GZuhFMdU4w6H6Y1mldlndQrUXEPmpu2QOf2axqYEHjPfkc
+\unrestrict FPBVRTzHs09OSQ2fJ3eoT5Gidg9q9UGYRVRQ1wgUJHXuHNGN7DweaijPxw7EsP1
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

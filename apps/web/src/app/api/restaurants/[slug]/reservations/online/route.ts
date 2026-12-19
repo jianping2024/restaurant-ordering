@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export async function PUT(req: Request, { params }: { params: { slug: string } }) {
   const storeId = await requireStoreRestaurantId(params.slug);
   if (storeId instanceof NextResponse) return storeId;
-  const ctx = await loadReservationStaffContext(storeId, 'dashboard.reservations.online.manage', {
+  const ctx = await loadReservationStaffContext(storeId, 'dashboard.reservations.view', {
     requireWritable: true,
   });
   if ('error' in ctx) return jsonForLoaderError(ctx);

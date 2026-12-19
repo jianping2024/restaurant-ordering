@@ -7,6 +7,8 @@ import {
   normalizeRestaurantBusinessHours,
   type RestaurantBusinessHours,
 } from '@/lib/restaurant-business-hours';
+import { sendEmail } from '@/lib/email/resend';
+import { buildReservationDecisionEmail } from '@/lib/reservations/reservation-email';
 import {
   firstBookableReservationDate,
   normalizeReservationSettings,
@@ -35,7 +37,7 @@ export function buildReservationPublicLink(origin: string, slug: string): string
 const UPCOMING_LIST_LIMIT = 500;
 
 const RESERVATION_ROW_SELECT =
-  'id, reservation_date, slot_time, party_size, guest_name, guest_phone, guest_email, guest_locale, guest_note, status, merchant_note, handled_by_name, handled_at, source, created_at';
+  'id, reservation_date, slot_time, party_size, guest_name, guest_phone, guest_email, guest_locale, guest_note, status, merchant_note, handled_by_name, handled_at, email_status, email_sent_at, email_error, last_emailed_status, source, created_at';
 
 type ReservationStore = {
   restaurantId: string;
@@ -161,35 +163,125 @@ export async function updateReservation(
   reservationId: string,
   update: ReservationUpdateInput,
   handler: { userId: string; displayName: string },
+  publicOrigin?: string | null,
 ): Promise<{ ok: true; reservation: ReservationRow } | { ok: false; status: number; error: string }> {
   const { data: current, error: readError } = await admin
     .from('reservations')
-    .select('status')
+    .select(RESERVATION_ROW_SELECT)
     .eq('restaurant_id', restaurantId)
     .eq('id', reservationId)
     .maybeSingle();
   if (readError) return { ok: false, status: 500, error: 'reservation_update_failed' };
   if (!current) return { ok: false, status: 404, error: 'reservation_not_found' };
 
+  const currentRow = current as ReservationRow;
   const nowIso = new Date().toISOString();
-  const patch: Record<string, unknown> = { updated_at: nowIso };
+  const patch: Record<string, unknown> = {};
+  const statusChanged = update.status !== undefined && update.status !== currentRow.status;
+
   if (update.merchantNote !== undefined) patch.merchant_note = update.merchantNote;
-  if (update.status !== undefined && update.status !== current.status) {
+  if (statusChanged && update.status) {
     patch.status = update.status;
     patch.handled_by_user_id = handler.userId;
     patch.handled_by_name = handler.displayName || null;
     patch.handled_at = nowIso;
   }
 
-  const { data, error } = await admin
+  let latest: ReservationRow = currentRow;
+  if (Object.keys(patch).length > 0) {
+    patch.updated_at = nowIso;
+    const { data, error } = await admin
+      .from('reservations')
+      .update(patch)
+      .eq('restaurant_id', restaurantId)
+      .eq('id', reservationId)
+      .select(RESERVATION_ROW_SELECT)
+      .maybeSingle();
+    if (error || !data) return { ok: false, status: 500, error: 'reservation_update_failed' };
+    latest = data as ReservationRow;
+  }
+
+  const isDecision = latest.status === 'confirmed' || latest.status === 'declined';
+  const shouldAutoEmail =
+    statusChanged && isDecision && latest.last_emailed_status !== latest.status;
+  const shouldResend = update.resendEmail === true && isDecision;
+
+  if ((shouldAutoEmail || shouldResend) && latest.guest_email) {
+    latest = await deliverDecisionEmail(admin, restaurantId, latest, publicOrigin, shouldResend);
+  }
+
+  return { ok: true, reservation: latest };
+}
+
+async function deliverDecisionEmail(
+  admin: SupabaseClient,
+  restaurantId: string,
+  row: ReservationRow,
+  publicOrigin: string | null | undefined,
+  isManualResend: boolean,
+): Promise<ReservationRow> {
+  if ((row.status !== 'confirmed' && row.status !== 'declined') || !row.guest_email) {
+    return row;
+  }
+  const { data: store } = await admin
+    .from('restaurants')
+    .select('name, address, phone, logo_url')
+    .eq('id', restaurantId)
+    .maybeSingle();
+  const storeName = (store?.name as string | undefined)?.trim() || 'OULIN';
+
+  const mail = buildReservationDecisionEmail({
+    kind: row.status,
+    locale: row.guest_locale,
+    restaurantName: storeName,
+    restaurantAddress: (store?.address as string | null | undefined) ?? null,
+    restaurantPhone: (store?.phone as string | null | undefined) ?? null,
+    logoUrl: (store?.logo_url as string | null | undefined) ?? null,
+    publicOrigin,
+    guestName: row.guest_name?.trim() || 'Guest',
+    reservationDate: row.reservation_date,
+    slotTime: row.slot_time,
+    partySize: row.party_size,
+    merchantNote: row.merchant_note,
+  });
+
+  const idempotencyKey = isManualResend
+    ? `reservation-${row.id}-${row.status}-resend-${Date.now()}`
+    : `reservation-${row.id}-${row.status}`;
+
+  let emailPatch: Record<string, unknown>;
+  try {
+    await sendEmail({
+      to: row.guest_email,
+      fromName: `${storeName} via OULIN`,
+      subject: mail.subject,
+      text: mail.text,
+      html: mail.html,
+      idempotencyKey,
+      tags: { kind: `reservation_${row.status}` },
+    });
+    emailPatch = {
+      email_status: 'sent',
+      email_sent_at: new Date().toISOString(),
+      email_error: null,
+      last_emailed_status: row.status,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'email_send_failed';
+    emailPatch = {
+      email_status: 'failed',
+      email_error: message.slice(0, 240),
+    };
+  }
+
+  const { data } = await admin
     .from('reservations')
-    .update(patch)
+    .update(emailPatch)
     .eq('restaurant_id', restaurantId)
-    .eq('id', reservationId)
+    .eq('id', row.id)
     .select(RESERVATION_ROW_SELECT)
     .maybeSingle();
-  if (error || !data) return { ok: false, status: 500, error: 'reservation_update_failed' };
-  return { ok: true, reservation: data as ReservationRow };
+  return (data as ReservationRow | null) ?? { ...row, ...(emailPatch as Partial<ReservationRow>) };
 }
 
 export async function setReservationOnlinePaused(

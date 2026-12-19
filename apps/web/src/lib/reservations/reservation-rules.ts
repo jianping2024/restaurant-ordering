@@ -243,7 +243,7 @@ export type ReservationSubmitInput = {
   partySize: number;
   guestName: string;
   guestPhone: string;
-  guestEmail: string | null;
+  guestEmail: string;
   guestNote: string | null;
   locale: ReservationGuestLocale;
   source: string | null;
@@ -282,8 +282,10 @@ export function parseReservationSubmitBody(
   if (!guestName || guestName.length > RESERVATION_NAME_MAX) return { ok: false, field: 'name' };
   const guestPhone = typeof b.guest_phone === 'string' ? b.guest_phone.trim() : '';
   if (!RESERVATION_GUEST_PHONE_RE.test(guestPhone)) return { ok: false, field: 'phone' };
-  const email = optionalText(b.guest_email, RESERVATION_EMAIL_MAX);
-  if (email === false || (email && !EMAIL_RE.test(email))) return { ok: false, field: 'email' };
+  const guestEmail = typeof b.guest_email === 'string' ? b.guest_email.trim().toLowerCase() : '';
+  if (!guestEmail || guestEmail.length > RESERVATION_EMAIL_MAX || !EMAIL_RE.test(guestEmail)) {
+    return { ok: false, field: 'email' };
+  }
   const guestNote = optionalText(b.guest_note, RESERVATION_GUEST_NOTE_MAX);
   if (guestNote === false) return { ok: false, field: 'note' };
   const clientRequestId = typeof b.client_request_id === 'string' ? b.client_request_id : '';
@@ -298,7 +300,7 @@ export function parseReservationSubmitBody(
       partySize,
       guestName,
       guestPhone,
-      guestEmail: email ? email.toLowerCase() : null,
+      guestEmail,
       guestNote,
       locale,
       source: parseReservationSource(b.source),
@@ -331,6 +333,10 @@ export type ReservationRow = {
   merchant_note: string | null;
   handled_by_name: string | null;
   handled_at: string | null;
+  email_status: 'sent' | 'failed' | null;
+  email_sent_at: string | null;
+  email_error: string | null;
+  last_emailed_status: 'confirmed' | 'declined' | null;
   source: string | null;
   created_at: string;
 };
@@ -339,6 +345,8 @@ export type ReservationUpdateInput = {
   status?: ReservationStatus;
   /** null clears the note. */
   merchantNote?: string | null;
+  /** Explicitly retry sending the decision email for an already-handled row. */
+  resendEmail?: boolean;
 };
 
 /** Staff PATCH body → update, or null when nothing valid to change. */
@@ -354,7 +362,10 @@ export function parseReservationUpdateBody(raw: unknown): ReservationUpdateInput
     if (note === false) return null;
     out.merchantNote = note;
   }
-  return out.status !== undefined || out.merchantNote !== undefined ? out : null;
+  if (b.resend_email === true) {
+    out.resendEmail = true;
+  }
+  return out.status !== undefined || out.merchantNote !== undefined || out.resendEmail ? out : null;
 }
 
 /** WhatsApp chat with the guest's number, message prefilled. */

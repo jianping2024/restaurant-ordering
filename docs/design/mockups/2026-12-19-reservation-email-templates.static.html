@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>订座邮件模板预览 · OULIN（带餐厅 Logo）</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",Roboto,sans-serif;background:#e9e4da;color:#1f1d1a}
+  .demo{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;padding:10px 12px;background:#26231f;color:#fff;font-size:12px}
+  .demo .sep{width:1px;height:18px;background:#555;margin:0 4px}
+  .demo button{border:0;border-radius:999px;padding:5px 11px;background:#44403a;color:#fff;cursor:pointer;font-size:12px}
+  .demo button.on{background:#b8862b;font-weight:600}
+
+  .wrap{max-width:640px;margin:24px auto 48px;padding:0 14px}
+  .meta-bar{background:#fff;border:1px solid #dfd8cb;border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:12px;color:#5f5951;line-height:1.6}
+  .meta-bar b{color:#1f1d1a}
+
+  /* 邮件正文外框（模拟邮箱客户端渲染） */
+  .email-bg{background:#f6f4ef;border:1px solid #dfd8cb;border-radius:16px;padding:28px 16px}
+  .email-card{max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e6e1d8;border-radius:16px;overflow:hidden;box-shadow:0 4px 18px rgba(0,0,0,.05)}
+
+  /* 顶部品牌金线 + 餐厅 Logo */
+  .top-accent{height:4px;background:linear-gradient(90deg,#9f7222,#d4a94d,#9f7222)}
+  .header{padding:26px 24px 18px;text-align:center;border-bottom:1px solid #f0ece3}
+  .logo-box{width:64px;height:64px;margin:0 auto 12px;border-radius:14px;overflow:hidden;border:1px solid #e6e1d8;background:#faf7f0;display:flex;align-items:center;justify-content:center}
+  .logo-box img{width:100%;height:100%;object-fit:cover;display:block}
+  .logo-fallback{font-size:24px;font-weight:800;color:#b8862b;letter-spacing:.04em}
+  .store-title{margin:0;font-size:19px;font-weight:700;color:#1f1d1a}
+  .status-pill{display:inline-block;margin-top:12px;padding:5px 14px;border-radius:999px;font-size:12px;font-weight:700}
+  .pill-ok{background:#eaf7f0;color:#1f7a4c;border:1px solid #b7e3cb}
+  .pill-no{background:#f4f1ea;color:#6f685f;border:1px solid #dfd8cb}
+
+  /* 正文 */
+  .body{padding:24px}
+  .greeting{margin:0 0 10px;font-size:15px;font-weight:600;color:#1f1d1a}
+  .lead{margin:0 0 18px;font-size:14px;line-height:1.65;color:#4a453e}
+
+  /* 订座信息卡片 */
+  .info-box{background:#faf8f3;border:1px solid #e8e1d3;border-radius:12px;padding:14px 16px;margin-bottom:18px}
+  .info-row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #efeae0;font-size:13px}
+  .info-row:last-child{border-bottom:0;padding-bottom:0}
+  .info-row:first-child{padding-top:0}
+  .info-label{color:#77716a}
+  .info-val{font-weight:700;color:#1f1d1a;text-align:right}
+
+  /* 商家备注 */
+  .note-box{background:#fffaf0;border-left:3px solid #b8862b;border-radius:0 10px 10px 0;padding:11px 14px;margin-bottom:18px;font-size:13px;line-height:1.55;color:#4a453e}
+  .note-box b{display:block;font-size:12px;color:#8a5a00;margin-bottom:3px}
+
+  /* 餐厅联系信息 + 按钮 */
+  .cta-wrap{text-align:center;margin:20px 0 8px}
+  .cta-btn{display:inline-block;padding:11px 22px;border-radius:10px;background:#b8862b;color:#fff;text-decoration:none;font-size:13px;font-weight:700}
+  .cta-btn.outline{background:#fff;color:#1f1d1a;border:1px solid #d7cfc0}
+  .store-contact{margin-top:18px;padding-top:16px;border-top:1px solid #f0ece3;font-size:12px;line-height:1.7;color:#77716a;text-align:center}
+  .store-contact a{color:#b8862b;text-decoration:none;font-weight:600}
+
+  .footer{padding:14px 24px 20px;background:#faf8f4;border-top:1px solid #f0ece3;text-align:center;font-size:11px;color:#8d867d;line-height:1.6}
+</style>
+</head>
+<body>
+
+<div class="demo">
+  <button class="on" data-kind="confirmed" onclick="setKind('confirmed',this)">接受预订（确认邮件）</button>
+  <button data-kind="declined" onclick="setKind('declined',this)">拒绝预订（满座通知）</button>
+  <span class="sep"></span>
+  <button class="on" data-lang="pt" onclick="setLang('pt',this)">葡语 PT</button>
+  <button data-lang="en" onclick="setLang('en',this)">英语 EN</button>
+  <button data-lang="zh" onclick="setLang('zh',this)">中文 ZH</button>
+  <span class="sep"></span>
+  <button class="on" id="btn-logo" onclick="toggleLogo(this)">有餐厅 Logo</button>
+  <button class="on" id="btn-note" onclick="toggleNote(this)">带商家备注</button>
+</div>
+
+<div class="wrap">
+  <div class="meta-bar">
+    <div><b>发件人：</b>Grandefortuna via OULIN &lt;hello@oulin.eu&gt;</div>
+    <div><b>收件人：</b>maria@example.com</div>
+    <div><b>邮件主题：</b><span id="subj"></span></div>
+  </div>
+
+  <div class="email-bg">
+    <div class="email-card">
+      <div class="top-accent"></div>
+
+      <div class="header">
+        <div class="logo-box" id="logo-box"></div>
+        <h1 class="store-title">Grandefortuna</h1>
+        <span class="status-pill" id="status-pill"></span>
+      </div>
+
+      <div class="body">
+        <p class="greeting" id="greeting"></p>
+        <p class="lead" id="lead"></p>
+
+        <div class="info-box" id="info-box"></div>
+
+        <div class="note-box" id="note-box"></div>
+
+        <div class="cta-wrap" id="cta-wrap"></div>
+
+        <div class="store-contact" id="store-contact"></div>
+      </div>
+
+      <div class="footer" id="footer"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let state = { kind: 'confirmed', lang: 'pt', hasLogo: true, hasNote: true };
+
+  // 用内联 SVG data URI 模拟餐厅上传的 Logo 图片
+  const SAMPLE_LOGO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+      <rect width="128" height="128" fill="#183638"/>
+      <circle cx="64" cy="64" r="46" fill="none" stroke="#d4a94d" stroke-width="3"/>
+      <text x="64" y="75" text-anchor="middle" font-family="Georgia,serif" font-size="44" font-weight="bold" fill="#d4a94d">GF</text>
+    </svg>`
+  );
+
+  const COPY = {
+    pt: {
+      confirmed: {
+        subj: 'Reserva confirmada em Grandefortuna · 19 dez 20:00',
+        pill: '✓ Reserva confirmada',
+        greeting: 'Olá Maria Silva,',
+        lead: 'A sua reserva em Grandefortuna está confirmada. Teremos todo o gosto em recebê-lo!',
+        cta: 'Ligar para o restaurante',
+        noteText: 'Reservámos uma mesa junto à janela conforme pedido.',
+        foot: 'Precisa de alterar ou cancelar? Ligue diretamente para o restaurante.'
+      },
+      declined: {
+        subj: 'Sobre o seu pedido de reserva em Grandefortuna · 19 dez 20:00',
+        pill: 'Sem disponibilidade neste horário',
+        greeting: 'Olá Maria Silva,',
+        lead: 'Agradecemos o seu contacto. Lamentamos informar que já não temos mesa disponível para o horário pedido.',
+        cta: 'Ligar para ver outro horário',
+        noteText: 'Temos disponibilidade a partir das 21:15 — ligue-nos se desejar alterar.',
+        foot: 'Esperamos poder recebê-lo em breve.'
+      },
+      labels: { date: 'Data e hora', party: 'Pessoas', guest: 'Nome', noteTitle: 'Mensagem do restaurante', addr: 'Morada', tel: 'Telefone' },
+      partyVal: '4 pessoas',
+      dateVal: 'Sáb, 19 dez · 20:00',
+      powered: 'Este email foi enviado por OULIN (hello@oulin.eu) em nome de Grandefortuna.'
+    },
+    en: {
+      confirmed: {
+        subj: 'Booking confirmed at Grandefortuna · Dec 19, 20:00',
+        pill: '✓ Booking confirmed',
+        greeting: 'Hi Maria Silva,',
+        lead: 'Your table at Grandefortuna is confirmed. We look forward to welcoming you!',
+        cta: 'Call the restaurant',
+        noteText: 'We have reserved a window table for you as requested.',
+        foot: 'Need to change or cancel? Please call the restaurant directly.'
+      },
+      declined: {
+        subj: 'Update on your booking request at Grandefortuna · Dec 19, 20:00',
+        pill: 'No availability for this slot',
+        greeting: 'Hi Maria Silva,',
+        lead: 'Thank you for reaching out to Grandefortuna. Unfortunately, we are fully booked for your requested time.',
+        cta: 'Call to check another time',
+        noteText: 'We do have availability from 21:15 — give us a call if that works.',
+        foot: 'We hope to welcome you another time soon.'
+      },
+      labels: { date: 'Date & time', party: 'Guests', guest: 'Name', noteTitle: 'Note from the restaurant', addr: 'Address', tel: 'Phone' },
+      partyVal: '4 guests',
+      dateVal: 'Sat, Dec 19 · 20:00',
+      powered: 'Sent via OULIN (hello@oulin.eu) on behalf of Grandefortuna.'
+    },
+    zh: {
+      confirmed: {
+        subj: '【Grandefortuna】您的订座已确认 · 12月19日 20:00',
+        pill: '✓ 订座已确认',
+        greeting: 'Maria Silva 您好，',
+        lead: '您在 Grandefortuna 的订座已确认，我们已为您预留好座位，期待您的光临！',
+        cta: '致电餐厅',
+        noteText: '已按您的要求预留靠窗座位。',
+        foot: '如需修改时间或取消订座，请直接致电餐厅。'
+      },
+      declined: {
+        subj: '【Grandefortuna】关于您的订座请求 · 12月19日 20:00',
+        pill: '该时段暂无法安排',
+        greeting: 'Maria Silva 您好，',
+        lead: '感谢您选择 Grandefortuna。很抱歉，您预约的时段目前桌位已满，暂无法安排。',
+        cta: '致电另约时间',
+        noteText: '21:15 之后仍有空位，欢迎来电改约。',
+        foot: '期待下次有机会为您服务。'
+      },
+      labels: { date: '日期时间', party: '人数', guest: '预订人', noteTitle: '餐厅留言', addr: '餐厅地址', tel: '联系电话' },
+      partyVal: '4 位',
+      dateVal: '12月19日 周六 · 20:00',
+      powered: '本邮件由 OULIN（hello@oulin.eu）受 Grandefortuna 委托发送。'
+    }
+  };
+
+  function setKind(k, btn) {
+    state.kind = k;
+    document.querySelectorAll('[data-kind]').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+    render();
+  }
+  function setLang(l, btn) {
+    state.lang = l;
+    document.querySelectorAll('[data-lang]').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+    render();
+  }
+  function toggleLogo(btn) {
+    state.hasLogo = !state.hasLogo;
+    btn.classList.toggle('on', state.hasLogo);
+    render();
+  }
+  function toggleNote(btn) {
+    state.hasNote = !state.hasNote;
+    btn.classList.toggle('on', state.hasNote);
+    render();
+  }
+
+  function render() {
+    const t = COPY[state.lang];
+    const m = t[state.kind];
+
+    document.getElementById('subj').textContent = m.subj;
+
+    const logoBox = document.getElementById('logo-box');
+    logoBox.innerHTML = state.hasLogo
+      ? `<img src="${SAMPLE_LOGO}" alt="Grandefortuna logo">`
+      : `<span class="logo-fallback">G</span>`;
+
+    const pill = document.getElementById('status-pill');
+    pill.textContent = m.pill;
+    pill.className = 'status-pill ' + (state.kind === 'confirmed' ? 'pill-ok' : 'pill-no');
+
+    document.getElementById('greeting').textContent = m.greeting;
+    document.getElementById('lead').textContent = m.lead;
+
+    document.getElementById('info-box').innerHTML = `
+      <div class="info-row"><span class="info-label">${t.labels.date}</span><span class="info-val">${t.dateVal}</span></div>
+      <div class="info-row"><span class="info-label">${t.labels.party}</span><span class="info-val">${t.partyVal}</span></div>
+      <div class="info-row"><span class="info-label">${t.labels.guest}</span><span class="info-val">Maria Silva</span></div>
+    `;
+
+    const noteBox = document.getElementById('note-box');
+    if (state.hasNote) {
+      noteBox.style.display = 'block';
+      noteBox.innerHTML = `<b>${t.labels.noteTitle}</b>${m.noteText}`;
+    } else {
+      noteBox.style.display = 'none';
+    }
+
+    document.getElementById('cta-wrap').innerHTML =
+      `<a href="tel:+351210000000" class="cta-btn ${state.kind === 'declined' ? 'outline' : ''}">${m.cta}</a>`;
+
+    document.getElementById('store-contact').innerHTML = `
+      <div>${t.labels.addr}: Rua Exemplo 123, Lisboa · ${t.labels.tel}: <a href="tel:+351210000000">+351 210 000 000</a></div>
+      <div style="margin-top:4px">${m.foot}</div>
+    `;
+    document.getElementById('footer').textContent = t.powered;
+  }
+
+  render();
+</script>
+</body>
+</html>

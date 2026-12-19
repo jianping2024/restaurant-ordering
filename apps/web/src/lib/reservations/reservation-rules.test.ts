@@ -156,6 +156,8 @@ describe('reservation guest input', () => {
     assert.deepEqual(parseReservationSubmitBody({ ...valid, guest_name: ' ' }), { ok: false, field: 'name' });
     assert.deepEqual(parseReservationSubmitBody({ ...valid, guest_phone: '912345678' }), { ok: false, field: 'phone' });
     assert.deepEqual(parseReservationSubmitBody({ ...valid, guest_email: 'nope' }), { ok: false, field: 'email' });
+    assert.deepEqual(parseReservationSubmitBody({ ...valid, guest_email: '' }), { ok: false, field: 'email' });
+    assert.deepEqual(parseReservationSubmitBody({ ...valid, guest_email: null }), { ok: false, field: 'email' });
     assert.deepEqual(parseReservationSubmitBody({ ...valid, slot_time: '24:00' }), { ok: false, field: 'slot' });
     assert.deepEqual(parseReservationSubmitBody({ ...valid, client_request_id: 'x' }), { ok: false, field: 'request' });
   });

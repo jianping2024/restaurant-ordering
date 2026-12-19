@@ -340,11 +340,12 @@ export function ReservationForm(props: Props) {
         </div>
         <p className="mt-1.5 text-xs text-brand-text-muted">{t.phoneHint}</p>
         <label className={LABEL_CLASS} htmlFor="reservation-email">
-          {t.email}
+          {t.email} <span className="mesa-text-danger">*</span>
         </label>
         <Input
           id="reservation-email"
           type="email"
+          required
           autoComplete="email"
           placeholder="you@example.com"
           value={contact.email}

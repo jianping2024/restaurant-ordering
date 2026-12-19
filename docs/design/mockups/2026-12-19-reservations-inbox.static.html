@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>预订管理 · OULIN Grandefortuna（静态预览）</title>
+<style>
+  :root{
+    --bg:#f6f4ef;--card:#fff;--ink:#1f1d1a;--muted:#77716a;--line:#e6e1d8;
+    --gold:#b8862b;--gold-soft:#f5ebd6;--ok:#1f7a4c;--ok-bg:#eaf7f0;--ok-line:#b7e3cb;
+    --warn:#a15c07;--warn-bg:#fef6e6;--warn-line:#f3d89c;
+    --danger:#b42318;--danger-bg:#fef3f2;--danger-line:#fecdca;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+  button,input{font-family:inherit;color:inherit}
+
+  /* 顶部预览控制器（仅静态稿用） */
+  .demo-bar{position:sticky;top:0;z-index:40;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;padding:8px 12px;background:#26231f;color:#fff;font-size:12px}
+  .demo-bar span{opacity:.75;margin-right:4px}
+  .demo-bar button{border:0;border-radius:999px;padding:5px 11px;background:#44403a;color:#fff;cursor:pointer;font-size:12px}
+  .demo-bar button.on{background:var(--gold)}
+
+  /* 模拟后台顶栏 */
+  .topbar{background:#fff;border-bottom:1px solid var(--line);padding:10px 20px;display:flex;align-items:center;gap:14px;overflow-x:auto}
+  .brand{font-weight:800;letter-spacing:.06em;font-size:16px;white-space:nowrap}
+  .store-name{font-size:14px;color:var(--muted);white-space:nowrap;margin-right:4px}
+  .nav-pills{display:flex;gap:6px;flex-wrap:nowrap}
+  .nav-pill{padding:6px 11px;border-radius:8px;font-size:13px;background:#f1ede4;color:var(--muted);white-space:nowrap}
+  .nav-pill.active{background:#11393b;color:#fff;font-weight:600}
+
+  /* 主体居中容器（关键改动：mx-auto + max-w-3xl） */
+  .main{padding:24px 16px 56px}
+  .inbox{width:100%;max-width:768px;margin:0 auto}
+
+  /* 页头 */
+  .page-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:18px}
+  .page-head h1{margin:0;font-size:24px;color:var(--gold);font-weight:700}
+  .page-head p{margin:4px 0 0;font-size:13px;color:var(--muted)}
+  .sound-ctrl{display:flex;align-items:center;gap:10px;padding-top:4px;font-size:13px;color:var(--muted)}
+  .sound-ctrl label{display:flex;align-items:center;gap:6px;cursor:pointer}
+
+  /* 按钮与徽章 */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--line);background:#fff;transition:.15s}
+  .btn:hover{background:#faf8f4}
+  .btn-sm{height:32px;padding:0 12px;font-size:12px;border-radius:8px}
+  .btn-gold{background:var(--gold);border-color:var(--gold);color:#fff}
+  .btn-gold:hover{background:#9f7222}
+  .btn-danger-outline{border-color:var(--danger-line);color:var(--danger);background:#fff}
+  .btn-danger-outline:hover{background:var(--danger-bg)}
+  .btn-ghost{border-color:transparent;background:transparent;color:var(--muted)}
+  .btn-ghost:hover{background:#efeae0;color:var(--ink)}
+
+  .badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--line);white-space:nowrap}
+  .badge-new{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
+  .badge-ok{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+  .badge-declined{background:#f3f0ea;color:var(--muted);border-color:var(--line)}
+  .badge-mail-err{background:var(--danger-bg);color:var(--danger);border-color:var(--danger-line)}
+
+  /* 在线订座开关卡 */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .online-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
+  .online-open{color:var(--ok);font-weight:700}
+  .online-paused{color:var(--danger);font-weight:700}
+  .hint{margin:8px 0 0;font-size:12px;color:var(--muted)}
+
+  /* 筛选 Tabs */
+  .tabs{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+  .tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 13px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer}
+  .tab.on{background:var(--ink);border-color:var(--ink);color:#fff}
+
+  /* 分组标题 */
+  .sec-title{display:flex;align-items:center;gap:8px;margin:20px 0 10px;font-size:13px;font-weight:700;color:var(--ink)}
+  .sec-title.muted{color:var(--muted)}
+  .dot{width:8px;height:8px;border-radius:50%;background:#e09115}
+
+  /* 预订卡片 */
+  .stack{display:flex;flex-direction:column;gap:12px}
+  .res-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .res-card.is-new{border-color:#e8c783;box-shadow:0 2px 10px rgba(184,134,43,.07)}
+  .res-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .res-when{margin:0;font-size:15px;font-weight:700}
+  .res-guest{margin:4px 0 0;font-size:14px}
+  .res-guest span{color:var(--muted)}
+  .res-meta{margin:6px 0 0;font-size:12px;color:var(--muted)}
+  .guest-note{margin:10px 0 0;padding:8px 12px;border-radius:9px;background:#f7f4ed;font-size:13px}
+  .guest-note b{color:var(--muted);font-weight:600}
+
+  .contact-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .btn-call{border-color:#d5cfc3;color:#1f1d1a;background:#faf8f4}
+  .btn-call:hover{background:#f1ede4}
+  .btn-wa{border-color:#25d366;color:#128c7e;background:#eefbf3}
+  .btn-wa:hover{background:#dff7e8}
+  .btn svg{width:16px;height:16px;flex-shrink:0}
+  .note-row{display:flex;gap:8px;margin-top:12px}
+  .note-row input{flex:1;height:34px;border:1px solid var(--line);border-radius:9px;padding:0 11px;font-size:13px;background:#fff}
+
+  .action-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+  .action-btns{display:flex;flex-wrap:wrap;gap:8px}
+  .mail-tip{font-size:12px;color:var(--muted)}
+
+  .handled-foot{margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
+
+  /* 邮件预览弹窗 */
+  .modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:none;align-items:center;justify-content:center;padding:16px}
+  .modal-mask.show{display:flex}
+  .modal{width:100%;max-width:520px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+  .modal-head{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+  .modal-head h3{margin:0;font-size:15px}
+  .modal-body{padding:16px 18px;font-size:13px;line-height:1.6}
+  .mail-header-box{background:#f7f5f0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12px}
+  .mail-header-box div{margin:2px 0}
+  .mail-preview{border:1px solid var(--line);border-radius:10px;padding:16px;background:#fff}
+  .mail-preview h4{margin:0 0 8px;font-size:16px}
+  .mail-box{margin:12px 0;padding:10px 12px;background:#faf8f3;border-radius:8px;border-left:3px solid var(--gold)}
+</style>
+</head>
+<body>
+
+<div class="demo-bar">
+  <span>静态效果预览：</span>
+  <button class="on" onclick="setScenario('default', this)">默认状态（居中+待处理）</button>
+  <button onclick="setScenario('paused', this)">在线订座已暂停</button>
+  <button onclick="setScenario('mail-fail', this)">邮件发送失败可重发</button>
+  <button onclick="openMailModal('confirmed')">预览确认邮件（hello@oulin.eu）</button>
+  <button onclick="openMailModal('declined')">预览拒绝邮件（hello@oulin.eu）</button>
+</div>
+
+<header class="topbar">
+  <div class="brand">OULIN</div>
+  <div class="store-name">Grandefortuna</div>
+  <nav class="nav-pills">
+    <span class="nav-pill">楼面看板</span>
+    <span class="nav-pill">结账请求</span>
+    <span class="nav-pill active">预订</span>
+    <span class="nav-pill">历史订单</span>
+    <span class="nav-pill">桌位配置</span>
+    <span class="nav-pill">菜单管理</span>
+    <span class="nav-pill">餐厅设置</span>
+  </nav>
+</header>
+
+<main class="main">
+  <div class="inbox">
+    <div class="page-head">
+      <div>
+        <h1>预订</h1>
+        <p>客人通过订座链接发来的请求。接受或拒绝后会自动给客人发送邮件通知。</p>
+      </div>
+      <div class="sound-ctrl">
+        <label><input type="checkbox" checked> 新预订语音提醒</label>
+        <button class="btn btn-sm" type="button">试听</button>
+      </div>
+    </div>
+
+    <!-- 在线订座开关 -->
+    <div class="card" id="online-card">
+      <div class="online-row">
+        <div>在线订座：<span class="online-open" id="online-status">开放中</span></div>
+        <button class="btn btn-sm" id="online-btn" type="button" onclick="toggleOnline()">暂停在线订座</button>
+      </div>
+      <p class="hint" id="online-hint" style="display:none">暂停后客人打开订座链接只看到电话和营业时间；店里照样可以接电话订座。</p>
+    </div>
+
+    <!-- 筛选标签 -->
+    <div class="tabs">
+      <button class="tab on" type="button" onclick="filterTab('all', this)">全部 (3)</button>
+      <button class="tab" type="button" onclick="filterTab('new', this)">待确认 (1)</button>
+      <button class="tab" type="button" onclick="filterTab('confirmed', this)">已接受 (1)</button>
+      <button class="tab" type="button" onclick="filterTab('declined', this)">已拒绝 (1)</button>
+    </div>
+
+    <!-- 待确认区块 -->
+    <div id="sec-new">
+      <div class="sec-title"><span class="dot"></span> 待确认 · 1</div>
+      <div class="stack">
+        <article class="res-card is-new" data-status="new">
+          <div class="res-top">
+            <div>
+              <p class="res-when">今天 · 12月19日 周六 20:00 · 4 位</p>
+              <p class="res-guest">Maria Silva <span>· +351 912 345 678</span></p>
+            </div>
+            <span class="badge badge-new">待确认</span>
+          </div>
+          <div class="guest-note"><b>客人备注：</b>带1位小朋友，希望靠窗位置</div>
+          <p class="res-meta">maria@example.com · 17:12 提交 · 来源 google</p>
+
+          <div class="contact-row">
+            <button class="btn btn-sm btn-call" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>拨号</button>
+            <button class="btn btn-sm btn-wa" type="button"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.46 0 .1 5.36.1 11.96c0 2.11.55 4.17 1.6 5.98L0 24l6.22-1.63a11.93 11.93 0 0 0 5.84 1.49h.01c6.6 0 11.96-5.36 11.96-11.96 0-3.2-1.25-6.2-3.51-8.42zM12.07 21.8h-.01a9.9 9.9 0 0 1-5.04-1.38l-.36-.21-3.69.97.99-3.6-.23-.37a9.86 9.86 0 0 1-1.51-5.25c0-5.46 4.44-9.9 9.9-9.9 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.9 7c0 5.46-4.45 9.84-9.95 9.84zm5.43-7.42c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.95 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35z"/></svg>WhatsApp</button>
+          </div>
+
+          <div class="note-row">
+            <input type="text" placeholder="商家备注（可选，接受/拒绝时可一并附带，例如：已留靠窗桌）">
+            <button class="btn btn-sm" type="button">保存备注</button>
+          </div>
+
+          <div class="action-row">
+            <div class="action-btns">
+              <button class="btn btn-gold" type="button" onclick="openMailModal('confirmed')">✓ 接受预订并发邮件</button>
+              <button class="btn btn-danger-outline" type="button" onclick="openMailModal('declined')">✕ 拒绝预订并发邮件</button>
+            </div>
+            <span class="mail-tip">发件人：hello@oulin.eu</span>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <!-- 已处理区块 -->
+    <div id="sec-history">
+      <div class="sec-title muted">今天 · 12月19日 周六</div>
+      <div class="stack">
+        <!-- 已接受卡片 -->
+        <article class="res-card" data-status="confirmed">
+          <div class="res-top">
+            <div>
+              <p class="res-when">今天 · 12月19日 周六 21:00 · 2 位</p>
+              <p class="res-guest">Jianping Chen <span>· +351 911 092 527</span></p>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+              <span class="badge badge-ok" id="mail-badge-1">✉ 已发确认邮件</span>
+              <span class="badge badge-ok">已接受</span>
+            </div>
+          </div>
+          <p class="res-meta">p9110925@gmail.com · 17:06 提交 · 来源 google</p>
+          <div class="contact-row">
+            <button class="btn btn-sm btn-call" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>拨号</button>
+            <button class="btn btn-sm btn-wa" type="button"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.46 0 .1 5.36.1 11.96c0 2.11.55 4.17 1.6 5.98L0 24l6.22-1.63a11.93 11.93 0 0 0 5.84 1.49h.01c6.6 0 11.96-5.36 11.96-11.96 0-3.2-1.25-6.2-3.51-8.42zM12.07 21.8h-.01a9.9 9.9 0 0 1-5.04-1.38l-.36-.21-3.69.97.99-3.6-.23-.37a9.86 9.86 0 0 1-1.51-5.25c0-5.46 4.44-9.9 9.9-9.9 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.9 7c0 5.46-4.45 9.84-9.95 9.84zm5.43-7.42c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.95 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35z"/></svg>WhatsApp</button>
+          </div>
+          <div class="note-row">
+            <input type="text" value="已安排 8 号桌">
+            <button class="btn btn-sm" type="button">保存备注</button>
+          </div>
+          <div class="handled-foot">
+            <span>已接受 · liqiang · 17:09</span>
+            <div style="display:flex;gap:6px">
+              <button class="btn btn-sm" id="resend-btn-1" style="display:none" type="button" onclick="alert('已重新发送确认邮件至 p9110925@gmail.com')">重新发送邮件</button>
+              <button class="btn btn-sm btn-ghost" type="button">改回待确认</button>
+            </div>
+          </div>
+        </article>
+
+        <!-- 已拒绝卡片 -->
+        <article class="res-card" data-status="declined">
+          <div class="res-top">
+            <div>
+              <p class="res-when">今天 · 12月19日 周六 20:30 · 8 位</p>
+              <p class="res-guest">João Santos <span>· +351 934 567 890</span></p>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+              <span class="badge badge-ok">✉ 已发拒绝邮件</span>
+              <span class="badge badge-declined">已拒绝</span>
+            </div>
+          </div>
+          <p class="res-meta">joao.santos@mail.pt · 16:40 提交</p>
+          <div class="contact-row">
+            <button class="btn btn-sm btn-call" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>拨号</button>
+            <button class="btn btn-sm btn-wa" type="button"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.46 0 .1 5.36.1 11.96c0 2.11.55 4.17 1.6 5.98L0 24l6.22-1.63a11.93 11.93 0 0 0 5.84 1.49h.01c6.6 0 11.96-5.36 11.96-11.96 0-3.2-1.25-6.2-3.51-8.42zM12.07 21.8h-.01a9.9 9.9 0 0 1-5.04-1.38l-.36-.21-3.69.97.99-3.6-.23-.37a9.86 9.86 0 0 1-1.51-5.25c0-5.46 4.44-9.9 9.9-9.9 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.9 7c0 5.46-4.45 9.84-9.95 9.84zm5.43-7.42c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.95 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35z"/></svg>WhatsApp</button>
+          </div>
+          <div class="note-row">
+            <input type="text" value="今晚大桌已满，建议改约明日">
+            <button class="btn btn-sm" type="button">保存备注</button>
+          </div>
+          <div class="handled-foot">
+            <span>已拒绝 · liqiang · 16:45</span>
+            <button class="btn btn-sm btn-ghost" type="button">改回待确认</button>
+          </div>
+        </article>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- 邮件效果预览弹窗 -->
+<div class="modal-mask" id="mail-modal" onclick="if(event.target===this)this.classList.remove('show')">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="modal-title">邮件效果预览（接受预订）</h3>
+      <button class="btn btn-sm btn-ghost" type="button" onclick="document.getElementById('mail-modal').classList.remove('show')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="mail-header-box">
+        <div><b>发件人：</b>OULIN &lt;hello@oulin.eu&gt;</div>
+        <div><b>收件人：</b><span id="mail-to">maria@example.com</span></div>
+        <div><b>主题：</b><span id="mail-subject">【Grandefortuna】您的订座已确认 · 12月19日 20:00</span></div>
+      </div>
+      <div class="mail-preview" id="mail-content"></div>
+      <p class="hint">注：实际发送时会自动按客人下单页面的语言（葡语 PT / 英语 EN / 中文 ZH）匹配对应邮件模板。</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  function toggleOnline(forcePause) {
+    const statusEl = document.getElementById('online-status');
+    const btnEl = document.getElementById('online-btn');
+    const hintEl = document.getElementById('online-hint');
+    const willPause = typeof forcePause === 'boolean' ? forcePause : statusEl.className === 'online-open';
+    statusEl.className = willPause ? 'online-paused' : 'online-open';
+    statusEl.textContent = willPause ? '已暂停' : '开放中';
+    btnEl.textContent = willPause ? '恢复在线订座' : '暂停在线订座';
+    btnEl.className = willPause ? 'btn btn-sm btn-gold' : 'btn btn-sm';
+    hintEl.style.display = willPause ? 'block' : 'none';
+  }
+
+  function setScenario(mode, btn) {
+    document.querySelectorAll('.demo-bar button').forEach(b => b.classList.remove('on'));
+    if (btn) btn.classList.add('on');
+    const badge = document.getElementById('mail-badge-1');
+    const resend = document.getElementById('resend-btn-1');
+    if (mode === 'paused') {
+      toggleOnline(true);
+      badge.className = 'badge badge-ok';
+      badge.textContent = '✉ 已发确认邮件';
+      resend.style.display = 'none';
+    } else if (mode === 'mail-fail') {
+      toggleOnline(false);
+      badge.className = 'badge badge-mail-err';
+      badge.textContent = '⚠ 邮件发送失败';
+      resend.style.display = 'inline-flex';
+    } else {
+      toggleOnline(false);
+      badge.className = 'badge badge-ok';
+      badge.textContent = '✉ 已发确认邮件';
+      resend.style.display = 'none';
+    }
+  }
+
+  function filterTab(status, btn) {
+    document.querySelectorAll('.tabs .tab').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+    const secNew = document.getElementById('sec-new');
+    const secHist = document.getElementById('sec-history');
+    if (status === 'all') {
+      secNew.style.display = '';
+      secHist.style.display = '';
+      secHist.querySelectorAll('.res-card').forEach(c => c.style.display = '');
+    } else if (status === 'new') {
+      secNew.style.display = '';
+      secHist.style.display = 'none';
+    } else {
+      secNew.style.display = 'none';
+      secHist.style.display = '';
+      secHist.querySelectorAll('.res-card').forEach(c => {
+        c.style.display = c.dataset.status === status ? '' : 'none';
+      });
+    }
+  }
+
+  function openMailModal(type) {
+    const title = document.getElementById('modal-title');
+    const subj = document.getElementById('mail-subject');
+    const body = document.getElementById('mail-content');
+    if (type === 'confirmed') {
+      title.textContent = '邮件效果预览（接受预订）';
+      subj.textContent = '【Grandefortuna】您的订座已确认 · 12月19日 20:00';
+      body.innerHTML = `
+        <h4>您的订座已确认 ✓</h4>
+        <p>您好 Maria Silva，</p>
+        <p>感谢您预订 <b>Grandefortuna</b>，我们已为您预留座位：</p>
+        <div class="mail-box">
+          <div><b>日期时间：</b>12月19日 周六 20:00</div>
+          <div><b>人数：</b>4 位</div>
+          <div><b>餐厅留言：</b>已留靠窗桌</div>
+        </div>
+        <p style="color:#77716a;font-size:12px">如需改期或取消，请直接致电餐厅。</p>
+      `;
+    } else {
+      title.textContent = '邮件效果预览（拒绝预订）';
+      subj.textContent = '【Grandefortuna】关于您的订座请求 · 12月19日 20:00';
+      body.innerHTML = `
+        <h4>很抱歉，暂无法安排此次订座</h4>
+        <p>您好 Maria Silva，</p>
+        <p>非常感谢您选择 <b>Grandefortuna</b>。很遗憾，您请求的时段目前座位已满：</p>
+        <div class="mail-box">
+          <div><b>请求时间：</b>12月19日 周六 20:00（4 位）</div>
+          <div><b>餐厅留言：</b>该时段桌位已满，欢迎致电另约时间</div>
+        </div>
+        <p style="color:#77716a;font-size:12px">期待下次为您服务。</p>
+      `;
+    }
+    document.getElementById('mail-modal').classList.add('show');
+  }
+</script>
+</body>
+</html>

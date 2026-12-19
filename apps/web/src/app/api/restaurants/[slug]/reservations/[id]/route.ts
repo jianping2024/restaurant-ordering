@@ -4,6 +4,7 @@ import { requireStoreRestaurantId } from '@/lib/restaurant-api-store';
 import { parseReservationUpdateBody } from '@/lib/reservations/reservation-rules';
 import { updateReservation } from '@/lib/reservations/reservations-server';
 import { loadReservationStaffContext } from '@/lib/reservations/staff-context';
+import { getPublicWebOrigin } from '@/lib/site-origin';
 
 export const runtime = 'nodejs';
 
@@ -13,7 +14,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export async function PATCH(req: Request, { params }: { params: { slug: string; id: string } }) {
   const storeId = await requireStoreRestaurantId(params.slug);
   if (storeId instanceof NextResponse) return storeId;
-  const ctx = await loadReservationStaffContext(storeId, 'dashboard.reservations.manage', {
+  const ctx = await loadReservationStaffContext(storeId, 'dashboard.reservations.view', {
     requireWritable: true,
   });
   if ('error' in ctx) return jsonForLoaderError(ctx);
@@ -31,7 +32,14 @@ export async function PATCH(req: Request, { params }: { params: { slug: string; 
   const update = parseReservationUpdateBody(body);
   if (!update) return NextResponse.json({ error: 'invalid_reservation_update' }, { status: 400 });
 
-  const result = await updateReservation(ctx.admin, ctx.restaurantId, reservationId, update, ctx.handler);
+  const result = await updateReservation(
+    ctx.admin,
+    ctx.restaurantId,
+    reservationId,
+    update,
+    ctx.handler,
+    getPublicWebOrigin(req.headers),
+  );
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({ reservation: result.reservation });
 }

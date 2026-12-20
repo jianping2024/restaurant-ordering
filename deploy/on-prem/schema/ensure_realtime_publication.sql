@@ -10,7 +10,8 @@ BEGIN
   END IF;
   -- print_jobs / bill_sync_jobs: print-agent Realtime CDC (tickets + bill-sync drafts)
   -- reservations: dashboard new-reservation doorbell (online reservation Pro add-on)
-  FOREACH t IN ARRAY ARRAY['orders', 'table_sessions', 'bill_splits', 'print_jobs', 'bill_sync_jobs', 'cash_drawer_jobs', 'table_checkout_signals', 'reservations']
+  -- online_takeaway_orders: dashboard new-online-takeaway doorbell (online takeaway Pro add-on)
+  FOREACH t IN ARRAY ARRAY['orders', 'table_sessions', 'bill_splits', 'print_jobs', 'bill_sync_jobs', 'cash_drawer_jobs', 'table_checkout_signals', 'reservations', 'online_takeaway_orders']
   LOOP
     IF NOT EXISTS (
       SELECT 1

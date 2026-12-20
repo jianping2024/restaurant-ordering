@@ -26,6 +26,7 @@ import {
   restaurantStorefrontDraftFromProfile,
 } from '@/components/dashboard/RestaurantStorefrontSettingsSection';
 import { ReservationLinkCard } from '@/components/dashboard/reservations/ReservationLinkCard';
+import { OnlineTakeawayLinkCard } from '@/components/dashboard/online-takeaway/OnlineTakeawayLinkCard';
 import { ClearBusinessDataSection } from '@/components/dashboard/ClearBusinessDataSection';
 import {
   RESTAURANT_TIMEZONES,
@@ -38,6 +39,7 @@ export function SettingsForm({
   embedded,
   isOwner = false,
   reservationLink,
+  onlineTakeawayLink,
 }: {
   restaurant: RestaurantSettingsProfile;
   embedded?: boolean;
@@ -45,6 +47,8 @@ export function SettingsForm({
   isOwner?: boolean;
   /** Present when online reservation Pro add-on is enabled for this store. */
   reservationLink?: string;
+  /** Present when online takeaway Pro add-on is enabled for this store. */
+  onlineTakeawayLink?: string;
 }) {
   const { slug: storeSlug } = useDashboardStore();
   const router = useRouter();
@@ -182,6 +186,12 @@ export function SettingsForm({
       {reservationLink ? (
         <div className="mb-4">
           <ReservationLinkCard link={reservationLink} />
+        </div>
+      ) : null}
+
+      {onlineTakeawayLink ? (
+        <div className="mb-4">
+          <OnlineTakeawayLinkCard link={onlineTakeawayLink} />
         </div>
       ) : null}
 

@@ -42,6 +42,7 @@ export const DASHBOARD_TOP_NAV_ORDER = [
   'kitchenBoard',
   'checkout',
   'reservations',
+  'onlineTakeaway',
   'orders',
   'dishHistory',
   'guestNotice',

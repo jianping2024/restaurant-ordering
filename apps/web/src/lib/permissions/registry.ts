@@ -85,6 +85,26 @@ export const PERMISSIONS = {
     labelKey: 'dashboardReservations',
     premiumKey: 'online_reservation',
   },
+  /** 「线上外卖」page + banner + nav badge (Pro `online_takeaway`). */
+  'dashboard.online_takeaway.view': {
+    group: 'dashboard_nav',
+    labelKey: 'dashboardOnlineTakeaway',
+    premiumKey: 'online_takeaway',
+  },
+  /** Accept, decline, mark ready/complete, reprint online takeaway orders. */
+  'dashboard.online_takeaway.manage': {
+    group: 'dashboard_nav',
+    labelKey: 'onlineTakeawayManage',
+    requires: ['dashboard.online_takeaway.view'],
+    premiumKey: 'online_takeaway',
+  },
+  /** Pause or resume the public online takeaway link. */
+  'dashboard.online_takeaway.online.manage': {
+    group: 'dashboard_nav',
+    labelKey: 'onlineTakeawayToggle',
+    requires: ['dashboard.online_takeaway.view'],
+    premiumKey: 'online_takeaway',
+  },
 
   // Settings (formerly owner-only; grantable to any role per product)
   'settings.profile.manage': {
@@ -125,6 +145,13 @@ export const PERMISSIONS = {
     labelKey: 'settingsReservations',
     requires: ['dashboard.settings.view'],
     premiumKey: 'online_reservation',
+  },
+  /** Online takeaway link + pickup/delivery rules (settings «线上外卖»). */
+  'settings.online_takeaway.manage': {
+    group: 'settings',
+    labelKey: 'settingsOnlineTakeaway',
+    requires: ['dashboard.settings.view'],
+    premiumKey: 'online_takeaway',
   },
 
   // Checkout actions
@@ -191,6 +218,7 @@ export const NAV_PERMISSION: Record<string, PermissionKey> = {
   waiterBoard: 'dashboard.waiter_board.view',
   guestNotice: 'dashboard.guest_notice.view',
   reservations: 'dashboard.reservations.view',
+  onlineTakeaway: 'dashboard.online_takeaway.view',
 };
 
 /** Store-relative dashboard page prefix → required permission (longest match wins; `''` = every other page). */
@@ -207,6 +235,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: { prefix: string; permission: Permissi
   { prefix: '/operation-logs', permission: 'dashboard.operation_logs.view' },
   { prefix: '/guest-notice', permission: 'dashboard.guest_notice.view' },
   { prefix: '/reservations', permission: 'dashboard.reservations.view' },
+  { prefix: '/online-takeaway', permission: 'dashboard.online_takeaway.view' },
   { prefix: '', permission: 'dashboard.overview.view' },
 ];
 

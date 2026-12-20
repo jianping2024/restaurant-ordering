@@ -22,6 +22,7 @@ export type SettingsNavId =
   | 'print-assistant'
   | 'kitchen-screens'
   | 'reservations'
+  | 'online-takeaway'
   | 'system-logs';
 
 export type SettingsHubLabelKey =
@@ -34,6 +35,7 @@ export type SettingsHubLabelKey =
   | 'tabPrintAssistant'
   | 'tabKitchenScreens'
   | 'tabReservations'
+  | 'tabOnlineTakeaway'
   | 'tabSystemLogs';
 
 export type SettingsHubHintKey =
@@ -44,6 +46,7 @@ export type SettingsHubHintKey =
   | 'hintPrintAssistant'
   | 'hintKitchenScreens'
   | 'hintReservations'
+  | 'hintOnlineTakeaway'
   | 'hintSystemLogs';
 
 export type SettingsNavItem = {
@@ -142,6 +145,15 @@ export const SETTINGS_NAV_TABS: SettingsNavItem[] = [
     icon: '📅',
     permission: 'settings.reservations.manage',
     isActive: (pathname) => storePageUnder(pathname, '/settings/reservations'),
+  },
+  {
+    id: 'online-takeaway',
+    page: '/settings/online-takeaway',
+    labelKey: 'tabOnlineTakeaway',
+    hintKey: 'hintOnlineTakeaway',
+    icon: '🛵',
+    permission: 'settings.online_takeaway.manage',
+    isActive: (pathname) => storePageUnder(pathname, '/settings/online-takeaway'),
   },
   {
     id: 'system-logs',

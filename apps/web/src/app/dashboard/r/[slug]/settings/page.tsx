@@ -13,6 +13,10 @@ import {
   RESERVATION_PREMIUM_KEY,
 } from '@/lib/reservations/reservations-server';
 import {
+  buildOnlineTakeawayPublicLink,
+  ONLINE_TAKEAWAY_PREMIUM_KEY,
+} from '@/lib/online-takeaway/online-takeaway-server';
+import {
   requireRestaurantForSettingsPermission,
   toSettingsProfile,
 } from '@/lib/settings-page-data';
@@ -45,12 +49,21 @@ export default async function SettingsPage({ params }: { params: { slug: string 
   const reservationLink = reservationProOn
     ? buildReservationPublicLink(getPublicWebOrigin(headers()), store.restaurant.slug)
     : undefined;
+  const onlineTakeawayProOn = resolvePremiumGate(
+    store.restaurant,
+    ONLINE_TAKEAWAY_PREMIUM_KEY,
+    entitledKeys,
+  ).ok;
+  const onlineTakeawayLink = onlineTakeawayProOn
+    ? buildOnlineTakeawayPublicLink(getPublicWebOrigin(headers()), store.restaurant.slug)
+    : undefined;
   return (
     <SettingsForm
       embedded
       restaurant={toSettingsProfile(restaurant)}
       isOwner={auth.principal.kind === 'owner'}
       reservationLink={reservationLink}
+      onlineTakeawayLink={onlineTakeawayLink}
     />
   );
 }

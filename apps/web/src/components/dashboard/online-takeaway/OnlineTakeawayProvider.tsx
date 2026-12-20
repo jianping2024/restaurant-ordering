@@ -1,0 +1,157 @@
+'use client';
+
+import Link from 'next/link';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { usePathname } from 'next/navigation';
+import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
+import { dashboardStoreHref } from '@/lib/dashboard-store-routes';
+import { fillTemplate } from '@/lib/i18n/fill-template';
+import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
+import {
+  DEFAULT_ONLINE_TAKEAWAY_SETTINGS,
+  type OnlineTakeawayOrderRow,
+  type OnlineTakeawaySettings,
+} from '@/lib/online-takeaway/online-takeaway-rules';
+import { useDebouncedPostgresRealtimeRefresh } from '@/lib/use-restaurant-realtime-refresh';
+import { createClient } from '@/lib/supabase/client';
+
+type OnlineTakeawayContextValue = {
+  orders: OnlineTakeawayOrderRow[];
+  onlinePaused: boolean;
+  settings: OnlineTakeawaySettings;
+  pendingCount: number;
+  canManage: boolean;
+  canToggleOnline: boolean;
+  loading: boolean;
+  reload: () => Promise<void>;
+};
+
+const OnlineTakeawayContext = createContext<OnlineTakeawayContextValue>({
+  orders: [],
+  onlinePaused: false,
+  settings: DEFAULT_ONLINE_TAKEAWAY_SETTINGS,
+  pendingCount: 0,
+  canManage: false,
+  canToggleOnline: false,
+  loading: false,
+  reload: async () => {},
+});
+
+export function useOnlineTakeaway() {
+  return useContext(OnlineTakeawayContext);
+}
+
+export function OnlineTakeawayProvider({
+  restaurantId,
+  restaurantSlug,
+  enabled,
+  canManage,
+  canToggleOnline,
+  children,
+}: {
+  restaurantId: string;
+  restaurantSlug: string;
+  enabled: boolean;
+  canManage: boolean;
+  canToggleOnline: boolean;
+  children: ReactNode;
+}) {
+  const [orders, setOrders] = useState<OnlineTakeawayOrderRow[]>([]);
+  const [onlinePaused, setOnlinePaused] = useState(false);
+  const [settings, setSettings] = useState<OnlineTakeawaySettings>(
+    DEFAULT_ONLINE_TAKEAWAY_SETTINGS,
+  );
+  const [loading, setLoading] = useState(false);
+
+  const reload = useCallback(async () => {
+    if (!enabled) return;
+    setLoading(true);
+    try {
+      const res = await fetch(
+        `/api/restaurants/${encodeURIComponent(restaurantSlug)}/online-takeaway`,
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        orders?: OnlineTakeawayOrderRow[];
+        onlinePaused?: boolean;
+        settings?: OnlineTakeawaySettings | null;
+      };
+      if (Array.isArray(data.orders)) setOrders(data.orders);
+      if (typeof data.onlinePaused === 'boolean') setOnlinePaused(data.onlinePaused);
+      if (data.settings) setSettings(data.settings);
+    } finally {
+      setLoading(false);
+    }
+  }, [enabled, restaurantSlug]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const supabase = useMemo(() => createClient(), []);
+
+  useDebouncedPostgresRealtimeRefresh(
+    supabase,
+    `online-takeaway:${restaurantId}`,
+    enabled,
+    [{ table: 'online_takeaway_orders', filter: `restaurant_id=eq.${restaurantId}` }],
+    reload,
+  );
+
+  const pendingCount = useMemo(
+    () => orders.filter((o) => o.status === 'paid').length,
+    [orders],
+  );
+
+  const value = useMemo(
+    () => ({
+      orders,
+      onlinePaused,
+      settings,
+      pendingCount,
+      canManage,
+      canToggleOnline,
+      loading,
+      reload,
+    }),
+    [orders, onlinePaused, settings, pendingCount, canManage, canToggleOnline, loading, reload],
+  );
+
+  return (
+    <OnlineTakeawayContext.Provider value={value}>
+      {children}
+    </OnlineTakeawayContext.Provider>
+  );
+}
+
+export function OnlineTakeawayBanner() {
+  const { pendingCount } = useOnlineTakeaway();
+  const { slug } = useDashboardStore();
+  const pathname = usePathname();
+  const { lang } = useLanguage();
+  const t = getOnlineTakeawayMessages(lang).staff;
+
+  const targetHref = dashboardStoreHref(slug, '/online-takeaway');
+  if (pendingCount <= 0 || pathname.startsWith(targetHref)) return null;
+
+  return (
+    <div className="mx-auto mt-2 w-full max-w-6xl px-4">
+      <Link
+        href={targetHref}
+        className="flex items-center justify-between rounded-xl border border-brand-gold bg-brand-gold/15 px-4 py-2.5 text-sm font-semibold text-brand-ink shadow-sm transition-colors hover:bg-brand-gold/25"
+      >
+        <span>🛵 {fillTemplate(t.newOrderBanner, { count: String(pendingCount) })}</span>
+        <span className="text-xs underline">→</span>
+      </Link>
+    </div>
+  );
+}

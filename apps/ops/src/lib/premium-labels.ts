@@ -8,4 +8,5 @@ export const PREMIUM_LABELS: Record<PremiumKey, string> = {
   menu_dish_video: '菜品动图',
   menu_dish_list_video: '点餐列表动图',
   online_reservation: '在线订座',
+  online_takeaway: '线上外卖',
 };

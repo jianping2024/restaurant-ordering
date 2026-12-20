@@ -62,6 +62,8 @@ const ROLE_PERMISSION_MESSAGES = {
       ordersKitchenUpdate: '厨房改状态',
       ordersServeToTable: '上桌',
       printAgentReceiptPrinters: '读取小票打印机',
+      onlineTakeawayManage: '接单与处理外卖',
+      onlineTakeawayToggle: '开关线上外卖',
     },
   },
   en: {
@@ -126,6 +128,8 @@ const ROLE_PERMISSION_MESSAGES = {
       ordersKitchenUpdate: 'Kitchen status',
       ordersServeToTable: 'Serve',
       printAgentReceiptPrinters: 'List receipt printers',
+      onlineTakeawayManage: 'Accept & manage online orders',
+      onlineTakeawayToggle: 'Pause / resume online takeaway',
     },
   },
   pt: {
@@ -189,6 +193,8 @@ const ROLE_PERMISSION_MESSAGES = {
       ordersKitchenUpdate: 'Estado cozinha',
       ordersServeToTable: 'Servir a mesa',
       printAgentReceiptPrinters: 'Listar impressoras',
+      onlineTakeawayManage: 'Aceitar e gerir pedidos online',
+      onlineTakeawayToggle: 'Pausar / retomar takeaway online',
     },
   },
   es: {
@@ -253,6 +259,8 @@ const ROLE_PERMISSION_MESSAGES = {
       ordersKitchenUpdate: 'Estado en cocina',
       ordersServeToTable: 'Servir a mesa',
       printAgentReceiptPrinters: 'Listar impresoras de tickets',
+      onlineTakeawayManage: 'Aceptar y gestionar pedidos online',
+      onlineTakeawayToggle: 'Pausar / reanudar takeaway online',
     },
   },
   fr: {
@@ -318,6 +326,8 @@ const ROLE_PERMISSION_MESSAGES = {
       ordersKitchenUpdate: 'Statut cuisine',
       ordersServeToTable: 'Servir a table',
       printAgentReceiptPrinters: 'Lister les imprimantes tickets',
+      onlineTakeawayManage: 'Accepter et gérer les commandes en ligne',
+      onlineTakeawayToggle: 'Mettre en pause / reprendre le takeaway en ligne',
     },
   },
   de: {
@@ -383,6 +393,8 @@ const ROLE_PERMISSION_MESSAGES = {
       ordersKitchenUpdate: 'Küchenstatus',
       ordersServeToTable: 'Am Tisch servieren',
       printAgentReceiptPrinters: 'Bondrucker auflisten',
+      onlineTakeawayManage: 'Online-Bestellungen annehmen & verwalten',
+      onlineTakeawayToggle: 'Online-Takeaway pausieren / fortsetzen',
     },
   },
 } as const;

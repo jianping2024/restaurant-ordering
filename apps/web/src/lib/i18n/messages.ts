@@ -38,6 +38,7 @@ export const MESSAGES = {
       viewWaiter: '楼面看板',
       guestNotice: '顾客通知',
       reservations: '预订',
+      onlineTakeaway: '线上外卖',
       dishHistory: '当日菜品',
       logout: '退出登录',
       systemSettings: '系统设置',
@@ -70,6 +71,7 @@ export const MESSAGES = {
         menuDishVideo: '菜品动图',
         menuDishListVideo: '点餐列表动图',
         onlineReservation: '在线订座',
+        onlineTakeaway: '线上外卖',
       },
     },
     buffetAdmin: {
@@ -1188,6 +1190,7 @@ export const MESSAGES = {
       hintKitchenScreens: '编排后厨电视大屏：选择已开启后厨流程的档口（每屏最多 4 个）。',
       hintSystemLogs: '查看本机 web 后端运行日志（时间段 + 关键字）；仅后台管理员。',
       hintReservations: '本店订座链接（发给客户配置到 Google 等平台）与订座时段参数。',
+      hintOnlineTakeaway: '本店线上外卖链接（可挂到 Google 地图）与自取、配送参数。',
       tabProfile: '基本资料',
       tabFeatures: '功能管理',
       tabStaff: '员工管理',
@@ -1199,6 +1202,7 @@ export const MESSAGES = {
       tabWelcome: '欢迎页',
       tabSystemLogs: '系统日志',
       tabReservations: '订座',
+      tabOnlineTakeaway: '线上外卖',
       appVersion: 'Mesa Web {version}',
       hubEmpty:
         '已开通餐厅设置入口，但尚未授予任何设置子项。请在「角色权限」中勾选需要的子权限（如基本资料、后厨大屏）。',
@@ -2090,8 +2094,8 @@ export const MESSAGES = {
     },
   },
   en: {
-    nav: { overview: 'Overview', tables: 'Tables', checkout: 'Checkout', printAssistant: 'Print', menu: 'Menu', buffet: 'Buffet', orders: 'Orders', dishHistory: 'Dishes', settings: 'Settings', abnormalOps: 'Abnormal', operationLogs: 'Ops log', valueAnalytics: 'Value', reservations: 'Reservations', multiStoreOverview: 'All stores', viewKitchen: 'Kitchen', viewWaiter: 'Waiter', guestNotice: 'Notice', logout: 'Log out', systemSettings: 'System', moreMenu: 'More', settingsMenu: 'Settings', accountMenu: 'Account & preferences', appearance: 'Appearance', appearanceSettings: 'Appearance', language: 'Language', languageSettings: 'Language', darkMode: 'Dark mode', changePassword: 'Change password', mainNav: 'Main navigation', restaurantSettings: 'Restaurant settings' },
-    premiumUpgrade: { proBadge: 'Pro', title: 'Upgrade to Pro', desc: '"{feature}" is a Pro feature. Contact us to upgrade or renew.', contactHint: 'Reach us via:', backToDashboard: 'Back to dashboard', features: { valueAnalytics: 'Value analytics', abnormalOps: 'Abnormal operations', operationLogs: 'Operation logs', menuDishVideo: 'Dish motion videos', menuDishListVideo: 'Menu list motion videos', onlineReservation: 'Online reservations' } },
+    nav: { overview: 'Overview', tables: 'Tables', checkout: 'Checkout', printAssistant: 'Print', menu: 'Menu', buffet: 'Buffet', orders: 'Orders', dishHistory: 'Dishes', settings: 'Settings', abnormalOps: 'Abnormal', operationLogs: 'Ops log', valueAnalytics: 'Value', reservations: 'Reservations', onlineTakeaway: 'Online Takeaway', multiStoreOverview: 'All stores', viewKitchen: 'Kitchen', viewWaiter: 'Waiter', guestNotice: 'Notice', logout: 'Log out', systemSettings: 'System', moreMenu: 'More', settingsMenu: 'Settings', accountMenu: 'Account & preferences', appearance: 'Appearance', appearanceSettings: 'Appearance', language: 'Language', languageSettings: 'Language', darkMode: 'Dark mode', changePassword: 'Change password', mainNav: 'Main navigation', restaurantSettings: 'Restaurant settings' },
+    premiumUpgrade: { proBadge: 'Pro', title: 'Upgrade to Pro', desc: '"{feature}" is a Pro feature. Contact us to upgrade or renew.', contactHint: 'Reach us via:', backToDashboard: 'Back to dashboard', features: { valueAnalytics: 'Value analytics', abnormalOps: 'Abnormal operations', operationLogs: 'Operation logs', menuDishVideo: 'Dish motion videos', menuDishListVideo: 'Menu list motion videos', onlineReservation: 'Online reservations', onlineTakeaway: 'Online takeaway' } },
     buffetAdmin: {
       title: 'Buffet / per-person cover',
       subtitle: 'Buffet products, time slots, price grid, and special dates; floor board uses the store time zone date and time.',
@@ -2967,6 +2971,7 @@ export const MESSAGES = {
       hintKitchenScreens: 'Arrange kitchen TV screens: pick kitchen-enabled stations (max 4 per screen).',
       hintSystemLogs: 'Inspect this host’s web backend logs (time range + keyword). Backend admin only.',
       hintReservations: 'This store’s reservation link (for Google and other platforms) and booking slot rules.',
+      hintOnlineTakeaway: 'This store’s online takeaway link (for Google Maps) and pickup/delivery rules.',
       tabProfile: 'Profile',
       tabFeatures: 'Features',
       tabStaff: 'Staff',
@@ -2978,6 +2983,7 @@ export const MESSAGES = {
       tabKitchenScreens: 'Kitchen screens',
       tabSystemLogs: 'System logs',
       tabReservations: 'Reservations',
+      tabOnlineTakeaway: 'Online Takeaway',
       appVersion: 'Mesa Web {version}',
       hubEmpty:
         'Restaurant settings entry is on, but no settings sub-permission is granted. Enable items under Roles (e.g. Profile, Kitchen screens).',
@@ -3609,8 +3615,8 @@ export const MESSAGES = {
     bill: { guest: 'Guest', wholeTable: 'Whole table', actionFailed: 'Action failed, please retry', checkoutSubmittedHint: 'Please bring the split bill on your phone to the counter to pay', checkoutSettledHint: 'This table is settled — thank you, see you next time', checkoutClosedUnpaidHint: 'This table is closed — please ask a waiter if you have questions about the bill', feedbackTitle: 'How was each dish?', feedbackHint: 'Takes about 10 seconds, optional', feedbackSkip: 'Skip', feedbackSubmit: 'Submit feedback', feedbackThanks: 'Thanks, your feedback helps us improve', thumbsUp: 'Like', thumbsDown: 'Dislike', reasonTaste: 'Taste issue', reasonTemp: 'Temperature issue', reasonSlow: 'Too slow', reasonMismatch: 'Not as described', reasonOther: 'Other', cancelledTag: 'Cancelled', noFeedbackItems: 'No reviewable dishes this time', totalLabel: 'Total', table: 'Table', details: 'Bill Details', total: 'Total', chargeableHint: 'Beyond free allowance: {qty} × €{price}', splitMode: 'Split mode', people: 'People', removePerson: 'Remove person', splitResult: 'Split result', splitResultAmountNote: 'Amounts are indicative; payment amount applies', splitPaid: 'Paid', splitPartialPaid: 'Partially paid', splitAmountBreakdown: 'Owed €{obligation} · Paid €{collected}', callBill: 'Call for bill', guestCountRequired: 'Guest count is not set. Please ask a waiter to confirm and update it.', partyMergeRequired: 'Other tables are in this together-group. Ask a waiter to merge them before calling for the bill.', backToMenu: 'Back to ordering', splitUnassignedItems: 'Some dishes are not assigned — finish splitting before calling for the bill', splitIncompleteQty: 'Some dish quantities are not fully allocated — check each item', splitAmountMismatch: 'Split amounts do not match the total — adjust before calling for the bill', splitPlanLocked: 'Payments recorded; paid guests’ allocations stay fixed and the rest can still be adjusted', evenSplitLocked: 'This even split already has payments — the bill can no longer change; open a new table for new orders', individualCalledHint: 'You have called for your bill, so ordering is paused. Ask a waiter if you need to add dishes.', individualNothingClaimed: 'Claim at least one dish first', individualClaimConflict: 'Some dishes were claimed by someone else. The page was refreshed, please adjust the highlighted dishes', individualUnitMismatch: 'Some dishes already follow a cut someone else fixed first — they are highlighted, please claim again', claimUnitMismatch: 'This dish is cut in 1/{unit}, your portions do not match — please claim again', claimUnitMismatchNoUnit: 'Someone fixed how this dish is cut first, your portions do not match — please claim again', individualNameTaken: 'This name is already used at this table, please pick another or ask a waiter', individualCallRefused: 'This bill cannot be called right now (locked or just updated). Refresh the page and retry, or ask a waiter', claimNameLabel: 'Your name', claimNamePlaceholder: 'Name used for your bill', claimNameRequired: 'Enter your name first to call for the bill', claimOthersSection: 'Claimed by others', claimLeft: '{qty} left', claimOver: 'More than what is left, please adjust', claimPaidLocked: 'Settled — locked', claimOthersLocked: 'Fully claimed', claimNameRequiredTag: 'Required', claimNameHint: 'The waiter finds you by this name when collecting', claimStepMineTitle: 'Claim what you ate', claimStepMineHint: 'Tap a portion to add it to your bill, tap − to take one back', claimProgressTitle: 'Table progress', claimTableTotal: 'Table', claimMoneyMine: 'Me', claimMoneyOthers: 'Others', claimMoneyLeft: 'Unclaimed', claimRestAmount: 'Take the remaining €{amount}', claimRestDone: 'Everything is claimed', claimMinusAria: 'Take one back', claimPricePortion: '€{price} each', claimPriceAdult: '€{price} / adult', claimPriceBuffet: 'Adult €{adult} · Child €{child}', claimCutHint: 'This dish is split {n} ways', claimMineQty: 'Mine: {qty}', claimDockTitle: '{name}’s bill', claimDockMine: 'My bill', claimDockNoName: 'Name missing', claimDockNothing: 'Nothing claimed', claimDockDishes: '{n} dish(es)', claimCtaFillName: 'Enter name', claimCtaChangeName: 'Change name', claimCtaClaimFirst: 'Claim dishes first', claimOthersCalled: 'Called for the bill', individualCallNoticeLead: 'Someone at the table called for checkout', individualNoticeOk: 'Got it', billSyncFailed: 'Could not load the latest bill — please try again', billIncomplete: 'The bill was updated (e.g. new dishes). Review the details and finish splitting before calling for the bill', consumerNamePlaceholder: 'Name', consumerNameTypeNew: 'Type a new name', consumerQtyPlaceholder: 'Qty', byItemInvalidQty: 'Invalid quantity', byItemBuffetMissingGuestType: 'Select adult or child', byItemGuestTypeAdult: 'Adult', byItemGuestTypeChild: 'Child', consumerUseName: 'Use "{name}"', nifInvalid: 'Invalid NIF — check the 9 digits', itemPending: 'Pending', itemCooking: 'Preparing', itemDone: 'Served', buffetGuestCounts: '{adults} adults · {children} children' },
   },
   pt: {
-    nav: { overview: 'Inicio', tables: 'Mesas', checkout: 'Fechar', printAssistant: 'Impressao', menu: 'Menu', buffet: 'Buffet', orders: 'Pedidos', dishHistory: 'Pratos', settings: 'Configuracoes', abnormalOps: 'Anomalias', operationLogs: 'Registos', valueAnalytics: 'Valor', reservations: 'Reservas', multiStoreOverview: 'Todas as lojas', viewKitchen: 'Cozinha', viewWaiter: 'Sala', guestNotice: 'Avisos', logout: 'Sair', systemSettings: 'Sistema', moreMenu: 'Mais', settingsMenu: 'Definicoes', accountMenu: 'Conta e preferencias', appearance: 'Aparencia', appearanceSettings: 'Aparencia', language: 'Idioma', languageSettings: 'Idioma', darkMode: 'Modo escuro', changePassword: 'Alterar senha', mainNav: 'Navegacao principal', restaurantSettings: 'Definicoes do restaurante' },
-    premiumUpgrade: { proBadge: 'Pro', title: 'Ativar Pro', desc: '"{feature}" e uma funcao Pro. Contacte-nos para ativar ou renovar.', contactHint: 'Contacte-nos:', backToDashboard: 'Voltar ao painel', features: { valueAnalytics: 'Analise de valor', abnormalOps: 'Operacoes anormais', operationLogs: 'Registo de operacoes', menuDishVideo: 'Vídeos animados dos pratos', menuDishListVideo: 'Vídeos animados na lista', onlineReservation: 'Reservas online' } },
+    nav: { overview: 'Inicio', tables: 'Mesas', checkout: 'Fechar', printAssistant: 'Impressao', menu: 'Menu', buffet: 'Buffet', orders: 'Pedidos', dishHistory: 'Pratos', settings: 'Configuracoes', abnormalOps: 'Anomalias', operationLogs: 'Registos', valueAnalytics: 'Valor', reservations: 'Reservas', onlineTakeaway: 'Takeaway Online', multiStoreOverview: 'Todas as lojas', viewKitchen: 'Cozinha', viewWaiter: 'Sala', guestNotice: 'Avisos', logout: 'Sair', systemSettings: 'Sistema', moreMenu: 'Mais', settingsMenu: 'Definicoes', accountMenu: 'Conta e preferencias', appearance: 'Aparencia', appearanceSettings: 'Aparencia', language: 'Idioma', languageSettings: 'Idioma', darkMode: 'Modo escuro', changePassword: 'Alterar senha', mainNav: 'Navegacao principal', restaurantSettings: 'Definicoes do restaurante' },
+    premiumUpgrade: { proBadge: 'Pro', title: 'Ativar Pro', desc: '"{feature}" e uma funcao Pro. Contacte-nos para ativar ou renovar.', contactHint: 'Contacte-nos:', backToDashboard: 'Voltar ao painel', features: { valueAnalytics: 'Analise de valor', abnormalOps: 'Operacoes anormais', operationLogs: 'Registo de operacoes', menuDishVideo: 'Vídeos animados dos pratos', menuDishListVideo: 'Vídeos animados na lista', onlineReservation: 'Reservas online', onlineTakeaway: 'Takeaway online' } },
     buffetAdmin: {
       title: 'Buffet / taxa por pessoa',
       subtitle: 'Produtos buffet, horarios, grelha de precos e datas especiais; garcom usa data/hora do fuso da loja.',
@@ -4487,6 +4493,7 @@ export const MESSAGES = {
       hintKitchenScreens: 'Configure ecrans de cozinha: escolha estacoes com fluxo de cozinha (max. 4 por ecran).',
       hintSystemLogs: 'Ver logs do backend web neste host (intervalo + palavra-chave). Só administrador.',
       hintReservations: 'Link de reservas da loja (para o Google e outras plataformas) e regras dos horários.',
+      hintOnlineTakeaway: 'Link de takeaway online da loja (para o Google Maps) e regras de recolha/entrega.',
       tabProfile: 'Dados',
       tabFeatures: 'Funcionalidades',
       tabStaff: 'Equipa',
@@ -4498,6 +4505,7 @@ export const MESSAGES = {
       tabKitchenScreens: 'Ecrans cozinha',
       tabSystemLogs: 'Logs do sistema',
       tabReservations: 'Reservas',
+      tabOnlineTakeaway: 'Takeaway Online',
       appVersion: 'Mesa Web {version}',
       hubEmpty:
         'A entrada de definições está ativa, mas nenhuma subpermissão foi concedida. Ative itens em Funções (ex.: Perfil, Ecrãs cozinha).',

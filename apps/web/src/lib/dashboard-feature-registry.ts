@@ -25,6 +25,7 @@ export type DashboardNavItemKey =
   | 'menu'
   | 'guestNotice'
   | 'reservations'
+  | 'onlineTakeaway'
   | 'viewWaiter';
 
 export type DashboardNavItemDef = {
@@ -42,7 +43,7 @@ export type DashboardNavItemDef = {
 };
 
 /** Top-nav count badges, each fed by its one layout-level provider. */
-export type DashboardNavBadgeKind = 'checkout' | 'reservations';
+export type DashboardNavBadgeKind = 'checkout' | 'reservations' | 'onlineTakeaway';
 
 export type DashboardNavBadgeCounts = Record<DashboardNavBadgeKind, number>;
 
@@ -144,6 +145,14 @@ export const DASHBOARD_NAV_ITEMS: Record<string, DashboardNavItemDef> = {
     icon: '📅',
     badge: 'reservations',
     featureId: 'reservations',
+  },
+  onlineTakeaway: {
+    id: 'onlineTakeaway',
+    page: '/online-takeaway',
+    key: 'onlineTakeaway',
+    icon: '🛵',
+    badge: 'onlineTakeaway',
+    featureId: 'online-takeaway',
   },
   waiterBoard: {
     id: 'waiterBoard',

@@ -105,6 +105,8 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
   noQuickNotes: string;
   /** Item detail close (CustomerMenuItemDetailSheet — phone fullscreen / lg dialog). */
   itemDetailClose: string;
+  itemDetailPrevDish: string;
+  itemDetailNextDish: string;
   itemOpenDetailAria: string;
   itemFree: string;
   itemBadgeRound: string;
@@ -238,6 +240,8 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     itemIncreaseAria: 'Aumentar quantidade',
     noQuickNotes: 'Sem observacoes rapidas configuradas para este prato.',
     itemDetailClose: 'Fechar',
+    itemDetailPrevDish: 'Prato anterior',
+    itemDetailNextDish: 'Próximo prato',
     itemOpenDetailAria: 'Ver detalhes de {name}',
     itemFree: 'Grátis',
     itemBadgeRound: 'Ronda da mesa',
@@ -370,6 +374,8 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     itemIncreaseAria: 'Increase quantity',
     noQuickNotes: 'No quick notes configured for this dish.',
     itemDetailClose: 'Close',
+    itemDetailPrevDish: 'Previous dish',
+    itemDetailNextDish: 'Next dish',
     itemOpenDetailAria: 'View details for {name}',
     itemFree: 'Free',
     itemBadgeRound: 'Table round',
@@ -501,6 +507,8 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     itemIncreaseAria: '增加一份',
     noQuickNotes: '该菜品暂无快捷备注，请直接输入。',
     itemDetailClose: '关闭',
+    itemDetailPrevDish: '上一道菜',
+    itemDetailNextDish: '下一道菜',
     itemOpenDetailAria: '查看{name}详情',
     itemFree: '免费',
     itemBadgeRound: '同桌轮次',
@@ -639,6 +647,8 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     itemIncreaseAria: 'Aumentar cantidad',
     noQuickNotes: 'Este plato no tiene notas rápidas; escríbelas aquí.',
     itemDetailClose: 'Cerrar',
+    itemDetailPrevDish: 'Plato anterior',
+    itemDetailNextDish: 'Siguiente plato',
     itemOpenDetailAria: 'Ver detalles de {name}',
     itemFree: 'Gratis',
     itemBadgeRound: 'Ronda de la mesa',
@@ -782,6 +792,8 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     itemIncreaseAria: 'Augmenter la quantité',
     noQuickNotes: 'Pas de notes rapides pour ce plat ; saisissez-les ici.',
     itemDetailClose: 'Fermer',
+    itemDetailPrevDish: 'Plat précédent',
+    itemDetailNextDish: 'Plat suivant',
     itemOpenDetailAria: 'Voir les détails de {name}',
     itemFree: 'Gratuit',
     itemBadgeRound: 'Tour de table',
@@ -924,6 +936,8 @@ export const MENU_PAGE_MESSAGES: Record<Language, {
     itemIncreaseAria: 'Menge erhöhen',
     noQuickNotes: 'Keine Schnellnotizen für dieses Gericht; bitte direkt eingeben.',
     itemDetailClose: 'Schließen',
+    itemDetailPrevDish: 'Vorheriges Gericht',
+    itemDetailNextDish: 'Nächstes Gericht',
     itemOpenDetailAria: 'Details zu {name} anzeigen',
     itemFree: 'Gratis',
     itemBadgeRound: 'Tischrunde',

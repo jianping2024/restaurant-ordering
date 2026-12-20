@@ -10,8 +10,7 @@ import { MENU_IMAGE_ASPECT_CLASS, MENU_IMAGE_WELL_BG_CLASS } from '@/lib/menu-im
 export const CUSTOMER_MENU_ITEM_DETAIL_Z_CLASS = 'z-50';
 
 /**
- * Sole horizontal gutter for detail copy + footer (same 20px as CustomerMenuBottomSheet).
- * Close button end inset matches this gutter (`right-5`).
+ * Sole horizontal gutter for detail header, copy, and footer (same 20px as CustomerMenuBottomSheet).
  */
 export const CUSTOMER_MENU_ITEM_DETAIL_GUTTER_X_CLASS = 'px-5';
 
@@ -50,12 +49,36 @@ export const customerMenuItemDetailPanelExitedClass =
 export const CUSTOMER_MENU_ITEM_DETAIL_HERO_CLASS =
   `relative w-full shrink-0 overflow-hidden ${MENU_IMAGE_ASPECT_CLASS} ${MENU_IMAGE_WELL_BG_CLASS} max-h-[min(33vh,14rem)]`;
 
-export const customerMenuItemDetailCloseButtonClass =
-  'absolute right-5 top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex h-10 w-10 items-center justify-center rounded-full border border-brand-border bg-brand-card/90 text-brand-text shadow-sm backdrop-blur-sm';
+/** Sole fixed top header bar above the swipe viewport (keeps hero 100% unobstructed). */
+export const customerMenuItemDetailHeaderClass = [
+  'shrink-0 flex items-center justify-between gap-3 border-b border-brand-border/60 bg-brand-card/90 backdrop-blur-sm',
+  CUSTOMER_MENU_ITEM_DETAIL_GUTTER_X_CLASS,
+  'pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5',
+].join(' ');
 
-/** Sole vertical scroller for hero + copy. */
+export const customerMenuItemDetailCloseButtonClass =
+  'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-brand-border bg-brand-card text-brand-text transition hover:bg-brand-border/30';
+
+/** Sole vertical scroller for hero + copy (one per carousel slide). */
 export const customerMenuItemDetailBodyClass =
   'modal-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain';
+
+/** Horizontal swipe carousel viewport (replaces direct scroller child inside panel). */
+export const customerMenuItemDetailCarouselViewportClass =
+  'min-h-0 flex-1 overflow-hidden touch-pan-y';
+
+export const customerMenuItemDetailCarouselTrackClass = 'flex h-full';
+
+export const customerMenuItemDetailCarouselSlideClass =
+  'flex h-full min-w-0 flex-[0_0_100%] flex-col';
+
+export const customerMenuItemDetailPagerGroupClass = 'flex items-center gap-1.5';
+
+export const customerMenuItemDetailPageBadgeClass =
+  'text-xs font-medium tabular-nums text-brand-text-muted';
+
+export const customerMenuItemDetailNavButtonClass =
+  'hidden lg:inline-flex h-8 w-8 items-center justify-center rounded-full border border-brand-border bg-brand-card text-brand-text transition hover:bg-brand-border/30 disabled:pointer-events-none disabled:opacity-30';
 
 /** Padded copy below the full-bleed hero inside the scroller. */
 export const customerMenuItemDetailContentClass =

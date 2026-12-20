@@ -151,6 +151,7 @@ import { useSushiSendGuidance } from '@/lib/table-order-round/use-sushi-send-gui
 import { SushiRoundReviewDrawer } from '@/components/menu/sushi/SushiRoundReviewDrawer';
 import { CustomerMenuPeerFloats } from '@/components/menu/CustomerMenuPeerFloats';
 import { CustomerMenuItemDetailSheet } from '@/components/menu/CustomerMenuItemDetailSheet';
+import { resolveDetailBrowseItems } from '@/lib/customer-menu-item-detail-browse';
 import { useTableOrderRound } from '@/lib/table-order-round/use-table-order-round';
 import {
   buildRoundPaidSentLines,
@@ -626,6 +627,16 @@ export function SushiMenuPage({
   const detailItem = useMemo(
     () => (detailMenuItemId ? menuItems.find((m) => m.id === detailMenuItemId) ?? null : null),
     [detailMenuItemId, menuItems],
+  );
+  const detailBrowseItems = useMemo(
+    () =>
+      resolveDetailBrowseItems({
+        detailItemId: detailItem?.id ?? null,
+        currentItems: catalogView.currentItems,
+        recommendedItems: catalogView.recommendedItems,
+        servedItems: catalogView.servedItems,
+      }),
+    [catalogView.currentItems, catalogView.recommendedItems, catalogView.servedItems, detailItem],
   );
   const detailNeedsConfig = detailItem
     ? dishNeedsOrderConfig({
@@ -1677,6 +1688,8 @@ export function SushiMenuPage({
       <CustomerMenuItemDetailSheet
         open={!!detailItem}
         item={detailItem}
+        items={detailBrowseItems}
+        onSelectItem={openDishDetail}
         lang={lang}
         cartQty={detailCartQty}
         treatZeroAsFree

@@ -7,6 +7,7 @@ import {
   customerMenuItemDetailCloseButtonClass,
   customerMenuItemDetailContentClass,
   customerMenuItemDetailFooterClass,
+  customerMenuItemDetailHeaderClass,
   customerMenuItemDetailHostClass,
   customerMenuItemDetailPanelClass,
 } from './customer-menu-item-detail-layout';
@@ -49,8 +50,12 @@ describe('customerMenuItemDetailLayout', () => {
     assert.match(customerMenuItemDetailContentClass, /pt-5/);
   });
 
-  it('sole gutter shared by copy, footer, and close end inset', () => {
+  it('sole gutter shared by header, copy, and footer', () => {
     assert.equal(CUSTOMER_MENU_ITEM_DETAIL_GUTTER_X_CLASS, 'px-5');
+    assert.match(
+      customerMenuItemDetailHeaderClass,
+      new RegExp(CUSTOMER_MENU_ITEM_DETAIL_GUTTER_X_CLASS.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+    );
     assert.match(
       customerMenuItemDetailContentClass,
       new RegExp(CUSTOMER_MENU_ITEM_DETAIL_GUTTER_X_CLASS.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
@@ -60,8 +65,7 @@ describe('customerMenuItemDetailLayout', () => {
       new RegExp(CUSTOMER_MENU_ITEM_DETAIL_GUTTER_X_CLASS.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
     );
     assert.doesNotMatch(customerMenuItemDetailFooterClass, /\bpx-4\b/);
-    assert.match(customerMenuItemDetailCloseButtonClass, /\bright-5\b/);
-    assert.doesNotMatch(customerMenuItemDetailCloseButtonClass, /\bright-3\b/);
+    assert.doesNotMatch(customerMenuItemDetailCloseButtonClass, /\babsolute\b/);
   });
 
   it('footer bottom pad is 1rem plus sole menu bottom-safe var', () => {

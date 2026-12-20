@@ -12,6 +12,7 @@ import { CartDrawer } from './CartDrawer';
 import { OrderedDrawer } from './OrderedDrawer';
 import { GuestOrderStopNoticeSheet } from './GuestOrderStopNoticeSheet';
 import { CustomerMenuItemDetailSheet } from './CustomerMenuItemDetailSheet';
+import { resolveDetailBrowseItems } from '@/lib/customer-menu-item-detail-browse';
 import {
   formatStaffOverageMessage,
   formatStaffSubmitOverageMessage,
@@ -604,6 +605,16 @@ export function MenuOrderingController({
     if (!item || !menuItemVisibleForOrderingChannel(item, orderingChannel)) return null;
     return item;
   }, [detailMenuItemId, menuItems, orderingChannel]);
+  const detailBrowseItems = useMemo(
+    () =>
+      resolveDetailBrowseItems({
+        detailItemId: detailItem?.id ?? null,
+        currentItems: catalogView.currentItems,
+        recommendedItems: catalogView.recommendedItems,
+        servedItems: catalogView.servedItems,
+      }),
+    [catalogView.currentItems, catalogView.recommendedItems, catalogView.servedItems, detailItem],
+  );
   const detailNeedsConfig = detailItem
     ? dishNeedsOrderConfig({
         choiceBindings: detailItem.choice_bindings,
@@ -1386,6 +1397,8 @@ export function MenuOrderingController({
       <CustomerMenuItemDetailSheet
         open={!!detailItem}
         item={detailItem}
+        items={detailBrowseItems}
+        onSelectItem={openDishDetail}
         lang={lang}
         cartQty={detailCartQty}
         treatZeroAsFree={treatZeroAsFree}

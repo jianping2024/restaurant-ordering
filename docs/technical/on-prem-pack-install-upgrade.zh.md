@@ -52,38 +52,134 @@ unzip -o mesa-on-prem-<ver>.zip
 
 ## 2. 目标机：首次安装
 
-前置：Ubuntu 22.04/24.04、Docker Engine + Compose、sudo。
+### 2.0 新裸机初始化（远程访问 + 基础工具 + Docker）
+
+> **一台全新的 Ubuntu 22.04/24.04 店机，只要在本地终端顺序敲完这一节，后面就能和其他店一样走 `scp` + 一行 `ssh -t` 远程装机/升级。**
+
+1. **基础工具 + SSH（局域网和 Tailscale 都能连，不锁死 `tailscale0`）：**
+
+   ```bash
+   sudo apt update
+   sudo apt install -y openssh-server curl openssl unzip rsync ca-certificates
+   sudo systemctl enable --now ssh
+   ```
+
+2. **Tailscale（远程运维通道，直接带 `--ssh` 免去后台点 `Set up SSH`）：**
+
+   ```bash
+   curl -fsSL https://tailscale.com/install.sh | sh
+   sudo tailscale up --ssh
+   ```
+
+   执行后会弹出一个授权链接，在浏览器点开登录并加入网络即可。完成后 Tailscale 后台这台机下面会直接出现绿色 **`SSH`** 标签（不用再手动点 `Set up SSH`）。  
+   （与上面的 `openssh-server` 不冲突：走 Tailscale 时免密码/密钥很顺手，在店内局域网时仍可走常规 SSH。）
+
+3. **（可选，运维省事）给当前用户开免密 `sudo`（省掉每次升级输密码）：**
+
+   ```bash
+   echo "$USER ALL=(ALL) NOPASSWD: ALL" | sudo tee "/etc/sudoers.d/90-nopasswd-$USER" >/dev/null
+   sudo chmod 0440 "/etc/sudoers.d/90-nopasswd-$USER"
+   sudo visudo -cf "/etc/sudoers.d/90-nopasswd-$USER"
+   ```
+
+   > 用 `visudo -cf` 校验语法，避免写坏 sudoers；确认输出 `parsed OK` 才算成功。  
+   > **安全提醒：** 这会让该账号不用输密码就能拿管理员权限，只适合**你们自己专属管理的店机**，别把该账号密码交给店员或外人。
+
+4. **（可选）主机防火墙 `ufw`：**
+
+   ```bash
+   sudo ufw allow 80/tcp
+   sudo ufw allow 22/tcp
+   sudo ufw enable
+   ```
+
+   > 开 `ufw enable` 前确认人还在店机显示器前，或 SSH 已经测通；**不要**只放行 `tailscale0`，否则店内局域网 SSH 会连不上。  
+   > **不要**在路由器把 `3000` / `8000` / `54329` / `6543` 映射到公网（详见 [`on-prem-security-baseline.zh.md`](./on-prem-security-baseline.zh.md) §1）。
+
+5. **Docker Engine + Compose v2（若机器还没装）：**
+
+   ```bash
+   # 先检查是否已装：
+   docker --version && docker compose version
+
+   # 没装则用官方脚本一键安装并把当前用户加进 docker 组：
+   curl -fsSL https://get.docker.com | sudo sh
+   sudo usermod -aG docker "$USER"
+   sudo systemctl enable --now docker
+   ```
+
+   （`usermod` 后重新登录一次终端生效；也可以直接用 `sudo` 跑后续命令。）
+
+6. **记录新店信息并登记到店机表：**
+
+   ```bash
+   echo "user: $(whoami)"
+   echo "lan:  $(hostname -I)"
+   tailscale status
+   ```
+
+   把 **店名、Tailscale 主机名、Tailscale IPv4、SSH 用户名、公网域名（`<店名>.oulin.eu`）** 加到 [`on-prem-store-hosts.zh.md`](./on-prem-store-hosts.zh.md)（密码**不要**写进仓库）。
+
+7. **从开发机测通 `scp` / `ssh`：**
+
+   ```bash
+   ssh <ssh_user>@<Tailscale主机名> 'echo ok'
+   ```
+
+   测通后即可走下面常规安装流程（也可直接用 [`on-prem-store-hosts.zh.md`](./on-prem-store-hosts.zh.md) 的一行命令模式传包安装）。
+
+---
+
+### 2.0b 传包并安装 Farvoo 主程序
+
+前置：已完成 §2.0（Ubuntu 22.04/24.04、Docker Engine + Compose v2、sudo、已能 SSH/scp）。
 
 ```bash
-cd /home/remoteadmin/mesa-on-prem-<ver>
-chmod +x install-ubuntu.sh
-sudo ./install-ubuntu.sh
-# 或：sudo ./install-ubuntu.sh --mesa-home /opt/mesa
-# 首次若需当场编 web：加 --build-web
-# 初装会 apt 安装 cloudflared（不写 token）
+# 1. 开发机把包 scp 到店机 ~/（一律用绝对路径；按 on-prem-store-hosts.zh.md 选目标；主机名解析失败则用 Tailscale IPv4）
+scp /Users/chenjianping/Documents/restaurant-ordering/dist/mesa-on-prem-<ver>.zip <ssh_user>@<Tailscale主机名或IP>:~/
+
+# 2. 一行 SSH 命令解压并首次安装（默认 /opt/mesa；首次若需当场编 web 加 --build-web）
+ssh -t <ssh_user>@<Tailscale主机名或IP> 'unzip -o ~/mesa-on-prem-<ver>.zip -d ~ && cd ~/mesa-on-prem-<ver> && chmod +x install-ubuntu.sh && sudo ./install-ubuntu.sh'
+# 指定其他目录：sudo ./install-ubuntu.sh --mesa-home /opt/mesa
 ```
 
-装完后：
+> 首次安装会自动：`apt` 安装 `cloudflared`（不含 token）、启用开机自启 `mesa-on-prem.service` 与 `mesa-daily-cutover.timer`（每日 05:05 日切）。
 
-1. 浏览器打开 **`http://127.0.0.1/setup`**（同域 edge 默认 **`:80`**，不要用 `:3000` 当正式入口）
-2. 云 Ops 安装码 + 店主密码认领 → 跳转 `/auth/login`
-3. 局域网正式入口：`http://<店内IP>/`（如 `http://192.168.0.141/`）
-4. Print Agent「服务器地址」：按 **§2.2**（局域网 edge origin，勿 `localhost` / `:3000`）
-5. **公网 Tunnel（必做）：** Cloudflare 为本店建 Tunnel + Hostname → `http://127.0.0.1:80`，再 `setup-cloudflared-tunnel.sh --token … --origin https://店.farvoo.com`（§2.1 白名单 + §2.4）
-6. **安全基线验收：** [`on-prem-security-baseline.zh.md`](./on-prem-security-baseline.zh.md) §5（Kong 仅 loopback、正式入口无 `:3000`/`:8000`、密码策略、勿对公网暴露库口）
+---
+
+### 2.0c 绑定公网 Cloudflare Tunnel（必做）
+
+1. 在 Cloudflare 面板为本店新建 Tunnel + Public Hostname（Service URL 填 `http://127.0.0.1:80`，域名按 `<店名>.oulin.eu`）。
+2. 复制页面右侧 **`Tunnel token`**（`eyJhIjoi...` 那一长串；**不要**直接用 Cloudflare 页面默认的 `cloudflared.exe` / `sudo cloudflared service install`，会漏 `--protocol http2` 和健康检查）。
+3. 在开发机经 `ssh -t`（或已在店机终端内去掉 `ssh -t ... '...'` 外壳）执行：
+
+```bash
+ssh -t <ssh_user>@<Tailscale主机名或IP> 'sudo MESA_HOME=/opt/mesa /opt/mesa/current/deploy/on-prem/scripts/setup-cloudflared-tunnel.sh --token "<粘贴你的Token>" --origin https://<店名>.oulin.eu'
+```
+
+> 该脚本会自动安装/接管 `cloudflared` systemd 服务、启用开机自启并强制 `--protocol http2`（公网 Realtime 必选）。详细排查见 **§2.4**。
+
+---
+
+### 2.0d 认领门店、检查自启与验收
+
+1. **认领门店：** 店机浏览器打开 **`http://127.0.0.1/setup`**（同域 edge 默认 **`:80`**，不要用 `:3000` 当正式入口），输入云 Ops 安装码 + 店主密码 → 跳转 `/auth/login`。
+2. **Auth 多入口白名单（必查，见 §2.1）：** 把 `https://<店名>.oulin.eu/**` 追加到 `/opt/mesa/current/deploy/on-prem/.env` 的 `ADDITIONAL_REDIRECT_URLS`，然后重建 Auth：
+   ```bash
+   ssh -t <ssh_user>@<Tailscale主机名或IP> 'sudo /opt/mesa/bin/mesa-stack up -d --force-recreate auth'
+   ```
+3. **局域网与 Print Agent：** 局域网正式入口为 `http://<店内IP>/`；Print Agent「服务器地址」按 **§2.2** 填局域网 edge origin（勿 `localhost` / `:3000`）。
+4. **一键检查开机自启与健康探针：**
+   ```bash
+   systemctl is-enabled docker ssh tailscaled mesa-on-prem.service mesa-daily-cutover.timer cloudflared
+   curl -sS http://127.0.0.1:3000/api/health/live
+   curl -sS http://127.0.0.1:3000/api/health/ready
+   curl -sS http://127.0.0.1/api/health/live
+   ```
+   期望自启全为 `enabled`；live JSON 为 `{"ok":true,"status":"live","version":"<pack VER>"}`（`version` 来自 `MESA_WEB_VERSION` / `getWebAppBuildInfo`，与设置页脚同一字符串）；ready 为 `{"ok":true,"status":"ready"}`（不含 version）。
+5. **安全基线验收：** [`on-prem-security-baseline.zh.md`](./on-prem-security-baseline.zh.md) §5（Kong 仅 loopback、正式入口无 `:3000`/`:8000`、密码策略、勿对公网暴露库口）。
 
 **内置超管（prem only，店主影子）：** 安装脚本会 `POST /api/setup/ensure-prem-builtin-admin`。登录名 `admin`，默认密码 `centos(123)`。不改 `owner_id`、不进员工列表；认领前不可登录，认领后与店主同一套身份（`loadOwnerRestaurantForUser`）。
-
-健康探针（装机/升级脚本与 compose 使用）：
-
-```bash
-curl -sS http://127.0.0.1:3000/api/health/live
-curl -sS http://127.0.0.1:3000/api/health/ready
-# 经 edge：
-curl -sS http://127.0.0.1/api/health/live
-```
-
-期望 JSON：`{"ok":true,"status":"live","version":"<pack VER>"}`（`version` 来自 `MESA_WEB_VERSION` / `getWebAppBuildInfo`，与设置页脚同一字符串）；ready 为 `{"ok":true,"status":"ready"}`（不含 version）。
 
 ### 2.1 Auth 多入口白名单（必查，易漏）
 

@@ -613,6 +613,10 @@ sole ISO `earliestOrderItemAddedAtIso` (auto batch via `stationTicketOrderTimeIs
 
 sole staff path `runStaffPrintFiscalInvoice` (enqueue `auto_issue` bill_sync_jobs → wait success; NO table close); UI label sole `checkout.printInvoice`（打印发票）; gate sole `mayFiscalBillQueue` = `checkout.sync_bill`∧`tables.checkout_close` (+ feature `bill_sync_to_fiscal`); buyer NIF sole `@/lib/pt-nif` + copy `bill.nifInvalid` (modal + `POST …/bill-syncs` `parsePortugueseNif`); do not keep `maySyncAndCheckoutClose` / sync-and-close / `checkout.syncBill` compound close beside it, never a parallel NIF regex beside `pt-nif`.
 
+### On-prem scp / 升级命令交付（Will）
+
+Give `scp` + one-line `ssh -t` together without waiting to be asked (agent runs `scp` directly when network allows); **`scp` local source path must always be absolute** (e.g. `/Users/chenjianping/Documents/restaurant-ordering/dist/mesa-on-prem-<ver>.zip`), never relative `dist/...`.
+
 ### On-prem pack after web/lib/font change
 
 `pack-release` only zips; **lint+typecheck gate is the pack-machine** `npm run build -w @mesa/web` on that commit — never treat store Docker `next build` as the typecheck. Store Docker (`DOCKER_BUILD=1`) must skip eslint/tsc (`ignoreDuringBuilds` / `ignoreBuildErrors` in `next.config.mjs`) and only compile standalone; Yummy 2026-12-02 SIGSEGV during "Linting and checking validity of types" with free RAM was this trap. Product `--font-jost` is sole `next/font/local` + vendored `apps/web/src/app/fonts/jost/` (not `next/font/google` — CI build must not fetch Google). `next/font/local` `adjustFontFallback` is `false|'Arial'|'Times New Roman'`, never `true` (Google-font boolean).

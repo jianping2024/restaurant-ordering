@@ -3,7 +3,10 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { NativeSelect } from '@mesa/ui';
 import { OpsListPagination } from '@/components/OpsListPagination';
+import { Button } from '@/components/ui/Button';
+import { OPS_FIELD_INLINE_CLASS } from '@/components/ui/form-styles';
 import {
   BUSINESS_STATUS_LABEL,
   formatDeploymentModeLabel,
@@ -146,28 +149,31 @@ export default function RestaurantsListClient() {
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索名称或 slug"
-          className="min-w-[200px] flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm"
+          placeholder="搜索名称或门店标识（slug）"
+          className={`${OPS_FIELD_INLINE_CLASS} min-w-[200px] flex-1`}
         />
-        <select
+        <NativeSelect
+          theme="zinc"
+          variant="compact"
           value={planFilter}
           onChange={(e) => setPlanFilter(e.target.value)}
-          className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm"
+          aria-label="筛选套餐"
+          className="h-[38px] min-w-[120px] px-3 pr-8"
         >
-          <option value="">全部 plan</option>
-          <option value="basic">basic</option>
-          <option value="pro">pro</option>
-        </select>
+          <option value="">全部套餐</option>
+          <option value="basic">基础版（basic）</option>
+          <option value="pro">Pro 专业版</option>
+        </NativeSelect>
         <input
           value={ownerEmailFilter}
           onChange={(e) => setOwnerEmailFilter(e.target.value)}
           placeholder="店主邮箱"
           type="email"
-          className="min-w-[180px] rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm"
+          className={`${OPS_FIELD_INLINE_CLASS} min-w-[180px]`}
         />
-        <button type="submit" className="rounded border border-zinc-600 px-3 py-2 text-sm hover:bg-zinc-800">
+        <Button type="submit" variant="outline">
           筛选
-        </button>
+        </Button>
       </form>
 
       {loading ? (
@@ -178,9 +184,9 @@ export default function RestaurantsListClient() {
             <thead className="bg-zinc-900 text-zinc-400">
               <tr>
                 <th className="px-3 py-2">名称</th>
-                <th className="px-3 py-2">slug</th>
+                <th className="px-3 py-2">门店标识</th>
                 <th className="px-3 py-2">店主邮箱</th>
-                <th className="px-3 py-2">plan</th>
+                <th className="px-3 py-2">套餐</th>
                 <th className="px-3 py-2">状态</th>
                 <th className="px-3 py-2">创建时间</th>
               </tr>

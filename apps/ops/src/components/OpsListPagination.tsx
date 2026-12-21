@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { NativeSelect } from '@mesa/ui';
 import {
   isOpsListPageSize,
   OPS_LIST_PAGE_SIZES,
@@ -114,21 +115,22 @@ export function OpsListPagination({
       </span>
       <label className="flex items-center gap-2 text-zinc-400">
         <span className="whitespace-nowrap">每页</span>
-        <select
+        <NativeSelect
+          theme="zinc"
+          variant="compact"
           value={pageSize}
           aria-label="每页"
           onChange={(e) => {
             const next = Number(e.target.value);
             if (isOpsListPageSize(next)) router.push(hrefForPageSize(next));
           }}
-          className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200 focus:outline-none focus:border-amber-500/50"
         >
           {OPS_LIST_PAGE_SIZES.map((size) => (
             <option key={size} value={size}>
               {size}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </label>
       {pageCount > 1 ? (
         <div className="flex gap-2">

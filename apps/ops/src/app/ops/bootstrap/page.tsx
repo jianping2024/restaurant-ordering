@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
 import { PasswordInput } from '@mesa/ui';
+import { Button } from '@/components/ui/Button';
+import { OPS_FIELD_CLASS } from '@/components/ui/form-styles';
 
 export default function OpsBootstrapPage() {
   const router = useRouter();
@@ -65,6 +67,7 @@ export default function OpsBootstrapPage() {
           required
           value={adminSecret}
           onChange={(e) => setAdminSecret(e.target.value)}
+          inputClassName={`${OPS_FIELD_CLASS} pr-10`}
         />
         <label className="mt-4 block text-sm text-zinc-400">
           显示名称
@@ -72,7 +75,7 @@ export default function OpsBootstrapPage() {
             type="text"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-white"
+            className={OPS_FIELD_CLASS}
           />
         </label>
         <label className="mt-4 block text-sm text-zinc-400">
@@ -82,7 +85,7 @@ export default function OpsBootstrapPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-white"
+            className={OPS_FIELD_CLASS}
           />
         </label>
         <PasswordInput
@@ -93,14 +96,11 @@ export default function OpsBootstrapPage() {
           minLength={8}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          inputClassName={`${OPS_FIELD_CLASS} pr-10`}
         />
-        <button
-          type="submit"
-          disabled={loading}
-          className="mt-6 w-full rounded bg-amber-500 py-2 text-sm font-medium text-zinc-950 disabled:opacity-60"
-        >
-          {loading ? '创建中…' : '创建首个运营管理员'}
-        </button>
+        <Button type="submit" loading={loading} className="mt-6 w-full">
+          创建首个运营管理员
+        </Button>
         <p className="mt-4 text-center text-sm text-zinc-500">
           已有账号？<Link href="/ops/login" className="text-amber-400 hover:underline">去登录</Link>
         </p>

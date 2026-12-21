@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { OPS_CONSOLE_NAME } from '@mesa/shared';
+import { Button } from '@/components/ui/Button';
 
 const NAV = [
   { href: '/ops', label: '餐厅', match: 'restaurants' as const },
@@ -83,13 +84,14 @@ export function OpsShell({
           </div>
           <div className="flex items-center gap-3 text-sm text-zinc-400">
             <span>{displayName}</span>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={() => void logout()}
-              className="rounded border border-zinc-700 px-2 py-1 text-zinc-300 hover:bg-zinc-800"
             >
               登出
-            </button>
+            </Button>
           </div>
         </div>
       </header>

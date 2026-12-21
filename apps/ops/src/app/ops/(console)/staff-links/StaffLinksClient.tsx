@@ -9,7 +9,10 @@ import {
   type LinkOverride,
   type LinkableRole,
 } from '@mesa/shared';
+import { NativeSelect } from '@mesa/ui';
+import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { OPS_CHECKBOX_CLASS, OPS_FIELD_INLINE_CLASS } from '@/components/ui/form-styles';
 
 type Store = {
   id: string;
@@ -258,15 +261,11 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
           onChange={(e) => setLoginInput(e.target.value)}
           placeholder="员工登录名"
           autoComplete="off"
-          className="h-10 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm"
+          className={`${OPS_FIELD_INLINE_CLASS} flex-1`}
         />
-        <button
-          type="submit"
-          disabled={!loginInput.trim()}
-          className="h-10 rounded-lg bg-amber-500 px-4 text-sm font-medium text-black disabled:opacity-50"
-        >
+        <Button type="submit" disabled={!loginInput.trim()}>
           查找
-        </button>
+        </Button>
       </form>
       {lookupError ? <p className="mt-2 text-sm text-red-400">{lookupError}</p> : null}
       {notice ? <p className="mt-3 text-sm text-emerald-400">{notice}</p> : null}
@@ -296,6 +295,7 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
                     <label className="flex items-center gap-2">
                       <input
                         type="checkbox"
+                        className={OPS_CHECKBOX_CLASS}
                         disabled={disabled}
                         checked={unlinkSelected.includes(m.restaurantId)}
                         onChange={(e) =>
@@ -313,27 +313,30 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
                   </li>
                 ))}
               </ul>
-              <button
+              <Button
                 type="button"
+                variant="danger-outline"
+                size="sm"
+                className="mt-3"
                 disabled={disabled || unlinkSelected.length === 0}
                 onClick={() => setConfirmUnlink(true)}
-                className="mt-3 h-9 rounded-lg border border-red-500/60 px-3 text-sm text-red-400 disabled:opacity-40"
               >
                 解除关联 {unlinkSelected.length} 家店
-              </button>
+              </Button>
             </section>
 
             <section className="flex flex-col gap-3 rounded-xl border border-zinc-800 p-4">
               <label className="text-sm font-semibold">
-                在这些店的角色
-                <select
+                <span className="mb-2 block">在这些店的角色</span>
+                <NativeSelect
+                  theme="zinc"
+                  variant="field"
                   value={effectiveRoleName}
                   disabled={roleNameOptions.length === 0}
                   onChange={(e) => {
                     setRoleName(e.target.value);
                     setOverrides({});
                   }}
-                  className="mt-2 block h-10 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-sm font-normal"
                 >
                   {roleNameOptions.length === 0 ? <option value="">先在右侧勾选店铺</option> : null}
                   {roleNameOptions.map((name) => (
@@ -341,7 +344,7 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
                       {name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
 
               <div className="text-sm font-semibold">提交前预览</div>
@@ -362,7 +365,9 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
                       return (
                         <li key={row.restaurantId} className="flex items-center gap-2">
                           <span className="flex-1">{store?.name}</span>
-                          <select
+                          <NativeSelect
+                            theme="zinc"
+                            variant="compact"
                             aria-label={`${store?.name ?? ''} 的角色`}
                             value={value === 'skip' ? 'skip' : value?.roleId ?? ''}
                             onChange={(e) =>
@@ -372,7 +377,6 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
                                   e.target.value === 'skip' ? 'skip' : { roleId: e.target.value },
                               }))
                             }
-                            className="h-8 rounded border border-zinc-700 bg-zinc-900 px-1"
                           >
                             <option value="" disabled>
                               请选择
@@ -383,21 +387,21 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
                               </option>
                             ))}
                             <option value="skip">跳过这家</option>
-                          </select>
+                          </NativeSelect>
                         </li>
                       );
                     })}
                   </ul>
                 </div>
               ) : null}
-              <button
+              <Button
                 type="button"
+                loading={acting}
                 disabled={disabled || !linkPlanReady(plan)}
                 onClick={() => void submitLink()}
-                className="h-10 rounded-lg bg-amber-500 px-4 text-sm font-medium text-black disabled:opacity-40"
               >
                 关联 {toLink.length} 家店
-              </button>
+              </Button>
             </section>
           </div>
 
@@ -407,7 +411,7 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索店名或城市"
               autoComplete="off"
-              className="h-10 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm"
+              className={`${OPS_FIELD_INLINE_CLASS} w-full`}
             />
             {loadingStores ? <p className="mt-3 text-sm text-zinc-500">加载中…</p> : null}
             <div className="mt-2 max-h-[60vh] overflow-y-auto text-sm">
@@ -419,6 +423,7 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
                     <label className="flex items-center gap-2 py-1 font-semibold">
                       <input
                         type="checkbox"
+                        className={OPS_CHECKBOX_CLASS}
                         disabled={linkable.length === 0}
                         checked={all}
                         onChange={(e) => toggle(inCity.map((s) => s.id), e.target.checked)}
@@ -433,6 +438,7 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
                         <label key={s.id} className="flex items-center gap-2 py-1 pl-6">
                           <input
                             type="checkbox"
+                            className={OPS_CHECKBOX_CLASS}
                             disabled={linked}
                             checked={linked || selected.includes(s.id)}
                             onChange={(e) => toggle([s.id], e.target.checked)}

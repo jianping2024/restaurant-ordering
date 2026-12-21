@@ -4,6 +4,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, Suspense, useState } from 'react';
 import { PasswordInput } from '@mesa/ui';
 import { OPS_CONSOLE_NAME } from '@mesa/shared';
+import { Button } from '@/components/ui/Button';
+import { OPS_FIELD_CLASS } from '@/components/ui/form-styles';
 
 function OpsLoginForm() {
   const router = useRouter();
@@ -59,7 +61,7 @@ function OpsLoginForm() {
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-white"
+          className={OPS_FIELD_CLASS}
         />
       </label>
       <PasswordInput
@@ -69,14 +71,11 @@ function OpsLoginForm() {
         required
         value={password}
         onChange={(e) => setPassword(e.target.value)}
+        inputClassName={`${OPS_FIELD_CLASS} pr-10`}
       />
-      <button
-        type="submit"
-        disabled={loading}
-        className="mt-6 w-full rounded bg-amber-500 py-2 text-sm font-medium text-zinc-950 hover:bg-amber-400 disabled:opacity-60"
-      >
-        {loading ? '登录中…' : '登录'}
-      </button>
+      <Button type="submit" loading={loading} className="mt-6 w-full">
+        登录
+      </Button>
     </form>
   );
 }

@@ -324,9 +324,11 @@ export async function applyOnPremClaim(
       return { ok: false, error: 'password_update_failed', status: 400, detail: pwdError.message };
     }
 
+    const { print_locale: _ignoredPrintLocale, ...rebindPatch } = licensePatch;
+    void _ignoredPrintLocale;
     const { error: updateError } = await admin
       .from('restaurants')
-      .update(licensePatch)
+      .update(rebindPatch)
       .eq('id', restaurantId);
     if (updateError) {
       return { ok: false, error: 'restaurant_update_failed', status: 500, detail: updateError.message };

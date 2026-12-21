@@ -9,11 +9,24 @@ import {
   todayLisbonCalendarDate,
   type BuffetServiceMode,
   type DeploymentMode,
-  type PrintLocale,
   type RestaurantCountryCode,
 } from '@mesa/shared';
-import { DatePicker, PasswordInput } from '@mesa/ui';
+import { DatePicker, NativeSelect, PasswordInput } from '@mesa/ui';
+import { Button } from '@/components/ui/Button';
+import {
+  OPS_FIELD_CLASS,
+  opsRadioCardClass,
+  opsRadioDotClass,
+} from '@/components/ui/form-styles';
 import { formatDeploymentModeLabel } from '@/lib/ops-license-status';
+
+function RadioDot({ active }: { active: boolean }) {
+  return (
+    <span className={opsRadioDotClass(active)} aria-hidden>
+      {active ? <span className="h-2 w-2 rounded-full bg-amber-400" /> : null}
+    </span>
+  );
+}
 
 export default function NewRestaurantPage() {
   const router = useRouter();
@@ -23,7 +36,6 @@ export default function NewRestaurantPage() {
   const [restaurantName, setRestaurantName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [printLocale, setPrintLocale] = useState<PrintLocale>('pt');
   const [countryCode, setCountryCode] = useState<RestaurantCountryCode>('PT');
   const [slug, setSlug] = useState('');
   const [licenseValidUntil, setLicenseValidUntil] = useState('');
@@ -48,7 +60,6 @@ export default function NewRestaurantPage() {
           restaurantName,
           email,
           password: onPrem ? undefined : password,
-          printLocale,
           countryCode,
           slug: slug.trim() || undefined,
           // Lisbon calendar day only; server normalizes to Europe/Lisbon EOD.
@@ -89,27 +100,33 @@ export default function NewRestaurantPage() {
           : '在云营业库创建餐厅并开通店主账号。'}
       </p>
       {error ? <p className="mt-4 text-sm text-red-400">{error}</p> : null}
-      <form onSubmit={onSubmit} className="mt-6 space-y-4">
+      <form onSubmit={onSubmit} className="mt-6 space-y-5">
         <fieldset className="space-y-2">
           <legend className="text-sm text-zinc-400">交付方式</legend>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="mode"
-              checked={deploymentMode === 'cloud'}
-              onChange={() => setDeploymentMode('cloud')}
-            />
-            {formatDeploymentModeLabel('cloud')}（SaaS）
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="mode"
-              checked={deploymentMode === 'on_prem'}
-              onChange={() => setDeploymentMode('on_prem')}
-            />
-            {formatDeploymentModeLabel('on_prem')}（on-prem）
-          </label>
+          <div className="flex flex-wrap gap-2">
+            <label className={opsRadioCardClass(deploymentMode === 'cloud')}>
+              <input
+                type="radio"
+                name="mode"
+                className="sr-only"
+                checked={deploymentMode === 'cloud'}
+                onChange={() => setDeploymentMode('cloud')}
+              />
+              <RadioDot active={deploymentMode === 'cloud'} />
+              {formatDeploymentModeLabel('cloud')}（SaaS）
+            </label>
+            <label className={opsRadioCardClass(deploymentMode === 'on_prem')}>
+              <input
+                type="radio"
+                name="mode"
+                className="sr-only"
+                checked={deploymentMode === 'on_prem'}
+                onChange={() => setDeploymentMode('on_prem')}
+              />
+              <RadioDot active={deploymentMode === 'on_prem'} />
+              {formatDeploymentModeLabel('on_prem')}（on-prem）
+            </label>
+          </div>
         </fieldset>
         <fieldset className="space-y-2">
           <legend className="text-sm text-zinc-400">自助业态</legend>
@@ -117,34 +134,26 @@ export default function NewRestaurantPage() {
             开店时选定；仅 Ops 可改。经典：菜品无限量。寿司：菜单可配置每人限量与超额价。
           </p>
           <div className="flex flex-wrap gap-2">
-            <label
-              className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm cursor-pointer ${
-                buffetServiceMode === 'classic'
-                  ? 'border-amber-500/60 bg-amber-500/10 text-zinc-100'
-                  : 'border-zinc-700 text-zinc-300'
-              }`}
-            >
+            <label className={opsRadioCardClass(buffetServiceMode === 'classic')}>
               <input
                 type="radio"
                 name="buffetServiceMode"
+                className="sr-only"
                 checked={buffetServiceMode === 'classic'}
                 onChange={() => setBuffetServiceMode('classic')}
               />
+              <RadioDot active={buffetServiceMode === 'classic'} />
               经典自助
             </label>
-            <label
-              className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm cursor-pointer ${
-                buffetServiceMode === 'sushi'
-                  ? 'border-amber-500/60 bg-amber-500/10 text-zinc-100'
-                  : 'border-zinc-700 text-zinc-300'
-              }`}
-            >
+            <label className={opsRadioCardClass(buffetServiceMode === 'sushi')}>
               <input
                 type="radio"
                 name="buffetServiceMode"
+                className="sr-only"
                 checked={buffetServiceMode === 'sushi'}
                 onChange={() => setBuffetServiceMode('sushi')}
               />
+              <RadioDot active={buffetServiceMode === 'sushi'} />
               寿司自助
             </label>
           </div>
@@ -155,7 +164,7 @@ export default function NewRestaurantPage() {
             required
             value={restaurantName}
             onChange={(e) => setRestaurantName(e.target.value)}
-            className="mt-1 w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2"
+            className={OPS_FIELD_CLASS}
           />
         </label>
         <label className="block text-sm text-zinc-400">
@@ -165,7 +174,7 @@ export default function NewRestaurantPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2"
+            className={OPS_FIELD_CLASS}
           />
         </label>
         {!onPrem ? (
@@ -177,66 +186,49 @@ export default function NewRestaurantPage() {
             minLength={6}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            inputClassName="mt-1 w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 pr-10"
+            inputClassName={`${OPS_FIELD_CLASS} pr-10`}
           />
         ) : (
-          <>
-            <label className="block text-sm text-zinc-400">
-              初始授权截止日（可选，里斯本日历日 · 当日 23:59:59 过期）
-              <DatePicker
-                variant="zinc"
-                lang="zh"
-                value={licenseValidUntil}
-                min={minLicenseDate}
-                onChange={setLicenseValidUntil}
-                placeholder="可选，选择截止日"
-                className="mt-1 w-full"
-                triggerClassName="mt-1 w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-left text-sm text-zinc-100 transition-colors hover:border-zinc-500 focus:outline-none focus:ring-2 focus:ring-amber-500/40 disabled:cursor-not-allowed disabled:opacity-50"
-              />
-            </label>
-          </>
+          <label className="block text-sm text-zinc-400">
+            初始授权截止日（可选，里斯本日历日 · 当日 23:59:59 过期）
+            <DatePicker
+              variant="zinc"
+              lang="zh"
+              value={licenseValidUntil}
+              min={minLicenseDate}
+              onChange={setLicenseValidUntil}
+              placeholder="可选，选择截止日"
+              className="mt-1 w-full"
+              triggerClassName="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-left text-sm text-zinc-100 transition-colors hover:border-zinc-500 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+            />
+          </label>
         )}
         <label className="block text-sm text-zinc-400">
-          打印语言
-          <select
-            value={printLocale}
-            onChange={(e) => setPrintLocale(e.target.value as PrintLocale)}
-            className="mt-1 w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2"
-          >
-            <option value="pt">pt</option>
-            <option value="zh">zh</option>
-            <option value="en">en</option>
-          </select>
-        </label>
-        <label className="block text-sm text-zinc-400">
-          国家/地区
-          <select
+          <span className="mb-1 block">国家/地区</span>
+          <NativeSelect
+            theme="zinc"
+            variant="field"
             value={countryCode}
             onChange={(e) => setCountryCode(e.target.value as RestaurantCountryCode)}
-            className="mt-1 w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2"
           >
             {RESTAURANT_COUNTRY_OPTIONS.map((opt) => (
               <option key={opt.code} value={opt.code}>
                 {opt.label}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label className="block text-sm text-zinc-400">
-          slug（可选，留空自动生成）
+          门店标识（slug，可选，留空自动生成）
           <input
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
-            className="mt-1 w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-sm"
+            className={`${OPS_FIELD_CLASS} font-mono`}
           />
         </label>
-        <button
-          type="submit"
-          disabled={loading}
-          className="rounded bg-amber-500 px-4 py-2 text-sm font-medium text-zinc-950 disabled:opacity-60"
-        >
-          {loading ? '提交中…' : onPrem ? '登记并前往授权' : '创建'}
-        </button>
+        <Button type="submit" loading={loading}>
+          {onPrem ? '登记并前往授权' : '创建'}
+        </Button>
       </form>
     </div>
   );

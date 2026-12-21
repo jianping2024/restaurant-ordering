@@ -2,6 +2,7 @@
 
 import type { LicenseExtendPeriod } from '@mesa/shared';
 import { DatePicker } from '@mesa/ui';
+import { Button } from '@/components/ui/Button';
 
 /** Sole Ops quick-extend actions for Lisbon calendar entitlements (license + Pro). */
 export const OPS_CALENDAR_EXTEND_ACTIONS = [
@@ -61,28 +62,27 @@ export function OpsCalendarValidUntilEditor({
           />
         </label>
         {!disabled ? (
-          <button
+          <Button
             type="button"
             disabled={busy || !dateValue}
             onClick={() => void onUpdate()}
-            className="rounded bg-amber-500 px-3 py-2 text-sm font-medium text-zinc-950 disabled:opacity-60"
           >
             更新
-          </button>
+          </Button>
         ) : null}
       </div>
       {!disabled ? (
         <div className="mt-4 flex flex-wrap gap-2">
           {OPS_CALENDAR_EXTEND_ACTIONS.map((action) => (
-            <button
+            <Button
               key={action.period}
               type="button"
+              variant="amber-outline"
               disabled={busy}
               onClick={() => void onExtend(action.period)}
-              className="rounded border border-amber-500/40 bg-zinc-950 px-3 py-2 text-sm font-medium text-amber-400 disabled:opacity-60"
             >
               {action.label}
-            </button>
+            </Button>
           ))}
         </div>
       ) : null}

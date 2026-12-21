@@ -7,7 +7,6 @@ import {
   parseProFeatureProduct,
   parseSubscriptionBaseProduct,
   type BuffetServiceMode,
-  type PrintLocale,
   type ProFeatureProduct,
   type RestaurantCountryCode,
 } from '@mesa/shared';
@@ -39,7 +38,7 @@ export default async function RestaurantDetailPage({ params }: PageProps) {
   const { data: row } = await admin
     .from('restaurants')
     .select(
-      'id, name, slug, plan, pro_valid_until, created_at, owner_id, owner_email, print_locale, country_code, buffet_service_mode, address, phone, suspended_at, suspension_reason, deployment_mode, license_valid_until, license_checked_at, license_offline_grace_days',
+      'id, name, slug, plan, pro_valid_until, created_at, owner_id, owner_email, country_code, buffet_service_mode, address, phone, suspended_at, suspension_reason, deployment_mode, license_valid_until, license_checked_at, license_offline_grace_days',
     )
     .eq('id', id)
     .maybeSingle();
@@ -117,12 +116,13 @@ export default async function RestaurantDetailPage({ params }: PageProps) {
       <RestaurantEditPanel
         restaurantId={row.id}
         readOnly={!isAdmin}
+        isOnPrem={row.deployment_mode === 'on_prem'}
         initial={{
           name: row.name,
           slug: row.slug,
+          ownerEmail,
           address: row.address,
           phone: row.phone,
-          printLocale: row.print_locale as PrintLocale,
           countryCode,
           buffetServiceMode,
         }}
@@ -142,7 +142,7 @@ export default async function RestaurantDetailPage({ params }: PageProps) {
 
       <section className="mt-8 rounded-lg border border-zinc-800 bg-zinc-900 p-5">
         <h2 className="text-lg font-medium">店主账号</h2>
-        <p className="mt-1 text-sm text-zinc-500">邮箱只读；重置密码写入审计日志</p>
+        <p className="mt-1 text-sm text-zinc-500">邮箱可在上方「基本信息」修改；重置密码写入审计日志</p>
         <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-zinc-500">店主邮箱</dt>

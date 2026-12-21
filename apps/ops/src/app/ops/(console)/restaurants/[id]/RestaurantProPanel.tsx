@@ -17,8 +17,11 @@ import {
   type RestaurantPlan,
   type SubscriptionBaseProduct,
 } from '@mesa/shared';
+import { NativeSelect } from '@mesa/ui';
 import { OpsCalendarValidUntilEditor } from '@/components/OpsCalendarValidUntilEditor';
+import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { OPS_CHECKBOX_CLASS } from '@/components/ui/form-styles';
 import { PREMIUM_LABELS } from '@/lib/premium-labels';
 
 type Props = {
@@ -206,16 +209,18 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
 
         <form onSubmit={saveSubscription} className="mt-4 space-y-4">
           <label className="block text-sm text-zinc-400">
-            套餐
-            <select
+            <span className="mb-1 block">套餐</span>
+            <NativeSelect
+              theme="zinc"
+              variant="field"
               disabled={readOnly || loading}
               value={plan}
+              wrapperClassName="w-48"
               onChange={(e) => setPlan(e.target.value === 'pro' ? 'pro' : 'basic')}
-              className="mt-1 block rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
             >
-              <option value="basic">basic</option>
-              <option value="pro">pro</option>
-            </select>
+              <option value="basic">基础版（basic）</option>
+              <option value="pro">Pro 专业版</option>
+            </NativeSelect>
           </label>
 
           {showProConfig ? (
@@ -235,7 +240,7 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
                   <label key={key} className="flex items-start gap-2 text-sm">
                     <input
                       type="checkbox"
-                      className="mt-1"
+                      className={`${OPS_CHECKBOX_CLASS} mt-0.5`}
                       disabled={readOnly || loading || inactive || parentMissing}
                       checked={featureKeys.has(key)}
                       onChange={() => toggleKey(key)}
@@ -275,13 +280,9 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
           ) : null}
 
           {!readOnly ? (
-            <button
-              type="submit"
-              disabled={loading}
-              className="rounded bg-amber-600 px-4 py-2 text-sm font-medium text-zinc-950 hover:bg-amber-500 disabled:opacity-60"
-            >
-              {loading ? '保存中…' : '保存'}
-            </button>
+            <Button type="submit" loading={loading}>
+              保存
+            </Button>
           ) : null}
         </form>
       </section>

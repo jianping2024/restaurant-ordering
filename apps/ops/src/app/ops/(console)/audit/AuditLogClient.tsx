@@ -3,7 +3,10 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { NativeSelect } from '@mesa/ui';
 import { OpsListPagination } from '@/components/OpsListPagination';
+import { Button } from '@/components/ui/Button';
+import { OPS_FIELD_INLINE_CLASS } from '@/components/ui/form-styles';
 import {
   PLATFORM_AUDIT_ACTION_LABELS,
   platformAuditActionLabel,
@@ -94,10 +97,13 @@ export default function AuditLogClient() {
       <p className="mt-2 text-sm text-zinc-400">平台运营写操作与登录记录（不含密码与 JWT）</p>
 
       <form onSubmit={onSearch} className="mt-6 flex flex-wrap gap-2">
-        <select
+        <NativeSelect
+          theme="zinc"
+          variant="compact"
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
-          className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm"
+          aria-label="筛选操作"
+          className="h-[38px] min-w-[160px] px-3 pr-8"
         >
           <option value="">全部操作</option>
           {Object.entries(PLATFORM_AUDIT_ACTION_LABELS).map(([value, label]) => (
@@ -105,19 +111,19 @@ export default function AuditLogClient() {
               {label}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         <input
           value={restaurantFilter}
           onChange={(e) => setRestaurantFilter(e.target.value)}
           placeholder="餐厅 ID（UUID）"
-          className="min-w-[220px] flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-sm"
+          className={`${OPS_FIELD_INLINE_CLASS} min-w-[220px] flex-1 font-mono`}
         />
-        <button type="submit" className="rounded border border-zinc-600 px-3 py-2 text-sm hover:bg-zinc-800">
+        <Button type="submit" variant="outline">
           筛选
-        </button>
+        </Button>
         <a
           href={exportHref}
-          className="rounded border border-zinc-600 px-3 py-2 text-sm hover:bg-zinc-800"
+          className="inline-flex items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-2 text-sm text-zinc-200 transition-colors hover:border-zinc-500 hover:bg-zinc-800"
         >
           导出 CSV
         </a>

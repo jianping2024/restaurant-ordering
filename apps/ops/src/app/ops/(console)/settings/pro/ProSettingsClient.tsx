@@ -9,6 +9,8 @@ import {
   type ProFeatureProduct,
   type SubscriptionBaseProduct,
 } from '@mesa/shared';
+import { Button } from '@/components/ui/Button';
+import { OPS_CHECKBOX_CLASS, OPS_FIELD_CLASS } from '@/components/ui/form-styles';
 import { PREMIUM_LABELS } from '@/lib/premium-labels';
 
 type FeatureDraft = Record<PremiumKey, { priceMonthEur: string; priceYearEur: string; active: boolean }>;
@@ -135,7 +137,7 @@ export function ProSettingsClient({ initial }: Props) {
               step="0.01"
               value={baseMonth}
               onChange={(e) => setBaseMonth(e.target.value)}
-              className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm"
+              className={OPS_FIELD_CLASS}
             />
           </label>
           <label className="block text-xs text-zinc-500">
@@ -146,7 +148,7 @@ export function ProSettingsClient({ initial }: Props) {
               step="0.01"
               value={baseYear}
               onChange={(e) => setBaseYear(e.target.value)}
-              className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm"
+              className={OPS_FIELD_CLASS}
             />
           </label>
         </div>
@@ -179,7 +181,7 @@ export function ProSettingsClient({ initial }: Props) {
                     [key]: { ...prev[key], priceMonthEur: e.target.value },
                   }))
                 }
-                className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm"
+                className={OPS_FIELD_CLASS}
               />
             </label>
             <label className="block text-xs text-zinc-500">
@@ -195,12 +197,13 @@ export function ProSettingsClient({ initial }: Props) {
                     [key]: { ...prev[key], priceYearEur: e.target.value },
                   }))
                 }
-                className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm"
+                className={OPS_FIELD_CLASS}
               />
             </label>
-            <label className="flex items-center gap-2 self-end pb-1 text-sm">
+            <label className="flex items-center gap-2 self-end pb-2 text-sm">
               <input
                 type="checkbox"
+                className={OPS_CHECKBOX_CLASS}
                 checked={draft[key].active}
                 onChange={(e) =>
                   setDraft((prev) => ({
@@ -227,13 +230,9 @@ export function ProSettingsClient({ initial }: Props) {
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
       {success ? <p className="text-sm text-emerald-400">{success}</p> : null}
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="rounded bg-amber-600 px-4 py-2 text-sm font-medium text-zinc-950 hover:bg-amber-500 disabled:opacity-60"
-      >
-        {loading ? '保存中…' : '保存定价'}
-      </button>
+      <Button type="submit" loading={loading}>
+        保存定价
+      </Button>
     </form>
   );
 }

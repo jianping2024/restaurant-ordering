@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 
 type StaffRow = {
@@ -115,23 +116,27 @@ export function RestaurantStaffClient({
                   {canManage ? (
                     <td className="px-3 py-2">
                       {row.disabledAt ? (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="xs"
+                          className="text-amber-400 hover:text-amber-300"
                           disabled={acting}
                           onClick={() => void patchStaff(row.id, 'enable')}
-                          className="text-amber-400 hover:underline disabled:opacity-50"
                         >
                           启用
-                        </button>
+                        </Button>
                       ) : (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="xs"
+                          className="text-red-400 hover:text-red-300"
                           disabled={acting}
                           onClick={() => setConfirmDisable(row)}
-                          className="text-red-400 hover:underline disabled:opacity-50"
                         >
                           停用
-                        </button>
+                        </Button>
                       )}
                     </td>
                   ) : null}

@@ -9,7 +9,9 @@ import {
   type LicenseExtendPeriod,
 } from '@mesa/shared';
 import { OpsCalendarValidUntilEditor } from '@/components/OpsCalendarValidUntilEditor';
+import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { OPS_FIELD_CLASS } from '@/components/ui/form-styles';
 import {
   BUSINESS_STATUS_LABEL,
   formatDeploymentModeLabel,
@@ -265,21 +267,22 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
                 step={1}
                 value={graceDaysInput}
                 onChange={(e) => setGraceDaysInput(e.target.value)}
-                className="mt-1 block w-28 rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
+                className={`${OPS_FIELD_CLASS} block w-28`}
               />
             </label>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              className="mt-3"
               disabled={busy}
               onClick={async () => {
                 const days = Number(graceDaysInput);
                 const json = await call(`/api/ops/licenses/${restaurantId}/grace-days`, { days });
                 if (json) void refresh();
               }}
-              className="mt-3 rounded border border-zinc-600 px-3 py-2 text-sm text-zinc-200 hover:bg-zinc-800 disabled:opacity-60"
             >
               保存宽限
-            </button>
+            </Button>
             <p className="mt-2 text-xs text-zinc-500">
               默认 {LICENSE_OFFLINE_GRACE_DAYS_DEFAULT} 天。修改后在下次认领 / check-in
               签新 lease 时生效
@@ -308,14 +311,14 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
                 </span>
               </p>
             ) : null}
-            <button
+            <Button
               type="button"
+              variant="success"
               disabled={busy}
               onClick={() => setConfirmResume(true)}
-              className="rounded bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-60"
             >
               恢复营业
-            </button>
+            </Button>
           </div>
         ) : (
           <div className="mt-4 space-y-3">
@@ -331,16 +334,16 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
               onChange={(e) => setReason(e.target.value)}
               placeholder="暂停原因（可选）"
               rows={2}
-              className="w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+              className={OPS_FIELD_CLASS}
             />
-            <button
+            <Button
               type="button"
+              variant="danger"
               disabled={busy}
               onClick={() => setConfirmSuspend(true)}
-              className="rounded bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-60"
             >
               暂停营业
-            </button>
+            </Button>
           </div>
         )}
       </section>
@@ -365,14 +368,16 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
                     <span className="ml-2 text-zinc-500">{health.lastOnline.line}</span>
                   ) : null}
                 </div>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="text-red-400 hover:text-red-300"
                   disabled={busy}
                   onClick={() => setRevokeTarget(claimed)}
-                  className="text-xs text-red-400 hover:underline disabled:opacity-60"
                 >
                   吊销认领
-                </button>
+                </Button>
               </div>
             ) : null}
             {pending ? (
@@ -385,20 +390,23 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
                     过期 {new Date(pending.expires_at).toLocaleString('zh-CN')}
                   </span>
                 </div>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="text-red-400 hover:text-red-300"
                   disabled={busy}
                   onClick={() => setRevokeTarget(pending)}
-                  className="text-xs text-red-400 hover:underline disabled:opacity-60"
                 >
                   吊销
-                </button>
+                </Button>
               </div>
             ) : null}
           </div>
 
-          <button
+          <Button
             type="button"
+            className="mt-4"
             disabled={busy}
             onClick={async () => {
               const json = await call(`/api/ops/licenses/${restaurantId}/installations`);
@@ -410,10 +418,9 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
                 void refresh();
               }
             }}
-            className="mt-4 rounded bg-zinc-100 px-3 py-2 text-sm font-medium text-zinc-900 disabled:opacity-60"
           >
             签发安装码
-          </button>
+          </Button>
           <p className="mt-2 text-xs text-zinc-500">
             签发会作废未用的待认领码；已认领时新码用于换机/重装。
           </p>
@@ -423,8 +430,10 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
               <p className="font-mono text-sm text-amber-200">
                 安装码（只显示一次）：{issuedCode}
               </p>
-              <button
+              <Button
                 type="button"
+                variant="amber-outline"
+                size="xs"
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(issuedCode);
@@ -433,21 +442,22 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
                     setError('复制失败，请手动选中安装码');
                   }
                 }}
-                className="rounded border border-amber-500/40 px-2 py-0.5 text-xs text-amber-200 hover:bg-amber-500/20"
               >
                 {copied ? '已复制' : '复制'}
-              </button>
+              </Button>
             </div>
           ) : null}
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
+            className="mt-4"
             disabled={busy}
             onClick={() => void openHistory()}
-            className="mt-4 text-xs text-zinc-500 hover:text-zinc-300 disabled:opacity-60"
           >
             {historyOpen ? '收起历史' : '查看历史（已吊销）'}
-          </button>
+          </Button>
           {historyOpen ? (
             <ul className="mt-2 divide-y divide-zinc-800 text-sm">
               {installationHistory === null ? (

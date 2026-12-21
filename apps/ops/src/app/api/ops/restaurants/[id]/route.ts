@@ -13,6 +13,7 @@ import { purgeRestaurantForOps } from '@/lib/purge-restaurant';
 type RouteContext = { params: Promise<{ id: string }> };
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PRINT_LOCALES = new Set<PrintLocale>(['zh', 'en', 'pt']);
 const PLANS = new Set(['basic', 'pro']);
 
@@ -43,7 +44,7 @@ export async function PATCH(req: Request, context: RouteContext) {
   const { data: existing, error: fetchError } = await admin
     .from('restaurants')
     .select(
-      'id, name, slug, plan, pro_valid_until, address, phone, print_locale, country_code, buffet_service_mode, deployment_mode',
+      'id, name, slug, plan, pro_valid_until, owner_id, owner_email, address, phone, print_locale, country_code, buffet_service_mode, deployment_mode',
     )
     .eq('id', id)
     .maybeSingle();
@@ -82,6 +83,41 @@ export async function PATCH(req: Request, context: RouteContext) {
     if (phone !== existing.phone) {
       updates.phone = phone;
       metadata.phone = { from: existing.phone, to: phone };
+    }
+  }
+
+  let updatedAuthEmailPrev: string | null = null;
+  if (typeof body.ownerEmail === 'string') {
+    const nextEmail = body.ownerEmail.trim().toLowerCase();
+    if (!nextEmail || !EMAIL_RE.test(nextEmail)) {
+      return NextResponse.json(
+        { error: 'invalid_owner_email', message: '请输入有效的店主邮箱' },
+        { status: 400 },
+      );
+    }
+    const prevEmail = (existing.owner_email || '').trim().toLowerCase();
+    if (nextEmail !== prevEmail) {
+      if (existing.owner_id) {
+        const { data: prevAuthUser } = await admin.auth.admin.getUserById(existing.owner_id);
+        const { error: authEmailError } = await admin.auth.admin.updateUserById(
+          existing.owner_id,
+          { email: nextEmail, email_confirm: true },
+        );
+        if (authEmailError) {
+          const isDuplicate = /already|exists|registered|duplicate/i.test(authEmailError.message);
+          return NextResponse.json(
+            {
+              error: isDuplicate ? 'email_taken' : 'owner_email_update_failed',
+              message: isDuplicate ? '该邮箱已被其他账号占用' : authEmailError.message,
+              detail: authEmailError.message,
+            },
+            { status: isDuplicate ? 409 : 400 },
+          );
+        }
+        updatedAuthEmailPrev = prevAuthUser?.user?.email ?? existing.owner_email ?? null;
+      }
+      updates.owner_email = nextEmail;
+      metadata.ownerEmail = { from: existing.owner_email, to: nextEmail };
     }
   }
 
@@ -215,6 +251,14 @@ export async function PATCH(req: Request, context: RouteContext) {
     const { error: updateError } = await admin.from('restaurants').update(updates).eq('id', id);
 
     if (updateError) {
+      if (existing.owner_id && updatedAuthEmailPrev) {
+        await admin.auth.admin
+          .updateUserById(existing.owner_id, {
+            email: updatedAuthEmailPrev,
+            email_confirm: true,
+          })
+          .catch(() => undefined);
+      }
       return NextResponse.json({ error: 'update_failed', detail: updateError.message }, { status: 500 });
     }
 
@@ -248,7 +292,11 @@ export async function PATCH(req: Request, context: RouteContext) {
     });
   }
 
-  return NextResponse.json({ ok: true, ...(featureKeys ? { featureKeys } : {}) });
+  return NextResponse.json({
+    ok: true,
+    ...(typeof updates.owner_email === 'string' ? { ownerEmail: updates.owner_email } : {}),
+    ...(featureKeys ? { featureKeys } : {}),
+  });
 }
 
 export async function DELETE(req: Request, context: RouteContext) {

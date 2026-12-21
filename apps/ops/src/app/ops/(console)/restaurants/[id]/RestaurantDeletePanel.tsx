@@ -2,7 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { OPS_FIELD_CLASS } from '@/components/ui/form-styles';
 import { BUSINESS_STATUS_LABEL } from '@/lib/ops-license-status';
 
 export function RestaurantDeletePanel({
@@ -71,25 +73,27 @@ export function RestaurantDeletePanel({
       ) : (
         <>
           <label className="mt-4 block text-sm text-zinc-400">
-            输入 slug <code className="text-zinc-200">{slug}</code> 确认
+            输入门店标识（slug）<code className="text-zinc-200">{slug}</code> 确认
             <input
               type="text"
               value={confirmSlug}
               onChange={(e) => setConfirmSlug(e.target.value)}
               autoComplete="off"
               spellCheck={false}
-              className="mt-2 w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+              className={`${OPS_FIELD_CLASS} font-mono`}
               placeholder={slug}
             />
           </label>
-          <button
+          <Button
             type="button"
-            disabled={loading || !slugMatches}
+            variant="danger"
+            className="mt-4"
+            loading={loading}
+            disabled={!slugMatches}
             onClick={() => setConfirmOpen(true)}
-            className="mt-4 rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-50"
           >
             删除此餐厅
-          </button>
+          </Button>
         </>
       )}
 

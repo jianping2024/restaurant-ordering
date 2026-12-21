@@ -1,8 +1,10 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { NativeSelect, PasswordInput } from '@mesa/ui';
+import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
-import { PasswordInput } from '@mesa/ui';
+import { OPS_FIELD_CLASS } from '@/components/ui/form-styles';
 
 type AdminRow = {
   id: string;
@@ -113,7 +115,7 @@ export default function AdminsClient() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+              className={OPS_FIELD_CLASS}
             />
           </label>
           <PasswordInput
@@ -124,35 +126,32 @@ export default function AdminsClient() {
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            inputClassName="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 pr-10"
+            inputClassName={`${OPS_FIELD_CLASS} pr-10`}
           />
           <label className="block text-sm text-zinc-400">
             显示名称
             <input
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
+              className={OPS_FIELD_CLASS}
             />
           </label>
           <label className="block text-sm text-zinc-400">
-            角色
-            <select
+            <span className="mb-1 block">角色</span>
+            <NativeSelect
+              theme="zinc"
+              variant="field"
               value={role}
               onChange={(e) => setRole(e.target.value as 'support' | 'admin')}
-              className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2"
             >
               <option value="support">support（只读 + 重置密码 + 吊销打印）</option>
               <option value="admin">admin（完整治理权限）</option>
-            </select>
+            </NativeSelect>
           </label>
           <div className="sm:col-span-2">
-            <button
-              type="submit"
-              disabled={creating}
-              className="rounded bg-amber-500 px-4 py-2 text-sm font-medium text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
-            >
-              {creating ? '创建中…' : '创建'}
-            </button>
+            <Button type="submit" loading={creating}>
+              创建
+            </Button>
           </div>
         </form>
       </section>
@@ -182,17 +181,19 @@ export default function AdminsClient() {
                       {row.isSelf ? (
                         <span>{row.role}</span>
                       ) : (
-                        <select
+                        <NativeSelect
+                          theme="zinc"
+                          variant="compact"
+                          aria-label={`${row.email || row.displayName} 的角色`}
                           value={row.role}
                           disabled={acting || !!row.disabledAt}
                           onChange={(e) =>
                             void patchAdmin(row.id, { role: e.target.value })
                           }
-                          className="rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs"
                         >
                           <option value="support">support</option>
                           <option value="admin">admin</option>
-                        </select>
+                        </NativeSelect>
                       )}
                     </td>
                     <td className="px-3 py-2">
@@ -206,23 +207,27 @@ export default function AdminsClient() {
                       {row.isSelf ? (
                         <span className="text-zinc-500">当前账号</span>
                       ) : row.disabledAt ? (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="xs"
+                          className="text-amber-400 hover:text-amber-300"
                           disabled={acting}
                           onClick={() => void patchAdmin(row.id, { action: 'enable' })}
-                          className="text-amber-400 hover:underline disabled:opacity-50"
                         >
                           启用
-                        </button>
+                        </Button>
                       ) : (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="xs"
+                          className="text-red-400 hover:text-red-300"
                           disabled={acting}
                           onClick={() => setConfirmDisable(row)}
-                          className="text-red-400 hover:underline disabled:opacity-50"
                         >
                           停用
-                        </button>
+                        </Button>
                       )}
                     </td>
                   </tr>

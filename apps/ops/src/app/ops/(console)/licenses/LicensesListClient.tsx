@@ -3,7 +3,10 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { NativeSelect } from '@mesa/ui';
 import { OpsListPagination } from '@/components/OpsListPagination';
+import { Button } from '@/components/ui/Button';
+import { OPS_FIELD_CLASS } from '@/components/ui/form-styles';
 import {
   formatDeploymentModeLabel,
   formatOpsPrimaryLabel,
@@ -122,36 +125,30 @@ export function LicensesListClient() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="mt-1 block w-56 rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm"
+            className={`${OPS_FIELD_CLASS} block w-56`}
             placeholder="名称 / slug / 邮箱"
           />
         </label>
         <label className="text-sm text-zinc-400">
-          模式
-          <select
+          <span className="mb-1 block">模式</span>
+          <NativeSelect
+            theme="zinc"
+            variant="field"
             value={modeFilter}
             onChange={(e) => setModeFilter(e.target.value)}
-            className="mt-1 block rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm"
+            wrapperClassName="w-32"
           >
             <option value="">全部</option>
             <option value="cloud">{formatDeploymentModeLabel('cloud')}</option>
             <option value="on_prem">{formatDeploymentModeLabel('on_prem')}</option>
-          </select>
+          </NativeSelect>
         </label>
-        <button
-          type="button"
-          onClick={applyFilters}
-          className="rounded border border-zinc-700 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-800"
-        >
+        <Button type="button" variant="outline" onClick={applyFilters}>
           筛选
-        </button>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="rounded border border-zinc-700 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-800"
-        >
+        </Button>
+        <Button type="button" variant="outline" onClick={() => void load()}>
           刷新
-        </button>
+        </Button>
       </div>
       {error ? <p className="mt-4 text-sm text-red-400">{error}</p> : null}
       {loading ? <p className="mt-6 text-sm text-zinc-500">加载中…</p> : null}

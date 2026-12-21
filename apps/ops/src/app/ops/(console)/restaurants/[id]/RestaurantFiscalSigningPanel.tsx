@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 
 type FiscalStatus = {
   status: 'none' | 'registered' | 'active' | 'revoked';
@@ -135,57 +137,49 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
       {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
 
       <div className="mt-4 flex flex-wrap gap-3">
-        <button
+        <Button
           type="button"
           disabled={readOnly || busy || status?.status !== 'registered'}
           onClick={() => void activate()}
-          className="rounded bg-amber-500 px-4 py-2 text-sm font-medium text-zinc-950 disabled:cursor-not-allowed disabled:opacity-40"
         >
           激活开票
-        </button>
-        {!confirmRevoke ? (
-          <button
-            type="button"
-            disabled={
-              readOnly ||
-              busy ||
-              !status ||
-              (status.status !== 'active' && status.status !== 'registered')
-            }
-            onClick={() => setConfirmRevoke(true)}
-            className="rounded border border-zinc-600 px-4 py-2 text-sm text-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            吊销
-          </button>
-        ) : (
-          <>
-            <button
-              type="button"
-              disabled={readOnly || busy}
-              onClick={() => void revoke()}
-              className="rounded bg-red-600 px-4 py-2 text-sm text-white disabled:opacity-40"
-            >
-              确认吊销
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setConfirmRevoke(false)}
-              className="rounded border border-zinc-600 px-4 py-2 text-sm text-zinc-300"
-            >
-              取消
-            </button>
-          </>
-        )}
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="danger-outline"
+          disabled={
+            readOnly ||
+            busy ||
+            !status ||
+            (status.status !== 'active' && status.status !== 'registered')
+          }
+          onClick={() => setConfirmRevoke(true)}
+        >
+          吊销
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
           disabled={busy}
           onClick={() => void load()}
-          className="rounded border border-zinc-700 px-4 py-2 text-sm text-zinc-400"
         >
           刷新
-        </button>
+        </Button>
       </div>
+
+      <ConfirmModal
+        open={confirmRevoke}
+        onClose={() => {
+          if (!busy) setConfirmRevoke(false);
+        }}
+        title="确认吊销开票签名钥"
+        message="吊销后须换机或重新注册再激活（不可复活旧记录）。确认继续？"
+        confirmLabel="确认吊销"
+        cancelLabel="取消"
+        variant="danger"
+        confirming={busy}
+        onConfirm={() => void revoke()}
+      />
     </section>
   );
 }

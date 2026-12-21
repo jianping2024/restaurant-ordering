@@ -1,6 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { NativeSelect } from '@mesa/ui';
+import { Button } from '@/components/ui/Button';
+import { OPS_FIELD_CLASS } from '@/components/ui/form-styles';
 
 type FiscalPolicy = {
   fiscal_profile: 'restaurant' | 'retail' | null;
@@ -20,9 +23,6 @@ type Props = {
   readOnly?: boolean;
   signingStatus?: 'none' | 'registered' | 'active' | 'revoked';
 };
-
-const fieldClass =
-  'mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 disabled:cursor-not-allowed disabled:opacity-70';
 
 export function RestaurantFiscalPolicyPanel({
   restaurantId,
@@ -159,9 +159,10 @@ export function RestaurantFiscalPolicyPanel({
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="block text-sm text-zinc-400">
-          <span className="font-medium">开票业态</span>
-          <select
-            className={fieldClass}
+          <span className="mb-1 block font-medium">开票业态</span>
+          <NativeSelect
+            theme="zinc"
+            variant="field"
             value={profileDraft}
             disabled={readOnly || busy}
             onChange={(e) => setProfileDraft(e.target.value as 'restaurant' | 'retail' | '')}
@@ -169,14 +170,14 @@ export function RestaurantFiscalPolicyPanel({
             <option value="">未设置</option>
             <option value="restaurant">餐馆</option>
             <option value="retail">商超</option>
-          </select>
+          </NativeSelect>
         </label>
         <label className="block text-sm text-zinc-400">
           <span className="font-medium">最大开票终端数</span>
           <input
             type="number"
             min={1}
-            className={fieldClass}
+            className={OPS_FIELD_CLASS}
             value={maxDraft}
             disabled={readOnly || busy}
             onChange={(e) => setMaxDraft(e.target.value)}
@@ -185,14 +186,15 @@ export function RestaurantFiscalPolicyPanel({
       </div>
 
       {!readOnly ? (
-        <button
+        <Button
           type="button"
-          className="mt-4 rounded border border-zinc-600 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+          variant="outline"
+          className="mt-4"
           disabled={busy}
           onClick={() => void savePolicy()}
         >
           保存策略
-        </button>
+        </Button>
       ) : null}
 
       <div className="mt-6 border-t border-zinc-800 pt-4">
@@ -211,28 +213,31 @@ export function RestaurantFiscalPolicyPanel({
                   {!t.active ? '（已吊销）' : ''}
                 </span>
                 {!readOnly && t.active ? (
-                  <button
+                  <Button
                     type="button"
-                    className="text-xs text-red-400 hover:text-red-300"
+                    variant="ghost"
+                    size="xs"
+                    className="text-red-400 hover:text-red-300"
                     disabled={busy}
                     onClick={() => void revokeTerminal(t.id)}
                   >
                     吊销
-                  </button>
+                  </Button>
                 ) : null}
               </li>
             ))
           )}
         </ul>
         {!readOnly ? (
-          <button
+          <Button
             type="button"
-            className="mt-3 rounded border border-zinc-600 px-4 py-2 text-sm text-zinc-200 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+            variant="outline"
+            className="mt-3"
             disabled={busy || !profileOk}
             onClick={() => void createPairing()}
           >
             生成终端配对码
-          </button>
+          </Button>
         ) : null}
         {pairingCode ? (
           <p className="mt-2 font-mono text-lg tracking-widest text-emerald-400">{pairingCode}</p>

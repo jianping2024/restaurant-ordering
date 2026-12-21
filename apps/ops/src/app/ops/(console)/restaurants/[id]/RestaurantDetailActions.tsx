@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { OPS_FIELD_INLINE_CLASS } from '@/components/ui/form-styles';
 
 export function RestaurantDetailActions({
   restaurantId,
@@ -65,24 +67,23 @@ export function RestaurantDetailActions({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="指定密码（至少 6 位）"
-          className="min-w-[200px] flex-1 rounded border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+          className={`${OPS_FIELD_INLINE_CLASS} min-w-[200px] flex-1`}
         />
-        <button
+        <Button
           type="button"
+          variant="outline"
           disabled={loading || password.length < 6}
           onClick={() => void resetPassword(false)}
-          className="rounded border border-zinc-600 px-3 py-2 text-sm hover:bg-zinc-800 disabled:opacity-50"
         >
           设为指定密码
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          disabled={loading}
+          loading={loading}
           onClick={() => void resetPassword(true)}
-          className="rounded bg-amber-500 px-3 py-2 text-sm font-medium text-zinc-950 disabled:opacity-60"
         >
           生成随机密码
-        </button>
+        </Button>
       </div>
     </>
   );

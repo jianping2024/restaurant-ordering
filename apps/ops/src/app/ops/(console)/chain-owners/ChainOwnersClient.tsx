@@ -1,6 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { PasswordInput } from '@mesa/ui';
+import { Button } from '@/components/ui/Button';
+import {
+  OPS_CHECKBOX_CLASS,
+  OPS_FIELD_CLASS,
+  OPS_FIELD_INLINE_CLASS,
+} from '@/components/ui/form-styles';
 
 type RestaurantOption = {
   id: string;
@@ -239,19 +246,19 @@ export function ChainOwnersClient() {
         <h2 className="text-base font-medium text-white">新建连锁老板账号</h2>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div>
-            <label className="block text-xs text-zinc-400">老板称呼</label>
+          <label className="block text-xs text-zinc-400">
+            老板称呼
             <input
               type="text"
               required
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="例如：陈老板"
-              className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
+              className={OPS_FIELD_CLASS}
             />
-          </div>
-          <div>
-            <label className="block text-xs text-zinc-400">登录用户名（小写字母/数字）</label>
+          </label>
+          <label className="block text-xs text-zinc-400">
+            登录用户名（小写字母/数字）
             <input
               type="text"
               required
@@ -260,21 +267,20 @@ export function ChainOwnersClient() {
               value={loginName}
               onChange={(e) => setLoginName(e.target.value)}
               placeholder="例如：chen"
-              className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
+              className={OPS_FIELD_CLASS}
             />
-          </div>
-          <div>
-            <label className="block text-xs text-zinc-400">初始密码（至少 8 位）</label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="至少 8 位"
-              className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
-            />
-          </div>
+          </label>
+          <PasswordInput
+            variant="zinc"
+            label="初始密码（至少 8 位）"
+            labelClassName="block text-xs text-zinc-400"
+            required
+            minLength={8}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="至少 8 位"
+            inputClassName={`${OPS_FIELD_CLASS} pr-10`}
+          />
         </div>
 
         <div>
@@ -301,7 +307,7 @@ export function ChainOwnersClient() {
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleCreateStore(r.id)}
-                        className="accent-amber-500"
+                        className={OPS_CHECKBOX_CLASS}
                       />
                       <span className="truncate font-medium">{r.name}</span>
                     </span>
@@ -316,13 +322,9 @@ export function ChainOwnersClient() {
         </div>
 
         <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={creating}
-            className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
-          >
-            {creating ? '创建中...' : '创建老板账号'}
-          </button>
+          <Button type="submit" loading={creating}>
+            创建老板账号
+          </Button>
         </div>
       </form>
 
@@ -371,8 +373,10 @@ export function ChainOwnersClient() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="xs"
                       disabled={busy}
                       onClick={() => {
                         setResettingUserId((prev) =>
@@ -380,47 +384,49 @@ export function ChainOwnersClient() {
                         );
                         setResetPasswordInput('');
                       }}
-                      className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-800"
                     >
                       重置密码
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="xs"
                       disabled={busy}
                       onClick={() => handleToggleDisabled(owner)}
-                      className="rounded-lg border border-zinc-700 px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-800"
                     >
                       {owner.disabledAt ? '重新启用' : '停用账号'}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      disabled={busy || !dirty}
+                      size="xs"
+                      loading={busy}
+                      disabled={!dirty}
                       onClick={() => handleSaveBindings(owner)}
-                      className="rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      {busy ? '保存中...' : dirty ? '保存门店勾选' : '已同步'}
-                    </button>
+                      {dirty ? '保存门店勾选' : '已同步'}
+                    </Button>
                   </div>
                 </div>
 
                 {resettingUserId === owner.userId && (
                   <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 p-3">
-                    <input
-                      type="password"
+                    <PasswordInput
+                      variant="zinc"
                       minLength={8}
                       value={resetPasswordInput}
                       onChange={(e) => setResetPasswordInput(e.target.value)}
                       placeholder="输入新密码（至少 8 位）"
-                      className="min-w-[220px] flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+                      className="min-w-[220px] flex-1"
+                      inputClassName={`${OPS_FIELD_INLINE_CLASS} w-full pr-10`}
                     />
-                    <button
+                    <Button
                       type="button"
+                      size="sm"
                       disabled={busy}
                       onClick={() => handleResetPassword(owner)}
-                      className="rounded bg-amber-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
                     >
                       确认重置
-                    </button>
+                    </Button>
                   </div>
                 )}
 
@@ -441,7 +447,7 @@ export function ChainOwnersClient() {
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleOwnerStore(owner.userId, r.id)}
-                            className="accent-amber-500"
+                            className={OPS_CHECKBOX_CLASS}
                           />
                           <span className="truncate">{r.name}</span>
                         </span>

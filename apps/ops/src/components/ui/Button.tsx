@@ -3,18 +3,25 @@
 import { ButtonHTMLAttributes, forwardRef } from 'react';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'outline' | 'danger';
-  size?: 'sm' | 'md';
+  variant?: 'primary' | 'outline' | 'danger' | 'success' | 'ghost' | 'amber-outline' | 'danger-outline';
+  size?: 'xs' | 'sm' | 'md';
   loading?: boolean;
 }
 
 const variants = {
   primary: 'bg-amber-500 text-zinc-950 hover:bg-amber-400 font-medium',
-  outline: 'border border-zinc-600 text-zinc-200 hover:bg-zinc-800',
+  outline: 'border border-zinc-700 bg-zinc-950 text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800',
   danger: 'bg-red-600 text-white hover:bg-red-500 font-medium',
+  success: 'bg-emerald-600 text-white hover:bg-emerald-500 font-medium',
+  ghost: 'text-zinc-400 hover:text-zinc-200',
+  'amber-outline':
+    'border border-amber-500/40 bg-zinc-950 text-amber-400 hover:border-amber-500/70 hover:bg-amber-500/10 font-medium',
+  'danger-outline':
+    'border border-red-500/50 bg-zinc-950 text-red-400 hover:border-red-500/80 hover:bg-red-500/10 font-medium',
 };
 
 const sizes = {
+  xs: 'px-2.5 py-1 text-xs',
   sm: 'px-3 py-1.5 text-sm',
   md: 'px-4 py-2 text-sm',
 };

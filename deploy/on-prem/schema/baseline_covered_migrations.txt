@@ -202,3 +202,4 @@
 20261219140000_online_reservations.sql
 20261219161000_reservation_phone_cap_5.sql
 20261219180000_reservation_email_status.sql
+20261220200000_online_takeaway.sql

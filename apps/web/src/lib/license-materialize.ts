@@ -307,14 +307,8 @@ export async function applyOnPremClaim(
     ...(snap.proValidUntil !== undefined ? { pro_valid_until: snap.proValidUntil } : {}),
   };
 
-  // Rebind: restaurant already claimed locally — refresh lease/config, reset owner password.
+  // Rebind: restaurant already claimed locally — refresh lease/config, sync owner email & reset password.
   if (existing?.owner_id) {
-    const existingEmail = (existing.owner_email || '').trim().toLowerCase();
-    const snapEmail = snap.ownerEmail.trim().toLowerCase();
-    if (existingEmail && existingEmail !== snapEmail) {
-      return { ok: false, error: 'owner_email_mismatch', status: 409 };
-    }
-
     const { error: pwdError } = await admin.auth.admin.updateUserById(existing.owner_id, {
       password,
       email: snap.ownerEmail,

@@ -31,6 +31,15 @@ export async function POST(req: Request, context: RouteContext) {
   if (!restaurant) {
     return NextResponse.json({ error: 'not_found' }, { status: 404 });
   }
+  if (!restaurant.owner_id) {
+    return NextResponse.json(
+      {
+        error: 'on_prem_no_cloud_owner',
+        message: '本地部署门店的店主账号在门店本机，无法在中央后台直接重置密码。',
+      },
+      { status: 409 },
+    );
+  }
 
   let body: { password?: string; forceChange?: boolean };
   try {

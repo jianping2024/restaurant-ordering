@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict FPBVRTzHs09OSQ2fJ3eoT5Gidg9q9UGYRVRQ1wgUJHXuHNGN7DweaijPxw7EsP1
+\restrict pr56qApx90O9EuPb68vzdv6VhNhmBL6TnB7s01zJMV39TPaAlb8yy9vDImfbxau
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -7493,6 +7493,82 @@ COMMENT ON TABLE public.menu_recommended_items IS 'Ordered recommended dishes fo
 
 
 --
+-- Name: online_takeaway_orders; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.online_takeaway_orders (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    restaurant_id uuid NOT NULL,
+    order_code text NOT NULL,
+    fulfillment_type text NOT NULL,
+    status text DEFAULT 'pending_payment'::text NOT NULL,
+    pickup_time_mode text DEFAULT 'asap'::text NOT NULL,
+    pickup_slot_time text,
+    guest_name text NOT NULL,
+    guest_phone text NOT NULL,
+    guest_email text,
+    guest_nif text,
+    guest_locale text NOT NULL,
+    guest_note text,
+    delivery_address jsonb,
+    delivery_provider text DEFAULT 'none'::text NOT NULL,
+    delivery_quote_id text,
+    delivery_external_id text,
+    delivery_tracking_url text,
+    delivery_status text,
+    delivery_eta_minutes integer,
+    payment_provider text DEFAULT 'mock'::text NOT NULL,
+    payment_method text DEFAULT 'mock'::text NOT NULL,
+    payment_status text DEFAULT 'unpaid'::text NOT NULL,
+    payment_external_id text,
+    paid_at timestamp with time zone,
+    subtotal_eur numeric(10,2) NOT NULL,
+    packaging_fee_eur numeric(10,2) DEFAULT 0 NOT NULL,
+    delivery_fee_eur numeric(10,2) DEFAULT 0 NOT NULL,
+    total_eur numeric(10,2) NOT NULL,
+    items_snapshot jsonb NOT NULL,
+    tracking_token uuid DEFAULT gen_random_uuid() NOT NULL,
+    source text,
+    client_request_id uuid NOT NULL,
+    merchant_note text,
+    handled_by_user_id uuid,
+    handled_by_name text,
+    handled_at timestamp with time zone,
+    accepted_at timestamp with time zone,
+    ready_at timestamp with time zone,
+    completed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT online_takeaway_orders_delivery_eta_minutes_check CHECK (((delivery_eta_minutes IS NULL) OR (delivery_eta_minutes >= 0))),
+    CONSTRAINT online_takeaway_orders_delivery_fee_eur_check CHECK ((delivery_fee_eur >= (0)::numeric)),
+    CONSTRAINT online_takeaway_orders_delivery_provider_check CHECK ((delivery_provider = ANY (ARRAY['none'::text, 'uber_direct'::text, 'glovo'::text, 'mock'::text]))),
+    CONSTRAINT online_takeaway_orders_fulfillment_type_check CHECK ((fulfillment_type = ANY (ARRAY['pickup'::text, 'delivery'::text]))),
+    CONSTRAINT online_takeaway_orders_guest_locale_check CHECK ((guest_locale = ANY (ARRAY['pt'::text, 'en'::text, 'zh'::text]))),
+    CONSTRAINT online_takeaway_orders_guest_nif_check CHECK (((guest_nif IS NULL) OR (guest_nif ~ '^[0-9]{9}$'::text))),
+    CONSTRAINT online_takeaway_orders_guest_phone_check CHECK ((guest_phone ~ '^\+[1-9][0-9]{7,14}$'::text)),
+    CONSTRAINT online_takeaway_orders_packaging_fee_eur_check CHECK ((packaging_fee_eur >= (0)::numeric)),
+    CONSTRAINT online_takeaway_orders_payment_method_check CHECK ((payment_method = ANY (ARRAY['mbway'::text, 'card'::text, 'mock'::text]))),
+    CONSTRAINT online_takeaway_orders_payment_provider_check CHECK ((payment_provider = ANY (ARRAY['ifthenpay'::text, 'mock'::text]))),
+    CONSTRAINT online_takeaway_orders_payment_status_check CHECK ((payment_status = ANY (ARRAY['unpaid'::text, 'pending'::text, 'paid'::text, 'failed'::text, 'refunded'::text]))),
+    CONSTRAINT online_takeaway_orders_pickup_slot_time_check CHECK (((pickup_slot_time IS NULL) OR (pickup_slot_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text))),
+    CONSTRAINT online_takeaway_orders_pickup_time_mode_check CHECK ((pickup_time_mode = ANY (ARRAY['asap'::text, 'scheduled'::text]))),
+    CONSTRAINT online_takeaway_orders_source_check CHECK (((source IS NULL) OR (source ~ '^[a-z0-9_-]{1,32}$'::text))),
+    CONSTRAINT online_takeaway_orders_status_check CHECK ((status = ANY (ARRAY['pending_payment'::text, 'paid'::text, 'accepted'::text, 'preparing'::text, 'ready'::text, 'out_for_delivery'::text, 'completed'::text, 'declined'::text, 'cancelled'::text, 'refunded'::text]))),
+    CONSTRAINT online_takeaway_orders_subtotal_eur_check CHECK ((subtotal_eur >= (0)::numeric)),
+    CONSTRAINT online_takeaway_orders_total_eur_check CHECK ((total_eur >= (0)::numeric))
+);
+
+ALTER TABLE ONLY public.online_takeaway_orders REPLICA IDENTITY FULL;
+
+
+--
+-- Name: TABLE online_takeaway_orders; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.online_takeaway_orders IS 'Guest online takeaway & delivery orders (自取/配送, Ifthenpay + Uber Direct / Glovo). Writes: service_role only.';
+
+
+--
 -- Name: operation_logs; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -7789,7 +7865,7 @@ CREATE TABLE public.pro_feature_products (
     price_year_eur numeric(12,2) DEFAULT 0 NOT NULL,
     active boolean DEFAULT true NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT pro_feature_products_feature_key_check CHECK ((feature_key = ANY (ARRAY['value_analytics'::text, 'abnormal_ops'::text, 'operation_logs'::text, 'menu_dish_video'::text, 'menu_dish_list_video'::text, 'online_reservation'::text]))),
+    CONSTRAINT pro_feature_products_feature_key_check CHECK ((feature_key = ANY (ARRAY['value_analytics'::text, 'abnormal_ops'::text, 'operation_logs'::text, 'menu_dish_video'::text, 'menu_dish_list_video'::text, 'online_reservation'::text, 'online_takeaway'::text]))),
     CONSTRAINT pro_feature_products_price_month_eur_check CHECK ((price_month_eur >= (0)::numeric)),
     CONSTRAINT pro_feature_products_price_year_eur_check CHECK ((price_year_eur >= (0)::numeric))
 );
@@ -7900,7 +7976,7 @@ CREATE TABLE public.restaurant_pro_feature_grants (
     restaurant_id uuid NOT NULL,
     feature_key text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT restaurant_pro_feature_grants_feature_key_check CHECK ((feature_key = ANY (ARRAY['value_analytics'::text, 'abnormal_ops'::text, 'operation_logs'::text, 'menu_dish_video'::text, 'menu_dish_list_video'::text, 'online_reservation'::text])))
+    CONSTRAINT restaurant_pro_feature_grants_feature_key_check CHECK ((feature_key = ANY (ARRAY['value_analytics'::text, 'abnormal_ops'::text, 'operation_logs'::text, 'menu_dish_video'::text, 'menu_dish_list_video'::text, 'online_reservation'::text, 'online_takeaway'::text])))
 );
 
 
@@ -8053,6 +8129,8 @@ CREATE TABLE public.restaurants (
     guest_welcome_config jsonb DEFAULT '{}'::jsonb NOT NULL,
     reservation_settings jsonb DEFAULT jsonb_build_object('slot_interval_minutes', 30, 'last_slot_before_close_minutes', 60, 'booking_window_days', 90, 'large_party_hint_size', 9) NOT NULL,
     reservation_online_paused boolean DEFAULT false NOT NULL,
+    online_takeaway_settings jsonb DEFAULT jsonb_build_object('pickup_enabled', true, 'delivery_enabled', true, 'prep_minutes', 20, 'cutoff_before_close_minutes', 30, 'min_delivery_order_eur', 10, 'max_delivery_distance_km', 8, 'packaging_fee_eur', 0, 'delivery_provider_preference', 'cheapest') NOT NULL,
+    online_takeaway_paused boolean DEFAULT false NOT NULL,
     CONSTRAINT restaurants_buffet_service_mode_check CHECK ((buffet_service_mode = ANY (ARRAY['classic'::text, 'sushi'::text]))),
     CONSTRAINT restaurants_cloud_owner_required CHECK (((deployment_mode <> 'cloud'::text) OR (owner_id IS NOT NULL))),
     CONSTRAINT restaurants_country_code_check CHECK ((country_code ~ '^[A-Z]{2}$'::text)),
@@ -8295,6 +8373,20 @@ COMMENT ON COLUMN public.restaurants.reservation_settings IS 'Online reservation
 --
 
 COMMENT ON COLUMN public.restaurants.reservation_online_paused IS 'Staff pause of the guest reservation link (在线订座已暂停). Phone bookings unaffected.';
+
+
+--
+-- Name: COLUMN restaurants.online_takeaway_settings; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.online_takeaway_settings IS 'Online takeaway & delivery settings {pickup_enabled, delivery_enabled, prep_minutes, cutoff_before_close_minutes, min_delivery_order_eur, max_delivery_distance_km, packaging_fee_eur, delivery_provider_preference}; hours = business_hours, zone = timezone.';
+
+
+--
+-- Name: COLUMN restaurants.online_takeaway_paused; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.online_takeaway_paused IS 'Staff pause of the guest online takeaway link (线上外卖已暂停).';
 
 
 --
@@ -8873,6 +8965,22 @@ ALTER TABLE ONLY public.menu_note_presets
 
 ALTER TABLE ONLY public.menu_recommended_items
     ADD CONSTRAINT menu_recommended_items_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: online_takeaway_orders online_takeaway_orders_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.online_takeaway_orders
+    ADD CONSTRAINT online_takeaway_orders_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: online_takeaway_orders online_takeaway_orders_restaurant_client_request_unique; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.online_takeaway_orders
+    ADD CONSTRAINT online_takeaway_orders_restaurant_client_request_unique UNIQUE (restaurant_id, client_request_id);
 
 
 --
@@ -9852,6 +9960,27 @@ CREATE UNIQUE INDEX menu_recommended_items_restaurant_sort_unique ON public.menu
 
 
 --
+-- Name: online_takeaway_orders_restaurant_created_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX online_takeaway_orders_restaurant_created_idx ON public.online_takeaway_orders USING btree (restaurant_id, created_at DESC);
+
+
+--
+-- Name: online_takeaway_orders_restaurant_status_created_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX online_takeaway_orders_restaurant_status_created_idx ON public.online_takeaway_orders USING btree (restaurant_id, status, created_at DESC);
+
+
+--
+-- Name: online_takeaway_orders_tracking_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX online_takeaway_orders_tracking_idx ON public.online_takeaway_orders USING btree (id, tracking_token);
+
+
+--
 -- Name: reservations_restaurant_date_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -10752,6 +10881,22 @@ ALTER TABLE ONLY public.menu_recommended_items
 
 ALTER TABLE ONLY public.menu_recommended_items
     ADD CONSTRAINT menu_recommended_items_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: online_takeaway_orders online_takeaway_orders_handled_by_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.online_takeaway_orders
+    ADD CONSTRAINT online_takeaway_orders_handled_by_user_id_fkey FOREIGN KEY (handled_by_user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: online_takeaway_orders online_takeaway_orders_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.online_takeaway_orders
+    ADD CONSTRAINT online_takeaway_orders_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
 
 
 --
@@ -11990,6 +12135,19 @@ CREATE POLICY menu_recommended_items_select ON public.menu_recommended_items FOR
 
 
 --
+-- Name: online_takeaway_orders; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.online_takeaway_orders ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: online_takeaway_orders online_takeaway_orders_staff_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY online_takeaway_orders_staff_select ON public.online_takeaway_orders FOR SELECT TO authenticated USING (((restaurant_id IN ( SELECT public.auth_owned_restaurant_ids() AS auth_owned_restaurant_ids)) OR public.staff_has_restaurant_permission(restaurant_id, ARRAY['dashboard.online_takeaway.view'::text])));
+
+
+--
 -- Name: operation_logs; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -12616,7 +12774,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict FPBVRTzHs09OSQ2fJ3eoT5Gidg9q9UGYRVRQ1wgUJHXuHNGN7DweaijPxw7EsP1
+\unrestrict pr56qApx90O9EuPb68vzdv6VhNhmBL6TnB7s01zJMV39TPaAlb8yy9vDImfbxau
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

@@ -49,5 +49,7 @@ export async function POST(req: Request) {
     lease: result.lease,
     desiredSuspended: result.desiredSuspended,
     buffetServiceMode: result.buffetServiceMode,
+    fiscalProfile: result.fiscalProfile,
+    maxFiscalTerminals: result.maxFiscalTerminals,
   });
 }

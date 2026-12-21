@@ -35,3 +35,10 @@ alwaysApply: true
 - Every error, empty, or unauthorized screen must provide a clear escape action (e.g. retry, switch account / sign out).
 - Adjacent cards with different time scopes must explicitly state their time range / independence.
 - Positive shares under 1% must display `<1%` with a minimum visible bar width — never `0%` with an empty bar.
+
+## 7. Action Feedback & Safety Parity (Web & Ops)
+- Both `apps/web` and `apps/ops` must follow the same interaction rules documented in `docs/design/03-component-rules.md` (§1, §9, §10):
+  - **In-flight feedback**: Every async submit/generate/revoke/refresh `Button` must pass `loading` (never bare `disabled={busy}` with no spinner) and scope `loading` to the triggered button only.
+  - **Outcome feedback**: Every completed mutation must show explicit **success** feedback (Toast or inline confirmation such as `已保存` / generated code label + expiry + copy) and clear **error** feedback on failure. Never succeed silently.
+  - **Precondition clarity**: Optional or conditional actions (e.g. LAN terminal pairing) must state when they are needed and disable when preconditions are unmet or quotas are full.
+  - **Destructive confirmation**: High-impact or irreversible actions (e.g. password reset, revoke, delete) must use `ConfirmModal` (`variant="danger"`), never trigger immediately from a primary solid button.

@@ -52,8 +52,10 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
   const [installationHistory, setInstallationHistory] = useState<Installation[] | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const busy = busyAction !== null;
   const [reason, setReason] = useState('');
   /** Sole plaintext code surface — list never shows codes. */
   const [issuedCode, setIssuedCode] = useState<string | null>(null);
@@ -142,18 +144,19 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
     }
     setHistoryOpen(true);
     if (installationHistory === null) {
-      setBusy(true);
+      setBusyAction('history');
       try {
         await load({ includeHistory: true });
       } finally {
-        setBusy(false);
+        setBusyAction(null);
       }
     }
   };
 
-  const call = async (path: string, body?: unknown) => {
-    setBusy(true);
+  const call = async (actionKey: string, path: string, body?: unknown) => {
+    setBusyAction(actionKey);
     setError('');
+    setSuccess('');
     try {
       const res = await fetch(path, {
         method: 'POST',
@@ -161,7 +164,7 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
         headers: body ? { 'Content-Type': 'application/json' } : undefined,
         body: body ? JSON.stringify(body) : undefined,
       });
-      const json = (await res.json()) as { error?: string; code?: string };
+      const json = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
       if (!res.ok) {
         setError(json.error || '操作失败');
         return null;
@@ -171,7 +174,7 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
       setError('网络错误');
       return null;
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -231,6 +234,7 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
       </div>
 
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
+      {success ? <p className="text-sm text-emerald-400">{success}</p> : null}
 
       <div className="space-y-0">
         <OpsCalendarValidUntilEditor
@@ -245,14 +249,22 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
           footerNote="续期/更新只改截止日，不会自动恢复已暂停的门店。"
           onDateChange={setLicenseDate}
           onUpdate={async () => {
-            const json = await call(`/api/ops/licenses/${restaurantId}/valid-until`, {
+            const json = await call('calendar', `/api/ops/licenses/${restaurantId}/valid-until`, {
               date: licenseDate,
             });
-            if (json) void refresh();
+            if (json) {
+              setSuccess('授权截止日已更新');
+              await refresh();
+            }
           }}
           onExtend={async (period: LicenseExtendPeriod) => {
-            const json = await call(`/api/ops/licenses/${restaurantId}/extend`, { period });
-            if (json) void refresh();
+            const json = await call('calendar', `/api/ops/licenses/${restaurantId}/extend`, {
+              period,
+            });
+            if (json) {
+              setSuccess('授权期限已延长');
+              await refresh();
+            }
           }}
         />
 
@@ -274,11 +286,17 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
               type="button"
               variant="outline"
               className="mt-3"
+              loading={busyAction === 'grace'}
               disabled={busy}
               onClick={async () => {
                 const days = Number(graceDaysInput);
-                const json = await call(`/api/ops/licenses/${restaurantId}/grace-days`, { days });
-                if (json) void refresh();
+                const json = await call('grace', `/api/ops/licenses/${restaurantId}/grace-days`, {
+                  days,
+                });
+                if (json) {
+                  setSuccess('离线宽限天数已保存');
+                  await refresh();
+                }
               }}
             >
               保存宽限
@@ -373,6 +391,7 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
                   variant="ghost"
                   size="xs"
                   className="text-red-400 hover:text-red-300"
+                  loading={busyAction === `revoke:${claimed.id}`}
                   disabled={busy}
                   onClick={() => setRevokeTarget(claimed)}
                 >
@@ -395,6 +414,7 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
                   variant="ghost"
                   size="xs"
                   className="text-red-400 hover:text-red-300"
+                  loading={busyAction === `revoke:${pending.id}`}
                   disabled={busy}
                   onClick={() => setRevokeTarget(pending)}
                 >
@@ -407,15 +427,17 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
           <Button
             type="button"
             className="mt-4"
+            loading={busyAction === 'issue'}
             disabled={busy}
             onClick={async () => {
-              const json = await call(`/api/ops/licenses/${restaurantId}/installations`);
+              const json = await call('issue', `/api/ops/licenses/${restaurantId}/installations`);
               if (json?.code) {
                 setIssuedCode(json.code);
                 setCopied(false);
+                setSuccess('安装码已签发');
                 // New issue auto-revokes prior pending — invalidate cached history so reopen refetches.
                 setInstallationHistory(null);
-                void refresh();
+                await refresh();
               }
             }}
           >
@@ -453,6 +475,7 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
             variant="ghost"
             size="xs"
             className="mt-4"
+            loading={busyAction === 'history'}
             disabled={busy}
             onClick={() => void openHistory()}
           >
@@ -483,46 +506,54 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
 
       <ConfirmModal
         open={confirmSuspend}
-        onClose={() => setConfirmSuspend(false)}
+        onClose={() => {
+          if (!busy) setConfirmSuspend(false);
+        }}
         title="确认暂停营业"
         message="暂停后该餐厅顾客端与员工登录将不可用，确定继续？"
         confirmLabel="暂停"
         cancelLabel="取消"
         variant="danger"
-        confirming={busy}
+        confirming={busyAction === 'suspend'}
         onConfirm={() => {
           void (async () => {
-            const json = await call(`/api/ops/licenses/${restaurantId}/suspend`, {
+            const json = await call('suspend', `/api/ops/licenses/${restaurantId}/suspend`, {
               reason: reason.trim() || undefined,
             });
             if (json) {
               setConfirmSuspend(false);
-              void refresh();
+              setSuccess('已暂停营业');
+              await refresh();
             }
           })();
         }}
       />
       <ConfirmModal
         open={confirmResume}
-        onClose={() => setConfirmResume(false)}
+        onClose={() => {
+          if (!busy) setConfirmResume(false);
+        }}
         title="确认恢复营业"
         message="恢复后顾客与员工可正常使用，确定继续？"
         confirmLabel="恢复"
         cancelLabel="取消"
-        confirming={busy}
+        confirming={busyAction === 'resume'}
         onConfirm={() => {
           void (async () => {
-            const json = await call(`/api/ops/licenses/${restaurantId}/resume`);
+            const json = await call('resume', `/api/ops/licenses/${restaurantId}/resume`);
             if (json) {
               setConfirmResume(false);
-              void refresh();
+              setSuccess('已恢复营业');
+              await refresh();
             }
           })();
         }}
       />
       <ConfirmModal
         open={Boolean(revokeTarget)}
-        onClose={() => setRevokeTarget(null)}
+        onClose={() => {
+          if (!busy) setRevokeTarget(null);
+        }}
         title={revokeTarget?.status === 'claimed' ? '确认吊销认领' : '确认吊销安装码'}
         message={
           revokeTarget?.status === 'claimed'
@@ -532,17 +563,20 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
         confirmLabel="吊销"
         cancelLabel="取消"
         variant="danger"
-        confirming={busy}
+        confirming={revokeTarget ? busyAction === `revoke:${revokeTarget.id}` : false}
         onConfirm={() => {
           void (async () => {
             if (!revokeTarget) return;
+            const target = revokeTarget;
             const json = await call(
-              `/api/ops/licenses/${restaurantId}/installations/${revokeTarget.id}/revoke`,
+              `revoke:${target.id}`,
+              `/api/ops/licenses/${restaurantId}/installations/${target.id}/revoke`,
             );
             if (json) {
               setRevokeTarget(null);
               setInstallationHistory(null);
-              void refresh();
+              setSuccess(target.status === 'claimed' ? '已吊销认领' : '已吊销安装码');
+              await refresh();
             }
           })();
         }}

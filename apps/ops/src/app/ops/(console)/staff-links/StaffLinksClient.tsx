@@ -67,6 +67,7 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
   const [overrides, setOverrides] = useState<Record<string, LinkOverride>>({});
   const [unlinkSelected, setUnlinkSelected] = useState<string[]>([]);
   const [confirmUnlink, setConfirmUnlink] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
   const [acting, setActing] = useState(false);
   const [notice, setNotice] = useState('');
   const [failures, setFailures] = useState<SubmitResult[]>([]);
@@ -104,12 +105,17 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
   }, []);
 
   const startLookup = async () => {
+    setLookingUp(true);
     setNotice('');
     setFailures([]);
     setSelected([]);
     setOverrides({});
     setUnlinkSelected([]);
-    await lookup(loginInput.trim());
+    try {
+      await lookup(loginInput.trim());
+    } finally {
+      setLookingUp(false);
+    }
   };
 
   /** Role names across the selected stores, most common first. */
@@ -263,7 +269,7 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
           autoComplete="off"
           className={`${OPS_FIELD_INLINE_CLASS} flex-1`}
         />
-        <Button type="submit" disabled={!loginInput.trim()}>
+        <Button type="submit" loading={lookingUp} disabled={!loginInput.trim()}>
           查找
         </Button>
       </form>

@@ -21,6 +21,7 @@ export default function AdminsClient() {
   const [items, setItems] = useState<AdminRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -29,7 +30,8 @@ export default function AdminsClient() {
   const [creating, setCreating] = useState(false);
 
   const [confirmDisable, setConfirmDisable] = useState<AdminRow | null>(null);
-  const [acting, setActing] = useState(false);
+  const [actingKey, setActingKey] = useState<string | null>(null);
+  const acting = actingKey !== null;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,6 +56,7 @@ export default function AdminsClient() {
     e.preventDefault();
     setCreating(true);
     setError('');
+    setSuccess('');
     try {
       const res = await fetch('/api/ops/admins', {
         method: 'POST',
@@ -70,15 +73,17 @@ export default function AdminsClient() {
       setPassword('');
       setDisplayName('');
       setRole('support');
+      setSuccess('已创建运营账号');
       await load();
     } finally {
       setCreating(false);
     }
   };
 
-  const patchAdmin = async (id: string, body: Record<string, string>) => {
-    setActing(true);
+  const patchAdmin = async (id: string, key: string, body: Record<string, string>, okMsg: string) => {
+    setActingKey(key);
     setError('');
+    setSuccess('');
     try {
       const res = await fetch(`/api/ops/admins/${id}`, {
         method: 'PATCH',
@@ -91,9 +96,10 @@ export default function AdminsClient() {
         setError(json.error || '操作失败');
         return;
       }
+      setSuccess(okMsg);
       await load();
     } finally {
-      setActing(false);
+      setActingKey(null);
       setConfirmDisable(null);
     }
   };
@@ -104,6 +110,7 @@ export default function AdminsClient() {
       <p className="mt-2 text-sm text-zinc-400">仅 admin 可管理运营人员</p>
 
       {error ? <p className="mt-4 text-sm text-red-400">{error}</p> : null}
+      {success ? <p className="mt-4 text-sm text-emerald-400">{success}</p> : null}
 
       <section className="mt-8 rounded-lg border border-zinc-800 bg-zinc-900 p-5">
         <h2 className="text-lg font-medium">新建账号</h2>
@@ -188,7 +195,12 @@ export default function AdminsClient() {
                           value={row.role}
                           disabled={acting || !!row.disabledAt}
                           onChange={(e) =>
-                            void patchAdmin(row.id, { role: e.target.value })
+                            void patchAdmin(
+                              row.id,
+                              `role:${row.id}`,
+                              { role: e.target.value },
+                              '已更新账号角色',
+                            )
                           }
                         >
                           <option value="support">support</option>
@@ -212,8 +224,16 @@ export default function AdminsClient() {
                           variant="ghost"
                           size="xs"
                           className="text-amber-400 hover:text-amber-300"
+                          loading={actingKey === `enable:${row.id}`}
                           disabled={acting}
-                          onClick={() => void patchAdmin(row.id, { action: 'enable' })}
+                          onClick={() =>
+                            void patchAdmin(
+                              row.id,
+                              `enable:${row.id}`,
+                              { action: 'enable' },
+                              '已启用运营账号',
+                            )
+                          }
                         >
                           启用
                         </Button>
@@ -223,6 +243,7 @@ export default function AdminsClient() {
                           variant="ghost"
                           size="xs"
                           className="text-red-400 hover:text-red-300"
+                          loading={actingKey === `disable:${row.id}`}
                           disabled={acting}
                           onClick={() => setConfirmDisable(row)}
                         >
@@ -240,7 +261,9 @@ export default function AdminsClient() {
 
       <ConfirmModal
         open={!!confirmDisable}
-        onClose={() => setConfirmDisable(null)}
+        onClose={() => {
+          if (!acting) setConfirmDisable(null);
+        }}
         title="停用运营账号"
         message={
           confirmDisable
@@ -250,9 +273,16 @@ export default function AdminsClient() {
         confirmLabel="确认停用"
         cancelLabel="取消"
         variant="danger"
-        confirming={acting}
+        confirming={confirmDisable ? actingKey === `disable:${confirmDisable.id}` : false}
         onConfirm={() => {
-          if (confirmDisable) void patchAdmin(confirmDisable.id, { action: 'disable' });
+          if (confirmDisable) {
+            void patchAdmin(
+              confirmDisable.id,
+              `disable:${confirmDisable.id}`,
+              { action: 'disable' },
+              '已停用运营账号',
+            );
+          }
         }}
       />
     </div>

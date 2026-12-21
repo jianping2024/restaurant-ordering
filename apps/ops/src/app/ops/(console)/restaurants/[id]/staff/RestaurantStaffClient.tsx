@@ -30,8 +30,10 @@ export function RestaurantStaffClient({
   const [items, setItems] = useState<StaffRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [confirmDisable, setConfirmDisable] = useState<StaffRow | null>(null);
-  const [acting, setActing] = useState(false);
+  const [actingKey, setActingKey] = useState<string | null>(null);
+  const acting = actingKey !== null;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -55,8 +57,9 @@ export function RestaurantStaffClient({
   }, [load]);
 
   const patchStaff = async (staffId: string, action: 'disable' | 'enable') => {
-    setActing(true);
+    setActingKey(`${action}:${staffId}`);
     setError('');
+    setSuccess('');
     try {
       const res = await fetch(`/api/ops/restaurants/${restaurantId}/staff/${staffId}`, {
         method: 'PATCH',
@@ -69,9 +72,10 @@ export function RestaurantStaffClient({
         setError(json.error || '操作失败');
         return;
       }
+      setSuccess(action === 'disable' ? '已停用员工账号' : '已启用员工账号');
       await load();
     } finally {
-      setActing(false);
+      setActingKey(null);
       setConfirmDisable(null);
     }
   };
@@ -83,6 +87,7 @@ export function RestaurantStaffClient({
       </p>
 
       {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
+      {success ? <p className="mt-3 text-sm text-emerald-400">{success}</p> : null}
 
       {loading ? (
         <p className="mt-6 text-sm text-zinc-500">加载中…</p>
@@ -121,6 +126,7 @@ export function RestaurantStaffClient({
                           variant="ghost"
                           size="xs"
                           className="text-amber-400 hover:text-amber-300"
+                          loading={actingKey === `enable:${row.id}`}
                           disabled={acting}
                           onClick={() => void patchStaff(row.id, 'enable')}
                         >
@@ -132,6 +138,7 @@ export function RestaurantStaffClient({
                           variant="ghost"
                           size="xs"
                           className="text-red-400 hover:text-red-300"
+                          loading={actingKey === `disable:${row.id}`}
                           disabled={acting}
                           onClick={() => setConfirmDisable(row)}
                         >
@@ -149,7 +156,9 @@ export function RestaurantStaffClient({
 
       <ConfirmModal
         open={!!confirmDisable}
-        onClose={() => setConfirmDisable(null)}
+        onClose={() => {
+          if (!acting) setConfirmDisable(null);
+        }}
         title="停用员工账号"
         message={
           confirmDisable
@@ -159,7 +168,7 @@ export function RestaurantStaffClient({
         confirmLabel="确认停用"
         cancelLabel="取消"
         variant="danger"
-        confirming={acting}
+        confirming={confirmDisable ? actingKey === `disable:${confirmDisable.id}` : false}
         onConfirm={() => {
           if (confirmDisable) void patchStaff(confirmDisable.id, 'disable');
         }}

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
+  getFiscalSigningRestaurantStatus,
   loadRestaurantProFeatureGrantKeys,
   normalizeBuffetServiceMode,
   normalizeCountryCode,
@@ -65,7 +66,7 @@ export default async function RestaurantDetailPage({ params }: PageProps) {
   });
   const ownerEmail = row.owner_email || owner?.data?.user?.email || null;
 
-  const [featureKeys, { data: productRows }, { data: baseRow }] = await Promise.all([
+  const [featureKeys, { data: productRows }, { data: baseRow }, fiscalSigning] = await Promise.all([
     loadRestaurantProFeatureGrantKeys(admin, row.id),
     admin
       .from('pro_feature_products')
@@ -76,6 +77,7 @@ export default async function RestaurantDetailPage({ params }: PageProps) {
       .select('price_month_eur, price_year_eur')
       .eq('id', 'default')
       .maybeSingle(),
+    getFiscalSigningRestaurantStatus(admin, row.id),
   ]);
   const products = (productRows ?? [])
     .map((p) => parseProFeatureProduct(p))
@@ -142,7 +144,11 @@ export default async function RestaurantDetailPage({ params }: PageProps) {
 
       <section className="mt-8 rounded-lg border border-zinc-800 bg-zinc-900 p-5">
         <h2 className="text-lg font-medium">店主账号</h2>
-        <p className="mt-1 text-sm text-zinc-500">邮箱可在上方「基本信息」修改；重置密码写入审计日志</p>
+        <p className="mt-1 text-sm text-zinc-500">
+          {row.owner_id
+            ? '邮箱可在上方「基本信息」修改；重置密码写入审计日志'
+            : '本地部署门店的店主账号在门店本机；邮箱可在上方「基本信息」修改'}
+        </p>
         <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-zinc-500">店主邮箱</dt>
@@ -162,10 +168,20 @@ export default async function RestaurantDetailPage({ params }: PageProps) {
             </dd>
           </div>
         </dl>
-        <RestaurantDetailActions restaurantId={row.id} embedded />
+        {row.owner_id ? (
+          <RestaurantDetailActions restaurantId={row.id} embedded />
+        ) : (
+          <p className="mt-6 rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-sm text-zinc-400">
+            本地部署门店没有云端店主账号，无法在中央后台直接重置密码。如需重置，请在「授权管理」签发新安装码重新认领/重绑。
+          </p>
+        )}
       </section>
 
-      <RestaurantFiscalPolicyPanel restaurantId={row.id} readOnly={!isAdmin} />
+      <RestaurantFiscalPolicyPanel
+        restaurantId={row.id}
+        readOnly={!isAdmin}
+        signingStatus={fiscalSigning.status}
+      />
 
       <RestaurantFiscalSigningPanel restaurantId={row.id} readOnly={!isAdmin} />
 

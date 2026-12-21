@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { OPS_FIELD_INLINE_CLASS } from '@/components/ui/form-styles';
 
 export function RestaurantDetailActions({
@@ -15,12 +16,14 @@ export function RestaurantDetailActions({
   const [password, setPassword] = useState('');
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [busyAction, setBusyAction] = useState<'custom' | 'random' | null>(null);
+  const loading = busyAction !== null;
+  const [confirmRandomOpen, setConfirmRandomOpen] = useState(false);
 
   const resetPassword = async (useRandom: boolean) => {
     setError('');
     setResult('');
-    setLoading(true);
+    setBusyAction(useRandom ? 'random' : 'custom');
     try {
       const res = await fetch(`/api/ops/restaurants/${restaurantId}/reset-owner-password`, {
         method: 'POST',
@@ -31,17 +34,27 @@ export function RestaurantDetailActions({
           forceChange: true,
         }),
       });
-      const json = (await res.json()) as { error?: string; temporaryPassword?: string };
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+        detail?: string;
+        temporaryPassword?: string;
+      };
       if (!res.ok) {
-        setError(json.error || '重置失败');
+        setError(json.message || json.detail || json.error || '重置失败');
+        if (useRandom) setConfirmRandomOpen(false);
         return;
       }
       setResult(json.temporaryPassword || '已更新');
-      if (useRandom) setPassword('');
+      if (useRandom) {
+        setPassword('');
+        setConfirmRandomOpen(false);
+      }
     } catch {
       setError('网络错误');
+      if (useRandom) setConfirmRandomOpen(false);
     } finally {
-      setLoading(false);
+      setBusyAction(null);
     }
   };
 
@@ -72,6 +85,7 @@ export function RestaurantDetailActions({
         <Button
           type="button"
           variant="outline"
+          loading={busyAction === 'custom'}
           disabled={loading || password.length < 6}
           onClick={() => void resetPassword(false)}
         >
@@ -79,12 +93,27 @@ export function RestaurantDetailActions({
         </Button>
         <Button
           type="button"
-          loading={loading}
-          onClick={() => void resetPassword(true)}
+          variant="outline"
+          loading={busyAction === 'random'}
+          disabled={loading}
+          onClick={() => setConfirmRandomOpen(true)}
         >
           生成随机密码
         </Button>
       </div>
+      <ConfirmModal
+        open={confirmRandomOpen}
+        onClose={() => {
+          if (!loading) setConfirmRandomOpen(false);
+        }}
+        title="确认重置店主密码"
+        message="将立即为店主生成新的随机密码，原密码将失效并强制下次登录修改。确认继续？"
+        confirmLabel="确认重置"
+        cancelLabel="取消"
+        variant="danger"
+        confirming={busyAction === 'random'}
+        onConfirm={() => void resetPassword(true)}
+      />
     </>
   );
 

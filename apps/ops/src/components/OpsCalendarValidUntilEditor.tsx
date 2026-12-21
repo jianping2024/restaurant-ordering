@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import type { LicenseExtendPeriod } from '@mesa/shared';
 import { DatePicker } from '@mesa/ui';
 import { Button } from '@/components/ui/Button';
@@ -43,6 +44,29 @@ export function OpsCalendarValidUntilEditor({
   onUpdate,
   onExtend,
 }: Props) {
+  const [pendingAction, setPendingAction] = useState<'update' | LicenseExtendPeriod | null>(null);
+  const locked = disabled || busy || pendingAction !== null;
+
+  const runUpdate = async () => {
+    if (locked || !dateValue) return;
+    setPendingAction('update');
+    try {
+      await onUpdate();
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const runExtend = async (period: LicenseExtendPeriod) => {
+    if (locked) return;
+    setPendingAction(period);
+    try {
+      await onExtend(period);
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
   return (
     <section className="rounded-lg border border-zinc-800 bg-zinc-900 p-5">
       <h2 className="text-lg font-medium">{title}</h2>
@@ -58,14 +82,15 @@ export function OpsCalendarValidUntilEditor({
             onChange={onDateChange}
             placeholder="选择截止日"
             className="mt-1 block min-w-[200px]"
-            disabled={disabled || busy}
+            disabled={locked}
           />
         </label>
         {!disabled ? (
           <Button
             type="button"
-            disabled={busy || !dateValue}
-            onClick={() => void onUpdate()}
+            loading={pendingAction === 'update'}
+            disabled={locked || !dateValue}
+            onClick={() => void runUpdate()}
           >
             更新
           </Button>
@@ -78,8 +103,9 @@ export function OpsCalendarValidUntilEditor({
               key={action.period}
               type="button"
               variant="amber-outline"
-              disabled={busy}
-              onClick={() => void onExtend(action.period)}
+              loading={pendingAction === action.period}
+              disabled={locked}
+              onClick={() => void runExtend(action.period)}
             >
               {action.label}
             </Button>

@@ -29,20 +29,31 @@ type Props = {
 export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }: Props) {
   const [status, setStatus] = useState<FiscalStatus | null>(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [success, setSuccess] = useState('');
+  const [busyAction, setBusyAction] = useState<'activate' | 'revoke' | 'refresh' | null>(null);
+  const busy = busyAction !== null;
   const [confirmRevoke, setConfirmRevoke] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (manual = false) => {
     setError('');
-    const res = await fetch(`/api/ops/restaurants/${restaurantId}/fiscal-signing`, {
-      credentials: 'include',
-    });
-    const json = (await res.json().catch(() => ({}))) as FiscalStatus & { error?: string };
-    if (!res.ok) {
-      setError(json.error || '加载失败');
-      return;
+    if (manual) {
+      setSuccess('');
+      setBusyAction('refresh');
     }
-    setStatus(json);
+    try {
+      const res = await fetch(`/api/ops/restaurants/${restaurantId}/fiscal-signing`, {
+        credentials: 'include',
+      });
+      const json = (await res.json().catch(() => ({}))) as FiscalStatus & { error?: string };
+      if (!res.ok) {
+        setError(json.error || '加载失败');
+        return;
+      }
+      setStatus(json);
+      if (manual) setSuccess('状态已刷新');
+    } finally {
+      if (manual) setBusyAction(null);
+    }
   }, [restaurantId]);
 
   useEffect(() => {
@@ -51,8 +62,9 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
 
   const activate = async () => {
     if (readOnly || busy) return;
-    setBusy(true);
+    setBusyAction('activate');
     setError('');
+    setSuccess('');
     try {
       const res = await fetch(`/api/ops/restaurants/${restaurantId}/fiscal-signing/activate`, {
         method: 'POST',
@@ -72,15 +84,17 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
         return;
       }
       await load();
+      setSuccess('已激活开票签名钥');
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
   const revoke = async () => {
     if (readOnly || busy) return;
-    setBusy(true);
+    setBusyAction('revoke');
     setError('');
+    setSuccess('');
     try {
       const res = await fetch(`/api/ops/restaurants/${restaurantId}/fiscal-signing/revoke`, {
         method: 'POST',
@@ -95,8 +109,9 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
       }
       setConfirmRevoke(false);
       await load();
+      setSuccess('已吊销开票签名钥');
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -135,10 +150,12 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
       </dl>
 
       {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
+      {success ? <p className="mt-3 text-sm text-emerald-400">{success}</p> : null}
 
       <div className="mt-4 flex flex-wrap gap-3">
         <Button
           type="button"
+          loading={busyAction === 'activate'}
           disabled={readOnly || busy || status?.status !== 'registered'}
           onClick={() => void activate()}
         >
@@ -147,6 +164,7 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
         <Button
           type="button"
           variant="danger-outline"
+          loading={busyAction === 'revoke'}
           disabled={
             readOnly ||
             busy ||
@@ -160,8 +178,9 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
         <Button
           type="button"
           variant="outline"
+          loading={busyAction === 'refresh'}
           disabled={busy}
-          onClick={() => void load()}
+          onClick={() => void load(true)}
         >
           刷新
         </Button>

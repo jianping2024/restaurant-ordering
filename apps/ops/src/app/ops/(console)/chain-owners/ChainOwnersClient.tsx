@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PasswordInput } from '@mesa/ui';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import {
   OPS_CHECKBOX_CLASS,
   OPS_FIELD_CLASS,
@@ -60,7 +61,11 @@ export function ChainOwnersClient() {
 
   // Per-owner draft checkbox selections + saving state
   const [draftBindings, setDraftBindings] = useState<Record<string, string[]>>({});
-  const [savingUserId, setSavingUserId] = useState<string | null>(null);
+  const [savingAction, setSavingAction] = useState<{
+    userId: string;
+    kind: 'bindings' | 'toggle' | 'reset';
+  } | null>(null);
+  const [confirmDisable, setConfirmDisable] = useState<ChainOwnerRow | null>(null);
   const [resettingUserId, setResettingUserId] = useState<string | null>(null);
   const [resetPasswordInput, setResetPasswordInput] = useState('');
 
@@ -144,7 +149,7 @@ export function ChainOwnersClient() {
 
   const handleSaveBindings = async (owner: ChainOwnerRow) => {
     const nextIds = draftBindings[owner.userId] ?? [];
-    setSavingUserId(owner.userId);
+    setSavingAction({ userId: owner.userId, kind: 'bindings' });
     setError(null);
     setNotice(null);
     try {
@@ -162,13 +167,13 @@ export function ChainOwnersClient() {
       setNotice(`已更新 ${owner.displayName} 的门店配置（当前共 ${nextIds.length} 家）`);
       await load();
     } finally {
-      setSavingUserId(null);
+      setSavingAction(null);
     }
   };
 
   const handleToggleDisabled = async (owner: ChainOwnerRow) => {
     const nextDisabled = !owner.disabledAt;
-    setSavingUserId(owner.userId);
+    setSavingAction({ userId: owner.userId, kind: 'toggle' });
     setError(null);
     setNotice(null);
     try {
@@ -186,7 +191,8 @@ export function ChainOwnersClient() {
       setNotice(nextDisabled ? `已停用 ${owner.displayName}` : `已重新启用 ${owner.displayName}`);
       await load();
     } finally {
-      setSavingUserId(null);
+      setSavingAction(null);
+      setConfirmDisable(null);
     }
   };
 
@@ -195,7 +201,7 @@ export function ChainOwnersClient() {
       setError('新密码至少需要 8 位');
       return;
     }
-    setSavingUserId(owner.userId);
+    setSavingAction({ userId: owner.userId, kind: 'reset' });
     setError(null);
     setNotice(null);
     try {
@@ -214,7 +220,7 @@ export function ChainOwnersClient() {
       setResetPasswordInput('');
       setNotice(`已重置 ${owner.displayName} 的登录密码`);
     } finally {
-      setSavingUserId(null);
+      setSavingAction(null);
     }
   };
 
@@ -344,7 +350,8 @@ export function ChainOwnersClient() {
           owners.map((owner) => {
             const draftIds = draftBindings[owner.userId] ?? owner.restaurantIds;
             const dirty = !setsEqual(draftIds, owner.restaurantIds);
-            const busy = savingUserId === owner.userId;
+            const busy = savingAction?.userId === owner.userId;
+            const busyKind = busy ? savingAction?.kind : null;
 
             return (
               <div
@@ -391,16 +398,23 @@ export function ChainOwnersClient() {
                       type="button"
                       variant="outline"
                       size="xs"
+                      loading={busyKind === 'toggle'}
                       disabled={busy}
-                      onClick={() => handleToggleDisabled(owner)}
+                      onClick={() => {
+                        if (owner.disabledAt) {
+                          void handleToggleDisabled(owner);
+                        } else {
+                          setConfirmDisable(owner);
+                        }
+                      }}
                     >
                       {owner.disabledAt ? '重新启用' : '停用账号'}
                     </Button>
                     <Button
                       type="button"
                       size="xs"
-                      loading={busy}
-                      disabled={!dirty}
+                      loading={busyKind === 'bindings'}
+                      disabled={busy || !dirty}
                       onClick={() => handleSaveBindings(owner)}
                     >
                       {dirty ? '保存门店勾选' : '已同步'}
@@ -422,6 +436,7 @@ export function ChainOwnersClient() {
                     <Button
                       type="button"
                       size="sm"
+                      loading={busyKind === 'reset'}
                       disabled={busy}
                       onClick={() => handleResetPassword(owner)}
                     >
@@ -463,6 +478,30 @@ export function ChainOwnersClient() {
           })
         )}
       </div>
+
+      <ConfirmModal
+        open={Boolean(confirmDisable)}
+        onClose={() => {
+          if (!savingAction) setConfirmDisable(null);
+        }}
+        title="停用连锁老板账号"
+        message={
+          confirmDisable
+            ? `确认停用 ${confirmDisable.displayName}（${confirmDisable.loginName ?? confirmDisable.email ?? ''}）？停用后将无法登录中央查看端。`
+            : ''
+        }
+        confirmLabel="确认停用"
+        cancelLabel="取消"
+        variant="danger"
+        confirming={
+          confirmDisable
+            ? savingAction?.userId === confirmDisable.userId && savingAction.kind === 'toggle'
+            : false
+        }
+        onConfirm={() => {
+          if (confirmDisable) void handleToggleDisabled(confirmDisable);
+        }}
+      />
     </div>
   );
 }

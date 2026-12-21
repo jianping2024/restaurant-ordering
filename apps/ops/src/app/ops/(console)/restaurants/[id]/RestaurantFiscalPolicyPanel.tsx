@@ -34,8 +34,12 @@ export function RestaurantFiscalPolicyPanel({
   const [profileDraft, setProfileDraft] = useState<'restaurant' | 'retail' | ''>('');
   const [maxDraft, setMaxDraft] = useState('1');
   const [pairingCode, setPairingCode] = useState<string | null>(null);
+  const [pairingExpiresAt, setPairingExpiresAt] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [success, setSuccess] = useState('');
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const busy = busyAction !== null;
 
   const load = useCallback(async () => {
     setError('');
@@ -67,8 +71,9 @@ export function RestaurantFiscalPolicyPanel({
       setError('请先选择开票业态（餐馆 / 商超）');
       return;
     }
-    setBusy(true);
+    setBusyAction('policy');
     setError('');
+    setSuccess('');
     try {
       const res = await fetch(`/api/ops/restaurants/${restaurantId}/fiscal-policy`, {
         method: 'PATCH',
@@ -87,22 +92,30 @@ export function RestaurantFiscalPolicyPanel({
       setPolicy(json);
       setProfileDraft(json.fiscal_profile ?? '');
       setMaxDraft(String(json.max_fiscal_terminals));
+      setSuccess('策略已保存');
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
   const createPairing = async () => {
     if (readOnly || busy) return;
-    setBusy(true);
+    setBusyAction('pairing');
     setError('');
+    setSuccess('');
     setPairingCode(null);
+    setPairingExpiresAt(null);
+    setCopied(false);
     try {
       const res = await fetch(`/api/ops/restaurants/${restaurantId}/fiscal-terminals/pairing`, {
         method: 'POST',
         credentials: 'include',
       });
-      const json = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+      const json = (await res.json().catch(() => ({}))) as {
+        code?: string;
+        expires_at?: string;
+        error?: string;
+      };
       if (!res.ok) {
         setError(
           json.error === 'fiscal_profile_missing'
@@ -114,16 +127,29 @@ export function RestaurantFiscalPolicyPanel({
         return;
       }
       setPairingCode(json.code ?? null);
+      setPairingExpiresAt(json.expires_at ?? null);
+      setSuccess('终端配对码已生成');
       await load();
     } finally {
-      setBusy(false);
+      setBusyAction(null);
+    }
+  };
+
+  const copyPairingCode = async () => {
+    if (!pairingCode) return;
+    try {
+      await navigator.clipboard.writeText(pairingCode);
+      setCopied(true);
+    } catch {
+      setError('复制失败，请手动选中复制');
     }
   };
 
   const revokeTerminal = async (terminalId: string) => {
     if (readOnly || busy) return;
-    setBusy(true);
+    setBusyAction(terminalId);
     setError('');
+    setSuccess('');
     try {
       const res = await fetch(`/api/ops/restaurants/${restaurantId}/fiscal-terminals`, {
         method: 'DELETE',
@@ -136,13 +162,20 @@ export function RestaurantFiscalPolicyPanel({
         setError(json.error || '吊销失败');
         return;
       }
+      setSuccess('终端已吊销');
       await load();
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
   const profileOk = Boolean(policy?.fiscal_profile);
+  const terminalsUsed = policy?.terminals_used ?? 0;
+  const maxTerminals = policy?.max_fiscal_terminals ?? 1;
+  const terminalsFull = terminalsUsed >= maxTerminals;
+  const policyDirty =
+    policy !== null &&
+    (profileDraft !== (policy.fiscal_profile ?? '') || Number(maxDraft) !== policy.max_fiscal_terminals);
   const activateBlocked = signingStatus === 'registered' && !profileOk;
 
   return (
@@ -153,6 +186,7 @@ export function RestaurantFiscalPolicyPanel({
       </p>
 
       {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
+      {success ? <p className="mt-3 text-sm text-emerald-400">{success}</p> : null}
       {activateBlocked ? (
         <p className="mt-3 text-sm text-amber-400">设备已注册，但尚未配置业态 — 下方保存后再点「激活」。</p>
       ) : null}
@@ -190,7 +224,8 @@ export function RestaurantFiscalPolicyPanel({
           type="button"
           variant="outline"
           className="mt-4"
-          disabled={busy}
+          loading={busyAction === 'policy'}
+          disabled={busy || !policyDirty}
           onClick={() => void savePolicy()}
         >
           保存策略
@@ -198,9 +233,12 @@ export function RestaurantFiscalPolicyPanel({
       ) : null}
 
       <div className="mt-6 border-t border-zinc-800 pt-4">
-        <h3 className="text-sm font-medium text-zinc-200">LAN 开票终端</h3>
+        <h3 className="text-sm font-medium text-zinc-200">LAN 开票终端（可选）</h3>
         <p className="mt-1 text-xs text-zinc-500">
-          已用 {policy?.terminals_used ?? 0} / {policy?.max_fiscal_terminals ?? 1}（本机 127.0.0.1 不计入）
+          仅在需要接入局域网内其他开票设备时使用；单机（本机 127.0.0.1）无需生成配对码。
+        </p>
+        <p className="mt-1 text-xs text-zinc-500">
+          已用 {terminalsUsed} / {maxTerminals}（本机 127.0.0.1 不计入）
         </p>
         <ul className="mt-2 space-y-1 text-sm text-zinc-300">
           {terminals.length === 0 ? (
@@ -218,6 +256,7 @@ export function RestaurantFiscalPolicyPanel({
                     variant="ghost"
                     size="xs"
                     className="text-red-400 hover:text-red-300"
+                    loading={busyAction === t.id}
                     disabled={busy}
                     onClick={() => void revokeTerminal(t.id)}
                   >
@@ -229,18 +268,40 @@ export function RestaurantFiscalPolicyPanel({
           )}
         </ul>
         {!readOnly ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="mt-3"
-            disabled={busy || !profileOk}
-            onClick={() => void createPairing()}
-          >
-            生成终端配对码
-          </Button>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              loading={busyAction === 'pairing'}
+              disabled={busy || !profileOk || terminalsFull}
+              onClick={() => void createPairing()}
+            >
+              生成终端配对码
+            </Button>
+            {!profileOk ? (
+              <span className="text-xs text-zinc-500">请先在上方保存开票业态</span>
+            ) : terminalsFull ? (
+              <span className="text-xs text-amber-400">已达终端上限，请吊销旧终端或提高上限</span>
+            ) : null}
+          </div>
         ) : null}
         {pairingCode ? (
-          <p className="mt-2 font-mono text-lg tracking-widest text-emerald-400">{pairingCode}</p>
+          <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-mono text-lg tracking-widest text-emerald-400">
+                {pairingCode}
+              </span>
+              <Button type="button" variant="outline" size="xs" onClick={() => void copyPairingCode()}>
+                {copied ? '已复制' : '复制'}
+              </Button>
+            </div>
+            <p className="mt-1 text-xs text-zinc-400">
+              一次性配对码
+              {pairingExpiresAt
+                ? ` · 有效期至 ${new Date(pairingExpiresAt).toLocaleString('zh-CN')}`
+                : ' · 30 分钟内有效'}
+            </p>
+          </div>
         ) : null}
       </div>
     </section>

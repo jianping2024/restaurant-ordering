@@ -18,10 +18,14 @@ import {
   type SubscriptionBaseProduct,
 } from '@mesa/shared';
 import { NativeSelect } from '@mesa/ui';
-import { OpsCalendarValidUntilEditor } from '@/components/OpsCalendarValidUntilEditor';
+import {
+  OpsCalendarValidUntilEditor,
+  type OpsCalendarActiveAction,
+} from '@/components/OpsCalendarValidUntilEditor';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { OPS_CHECKBOX_CLASS } from '@/components/ui/form-styles';
+import { showToast } from '@/components/ui/Toast';
 import { PREMIUM_LABELS } from '@/lib/premium-labels';
 
 type Props = {
@@ -46,9 +50,18 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
   const [featureKeys, setFeatureKeys] = useState<Set<PremiumKey>>(
     () => new Set(sanitizePremiumKeyGrants(initial.featureKeys)),
   );
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [busyAction, setBusyAction] = useState<'save' | 'calendar:update' | `calendar:${LicenseExtendPeriod}` | null>(null);
+  const loading = busyAction !== null;
+  const calendarActiveAction: OpsCalendarActiveAction =
+    busyAction === 'calendar:update'
+      ? 'update'
+      : busyAction === 'calendar:1d'
+        ? '1d'
+        : busyAction === 'calendar:1m'
+          ? '1m'
+          : busyAction === 'calendar:1y'
+            ? '1y'
+            : null;
   const [downgradeOpen, setDowngradeOpen] = useState(false);
   const minProDate = todayLisbonCalendarDate();
   const showProConfig = plan === 'pro';
@@ -110,9 +123,7 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
 
   const persistSubscription = async (confirmDowngradeFromActivePro: boolean) => {
     if (readOnly) return;
-    setLoading(true);
-    setError('');
-    setSuccess('');
+    setBusyAction('save');
     try {
       const body: Record<string, unknown> = { plan };
       if (plan === 'pro') {
@@ -137,7 +148,7 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
           setDowngradeOpen(true);
           return;
         }
-        setError(json.message || json.error || '保存失败');
+        showToast(json.message || json.error || '保存失败', 'error');
         return;
       }
       setCommittedPlan(plan);
@@ -145,9 +156,9 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
         setFeatureKeys(new Set(sanitizePremiumKeyGrants(json.featureKeys)));
       }
       setDowngradeOpen(false);
-      setSuccess('已保存');
+      showToast('套餐已保存', 'success');
     } finally {
-      setLoading(false);
+      setBusyAction(null);
     }
   };
 
@@ -161,10 +172,12 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
     await persistSubscription(false);
   };
 
-  const callPro = async (path: string, body: unknown) => {
-    setLoading(true);
-    setError('');
-    setSuccess('');
+  const callPro = async (
+    actionKey: 'calendar:update' | `calendar:${LicenseExtendPeriod}`,
+    path: string,
+    body: unknown,
+  ) => {
+    setBusyAction(actionKey);
     try {
       const res = await fetch(path, {
         method: 'POST',
@@ -178,13 +191,13 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
         proValidUntil?: string;
       };
       if (!res.ok) {
-        setError(json.message || json.error || '操作失败');
+        showToast(json.message || json.error || '操作失败', 'error');
         return;
       }
       if (json.proValidUntil) applyProValidUntil(json.proValidUntil);
-      setSuccess('Pro 到期已更新');
+      showToast('Pro 到期已更新', 'success');
     } finally {
-      setLoading(false);
+      setBusyAction(null);
     }
   };
 
@@ -203,9 +216,6 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
           basic 与 pro 互斥：选 basic 只保留基础版；选 pro 再勾功能包并设到期。店报价 = 基础版 + 已勾
           Pro 功能。有效 Pro 仍受 license_valid_until 约束。
         </p>
-
-        {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
-        {success ? <p className="mt-3 text-sm text-emerald-400">{success}</p> : null}
 
         <form onSubmit={saveSubscription} className="mt-4 space-y-4">
           <label className="block text-sm text-zinc-400">
@@ -280,7 +290,7 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
           ) : null}
 
           {!readOnly ? (
-            <Button type="submit" loading={loading}>
+            <Button type="submit" loading={busyAction === 'save'} disabled={loading}>
               保存
             </Button>
           ) : null}
@@ -294,14 +304,23 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
           dateLabel="Pro 截止日"
           dateValue={proDate}
           minDate={minProDate}
-          busy={loading}
+          busy={busyAction === 'save'}
+          activeAction={calendarActiveAction}
           disabled={readOnly}
           onDateChange={setProDate}
           onUpdate={() =>
-            callPro(`/api/ops/restaurants/${restaurantId}/pro-valid-until`, { date: proDate })
+            callPro(
+              'calendar:update',
+              `/api/ops/restaurants/${restaurantId}/pro-valid-until`,
+              { date: proDate },
+            )
           }
           onExtend={(period: LicenseExtendPeriod) =>
-            callPro(`/api/ops/restaurants/${restaurantId}/pro-extend`, { period })
+            callPro(
+              `calendar:${period}`,
+              `/api/ops/restaurants/${restaurantId}/pro-extend`,
+              { period },
+            )
           }
         />
       ) : null}

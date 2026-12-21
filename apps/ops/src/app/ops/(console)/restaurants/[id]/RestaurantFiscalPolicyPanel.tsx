@@ -5,6 +5,7 @@ import { extraLanFiscalTerminalSlots } from '@mesa/shared';
 import { NativeSelect } from '@mesa/ui';
 import { Button } from '@/components/ui/Button';
 import { OPS_FIELD_CLASS } from '@/components/ui/form-styles';
+import { showToast } from '@/components/ui/Toast';
 
 type FiscalPolicy = {
   fiscal_profile: 'restaurant' | 'retail' | null;
@@ -38,7 +39,6 @@ export function RestaurantFiscalPolicyPanel({
   const [pairingExpiresAt, setPairingExpiresAt] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const busy = busyAction !== null;
 
@@ -69,12 +69,10 @@ export function RestaurantFiscalPolicyPanel({
   const savePolicy = async () => {
     if (readOnly || busy) return;
     if (!profileDraft) {
-      setError('请先选择开票业态（餐馆 / 商超）');
+      showToast('请先选择开票业态（餐馆 / 商超）', 'error');
       return;
     }
     setBusyAction('policy');
-    setError('');
-    setSuccess('');
     try {
       const res = await fetch(`/api/ops/restaurants/${restaurantId}/fiscal-policy`, {
         method: 'PATCH',
@@ -87,7 +85,7 @@ export function RestaurantFiscalPolicyPanel({
       });
       const json = (await res.json().catch(() => ({}))) as FiscalPolicy & { error?: string };
       if (!res.ok) {
-        setError(json.error || '保存失败');
+        showToast(json.error || '保存失败', 'error');
         return;
       }
       setPolicy(json);
@@ -98,7 +96,7 @@ export function RestaurantFiscalPolicyPanel({
         setPairingExpiresAt(null);
         setCopied(false);
       }
-      setSuccess('策略已保存');
+      showToast('策略已保存', 'success');
     } finally {
       setBusyAction(null);
     }
@@ -107,8 +105,6 @@ export function RestaurantFiscalPolicyPanel({
   const createPairing = async () => {
     if (readOnly || busy) return;
     setBusyAction('pairing');
-    setError('');
-    setSuccess('');
     setPairingCode(null);
     setPairingExpiresAt(null);
     setCopied(false);
@@ -123,7 +119,7 @@ export function RestaurantFiscalPolicyPanel({
         error?: string;
       };
       if (!res.ok) {
-        setError(
+        showToast(
           json.error === 'fiscal_profile_missing'
             ? '请先保存开票业态后再生成终端配对码'
             : json.error === 'fiscal_signing_not_active'
@@ -133,12 +129,13 @@ export function RestaurantFiscalPolicyPanel({
                 : json.error === 'terminals_full'
                   ? '已达额外局域网终端上限，请吊销旧终端或提高上限'
                   : json.error || '生成配对码失败',
+          'error',
         );
         return;
       }
       setPairingCode(json.code ?? null);
       setPairingExpiresAt(json.expires_at ?? null);
-      setSuccess('终端配对码已生成');
+      showToast('终端配对码已生成', 'success');
       await load();
     } finally {
       setBusyAction(null);
@@ -150,16 +147,15 @@ export function RestaurantFiscalPolicyPanel({
     try {
       await navigator.clipboard.writeText(pairingCode);
       setCopied(true);
+      showToast('配对码已复制', 'success');
     } catch {
-      setError('复制失败，请手动选中复制');
+      showToast('复制失败，请手动选中复制', 'error');
     }
   };
 
   const revokeTerminal = async (terminalId: string) => {
     if (readOnly || busy) return;
     setBusyAction(terminalId);
-    setError('');
-    setSuccess('');
     try {
       const res = await fetch(`/api/ops/restaurants/${restaurantId}/fiscal-terminals`, {
         method: 'DELETE',
@@ -169,10 +165,10 @@ export function RestaurantFiscalPolicyPanel({
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setError(json.error || '吊销失败');
+        showToast(json.error || '吊销失败', 'error');
         return;
       }
-      setSuccess('终端已吊销');
+      showToast('终端已吊销', 'success');
       await load();
     } finally {
       setBusyAction(null);
@@ -198,7 +194,6 @@ export function RestaurantFiscalPolicyPanel({
       </p>
 
       {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
-      {success ? <p className="mt-3 text-sm text-emerald-400">{success}</p> : null}
       {activateBlocked ? (
         <p className="mt-3 text-sm text-amber-400">设备已注册，但尚未配置业态 — 下方保存后再点「激活」。</p>
       ) : null}

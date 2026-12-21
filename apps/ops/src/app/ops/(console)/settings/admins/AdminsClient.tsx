@@ -5,6 +5,7 @@ import { NativeSelect, PasswordInput } from '@mesa/ui';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { OPS_FIELD_CLASS } from '@/components/ui/form-styles';
+import { showToast } from '@/components/ui/Toast';
 
 type AdminRow = {
   id: string;
@@ -21,7 +22,6 @@ export default function AdminsClient() {
   const [items, setItems] = useState<AdminRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -55,8 +55,6 @@ export default function AdminsClient() {
   const createAdmin = async (e: FormEvent) => {
     e.preventDefault();
     setCreating(true);
-    setError('');
-    setSuccess('');
     try {
       const res = await fetch('/api/ops/admins', {
         method: 'POST',
@@ -66,14 +64,14 @@ export default function AdminsClient() {
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setError(json.error || '创建失败');
+        showToast(json.error || '创建失败', 'error');
         return;
       }
       setEmail('');
       setPassword('');
       setDisplayName('');
       setRole('support');
-      setSuccess('已创建运营账号');
+      showToast('已创建运营账号', 'success');
       await load();
     } finally {
       setCreating(false);
@@ -82,8 +80,6 @@ export default function AdminsClient() {
 
   const patchAdmin = async (id: string, key: string, body: Record<string, string>, okMsg: string) => {
     setActingKey(key);
-    setError('');
-    setSuccess('');
     try {
       const res = await fetch(`/api/ops/admins/${id}`, {
         method: 'PATCH',
@@ -93,10 +89,10 @@ export default function AdminsClient() {
       });
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(json.error || '操作失败');
+        showToast(json.error || '操作失败', 'error');
         return;
       }
-      setSuccess(okMsg);
+      showToast(okMsg, 'success');
       await load();
     } finally {
       setActingKey(null);
@@ -110,7 +106,6 @@ export default function AdminsClient() {
       <p className="mt-2 text-sm text-zinc-400">仅 admin 可管理运营人员</p>
 
       {error ? <p className="mt-4 text-sm text-red-400">{error}</p> : null}
-      {success ? <p className="mt-4 text-sm text-emerald-400">{success}</p> : null}
 
       <section className="mt-8 rounded-lg border border-zinc-800 bg-zinc-900 p-5">
         <h2 className="text-lg font-medium">新建账号</h2>

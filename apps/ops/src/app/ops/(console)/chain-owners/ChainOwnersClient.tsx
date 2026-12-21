@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { PasswordInput } from '@mesa/ui';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { showToast } from '@/components/ui/Toast';
 import {
   OPS_CHECKBOX_CLASS,
   OPS_FIELD_CLASS,
@@ -50,7 +51,6 @@ export function ChainOwnersClient() {
   const [restaurants, setRestaurants] = useState<RestaurantOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // Create form state
   const [displayName, setDisplayName] = useState('');
@@ -117,8 +117,6 @@ export function ChainOwnersClient() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreating(true);
-    setError(null);
-    setNotice(null);
     try {
       const res = await fetch('/api/ops/chain-owners', {
         method: 'POST',
@@ -133,14 +131,17 @@ export function ChainOwnersClient() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(ERROR_MESSAGES[data.error] || data.detail || data.error || '创建失败');
+        showToast(ERROR_MESSAGES[data.error] || data.detail || data.error || '创建失败', 'error');
         return;
       }
       setDisplayName('');
       setLoginName('');
       setPassword('');
       setCreateSelectedIds([]);
-      setNotice(`已创建连锁老板账号 ${data.loginName}（已绑定 ${data.restaurantIds.length} 家门店）`);
+      showToast(
+        `已创建连锁老板账号 ${data.loginName}（已绑定 ${data.restaurantIds.length} 家门店）`,
+        'success',
+      );
       await load();
     } finally {
       setCreating(false);
@@ -150,8 +151,6 @@ export function ChainOwnersClient() {
   const handleSaveBindings = async (owner: ChainOwnerRow) => {
     const nextIds = draftBindings[owner.userId] ?? [];
     setSavingAction({ userId: owner.userId, kind: 'bindings' });
-    setError(null);
-    setNotice(null);
     try {
       const res = await fetch(`/api/ops/chain-owners/${owner.userId}`, {
         method: 'PATCH',
@@ -161,10 +160,10 @@ export function ChainOwnersClient() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.detail || data.error || '保存失败');
+        showToast(data.detail || data.error || '保存失败', 'error');
         return;
       }
-      setNotice(`已更新 ${owner.displayName} 的门店配置（当前共 ${nextIds.length} 家）`);
+      showToast(`已更新 ${owner.displayName} 的门店配置（当前共 ${nextIds.length} 家）`, 'success');
       await load();
     } finally {
       setSavingAction(null);
@@ -174,8 +173,6 @@ export function ChainOwnersClient() {
   const handleToggleDisabled = async (owner: ChainOwnerRow) => {
     const nextDisabled = !owner.disabledAt;
     setSavingAction({ userId: owner.userId, kind: 'toggle' });
-    setError(null);
-    setNotice(null);
     try {
       const res = await fetch(`/api/ops/chain-owners/${owner.userId}`, {
         method: 'PATCH',
@@ -185,10 +182,10 @@ export function ChainOwnersClient() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.detail || data.error || '状态更新失败');
+        showToast(data.detail || data.error || '状态更新失败', 'error');
         return;
       }
-      setNotice(nextDisabled ? `已停用 ${owner.displayName}` : `已重新启用 ${owner.displayName}`);
+      showToast(nextDisabled ? `已停用 ${owner.displayName}` : `已重新启用 ${owner.displayName}`, 'success');
       await load();
     } finally {
       setSavingAction(null);
@@ -198,12 +195,10 @@ export function ChainOwnersClient() {
 
   const handleResetPassword = async (owner: ChainOwnerRow) => {
     if (resetPasswordInput.length < 8) {
-      setError('新密码至少需要 8 位');
+      showToast('新密码至少需要 8 位', 'error');
       return;
     }
     setSavingAction({ userId: owner.userId, kind: 'reset' });
-    setError(null);
-    setNotice(null);
     try {
       const res = await fetch(`/api/ops/chain-owners/${owner.userId}`, {
         method: 'PATCH',
@@ -213,12 +208,12 @@ export function ChainOwnersClient() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.detail || data.error || '密码重置失败');
+        showToast(data.detail || data.error || '密码重置失败', 'error');
         return;
       }
       setResettingUserId(null);
       setResetPasswordInput('');
-      setNotice(`已重置 ${owner.displayName} 的登录密码`);
+      showToast(`已重置 ${owner.displayName} 的登录密码`, 'success');
     } finally {
       setSavingAction(null);
     }
@@ -236,11 +231,6 @@ export function ChainOwnersClient() {
       {error && (
         <div className="rounded-lg border border-red-800 bg-red-950/60 px-4 py-3 text-sm text-red-200">
           {error}
-        </div>
-      )}
-      {notice && (
-        <div className="rounded-lg border border-emerald-800 bg-emerald-950/60 px-4 py-3 text-sm text-emerald-200">
-          {notice}
         </div>
       )}
 

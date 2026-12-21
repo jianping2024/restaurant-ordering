@@ -8,10 +8,14 @@ import {
   todayLisbonCalendarDate,
   type LicenseExtendPeriod,
 } from '@mesa/shared';
-import { OpsCalendarValidUntilEditor } from '@/components/OpsCalendarValidUntilEditor';
+import {
+  OpsCalendarValidUntilEditor,
+  type OpsCalendarActiveAction,
+} from '@/components/OpsCalendarValidUntilEditor';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { OPS_FIELD_CLASS } from '@/components/ui/form-styles';
+import { showToast } from '@/components/ui/Toast';
 import {
   BUSINESS_STATUS_LABEL,
   formatDeploymentModeLabel,
@@ -52,10 +56,19 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
   const [installationHistory, setInstallationHistory] = useState<Installation[] | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const busy = busyAction !== null;
+  const calendarActiveAction: OpsCalendarActiveAction =
+    busyAction === 'calendar:update'
+      ? 'update'
+      : busyAction === 'calendar:1d'
+        ? '1d'
+        : busyAction === 'calendar:1m'
+          ? '1m'
+          : busyAction === 'calendar:1y'
+            ? '1y'
+            : null;
   const [reason, setReason] = useState('');
   /** Sole plaintext code surface — list never shows codes. */
   const [issuedCode, setIssuedCode] = useState<string | null>(null);
@@ -155,8 +168,6 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
 
   const call = async (actionKey: string, path: string, body?: unknown) => {
     setBusyAction(actionKey);
-    setError('');
-    setSuccess('');
     try {
       const res = await fetch(path, {
         method: 'POST',
@@ -166,12 +177,12 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
       if (!res.ok) {
-        setError(json.error || '操作失败');
+        showToast(json.error || '操作失败', 'error');
         return null;
       }
       return json;
     } catch {
-      setError('网络错误');
+      showToast('网络错误', 'error');
       return null;
     } finally {
       setBusyAction(null);
@@ -234,7 +245,6 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
       </div>
 
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
-      {success ? <p className="text-sm text-emerald-400">{success}</p> : null}
 
       <div className="space-y-0">
         <OpsCalendarValidUntilEditor
@@ -245,24 +255,29 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
           dateLabel="授权截止日"
           dateValue={licenseDate}
           minDate={minLicenseDate}
-          busy={busy}
+          busy={busy && calendarActiveAction === null}
+          activeAction={calendarActiveAction}
           footerNote="续期/更新只改截止日，不会自动恢复已暂停的门店。"
           onDateChange={setLicenseDate}
           onUpdate={async () => {
-            const json = await call('calendar', `/api/ops/licenses/${restaurantId}/valid-until`, {
-              date: licenseDate,
-            });
+            const json = await call(
+              'calendar:update',
+              `/api/ops/licenses/${restaurantId}/valid-until`,
+              { date: licenseDate },
+            );
             if (json) {
-              setSuccess('授权截止日已更新');
+              showToast('授权截止日已更新', 'success');
               await refresh();
             }
           }}
           onExtend={async (period: LicenseExtendPeriod) => {
-            const json = await call('calendar', `/api/ops/licenses/${restaurantId}/extend`, {
-              period,
-            });
+            const json = await call(
+              `calendar:${period}`,
+              `/api/ops/licenses/${restaurantId}/extend`,
+              { period },
+            );
             if (json) {
-              setSuccess('授权期限已延长');
+              showToast('授权期限已延长', 'success');
               await refresh();
             }
           }}
@@ -294,7 +309,7 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
                   days,
                 });
                 if (json) {
-                  setSuccess('离线宽限天数已保存');
+                  showToast('离线宽限天数已保存', 'success');
                   await refresh();
                 }
               }}
@@ -434,7 +449,7 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
               if (json?.code) {
                 setIssuedCode(json.code);
                 setCopied(false);
-                setSuccess('安装码已签发');
+                showToast('安装码已签发', 'success');
                 // New issue auto-revokes prior pending — invalidate cached history so reopen refetches.
                 setInstallationHistory(null);
                 await refresh();
@@ -460,8 +475,9 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
                   try {
                     await navigator.clipboard.writeText(issuedCode);
                     setCopied(true);
+                    showToast('安装码已复制', 'success');
                   } catch {
-                    setError('复制失败，请手动选中安装码');
+                    showToast('复制失败，请手动选中安装码', 'error');
                   }
                 }}
               >
@@ -522,7 +538,7 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
             });
             if (json) {
               setConfirmSuspend(false);
-              setSuccess('已暂停营业');
+              showToast('已暂停营业', 'success');
               await refresh();
             }
           })();
@@ -543,7 +559,7 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
             const json = await call('resume', `/api/ops/licenses/${restaurantId}/resume`);
             if (json) {
               setConfirmResume(false);
-              setSuccess('已恢复营业');
+              showToast('已恢复营业', 'success');
               await refresh();
             }
           })();
@@ -575,7 +591,7 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
             if (json) {
               setRevokeTarget(null);
               setInstallationHistory(null);
-              setSuccess(target.status === 'claimed' ? '已吊销认领' : '已吊销安装码');
+              showToast(target.status === 'claimed' ? '已吊销认领' : '已吊销安装码', 'success');
               await refresh();
             }
           })();

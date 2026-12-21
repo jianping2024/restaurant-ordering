@@ -11,6 +11,7 @@ import {
 } from '@mesa/shared';
 import { Button } from '@/components/ui/Button';
 import { OPS_CHECKBOX_CLASS, OPS_FIELD_CLASS } from '@/components/ui/form-styles';
+import { showToast } from '@/components/ui/Toast';
 import { PREMIUM_LABELS } from '@/lib/premium-labels';
 
 type FeatureDraft = Record<PremiumKey, { priceMonthEur: string; priceYearEur: string; active: boolean }>;
@@ -37,8 +38,6 @@ export function ProSettingsClient({ initial }: Props) {
   const [baseYear, setBaseYear] = useState(String(initial.base.priceYearEur));
   const [draft, setDraft] = useState<FeatureDraft>(() => toFeatureDraft(initial.products));
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
 
   const previewProducts = useMemo((): ProFeatureProduct[] => {
     return PREMIUM_KEYS.map((key) => ({
@@ -71,8 +70,6 @@ export function ProSettingsClient({ initial }: Props) {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setError('');
-    setSuccess('');
     try {
       const month = Number(baseMonth);
       const year = Number(baseYear);
@@ -106,15 +103,16 @@ export function ProSettingsClient({ initial }: Props) {
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
       if (!res.ok) {
-        setError(json.message || json.error || '保存失败');
+        showToast(json.message || json.error || '保存失败', 'error');
         return;
       }
-      setSuccess('已保存定价');
+      showToast('已保存定价', 'success');
     } catch (err) {
-      setError(
+      showToast(
         err instanceof Error && err.message.startsWith('invalid_price:')
           ? '价格须为 ≥0 的数字'
           : '保存失败',
+        'error',
       );
     } finally {
       setLoading(false);
@@ -226,9 +224,6 @@ export function ProSettingsClient({ initial }: Props) {
         ｜合计年 €
         {previewYearTotal.toFixed(2)}
       </div>
-
-      {error ? <p className="text-sm text-red-400">{error}</p> : null}
-      {success ? <p className="text-sm text-emerald-400">{success}</p> : null}
 
       <Button type="submit" loading={loading}>
         保存定价

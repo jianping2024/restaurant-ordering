@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { showToast } from '@/components/ui/Toast';
 
 type FiscalStatus = {
   status: 'none' | 'registered' | 'active' | 'revoked';
@@ -31,7 +32,6 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
   const router = useRouter();
   const [status, setStatus] = useState<FiscalStatus | null>(null);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [busyAction, setBusyAction] = useState<'activate' | 'revoke' | 'refresh' | null>(null);
   const busy = busyAction !== null;
   const [confirmRevoke, setConfirmRevoke] = useState(false);
@@ -39,7 +39,6 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
   const load = useCallback(async (manual = false) => {
     setError('');
     if (manual) {
-      setSuccess('');
       setBusyAction('refresh');
     }
     try {
@@ -49,10 +48,11 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
       const json = (await res.json().catch(() => ({}))) as FiscalStatus & { error?: string };
       if (!res.ok) {
         setError(json.error || '加载失败');
+        if (manual) showToast(json.error || '加载失败', 'error');
         return;
       }
       setStatus(json);
-      if (manual) setSuccess('状态已刷新');
+      if (manual) showToast('状态已刷新', 'success');
     } finally {
       if (manual) setBusyAction(null);
     }
@@ -65,8 +65,6 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
   const activate = async () => {
     if (readOnly || busy) return;
     setBusyAction('activate');
-    setError('');
-    setSuccess('');
     try {
       const res = await fetch(`/api/ops/restaurants/${restaurantId}/fiscal-signing/activate`, {
         method: 'POST',
@@ -74,7 +72,7 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
       if (!res.ok) {
-        setError(
+        showToast(
           json.error === 'device_not_registered'
             ? '店内 Agent 尚未上报设备公钥，请先配对并打开开票页同步'
             : json.error === 'product_key_not_configured'
@@ -82,12 +80,13 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
               : json.error === 'fiscal_profile_missing'
                 ? '请先在上方「开票门店策略」保存业态后再激活'
                 : json.detail || json.error || '激活失败',
+          'error',
         );
         return;
       }
       await load();
       router.refresh();
-      setSuccess('已激活开票签名钥');
+      showToast('已激活开票签名钥', 'success');
     } finally {
       setBusyAction(null);
     }
@@ -96,8 +95,6 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
   const revoke = async () => {
     if (readOnly || busy) return;
     setBusyAction('revoke');
-    setError('');
-    setSuccess('');
     try {
       const res = await fetch(`/api/ops/restaurants/${restaurantId}/fiscal-signing/revoke`, {
         method: 'POST',
@@ -107,13 +104,13 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setError(json.error || '吊销失败');
+        showToast(json.error || '吊销失败', 'error');
         return;
       }
       setConfirmRevoke(false);
       await load();
       router.refresh();
-      setSuccess('已吊销开票签名钥');
+      showToast('已吊销开票签名钥', 'success');
     } finally {
       setBusyAction(null);
     }
@@ -154,7 +151,6 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
       </dl>
 
       {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
-      {success ? <p className="mt-3 text-sm text-emerald-400">{success}</p> : null}
 
       <div className="mt-4 flex flex-wrap gap-3">
         <Button

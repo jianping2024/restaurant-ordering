@@ -11,6 +11,7 @@ import {
 import { NativeSelect } from '@mesa/ui';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { showToast } from '@/components/ui/Toast';
 import {
   OPS_FIELD_CLASS,
   opsRadioCardClass,
@@ -57,8 +58,6 @@ export function RestaurantEditPanel({
     normalizeBuffetServiceMode(initial.buffetServiceMode),
   );
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   const [slugConfirmOpen, setSlugConfirmOpen] = useState(false);
   const [pendingSlug, setPendingSlug] = useState<string | null>(null);
@@ -66,8 +65,6 @@ export function RestaurantEditPanel({
   const save = async (confirmSlugChange = false) => {
     if (readOnly) return;
     setLoading(true);
-    setError('');
-    setSuccess('');
     try {
       const res = await fetch(`/api/ops/restaurants/${restaurantId}`, {
         method: 'PATCH',
@@ -91,14 +88,14 @@ export function RestaurantEditPanel({
         return;
       }
       if (!res.ok) {
-        setError(json.message || json.error || '保存失败');
+        showToast(json.message || json.error || '保存失败', 'error');
         return;
       }
       if (pendingSlug) {
         setSlug(pendingSlug);
         setPendingSlug(null);
       }
-      setSuccess('已保存');
+      showToast('基本信息已保存', 'success');
       router.refresh();
     } finally {
       setLoading(false);
@@ -117,9 +114,6 @@ export function RestaurantEditPanel({
       <p className="mt-1 text-sm text-zinc-500">
         {readOnly ? 'support 账号只读；编辑请使用 admin。' : '仅 admin 可修改；操作写入审计日志'}
       </p>
-
-      {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
-      {success ? <p className="mt-3 text-sm text-emerald-400">{success}</p> : null}
 
       <form onSubmit={onSubmit} className="mt-4 grid gap-4 sm:grid-cols-2">
         <label className="block text-sm text-zinc-400 sm:col-span-2">

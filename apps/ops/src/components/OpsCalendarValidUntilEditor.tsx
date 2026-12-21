@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import type { LicenseExtendPeriod } from '@mesa/shared';
 import { DatePicker } from '@mesa/ui';
 import { Button } from '@/components/ui/Button';
@@ -12,6 +11,8 @@ export const OPS_CALENDAR_EXTEND_ACTIONS = [
   { period: '1y' as const satisfies LicenseExtendPeriod, label: '+1 年' },
 ] as const;
 
+export type OpsCalendarActiveAction = 'update' | LicenseExtendPeriod | null;
+
 type Props = {
   title: string;
   description: string;
@@ -19,7 +20,10 @@ type Props = {
   /** Lisbon YYYY-MM-DD for the DatePicker. */
   dateValue: string;
   minDate?: string;
+  /** True when another action on the page locks this editor. */
   busy: boolean;
+  /** Single source of truth for which calendar button is currently in flight. */
+  activeAction: OpsCalendarActiveAction;
   disabled?: boolean;
   footerNote?: string;
   onDateChange: (ymd: string) => void;
@@ -38,34 +42,14 @@ export function OpsCalendarValidUntilEditor({
   dateValue,
   minDate,
   busy,
+  activeAction,
   disabled = false,
   footerNote,
   onDateChange,
   onUpdate,
   onExtend,
 }: Props) {
-  const [pendingAction, setPendingAction] = useState<'update' | LicenseExtendPeriod | null>(null);
-  const locked = disabled || busy || pendingAction !== null;
-
-  const runUpdate = async () => {
-    if (locked || !dateValue) return;
-    setPendingAction('update');
-    try {
-      await onUpdate();
-    } finally {
-      setPendingAction(null);
-    }
-  };
-
-  const runExtend = async (period: LicenseExtendPeriod) => {
-    if (locked) return;
-    setPendingAction(period);
-    try {
-      await onExtend(period);
-    } finally {
-      setPendingAction(null);
-    }
-  };
+  const locked = disabled || busy || activeAction !== null;
 
   return (
     <section className="rounded-lg border border-zinc-800 bg-zinc-900 p-5">
@@ -88,9 +72,9 @@ export function OpsCalendarValidUntilEditor({
         {!disabled ? (
           <Button
             type="button"
-            loading={pendingAction === 'update'}
+            loading={activeAction === 'update'}
             disabled={locked || !dateValue}
-            onClick={() => void runUpdate()}
+            onClick={() => void onUpdate()}
           >
             更新
           </Button>
@@ -103,9 +87,9 @@ export function OpsCalendarValidUntilEditor({
               key={action.period}
               type="button"
               variant="amber-outline"
-              loading={pendingAction === action.period}
+              loading={activeAction === action.period}
               disabled={locked}
-              onClick={() => void runExtend(action.period)}
+              onClick={() => void onExtend(action.period)}
             >
               {action.label}
             </Button>

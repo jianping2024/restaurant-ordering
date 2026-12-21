@@ -13,6 +13,7 @@ import { NativeSelect } from '@mesa/ui';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { OPS_CHECKBOX_CLASS, OPS_FIELD_INLINE_CLASS } from '@/components/ui/form-styles';
+import { showToast } from '@/components/ui/Toast';
 
 type Store = {
   id: string;
@@ -69,7 +70,6 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
   const [confirmUnlink, setConfirmUnlink] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
   const [acting, setActing] = useState(false);
-  const [notice, setNotice] = useState('');
   const [failures, setFailures] = useState<SubmitResult[]>([]);
 
   useEffect(() => {
@@ -106,7 +106,6 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
 
   const startLookup = async () => {
     setLookingUp(true);
-    setNotice('');
     setFailures([]);
     setSelected([]);
     setOverrides({});
@@ -171,7 +170,6 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
   const submitLink = async () => {
     if (!account) return;
     setActing(true);
-    setNotice('');
     setFailures([]);
     try {
       const res = await fetch('/api/ops/staff-links', {
@@ -188,16 +186,18 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string; results?: SubmitResult[] };
       if (!res.ok) {
-        setNotice(errorLabel(json.error));
+        showToast(errorLabel(json.error), 'error');
         return;
       }
       const results = json.results ?? [];
       const okCount = results.filter((r) => r.ok).length;
       const skipped = plan.filter((r) => r.status === 'skipped').length;
-      setNotice(
+      const failed = results.filter((r) => !r.ok);
+      showToast(
         `已关联 ${okCount} 家店，每家店写了一条平台审计。${skipped ? `跳过 ${skipped} 家。` : ''}`,
+        failed.length ? 'info' : 'success',
       );
-      setFailures(results.filter((r) => !r.ok));
+      setFailures(failed);
       setSelected([]);
       setOverrides({});
       await lookup(account.loginName);
@@ -211,7 +211,6 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
   const submitUnlink = async () => {
     if (!account) return;
     setActing(true);
-    setNotice('');
     setFailures([]);
     try {
       const res = await fetch('/api/ops/staff-links', {
@@ -222,15 +221,17 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string; results?: SubmitResult[] };
       if (!res.ok) {
-        setNotice(errorLabel(json.error));
+        showToast(errorLabel(json.error), 'error');
         return;
       }
       const results = json.results ?? [];
       const retired = results.some((r) => r.accountRetired);
-      setNotice(
+      const failed = results.filter((r) => !r.ok);
+      showToast(
         `已解除 ${results.filter((r) => r.ok).length} 家店的关联。${retired ? '账号已没有任何店，已注销。' : ''}`,
+        failed.length ? 'info' : 'success',
       );
-      setFailures(results.filter((r) => !r.ok));
+      setFailures(failed);
       setUnlinkSelected([]);
       if (retired) {
         setAccount(null);
@@ -274,7 +275,6 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
         </Button>
       </form>
       {lookupError ? <p className="mt-2 text-sm text-red-400">{lookupError}</p> : null}
-      {notice ? <p className="mt-3 text-sm text-emerald-400">{notice}</p> : null}
       {failures.length ? (
         <ul className="mt-2 text-sm text-red-400">
           {failures.map((f) => (

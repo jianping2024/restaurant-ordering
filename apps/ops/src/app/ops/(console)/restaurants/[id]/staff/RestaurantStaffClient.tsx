@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { showToast } from '@/components/ui/Toast';
 
 type StaffRow = {
   id: string;
@@ -30,7 +31,6 @@ export function RestaurantStaffClient({
   const [items, setItems] = useState<StaffRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [confirmDisable, setConfirmDisable] = useState<StaffRow | null>(null);
   const [actingKey, setActingKey] = useState<string | null>(null);
   const acting = actingKey !== null;
@@ -58,8 +58,6 @@ export function RestaurantStaffClient({
 
   const patchStaff = async (staffId: string, action: 'disable' | 'enable') => {
     setActingKey(`${action}:${staffId}`);
-    setError('');
-    setSuccess('');
     try {
       const res = await fetch(`/api/ops/restaurants/${restaurantId}/staff/${staffId}`, {
         method: 'PATCH',
@@ -69,10 +67,10 @@ export function RestaurantStaffClient({
       });
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(json.error || '操作失败');
+        showToast(json.error || '操作失败', 'error');
         return;
       }
-      setSuccess(action === 'disable' ? '已停用员工账号' : '已启用员工账号');
+      showToast(action === 'disable' ? '已停用员工账号' : '已启用员工账号', 'success');
       await load();
     } finally {
       setActingKey(null);
@@ -87,7 +85,6 @@ export function RestaurantStaffClient({
       </p>
 
       {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
-      {success ? <p className="mt-3 text-sm text-emerald-400">{success}</p> : null}
 
       {loading ? (
         <p className="mt-6 text-sm text-zinc-500">加载中…</p>

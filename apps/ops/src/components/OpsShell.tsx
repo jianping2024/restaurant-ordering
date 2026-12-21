@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { OPS_CONSOLE_NAME } from '@mesa/shared';
 import { Button } from '@/components/ui/Button';
+import { ToastContainer } from '@/components/ui/Toast';
 
 const NAV = [
   { href: '/ops', label: '餐厅', match: 'restaurants' as const },
@@ -96,6 +97,7 @@ export function OpsShell({
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
+      <ToastContainer />
     </div>
   );
 }

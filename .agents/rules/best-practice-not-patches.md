@@ -1,0 +1,1 @@
+../../.cursor/rules/best-practice-not-patches.mdc

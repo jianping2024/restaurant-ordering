@@ -1,0 +1,1 @@
+../../.cursor/rules/redundancy-cleanup-before-uat.mdc

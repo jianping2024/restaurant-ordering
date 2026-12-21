@@ -6,9 +6,12 @@ import {
   ensurePrintAgentStaff,
   isRestaurantSuspended,
   normalizeBuffetServiceMode,
+  normalizeFiscalProfileInput,
+  normalizeMaxFiscalTerminalsInput,
   normalizeRestaurantPlan,
   replaceRestaurantProFeatureGrants,
   type DeploymentMode,
+  type FiscalProfile,
   type PremiumKey,
 } from '@mesa/shared';
 import {
@@ -173,12 +176,17 @@ export async function syncOnPremLicenseFromPlatform(
       plan?: string | null;
       proValidUntil?: string | null;
       buffetServiceMode?: string | null;
+      fiscalProfile?: FiscalProfile | null;
+      maxFiscalTerminals?: number;
       featureKeys?: PremiumKey[];
     };
     if (!res.ok || !json.leaseToken || !json.lease) {
       await applyLicenseMaterialize(admin, restaurantId);
       return { ok: false, error: json.error || 'checkin_failed' };
     }
+
+    const fiscalProfile = normalizeFiscalProfileInput(json.fiscalProfile);
+    const maxFiscalTerminals = normalizeMaxFiscalTerminalsInput(json.maxFiscalTerminals);
 
     await admin
       .from('restaurants')
@@ -190,6 +198,8 @@ export async function syncOnPremLicenseFromPlatform(
         buffet_service_mode: normalizeBuffetServiceMode(json.buffetServiceMode),
         plan: normalizeRestaurantPlan(json.plan),
         ...(json.proValidUntil !== undefined ? { pro_valid_until: json.proValidUntil } : {}),
+        ...(fiscalProfile !== undefined ? { fiscal_profile: fiscalProfile } : {}),
+        ...(maxFiscalTerminals !== undefined ? { max_fiscal_terminals: maxFiscalTerminals } : {}),
       })
       .eq('id', restaurantId);
 
@@ -223,6 +233,10 @@ export type PlatformClaimSnapshot = {
   countryCode: string;
   /** Platform buffet_service_mode; missing/invalid → classic. */
   buffetServiceMode?: string | null;
+  /** Platform fiscal_profile; omit/invalid → leave local value unchanged. */
+  fiscalProfile?: FiscalProfile | null;
+  /** Platform max_fiscal_terminals; omit/invalid → leave local value unchanged. */
+  maxFiscalTerminals?: number;
   checkinCredential: string;
   licenseValidUntil: string | null;
   plan?: string | null;
@@ -288,6 +302,9 @@ export async function applyOnPremClaim(
     return { ok: false, error: 'fetch_failed', status: 500, detail: existingError.message };
   }
 
+  const fiscalProfile = normalizeFiscalProfileInput(snap.fiscalProfile);
+  const maxFiscalTerminals = normalizeMaxFiscalTerminalsInput(snap.maxFiscalTerminals);
+
   const licensePatch = {
     name: snap.name,
     slug: snap.slug,
@@ -305,6 +322,8 @@ export async function applyOnPremClaim(
     // Always stamp plan — never rely on column DEFAULT (stale 'free' broke /setup claim).
     plan: normalizeRestaurantPlan(snap.plan),
     ...(snap.proValidUntil !== undefined ? { pro_valid_until: snap.proValidUntil } : {}),
+    ...(fiscalProfile !== undefined ? { fiscal_profile: fiscalProfile } : {}),
+    ...(maxFiscalTerminals !== undefined ? { max_fiscal_terminals: maxFiscalTerminals } : {}),
   };
 
   // Rebind: restaurant already claimed locally — refresh lease/config, sync owner email & reset password.

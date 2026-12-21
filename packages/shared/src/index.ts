@@ -216,6 +216,8 @@ export {
   extraLanFiscalTerminalSlots,
   getRestaurantFiscalPolicy,
   listFiscalTerminalsForAgent,
+  normalizeFiscalProfileInput,
+  normalizeMaxFiscalTerminalsInput,
   pairFiscalTerminalWithCode,
   revokeFiscalTerminal,
   updateRestaurantFiscalPolicy,

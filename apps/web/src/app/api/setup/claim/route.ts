@@ -95,6 +95,8 @@ export async function POST(req: Request) {
       printLocale: claimJson.printLocale,
       countryCode: claimJson.countryCode,
       buffetServiceMode: claimJson.buffetServiceMode,
+      fiscalProfile: claimJson.fiscalProfile,
+      maxFiscalTerminals: claimJson.maxFiscalTerminals,
       checkinCredential: claimJson.checkinCredential,
       licenseValidUntil: claimJson.licenseValidUntil ?? null,
       plan: claimJson.plan,

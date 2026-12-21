@@ -3,6 +3,26 @@ import { randomPairingCode } from './print-agent-pairing-code';
 
 export type FiscalProfile = 'restaurant' | 'retail';
 
+/**
+ * Normalize fiscal_profile from platform claim/check-in payload.
+ * Returns undefined when omitted or invalid (caller preserves local DB value).
+ */
+export function normalizeFiscalProfileInput(raw: unknown): FiscalProfile | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === '') return null;
+  if (raw === 'restaurant' || raw === 'retail') return raw;
+  return undefined;
+}
+
+/**
+ * Normalize max_fiscal_terminals from platform claim/check-in payload.
+ * Returns undefined when omitted or invalid (caller preserves local DB value).
+ */
+export function normalizeMaxFiscalTerminalsInput(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1) return undefined;
+  return raw;
+}
+
 export type RestaurantFiscalPolicy = {
   fiscalProfile: FiscalProfile | null;
   maxFiscalTerminals: number;

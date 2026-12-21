@@ -12,10 +12,13 @@ import {
   mintInstallCode,
   loadRestaurantProFeatureGrantKeys,
   normalizeBuffetServiceMode,
+  normalizeFiscalProfileInput,
+  normalizeMaxFiscalTerminalsInput,
   normalizeOfflineGraceDays,
   offlineGraceDaysToMs,
   resolveLicenseCalendarDate,
   signLicenseLease,
+  type FiscalProfile,
   type LicenseExtendPeriod,
   type PremiumKey,
 } from '@mesa/shared';
@@ -296,6 +299,8 @@ export type ClaimInstallResult =
       printLocale: string;
       countryCode: string;
       buffetServiceMode: string;
+      fiscalProfile: FiscalProfile | null;
+      maxFiscalTerminals: number;
       checkinCredential: string;
       licenseValidUntil: string | null;
       plan: string;
@@ -339,7 +344,7 @@ export async function claimOnPremInstallation(
   const { data: restaurant, error: restError } = await admin
     .from('restaurants')
     .select(
-      'id, name, slug, owner_email, deployment_mode, print_locale, country_code, buffet_service_mode, license_valid_until, plan, pro_valid_until, suspended_at, suspension_reason, license_offline_grace_days',
+      'id, name, slug, owner_email, deployment_mode, print_locale, country_code, buffet_service_mode, fiscal_profile, max_fiscal_terminals, license_valid_until, plan, pro_valid_until, suspended_at, suspension_reason, license_offline_grace_days',
     )
     .eq('id', installation.restaurant_id)
     .maybeSingle();
@@ -438,6 +443,8 @@ export async function claimOnPremInstallation(
     printLocale: restaurant.print_locale || 'pt',
     countryCode: restaurant.country_code || 'PT',
     buffetServiceMode: normalizeBuffetServiceMode(restaurant.buffet_service_mode),
+    fiscalProfile: normalizeFiscalProfileInput(restaurant.fiscal_profile) ?? null,
+    maxFiscalTerminals: normalizeMaxFiscalTerminalsInput(restaurant.max_fiscal_terminals) ?? 1,
     checkinCredential,
     licenseValidUntil: restaurant.license_valid_until,
     plan: restaurant.plan,
@@ -459,6 +466,8 @@ export type CheckInResult =
       lease: ReturnType<typeof buildLicenseLeaseClaims>;
       desiredSuspended: boolean;
       buffetServiceMode: string;
+      fiscalProfile: FiscalProfile | null;
+      maxFiscalTerminals: number;
       plan: string;
       proValidUntil: string | null;
       featureKeys: PremiumKey[];
@@ -512,7 +521,7 @@ export async function checkInOnPremInstallation(
   const { data: restaurant, error: restError } = await admin
     .from('restaurants')
     .select(
-      'id, deployment_mode, license_valid_until, plan, pro_valid_until, suspended_at, suspension_reason, license_offline_grace_days, buffet_service_mode',
+      'id, deployment_mode, license_valid_until, plan, pro_valid_until, suspended_at, suspension_reason, license_offline_grace_days, buffet_service_mode, fiscal_profile, max_fiscal_terminals',
     )
     .eq('id', installation.restaurant_id)
     .maybeSingle();
@@ -576,6 +585,8 @@ export async function checkInOnPremInstallation(
     lease,
     desiredSuspended,
     buffetServiceMode: normalizeBuffetServiceMode(restaurant.buffet_service_mode),
+    fiscalProfile: normalizeFiscalProfileInput(restaurant.fiscal_profile) ?? null,
+    maxFiscalTerminals: normalizeMaxFiscalTerminalsInput(restaurant.max_fiscal_terminals) ?? 1,
     plan: restaurant.plan,
     proValidUntil: restaurant.pro_valid_until ?? null,
     featureKeys,

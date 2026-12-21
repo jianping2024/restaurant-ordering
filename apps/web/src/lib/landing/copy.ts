@@ -204,6 +204,10 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
     footer: {
       login: '已有账号？登录后台',
       copyright: '葡萄牙堂食扫码点餐与自助运营系统',
+      terms: '服务条款',
+      privacy: '隐私政策',
+      ral: '争议仲裁（RAL）',
+      complaintsBook: '电子投诉书',
     },
   },
   en: {
@@ -407,6 +411,10 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
     footer: {
       login: 'Already have an account? Sign in',
       copyright: 'Dine-in QR ordering and buffet operations for Portugal',
+      terms: 'Terms & Conditions',
+      privacy: 'Privacy Policy',
+      ral: 'Dispute Resolution (RAL)',
+      complaintsBook: 'Livro de Reclamações',
     },
   },
   pt: {
@@ -610,6 +618,10 @@ const LANDING_COPY: Record<AuthoredLandingLanguage, LandingCopy> = {
     footer: {
       login: 'Já tem conta? Entrar',
       copyright: 'Pedidos por QR no salão e operação de buffet em Portugal',
+      terms: 'Termos e Condições',
+      privacy: 'Política de Privacidade',
+      ral: 'RAL (CACCL)',
+      complaintsBook: 'Livro de Reclamações',
     },
   },
 };

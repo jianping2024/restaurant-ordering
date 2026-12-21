@@ -160,6 +160,10 @@ export type LandingCopy = {
   footer: {
     login: string;
     copyright: string;
+    terms: string;
+    privacy: string;
+    ral: string;
+    complaintsBook: string;
   };
 };
 

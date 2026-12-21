@@ -9,6 +9,11 @@ export type RestaurantFiscalPolicy = {
   terminalsUsed: number;
 };
 
+/** Extra LAN terminal slots beyond the local host machine (127.0.0.1). */
+export function extraLanFiscalTerminalSlots(maxFiscalTerminals: number): number {
+  return Math.max(0, maxFiscalTerminals - 1);
+}
+
 function nowIso(): string {
   return new Date().toISOString();
 }
@@ -99,7 +104,20 @@ export async function createFiscalTerminalPairingCode(
   if (!policy.fiscalProfile) {
     return { ok: false, error: 'fiscal_profile_missing', status: 409 };
   }
-  if (policy.terminalsUsed >= policy.maxFiscalTerminals) {
+  const { data: activeSigning } = await admin
+    .from('fiscal_signing_installations')
+    .select('id')
+    .eq('restaurant_id', input.restaurantId)
+    .eq('status', 'active')
+    .maybeSingle();
+  if (!activeSigning) {
+    return { ok: false, error: 'fiscal_signing_not_active', status: 409 };
+  }
+  const extraSlots = extraLanFiscalTerminalSlots(policy.maxFiscalTerminals);
+  if (extraSlots === 0) {
+    return { ok: false, error: 'lan_terminals_disabled', status: 409 };
+  }
+  if (policy.terminalsUsed >= extraSlots) {
     return { ok: false, error: 'terminals_full', status: 409 };
   }
 
@@ -142,7 +160,8 @@ export async function pairFiscalTerminalWithCode(
   if (!policy.fiscalProfile) {
     return { ok: false, error: 'fiscal_profile_missing', status: 409 };
   }
-  if (policy.terminalsUsed >= policy.maxFiscalTerminals) {
+  const extraSlots = extraLanFiscalTerminalSlots(policy.maxFiscalTerminals);
+  if (extraSlots === 0 || policy.terminalsUsed >= extraSlots) {
     return { ok: false, error: 'terminals_full', status: 403 };
   }
 

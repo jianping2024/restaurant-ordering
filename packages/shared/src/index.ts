@@ -213,6 +213,7 @@ export {
 export {
   assertFiscalProfileForSigningActivate,
   createFiscalTerminalPairingCode,
+  extraLanFiscalTerminalSlots,
   getRestaurantFiscalPolicy,
   listFiscalTerminalsForAgent,
   pairFiscalTerminalWithCode,

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { extraLanFiscalTerminalSlots } from '@mesa/shared';
 import { NativeSelect } from '@mesa/ui';
 import { Button } from '@/components/ui/Button';
 import { OPS_FIELD_CLASS } from '@/components/ui/form-styles';
@@ -92,6 +93,11 @@ export function RestaurantFiscalPolicyPanel({
       setPolicy(json);
       setProfileDraft(json.fiscal_profile ?? '');
       setMaxDraft(String(json.max_fiscal_terminals));
+      if (extraLanFiscalTerminalSlots(json.max_fiscal_terminals) === 0) {
+        setPairingCode(null);
+        setPairingExpiresAt(null);
+        setCopied(false);
+      }
       setSuccess('策略已保存');
     } finally {
       setBusyAction(null);
@@ -120,9 +126,13 @@ export function RestaurantFiscalPolicyPanel({
         setError(
           json.error === 'fiscal_profile_missing'
             ? '请先保存开票业态后再生成终端配对码'
-            : json.error === 'terminals_full'
-              ? '已达终端上限，请吊销旧终端或提高上限'
-              : json.error || '生成配对码失败',
+            : json.error === 'fiscal_signing_not_active'
+              ? '请先完成设备注册并激活开票签名钥后再生成配对码'
+              : json.error === 'lan_terminals_disabled'
+                ? '当前最大开票终端数为 1（仅本机），请先调至 2 及以上并保存'
+                : json.error === 'terminals_full'
+                  ? '已达额外局域网终端上限，请吊销旧终端或提高上限'
+                  : json.error || '生成配对码失败',
         );
         return;
       }
@@ -170,9 +180,11 @@ export function RestaurantFiscalPolicyPanel({
   };
 
   const profileOk = Boolean(policy?.fiscal_profile);
+  const signingActive = signingStatus === 'active';
   const terminalsUsed = policy?.terminals_used ?? 0;
   const maxTerminals = policy?.max_fiscal_terminals ?? 1;
-  const terminalsFull = terminalsUsed >= maxTerminals;
+  const extraLanSlots = extraLanFiscalTerminalSlots(maxTerminals);
+  const terminalsFull = terminalsUsed >= extraLanSlots;
   const policyDirty =
     policy !== null &&
     (profileDraft !== (policy.fiscal_profile ?? '') || Number(maxDraft) !== policy.max_fiscal_terminals);
@@ -207,7 +219,7 @@ export function RestaurantFiscalPolicyPanel({
           </NativeSelect>
         </label>
         <label className="block text-sm text-zinc-400">
-          <span className="font-medium">最大开票终端数</span>
+          <span className="font-medium">最大开票终端数（含本机）</span>
           <input
             type="number"
             min={1}
@@ -234,75 +246,91 @@ export function RestaurantFiscalPolicyPanel({
 
       <div className="mt-6 border-t border-zinc-800 pt-4">
         <h3 className="text-sm font-medium text-zinc-200">LAN 开票终端（可选）</h3>
-        <p className="mt-1 text-xs text-zinc-500">
-          仅在需要接入局域网内其他开票设备时使用；单机（本机 127.0.0.1）无需生成配对码。
-        </p>
-        <p className="mt-1 text-xs text-zinc-500">
-          已用 {terminalsUsed} / {maxTerminals}（本机 127.0.0.1 不计入）
-        </p>
-        <ul className="mt-2 space-y-1 text-sm text-zinc-300">
-          {terminals.length === 0 ? (
-            <li className="text-zinc-500">暂无已注册终端</li>
-          ) : (
-            terminals.map((t) => (
-              <li key={t.id} className="flex items-center justify-between gap-2">
-                <span>
-                  {t.label || t.ops_terminal_ref.slice(0, 8)}
-                  {!t.active ? '（已吊销）' : ''}
-                </span>
-                {!readOnly && t.active ? (
+        {extraLanSlots === 0 && terminals.length === 0 ? (
+          <p className="mt-1 text-xs text-zinc-500">
+            当前为单机模式（含本机 127.0.0.1 共 1 台），无需局域网终端配对。如需增加其他开票设备，请将上方「最大开票终端数」调至 2 及以上并保存。
+          </p>
+        ) : (
+          <>
+            <p className="mt-1 text-xs text-zinc-500">
+              本机 127.0.0.1 固定占 1 台；已配对额外局域网终端 {terminalsUsed} / {extraLanSlots} 台
+            </p>
+            <ul className="mt-2 space-y-1 text-sm text-zinc-300">
+              {terminals.length === 0 ? (
+                <li className="text-zinc-500">暂无已注册额外终端</li>
+              ) : (
+                terminals.map((t) => (
+                  <li key={t.id} className="flex items-center justify-between gap-2">
+                    <span>
+                      {t.label || t.ops_terminal_ref.slice(0, 8)}
+                      {!t.active ? '（已吊销）' : ''}
+                    </span>
+                    {!readOnly && t.active ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="text-red-400 hover:text-red-300"
+                        loading={busyAction === t.id}
+                        disabled={busy}
+                        onClick={() => void revokeTerminal(t.id)}
+                      >
+                        吊销
+                      </Button>
+                    ) : null}
+                  </li>
+                ))
+              )}
+            </ul>
+            {!readOnly && extraLanSlots > 0 ? (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  loading={busyAction === 'pairing'}
+                  disabled={busy || !profileOk || !signingActive || terminalsFull}
+                  onClick={() => void createPairing()}
+                >
+                  生成终端配对码
+                </Button>
+                {!profileOk ? (
+                  <span className="text-xs text-zinc-500">请先在上方保存开票业态</span>
+                ) : !signingActive ? (
+                  <span className="text-xs text-zinc-500">
+                    请先在下方完成设备注册并激活开票签名钥
+                  </span>
+                ) : terminalsFull ? (
+                  <span className="text-xs text-amber-400">
+                    已达额外局域网终端上限，请吊销旧终端或提高上限
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+            {pairingCode ? (
+              <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-mono text-lg tracking-widest text-emerald-400">
+                    {pairingCode}
+                  </span>
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="xs"
-                    className="text-red-400 hover:text-red-300"
-                    loading={busyAction === t.id}
-                    disabled={busy}
-                    onClick={() => void revokeTerminal(t.id)}
+                    onClick={() => void copyPairingCode()}
                   >
-                    吊销
+                    {copied ? '已复制' : '复制'}
                   </Button>
-                ) : null}
-              </li>
-            ))
-          )}
-        </ul>
-        {!readOnly ? (
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              loading={busyAction === 'pairing'}
-              disabled={busy || !profileOk || terminalsFull}
-              onClick={() => void createPairing()}
-            >
-              生成终端配对码
-            </Button>
-            {!profileOk ? (
-              <span className="text-xs text-zinc-500">请先在上方保存开票业态</span>
-            ) : terminalsFull ? (
-              <span className="text-xs text-amber-400">已达终端上限，请吊销旧终端或提高上限</span>
+                </div>
+                <p className="mt-1 text-xs text-zinc-400">
+                  一次性配对码
+                  {pairingExpiresAt
+                    ? ` · 有效期至 ${new Date(pairingExpiresAt).toLocaleString('zh-CN')}`
+                    : ' · 30 分钟内有效'}
+                </p>
+              </div>
             ) : null}
-          </div>
-        ) : null}
-        {pairingCode ? (
-          <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-3 py-2">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="font-mono text-lg tracking-widest text-emerald-400">
-                {pairingCode}
-              </span>
-              <Button type="button" variant="outline" size="xs" onClick={() => void copyPairingCode()}>
-                {copied ? '已复制' : '复制'}
-              </Button>
-            </div>
-            <p className="mt-1 text-xs text-zinc-400">
-              一次性配对码
-              {pairingExpiresAt
-                ? ` · 有效期至 ${new Date(pairingExpiresAt).toLocaleString('zh-CN')}`
-                : ' · 30 分钟内有效'}
-            </p>
-          </div>
-        ) : null}
+          </>
+        )}
       </div>
     </section>
   );

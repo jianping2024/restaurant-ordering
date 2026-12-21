@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -27,6 +28,7 @@ type Props = {
 };
 
 export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }: Props) {
+  const router = useRouter();
   const [status, setStatus] = useState<FiscalStatus | null>(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -84,6 +86,7 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
         return;
       }
       await load();
+      router.refresh();
       setSuccess('已激活开票签名钥');
     } finally {
       setBusyAction(null);
@@ -109,6 +112,7 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
       }
       setConfirmRevoke(false);
       await load();
+      router.refresh();
       setSuccess('已吊销开票签名钥');
     } finally {
       setBusyAction(null);

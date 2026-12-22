@@ -81,22 +81,24 @@ describe('table-short-code', () => {
 });
 
 describe('composeTableQrSvg', () => {
-  it('outputs 50x55mm transparent-background pure-black vector SVG for laser engraving', async () => {
+  it('outputs 60x60mm transparent-background pure-black vector SVG for laser engraving', async () => {
     const svg = await composeTableQrSvg({
       displayName: '03',
       restaurantName: 'Yummy & Co',
       qrUrl: 'HTTPS://YUMMY.OULIN.EU/T/K7X9M2P4',
     });
-    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="50mm" height="55mm" viewBox="0 0 400 440">/);
+    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="60mm" height="60mm" viewBox="0 0 480 480">/);
     assert.match(svg, /<\/svg>$/);
     // Transparent background: no full-plate background rect
-    assert.doesNotMatch(svg, /width="400" height="440"/);
-    // Pure black solid fills, no strokes
+    assert.doesNotMatch(svg, /width="480" height="480"/);
+    // Pure black solid fills, no strokes, no SVG masks (laser-engraver safe)
     assert.doesNotMatch(svg, /\bstroke=/);
+    assert.doesNotMatch(svg, /<mask\b/);
+    assert.match(svg, /<path d="M[^"]+" fill="#000000"\/>/);
     assert.match(svg, /<path d="M[^"]+" fill="#000000" shape-rendering="crispEdges"\/>/);
-    // Escaped text content
-    assert.match(svg, />03<\/text>/);
-    assert.match(svg, />Yummy &amp; Co<\/text>/);
+    // Enlarged Scheme A typography + escaped text content
+    assert.match(svg, /font-size="112"[^>]*>03<\/text>/);
+    assert.match(svg, /font-size="19"[^>]*>Yummy &amp; Co<\/text>/);
     // Data URL helper produces valid SVG data URI
     assert.match(tableQrSvgToDataUrl(svg), /^data:image\/svg\+xml;charset=utf-8,/);
   });

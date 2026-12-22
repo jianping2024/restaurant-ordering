@@ -1,20 +1,20 @@
 /**
  * Sole sticker face for preview / print / ZIP.
- * Physical target: aluminum plate 50mm × 55mm (W×H). Design: 8px = 1mm.
- * Stack: desk # → divider → QR → restaurant name.
+ * Physical target: engraved aluminum plate 60mm × 60mm (W×H). Design: 8px = 1mm.
+ * Scheme A (Viewfinder): monumental bold desk # → corner-bracket framed QR → restaurant name.
  */
 export const TABLE_QR_PLATE_MM = {
-  widthMm: 50,
-  heightMm: 55,
-  /** Scan-first with side quiet margin — ~74% of plate width. */
-  qrMm: 37,
-  sideMarginMm: 6.5,
-  paddingTopMm: 2,
+  widthMm: 60,
+  heightMm: 60,
+  /** Clean scannable QR (~53% of plate width; framed to 37mm by corner brackets). */
+  qrMm: 32,
+  sideMarginMm: 14,
+  paddingTopMm: 3,
   paddingBottomMm: 2.5,
-  /** Desk number + divider above the QR. */
-  headerBandMm: 7.5,
-  /** Restaurant name below the QR. */
-  footerBandMm: 6,
+  /** Generous header band for monumental table number above the viewfinder brackets. */
+  headerBandMm: 15.5,
+  /** Bottom band for viewfinder lower margin + restaurant name. */
+  footerBandMm: 7,
 } as const;
 
 export const TABLE_QR_PX_PER_MM = 8;
@@ -28,27 +28,33 @@ export const TABLE_QR_CARD_LAYOUT = {
   qrSize: TABLE_QR_PLATE_MM.qrMm * TABLE_QR_PX_PER_MM,
   headerBand: TABLE_QR_PLATE_MM.headerBandMm * TABLE_QR_PX_PER_MM,
   footerBand: TABLE_QR_PLATE_MM.footerBandMm * TABLE_QR_PX_PER_MM,
-  borderRadius: 12,
+  borderRadius: 14,
   backgroundColor: '#fbf5eb',
   displayNameColor: '#8e660b',
-  /** Fits the header band above the QR on a 50×55 face. */
-  displayNameFontSize: 40,
-  displayNameFontSizeMin: 24,
-  displayNameLineHeight: 1.02,
-  displayNameFontWeight: 600,
+  /** Monumental table number (+1 more size → 14mm em-box). */
+  displayNameFontSize: 112,
+  displayNameFontSizeMin: 44,
+  displayNameLineHeight: 1.0,
+  displayNameFontWeight: 700,
+  displayNameLetterSpacing: 2,
   displayNameFontFamily:
     '"Jost", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif',
   restaurantNameColor: '#2c2416',
-  restaurantNameFontSize: 16,
-  restaurantNameFontSizeMin: 11,
+  /** Enlarged tracked brand label (+2 sizes from Scheme A draft → 2.375mm em-box). */
+  restaurantNameFontSize: 19,
+  restaurantNameFontSizeMin: 12,
   restaurantNameLineHeight: 1.15,
   restaurantNameFontWeight: 600,
+  restaurantNameLetterSpacing: 2.5,
   restaurantNameFontFamily:
     '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", "Jost", sans-serif',
-  dividerLineWidth: 52,
-  dividerGap: 14,
-  dividerDiamondSize: 4,
-  dividerColor: '#c4a35a',
+  /** Optical nudge downward from geometric midpoint above the viewfinder brackets. */
+  displayNameOpticalOffsetY: 6,
+  /** Viewfinder corner brackets framing the QR quiet zone (pure solid fills). */
+  bracketInset: 20,
+  bracketArm: 28,
+  bracketThickness: 3.5,
+  textSafeMargin: 32,
 } as const;
 
 /** Sticker face only — one content shape for preview / print / ZIP (sole SVG source). */

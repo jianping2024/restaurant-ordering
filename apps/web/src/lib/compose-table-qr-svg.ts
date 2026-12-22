@@ -3,14 +3,12 @@ import {
   fitSingleLineFontSize,
   TABLE_QR_CARD_LAYOUT,
   TABLE_QR_PLATE_MM,
-  tableQrFooterBandHeight,
   tableQrHeaderBandHeight,
   type TableQrCardContent,
 } from '@/lib/table-qr-card-layout';
 import { TABLE_QR_ERROR_CORRECTION_LEVEL } from '@/lib/table-menu-qr';
 
 const LASER_FILL = '#000000';
-const DIVIDER_BAR_HEIGHT = 1.5;
 
 function escapeXml(value: string): string {
   return value
@@ -83,35 +81,33 @@ function buildQrModulesPath(
   return parts.join('');
 }
 
-function buildDividerSvg(
-  centerX: number,
-  centerY: number,
-  width: number,
-  gap: number,
-  diamondSize: number,
+function buildCornerBracketsPath(
+  qrX: number,
+  qrY: number,
+  qrSize: number,
+  inset: number,
+  arm: number,
+  thickness: number,
 ): string {
-  const halfGap = gap / 2;
-  const halfWidth = width / 2;
-  const barWidth = halfWidth - halfGap;
-  const barY = centerY - DIVIDER_BAR_HEIGHT / 2;
-  const leftX = centerX - halfWidth;
-  const rightX = centerX + halfGap;
-  const diamondPoints = [
-    `${fmt(centerX)},${fmt(centerY - diamondSize)}`,
-    `${fmt(centerX + diamondSize)},${fmt(centerY)}`,
-    `${fmt(centerX)},${fmt(centerY + diamondSize)}`,
-    `${fmt(centerX - diamondSize)},${fmt(centerY)}`,
-  ].join(' ');
-
+  const x1 = qrX - inset;
+  const y1 = qrY - inset;
+  const x2 = qrX + qrSize + inset;
+  const y2 = qrY + qrSize + inset;
+  const inner = arm - thickness;
   return [
-    `<rect x="${fmt(leftX)}" y="${fmt(barY)}" width="${fmt(barWidth)}" height="${fmt(DIVIDER_BAR_HEIGHT)}" fill="${LASER_FILL}"/>`,
-    `<rect x="${fmt(rightX)}" y="${fmt(barY)}" width="${fmt(barWidth)}" height="${fmt(DIVIDER_BAR_HEIGHT)}" fill="${LASER_FILL}"/>`,
-    `<polygon points="${diamondPoints}" fill="${LASER_FILL}"/>`,
+    // Top-left
+    `M${fmt(x1)} ${fmt(y1 + arm)}V${fmt(y1)}H${fmt(x1 + arm)}v${fmt(thickness)}H${fmt(x1 + thickness)}v${fmt(inner)}Z`,
+    // Top-right
+    `M${fmt(x2)} ${fmt(y1 + arm)}V${fmt(y1)}H${fmt(x2 - arm)}v${fmt(thickness)}H${fmt(x2 - thickness)}v${fmt(inner)}Z`,
+    // Bottom-left
+    `M${fmt(x1)} ${fmt(y2 - arm)}V${fmt(y2)}H${fmt(x1 + arm)}v${fmt(-thickness)}H${fmt(x1 + thickness)}v${fmt(-inner)}Z`,
+    // Bottom-right
+    `M${fmt(x2)} ${fmt(y2 - arm)}V${fmt(y2)}H${fmt(x2 - arm)}v${fmt(-thickness)}H${fmt(x2 - thickness)}v${fmt(-inner)}Z`,
   ].join('');
 }
 
 /**
- * Sole sticker face composer: pure-vector 50×55mm SVG (transparent background, solid `#000000`
+ * Sole sticker face composer: pure-vector 60×60mm SVG (transparent background, solid `#000000`
  * fills) shared across preview, browser print, and ZIP export for direct laser engraving.
  */
 export async function composeTableQrSvg(content: TableQrCardContent): Promise<string> {
@@ -123,52 +119,53 @@ export async function composeTableQrSvg(content: TableQrCardContent): Promise<st
   const layout = TABLE_QR_CARD_LAYOUT;
   const height = estimateTableQrCardHeight(layout);
   const headerBand = tableQrHeaderBandHeight(layout);
-  const footerBand = tableQrFooterBandHeight(layout);
   const qrY = layout.paddingTop + headerBand;
   const qrX = (layout.width - layout.qrSize) / 2;
-  const innerWidth = layout.width - layout.paddingX * 2;
+  const maxTextWidth = layout.width - layout.textSafeMargin * 2;
   const centerX = layout.width / 2;
 
   const displayName = content.displayName.trim();
   const displayFontSize = fitSingleLineFontSize(
     displayName,
-    innerWidth,
+    maxTextWidth,
     layout.displayNameFontSize,
     layout.displayNameFontSizeMin,
     createTextMeasurer(layout.displayNameFontWeight, layout.displayNameFontFamily),
   );
 
-  const dividerReserve = layout.dividerDiamondSize * 2 + 10;
-  const nameCenterY = layout.paddingTop + (headerBand - dividerReserve) / 2;
-  const dividerY = layout.paddingTop + headerBand - dividerReserve / 2;
+  const bracketsTop = qrY - layout.bracketInset;
+  const bracketsBottom = qrY + layout.qrSize + layout.bracketInset;
+  // Slightly below geometric midpoint to visually balance top safe margin against the viewfinder brackets.
+  const nameCenterY = bracketsTop / 2 + layout.displayNameOpticalOffsetY;
 
   const qrPath = buildQrModulesPath(qr.modules, qrX, qrY, layout.qrSize);
-  const dividerMarkup = buildDividerSvg(
-    centerX,
-    dividerY,
-    layout.dividerLineWidth,
-    layout.dividerGap,
-    layout.dividerDiamondSize,
+  const bracketsPath = buildCornerBracketsPath(
+    qrX,
+    qrY,
+    layout.qrSize,
+    layout.bracketInset,
+    layout.bracketArm,
+    layout.bracketThickness,
   );
 
   const restaurant = content.restaurantName.trim();
   let footerMarkup = '';
   if (restaurant) {
-    const footerTop = qrY + layout.qrSize;
     const restaurantFontSize = fitSingleLineFontSize(
       restaurant,
-      innerWidth,
+      maxTextWidth,
       layout.restaurantNameFontSize,
       layout.restaurantNameFontSizeMin,
       createTextMeasurer(layout.restaurantNameFontWeight, layout.restaurantNameFontFamily),
     );
-    footerMarkup = `<text x="${fmt(centerX)}" y="${fmt(footerTop + footerBand / 2)}" text-anchor="middle" dominant-baseline="central" font-family="${escapeXml(layout.restaurantNameFontFamily)}" font-size="${fmt(restaurantFontSize)}" font-weight="${layout.restaurantNameFontWeight}" fill="${LASER_FILL}">${escapeXml(restaurant)}</text>`;
+    const footerCenterY = (bracketsBottom + height) / 2;
+    footerMarkup = `<text x="${fmt(centerX)}" y="${fmt(footerCenterY)}" text-anchor="middle" dominant-baseline="central" font-family="${escapeXml(layout.restaurantNameFontFamily)}" font-size="${fmt(restaurantFontSize)}" font-weight="${layout.restaurantNameFontWeight}" letter-spacing="${fmt(layout.restaurantNameLetterSpacing)}" fill="${LASER_FILL}">${escapeXml(restaurant)}</text>`;
   }
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${TABLE_QR_PLATE_MM.widthMm}mm" height="${TABLE_QR_PLATE_MM.heightMm}mm" viewBox="0 0 ${layout.width} ${height}">`,
-    `<text x="${fmt(centerX)}" y="${fmt(nameCenterY)}" text-anchor="middle" dominant-baseline="central" font-family="${escapeXml(layout.displayNameFontFamily)}" font-size="${fmt(displayFontSize)}" font-weight="${layout.displayNameFontWeight}" fill="${LASER_FILL}">${escapeXml(displayName)}</text>`,
-    dividerMarkup,
+    `<text x="${fmt(centerX)}" y="${fmt(nameCenterY)}" text-anchor="middle" dominant-baseline="central" font-family="${escapeXml(layout.displayNameFontFamily)}" font-size="${fmt(displayFontSize)}" font-weight="${layout.displayNameFontWeight}" letter-spacing="${fmt(layout.displayNameLetterSpacing)}" fill="${LASER_FILL}">${escapeXml(displayName)}</text>`,
+    `<path d="${bracketsPath}" fill="${LASER_FILL}"/>`,
     `<path d="${qrPath}" fill="${LASER_FILL}" shape-rendering="crispEdges"/>`,
     footerMarkup,
     '</svg>',

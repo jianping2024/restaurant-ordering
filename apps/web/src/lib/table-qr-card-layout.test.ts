@@ -24,7 +24,7 @@ describe('fitSingleLineFontSize', () => {
   });
 });
 
-describe('TABLE_QR_CARD_LAYOUT aluminum 50×55', () => {
+describe('TABLE_QR_CARD_LAYOUT engraved 60×60', () => {
   it('locks face to plate aspect with QR + restaurant footer', () => {
     const {
       width,

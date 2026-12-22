@@ -33,10 +33,12 @@ npm run build:ops  # 仅 ops
 | | **mesa-web** | **mesa-ops** |
 |--|--------------|--------------|
 | Root Directory | `apps/web` | `apps/ops` |
-| 域名示例 | `app.example.com` | `ops.example.com` |
+| 域名 | `capp.oulin.eu`（云店） | `cops.oulin.eu`（云端 Ops） |
 | Cron | 有（关台等，见 `apps/web/vercel.json`） | 无 |
 | `ignoreCommand` | `scripts/vercel-ignore-web.sh` | `scripts/vercel-ignore-ops.sh` |
 | Install | `cd ../.. && npm ci`（已在各 app `vercel.json`） | 同左 |
+
+> 上述 Vercel 项目仅服务**云店**（连云端 Supabase）；本地店机使用的中央机入口为 `app.oulin.eu` / `ops.oulin.eu`（自托管 Docker，见 [`../deploy/central/README.md`](../deploy/central/README.md)）。
 
 ### 已有租户生产项目迁移（必做）
 

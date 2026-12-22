@@ -46,7 +46,9 @@ hanpontadelgada@hanpontadelgada-thinkcentre-m715q
 
 ### 公网域名约定
 
-店机公网域名统一用 `<店名>.oulin.eu`（如 `pirata.oulin.eu`、`grandefortuna.oulin.eu`、`yummy.oulin.eu`），新店照此命名。域名写在上表「备注」列。
+- 店机公网域名统一用 `<店名>.oulin.eu`（如 `pirata.oulin.eu`、`grandefortuna.oulin.eu`、`yummy.oulin.eu`），新店照此命名。域名写在上表「备注」列。
+- **中央机（总部 / 本地店）**：`app.oulin.eu`（中央 web / 连锁看板 `/chain`）、`ops.oulin.eu`（本地店 Ops）。
+- **云端（Vercel + 云端 Supabase）**：`capp.oulin.eu`（云店）、`cops.oulin.eu`（云端 Ops），与中央机完全分离（详见 [`../../deploy/central/README.md`](../../deploy/central/README.md)）。
 
 ### 新店怎么加
 

@@ -5,8 +5,8 @@
 # Runs on self-hosted Ubuntu host (e.g. ThinkCentre M715q):
 #   - Supabase (db, auth, rest, realtime, storage, kong) from deploy/on-prem/vendor/supabase-docker
 #   - edge (Caddy :80) -> same-origin web + Supabase APIs
-#   - web  (:3000)     -> cloud restaurants + chain boss portal
-#   - ops  (:3001)     -> platform ops + on-prem license control plane + chain sync receiver
+#   - web  (:3000)     -> central web & chain boss portal (/chain)
+#   - ops  (:3001)     -> platform ops + on-prem license control plane + chain sync receiver + email relay
 #
 # Cloudflare Tunnel mapping:
 #   - ops.<your-domain> -> http://127.0.0.1:3001

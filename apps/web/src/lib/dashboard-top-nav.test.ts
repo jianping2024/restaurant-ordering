@@ -109,6 +109,19 @@ describe('buildDashboardTopNavItems', () => {
     assert.deepEqual(items.map((item) => item.id), [...DASHBOARD_TOP_NAV_ORDER]);
   });
 
+  it('hides locked ops-only Pro add-ons while keeping regular Pro upgrade links', () => {
+    const items = buildDashboardTopNavItems({
+      capabilities: toCapabilitiesPayload(resolveCapabilitiesForOwner()),
+      restaurantSlug: 'demo',
+      premiumLockedNavIds: new Set(['reservations', 'onlineTakeaway', 'valueAnalytics']),
+    });
+    const ids = items.map((item) => item.id);
+    assert.equal(ids.includes('reservations'), false);
+    assert.equal(ids.includes('onlineTakeaway'), false);
+    const analytics = items.find((item) => item.id === 'valueAnalytics');
+    assert.equal(analytics?.href, '/dashboard/r/demo/upgrade?feature=value_analytics');
+  });
+
   it('lists Pirata owner-preset staff nav (settings/analytics; no floor boards)', () => {
     const items = buildDashboardTopNavItems({
       capabilities: toCapabilitiesPayload(capabilitiesFromKeys([...ROLE_TEMPLATES.owner])),

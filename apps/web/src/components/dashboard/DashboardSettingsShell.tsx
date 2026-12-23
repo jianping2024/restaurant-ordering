@@ -10,11 +10,14 @@ import {
 import { BuffetSettingsGuide } from '@/components/dashboard/settings/BuffetSettingsGuide';
 import { SettingsTabs } from '@/components/dashboard/settings/SettingsTabs';
 import type { CapabilitiesPayload } from '@/lib/permissions/can';
+import type { PremiumKey } from '@mesa/shared';
 
 type Props = {
   children: React.ReactNode;
   capabilities: CapabilitiesPayload;
   showSystemLogs?: boolean;
+  /** Ops-only Pro keys not effective for this store — hides their settings tabs. */
+  lockedOpsOnlyKeys?: readonly PremiumKey[];
   /** From getWebAppBuildInfo — empty hides the footer. */
   webAppVersion?: string;
 };
@@ -23,6 +26,7 @@ export function DashboardSettingsShell({
   children,
   capabilities,
   showSystemLogs = false,
+  lockedOpsOnlyKeys = [],
   webAppVersion = '',
 }: Props) {
   const pathname = usePathname();
@@ -45,7 +49,11 @@ export function DashboardSettingsShell({
   return (
     <div className="w-full min-w-0 max-w-full">
       <div className={`min-w-0 w-full ${wide ? '' : 'max-w-4xl'}`}>
-        <SettingsTabs capabilities={capabilities} showSystemLogs={showSystemLogs} />
+        <SettingsTabs
+          capabilities={capabilities}
+          showSystemLogs={showSystemLogs}
+          lockedOpsOnlyKeys={lockedOpsOnlyKeys}
+        />
         {showIntro ? (
           <header className="mb-4">
             {pageHelpModal ? (

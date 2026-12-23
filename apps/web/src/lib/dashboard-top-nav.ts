@@ -19,6 +19,7 @@ import {
 } from '@/lib/permissions/can';
 import { staffLandingPathFromCapabilities } from '@/lib/permissions/resolve';
 import { NAV_PERMISSION } from '@/lib/permissions/registry';
+import { isOpsOnlyPremiumKey } from '@mesa/shared';
 import { NAV_PREMIUM_KEY } from '@/lib/premium/catalog';
 
 export type ProductTopNavItem = {
@@ -235,7 +236,9 @@ export function buildDashboardTopNavItems(input: {
     if (!permission || !can(capabilities, permission)) continue;
     const premiumKey = NAV_PREMIUM_KEY[item.id as keyof typeof NAV_PREMIUM_KEY];
     const proLocked = Boolean(premiumLockedNavIds?.has(item.id) && premiumKey);
-    // Pro lock = upgrade href only; no top-nav Pro chrome (upgrade page owns Pro copy).
+    // Ops-only add-ons stay hidden unless entitled for this store (no upgrade-link teaser).
+    if (proLocked && isOpsOnlyPremiumKey(premiumKey!)) continue;
+    // Regular Pro lock = upgrade href only; no top-nav Pro chrome (upgrade page owns Pro copy).
     items.push({
       id: item.id,
       href: dashboardStoreHref(

@@ -23,8 +23,13 @@ export type PremiumKey = (typeof PREMIUM_KEYS)[number];
 /**
  * Add-ons Ops turns on per store only after we set it up — never seeded with the Pro trial
  * (online reservation needs our settings + a link handed to the store first).
+ * Also hidden from store nav/settings tabs unless entitled for the store.
  */
-const OPS_ONLY_PREMIUM_KEYS: readonly PremiumKey[] = ['online_reservation', 'online_takeaway'];
+export const OPS_ONLY_PREMIUM_KEYS: readonly PremiumKey[] = ['online_reservation', 'online_takeaway'];
+
+export function isOpsOnlyPremiumKey(key: PremiumKey): boolean {
+  return OPS_ONLY_PREMIUM_KEYS.includes(key);
+}
 
 /** Pro trial / new-store seed grants. */
 export const DEFAULT_PREMIUM_KEYS: readonly PremiumKey[] = PREMIUM_KEYS.filter(

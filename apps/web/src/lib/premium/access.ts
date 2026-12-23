@@ -3,6 +3,7 @@ import 'server-only';
 import { cache } from 'react';
 import {
   canUsePremiumFeature,
+  OPS_ONLY_PREMIUM_KEYS,
   sanitizePremiumKeyGrants,
   RESTAURANT_FEATURE_DEFINITIONS,
   type PremiumKey,
@@ -117,4 +118,15 @@ export function computePremiumLockedNavIds(
     }
   }
   return locked;
+}
+
+/** Ops-only Pro keys not currently effective for this restaurant (serializable for client tabs). */
+export function computePremiumLockedOpsOnlyKeys(
+  restaurant: RestaurantTierFields,
+  entitledKeys: readonly PremiumKey[],
+  now = new Date(),
+): PremiumKey[] {
+  return OPS_ONLY_PREMIUM_KEYS.filter(
+    (key) => !resolvePremiumGate(restaurant, key, entitledKeys, now).ok,
+  );
 }

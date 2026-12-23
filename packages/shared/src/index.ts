@@ -56,9 +56,11 @@ export {
 } from './role-permission-templates';
 export {
   DEFAULT_PREMIUM_KEYS,
+  OPS_ONLY_PREMIUM_KEYS,
   PREMIUM_KEYS,
   PRO_TRIAL_DAYS,
   canUsePremiumFeature,
+  isOpsOnlyPremiumKey,
   isPremiumKey,
   isProEffective,
   isProMembershipUnexpired,

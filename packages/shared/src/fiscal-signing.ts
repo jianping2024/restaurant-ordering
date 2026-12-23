@@ -42,12 +42,16 @@ export async function getFiscalSigningRestaurantStatus(
   admin: SupabaseClient,
   restaurantId: string,
 ): Promise<FiscalSigningRestaurantStatus> {
-  const { data: active } = await admin
+  const { data: active, error: activeError } = await admin
     .from('fiscal_signing_installations')
     .select('*')
     .eq('restaurant_id', restaurantId)
     .eq('status', 'active')
     .maybeSingle();
+
+  if (activeError) {
+    throw new Error(`fiscal_signing_status_query_failed: ${activeError.message}`);
+  }
 
   if (active) {
     return {
@@ -61,7 +65,7 @@ export async function getFiscalSigningRestaurantStatus(
     };
   }
 
-  const { data: registered } = await admin
+  const { data: registered, error: registeredError } = await admin
     .from('fiscal_signing_installations')
     .select('*')
     .eq('restaurant_id', restaurantId)
@@ -69,6 +73,10 @@ export async function getFiscalSigningRestaurantStatus(
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+
+  if (registeredError) {
+    throw new Error(`fiscal_signing_status_query_failed: ${registeredError.message}`);
+  }
 
   if (registered) {
     return {
@@ -82,7 +90,7 @@ export async function getFiscalSigningRestaurantStatus(
     };
   }
 
-  const { data: revoked } = await admin
+  const { data: revoked, error: revokedError } = await admin
     .from('fiscal_signing_installations')
     .select('*')
     .eq('restaurant_id', restaurantId)
@@ -90,6 +98,10 @@ export async function getFiscalSigningRestaurantStatus(
     .order('revoked_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+
+  if (revokedError) {
+    throw new Error(`fiscal_signing_status_query_failed: ${revokedError.message}`);
+  }
 
   if (revoked) {
     return {

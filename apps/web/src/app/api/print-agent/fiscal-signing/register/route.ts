@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import { registerFiscalSigningDevice } from '@mesa/shared';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { verifyActiveAgentBearer } from '@/lib/print-agent-auth';
+import {
+  isOnPremFiscalSigningRelay,
+  relayFiscalSigningRegister,
+} from '@/lib/fiscal-signing-relay';
 
 export const runtime = 'nodejs';
 
@@ -27,6 +31,25 @@ export async function POST(req: Request) {
   }
 
   const devicePublicKey = typeof body.device_public_key === 'string' ? body.device_public_key : '';
+
+  if (isOnPremFiscalSigningRelay()) {
+    const relayed = await relayFiscalSigningRegister({
+      deviceId: ctx.device_id,
+      devicePublicKey,
+    });
+    if (!relayed.ok) {
+      return NextResponse.json(
+        { error: relayed.error, detail: relayed.detail },
+        { status: relayed.status },
+      );
+    }
+    return NextResponse.json({
+      ok: true,
+      installation_id: relayed.installation_id,
+      status: relayed.status,
+    });
+  }
+
   const result = await registerFiscalSigningDevice(admin, {
     restaurantId: ctx.restaurant_id,
     deviceId: ctx.device_id,

@@ -5,7 +5,16 @@
 const RESEND_URL = 'https://api.resend.com/emails';
 const DEFAULT_FROM_EMAIL = 'noreply@mail.oulin.eu';
 const SEND_TIMEOUT_MS = 10_000;
+const SEND_ATTACHMENT_TIMEOUT_MS = 30_000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SAFE_FILENAME_RE = /^[A-Za-z0-9._-]+$/;
+const CONTENT_TYPE_RE = /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i;
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** Max attachments and decoded byte budgets for platform email relay (Resend-safe). */
+export const EMAIL_MAX_ATTACHMENTS = 5;
+export const EMAIL_MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+export const EMAIL_MAX_TOTAL_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 
 export const EMAIL_FAILURE_CODES = ['email_not_configured', 'email_authentication_failed', 'email_sender_forbidden', 'email_rate_limited', 'email_unavailable', 'email_rejected'] as const;
 export type EmailFailureCode = (typeof EMAIL_FAILURE_CODES)[number];
@@ -17,6 +26,13 @@ export class EmailDeliveryError extends Error {
   }
 }
 
+export type OutboundEmailAttachment = {
+  filename: string;
+  /** Standard base64-encoded bytes (no whitespace / data-URI prefix). */
+  content: string;
+  contentType?: string;
+};
+
 export type OutboundEmailMessage = {
   to: string;
   fromName?: string;
@@ -25,6 +41,7 @@ export type OutboundEmailMessage = {
   html: string;
   idempotencyKey?: string;
   tags?: Record<string, string>;
+  attachments?: OutboundEmailAttachment[];
 };
 
 export type OutboundEmailResult = {
@@ -37,6 +54,51 @@ function resolveFromHeader(fromName?: string, fromEnv?: string): string {
   if (raw.includes('<') && raw.includes('>')) return raw;
   const label = fromName?.replace(/[\r\n<>"]/g, '').trim();
   return label ? `${label} <${raw}>` : `OULIN <${raw}>`;
+}
+
+function decodedBase64Size(content: string): number {
+  const padding = content.endsWith('==') ? 2 : content.endsWith('=') ? 1 : 0;
+  return Math.floor((content.length * 3) / 4) - padding;
+}
+
+function parseAttachments(raw: unknown): OutboundEmailAttachment[] | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.length > EMAIL_MAX_ATTACHMENTS) return null;
+  if (raw.length === 0) return undefined;
+
+  let totalBytes = 0;
+  const parsed: OutboundEmailAttachment[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+    const obj = item as Record<string, unknown>;
+    const filename = typeof obj.filename === 'string' ? obj.filename.trim() : '';
+    const content = typeof obj.content === 'string' ? obj.content.trim() : '';
+    const contentType = typeof obj.contentType === 'string' ? obj.contentType.trim() : undefined;
+
+    if (!filename || filename.length > 160 || filename.includes('..') || !SAFE_FILENAME_RE.test(filename)) {
+      return null;
+    }
+    if (!content || content.length % 4 !== 0 || !BASE64_RE.test(content)) {
+      return null;
+    }
+    const byteSize = decodedBase64Size(content);
+    if (byteSize <= 0 || byteSize > EMAIL_MAX_ATTACHMENT_BYTES) {
+      return null;
+    }
+    totalBytes += byteSize;
+    if (totalBytes > EMAIL_MAX_TOTAL_ATTACHMENT_BYTES) {
+      return null;
+    }
+    if (contentType && (contentType.length > 120 || !CONTENT_TYPE_RE.test(contentType))) {
+      return null;
+    }
+    parsed.push({
+      filename,
+      content,
+      ...(contentType ? { contentType } : {}),
+    });
+  }
+  return parsed;
 }
 
 export function parsePlatformEmailSendBody(raw: unknown): OutboundEmailMessage | null {
@@ -63,6 +125,9 @@ export function parsePlatformEmailSendBody(raw: unknown): OutboundEmailMessage |
     if (entries.length > 0) tags = Object.fromEntries(entries);
   }
 
+  const attachments = parseAttachments(b.attachments);
+  if (attachments === null) return null;
+
   return {
     to,
     ...(fromName ? { fromName } : {}),
@@ -71,6 +136,7 @@ export function parsePlatformEmailSendBody(raw: unknown): OutboundEmailMessage |
     html,
     ...(idempotencyKey ? { idempotencyKey } : {}),
     ...(tags ? { tags } : {}),
+    ...(attachments ? { attachments } : {}),
   };
 }
 
@@ -89,12 +155,15 @@ export async function sendResendEmail(
     headers['Idempotency-Key'] = message.idempotencyKey;
   }
 
+  const hasAttachments = Boolean(message.attachments && message.attachments.length > 0);
+  const timeoutMs = hasAttachments ? SEND_ATTACHMENT_TIMEOUT_MS : SEND_TIMEOUT_MS;
+
   let res: Response;
   try {
     res = await fetch(RESEND_URL, {
     method: 'POST',
     headers,
-    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({
       from: resolveFromHeader(message.fromName, opts.fromEnv),
       reply_to: process.env.EMAIL_REPLY_TO?.trim() || 'hello@oulin.eu',
@@ -104,6 +173,15 @@ export async function sendResendEmail(
       text: message.text,
       ...(message.tags
         ? { tags: Object.entries(message.tags).map(([name, value]) => ({ name, value })) }
+        : {}),
+      ...(hasAttachments
+        ? {
+            attachments: message.attachments!.map((att) => ({
+              filename: att.filename,
+              content: att.content,
+              ...(att.contentType ? { content_type: att.contentType } : {}),
+            })),
+          }
         : {}),
     }),
     });

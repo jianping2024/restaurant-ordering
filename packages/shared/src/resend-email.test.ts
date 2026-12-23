@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sendResendEmail, EmailDeliveryError } from './resend-email';
+import { parsePlatformEmailSendBody, sendResendEmail, EmailDeliveryError } from './resend-email';
 
 const message = { to: 'delivered@resend.dev', subject: 'Test', text: 'Test', html: '<p>Test</p>', idempotencyKey: 'same-attempt' };
 test('provider errors remain safe, structured and distinguishable', async () => {
@@ -24,5 +24,44 @@ test('configured sender and idempotency key reach provider, accepted ID returns'
       return Response.json({ id: 'accepted-id' });
     };
     assert.deepEqual(await sendResendEmail(message, { apiKey: 'test', fromEnv: 'noreply@mail.oulin.eu' }), { provider: 'resend', providerMessageId: 'accepted-id' });
+  } finally { globalThis.fetch = original; }
+});
+test('parsePlatformEmailSendBody validates attachments and rejects unsafe entries', () => {
+  const zipContent = Buffer.from('PK\x03\x04saft').toString('base64');
+  const parsed = parsePlatformEmailSendBody({
+    ...message,
+    attachments: [{ filename: 'saft_517535009_2026-11.zip', content: zipContent, contentType: 'application/zip' }],
+  });
+  assert.ok(parsed?.attachments);
+  assert.equal(parsed.attachments.length, 1);
+  assert.equal(parsed.attachments[0].filename, 'saft_517535009_2026-11.zip');
+
+  assert.equal(parsePlatformEmailSendBody({
+    ...message,
+    attachments: [{ filename: '../evil.zip', content: zipContent, contentType: 'application/zip' }],
+  }), null);
+  assert.equal(parsePlatformEmailSendBody({
+    ...message,
+    attachments: [{ filename: 'ok.zip', content: 'not-valid-base64!!!', contentType: 'application/zip' }],
+  }), null);
+});
+test('sendResendEmail forwards attachments using Resend content_type field', async () => {
+  const original = globalThis.fetch;
+  const zipContent = Buffer.from('PK\x03\x04saft').toString('base64');
+  try {
+    globalThis.fetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(body.attachments, [{
+        filename: 'saft.zip',
+        content: zipContent,
+        content_type: 'application/zip',
+      }]);
+      return Response.json({ id: 'att-id' });
+    };
+    const res = await sendResendEmail(
+      { ...message, attachments: [{ filename: 'saft.zip', content: zipContent, contentType: 'application/zip' }] },
+      { apiKey: 'test', fromEnv: 'noreply@mail.oulin.eu' },
+    );
+    assert.deepEqual(res, { provider: 'resend', providerMessageId: 'att-id' });
   } finally { globalThis.fetch = original; }
 });

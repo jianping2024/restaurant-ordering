@@ -56,9 +56,11 @@ export {
 } from './role-permission-templates';
 export {
   DEFAULT_PREMIUM_KEYS,
+  OPS_ONLY_PREMIUM_KEYS,
   PREMIUM_KEYS,
   PRO_TRIAL_DAYS,
   canUsePremiumFeature,
+  isOpsOnlyPremiumKey,
   isPremiumKey,
   isProEffective,
   isProMembershipUnexpired,
@@ -299,7 +301,11 @@ export {
   sendResendEmail,
   EmailDeliveryError,
   EMAIL_FAILURE_CODES,
+  EMAIL_MAX_ATTACHMENTS,
+  EMAIL_MAX_ATTACHMENT_BYTES,
+  EMAIL_MAX_TOTAL_ATTACHMENT_BYTES,
   type EmailFailureCode,
+  type OutboundEmailAttachment,
   type OutboundEmailMessage,
   type OutboundEmailResult,
 } from './resend-email';

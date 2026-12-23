@@ -10,6 +10,7 @@ import {
 import { loadPlatformLicenseConfig } from '@/lib/license-platform-config';
 
 const RELAY_TIMEOUT_MS = 12_000;
+const RELAY_ATTACHMENT_TIMEOUT_MS = 35_000;
 
 export type EmailMessage = OutboundEmailMessage;
 export type EmailSendResult = OutboundEmailResult;
@@ -47,7 +48,9 @@ export async function sendEmail(message: EmailMessage): Promise<EmailSendResult>
         Authorization: `Bearer ${platform.checkinCredential}`,
         'Content-Type': 'application/json',
       },
-      signal: AbortSignal.timeout(RELAY_TIMEOUT_MS),
+      signal: AbortSignal.timeout(
+        message.attachments?.length ? RELAY_ATTACHMENT_TIMEOUT_MS : RELAY_TIMEOUT_MS,
+      ),
       body: JSON.stringify(message),
       });
     } catch {

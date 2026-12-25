@@ -1040,3 +1040,13 @@ export const WAITER_TEXT = {
     cardActionCheckout: 'Abrechnen',
   },
 } as const;
+
+/** Sole copy for "these two tables may not be merged"; null = some other failure. */
+export function mergeRefusedMessage(
+  t: { mergeBuffetMismatch: string; mergeAfterPayment: string },
+  code: string | undefined,
+): string | null {
+  if (code === 'buffet_mismatch') return t.mergeBuffetMismatch;
+  if (code === 'merge_after_payment') return t.mergeAfterPayment;
+  return null;
+}

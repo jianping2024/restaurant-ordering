@@ -22,7 +22,9 @@ export type ReservationSettings = {
   slotIntervalMinutes: number;
   lastSlotBeforeCloseMinutes: number;
   bookingWindowDays: number;
-  /** Only a hint (大桌请求同样可以提交); party size is always 1–99. */
+  /** Smallest party a guest can book online; the guest page and the submit check both read it. */
+  minPartySize: number;
+  /** Only a hint (大桌请求同样可以提交), never blocks. */
   largePartyHintSize: number;
 };
 
@@ -30,16 +32,18 @@ export const RESERVATION_SETTINGS_DEFAULT: ReservationSettings = {
   slotIntervalMinutes: 30,
   lastSlotBeforeCloseMinutes: 60,
   bookingWindowDays: 90,
+  minPartySize: 1,
   largePartyHintSize: 9,
 };
 
-export const RESERVATION_PARTY_MIN = 1;
+const RESERVATION_PARTY_MIN = 1;
 export const RESERVATION_PARTY_MAX = 99;
 
 export const RESERVATION_SETTINGS_BOUNDS: Record<keyof ReservationSettings, { min: number; max: number }> = {
   slotIntervalMinutes: { min: 5, max: 240 },
   lastSlotBeforeCloseMinutes: { min: 0, max: 600 },
   bookingWindowDays: { min: 1, max: 365 },
+  minPartySize: { min: RESERVATION_PARTY_MIN, max: 20 },
   largePartyHintSize: { min: 2, max: RESERVATION_PARTY_MAX },
 };
 
@@ -47,6 +51,7 @@ const SETTINGS_DB_KEY: Record<keyof ReservationSettings, string> = {
   slotIntervalMinutes: 'slot_interval_minutes',
   lastSlotBeforeCloseMinutes: 'last_slot_before_close_minutes',
   bookingWindowDays: 'booking_window_days',
+  minPartySize: 'min_party_size',
   largePartyHintSize: 'large_party_hint_size',
 };
 
@@ -76,7 +81,7 @@ export function reservationSettingsToDbJson(settings: ReservationSettings): Reco
   return out;
 }
 
-/** Settings PATCH body (camelCase, all four keys) → settings or the first bad field. */
+/** Settings PATCH body (camelCase, every key) → settings or the first bad field. */
 export function parseReservationSettingsBody(
   raw: unknown,
 ): { ok: true; settings: ReservationSettings } | { ok: false; field: keyof ReservationSettings } {

@@ -77,12 +77,12 @@ function invalidFieldFrom(field: ReservationSubmitField): InvalidField {
   return field === 'name' || field === 'phone' || field === 'email' ? field : null;
 }
 
-/** Nearest day with a bookable time, its slot closest to 19:30, 2 guests. */
+/** Nearest day with a bookable time, its slot closest to 19:30, 2 guests (or the store minimum). */
 function firstPicks(p: Props, now: Date): Picks | null {
   const date = firstBookableReservationDate(p.hours, p.timeZone, p.settings, now);
   if (!date) return null;
   const time = closestReservationSlot(reservationSlots(p.hours, p.timeZone, p.settings, date, now));
-  return { party: DEFAULT_PARTY, date, time };
+  return { party: Math.max(DEFAULT_PARTY, p.settings.minPartySize), date, time };
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -122,6 +122,8 @@ export function ReservationForm(props: Props) {
   const t = getReservationMessages(lang).guest;
   const [now, setNow] = useState(() => new Date());
   const [picks, setPicks] = useState<Picks | null>(() => firstPicks(props, now));
+  /** Store minimum; a below-minimum rejection (page older than the setting) brings the current one. */
+  const [minParty, setMinParty] = useState(settings.minPartySize);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [view, setView] = useState('');
   const [contact, setContact] = useState<Contact>({
@@ -170,6 +172,7 @@ export function ReservationForm(props: Props) {
   if (!picks) return <ReservationPausedView t={t} />;
 
   const dayText = (ymd: string) => formatCalendarDayWithWeekday(lang, ymd);
+  const minPartyNote = (count: number) => fillTemplate(t.minPartyNote, { count });
   const partyText = fillTemplate(t.partyValue, { count: picks.party });
   const isOpenDay = (ymd: string) => reservationSlots(hours, timeZone, settings, ymd, now).length > 0;
 
@@ -255,7 +258,7 @@ export function ReservationForm(props: Props) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; field?: string };
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; field?: string; min_party_size?: number };
       if (res.ok && json.ok) {
         attemptRef.current = null;
         setSent({
@@ -273,6 +276,11 @@ export function ReservationForm(props: Props) {
         setInvalidField(bad);
         setError(t.errors[fieldError(f)]);
         focusField(bad);
+      } else if (code === 'reservation_party_below_min' && typeof json.min_party_size === 'number') {
+        const min = json.min_party_size;
+        setMinParty(min);
+        setPicks((p) => p && { ...p, party: Math.max(p.party, min) });
+        setError(minPartyNote(min));
       } else {
         setError(t.errors[ERROR_BY_API[code] ?? 'generic']);
       }
@@ -304,10 +312,12 @@ export function ReservationForm(props: Props) {
 
         <ReservationPartySelector
           party={picks.party}
+          minParty={minParty}
           onParty={(party) => setPicks({ ...picks, party })}
           onOpenMore={() => setSheet('party')}
           label={t.party}
         />
+        {minParty > 1 ? <p className="mt-2 text-xs text-brand-text-muted">{minPartyNote(minParty)}</p> : null}
         {picks.party >= settings.largePartyHintSize ? <ReservationLargePartyHint t={t} /> : null}
 
         <div className={GROUP_DIVIDER_CLASS}>
@@ -517,6 +527,7 @@ export function ReservationForm(props: Props) {
         open={sheet === 'party'}
         onClose={() => setSheet(null)}
         party={picks.party}
+        minParty={minParty}
         onParty={(party) => setPicks({ ...picks, party })}
         largePartyHintSize={settings.largePartyHintSize}
         t={t}

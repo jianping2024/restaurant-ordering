@@ -7,7 +7,7 @@ import { loadReservationStaffContext } from '@/lib/reservations/staff-context';
 
 export const runtime = 'nodejs';
 
-/** Slot rules (settings «订座»). Body = all four camelCase keys. */
+/** Slot rules (settings «订座»). Body = every `ReservationSettings` key. */
 export async function PUT(req: Request, { params }: { params: { slug: string } }) {
   const storeId = await requireStoreRestaurantId(params.slug);
   if (storeId instanceof NextResponse) return storeId;

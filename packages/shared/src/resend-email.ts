@@ -35,6 +35,7 @@ export type OutboundEmailAttachment = {
 
 export type OutboundEmailMessage = {
   to: string;
+  replyTo?: string;
   fromName?: string;
   subject: string;
   text: string;
@@ -104,10 +105,13 @@ function parseAttachments(raw: unknown): OutboundEmailAttachment[] | null | unde
 export function parsePlatformEmailSendBody(raw: unknown): OutboundEmailMessage | null {
   const b = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const to = typeof b.to === 'string' ? b.to.trim().toLowerCase() : '';
+  const rawReplyTo = typeof b.replyTo === 'string' ? b.replyTo.trim().toLowerCase() : '';
+  const replyTo = rawReplyTo || undefined;
   const subject = typeof b.subject === 'string' ? b.subject.trim() : '';
   const text = typeof b.text === 'string' ? b.text : '';
   const html = typeof b.html === 'string' ? b.html : '';
   if (!to || to.length > 254 || !EMAIL_RE.test(to)) return null;
+  if (replyTo && (replyTo.length > 254 || !EMAIL_RE.test(replyTo))) return null;
   if (!subject || subject.length > 300) return null;
   if (!text || text.length > 50_000) return null;
   if (!html || html.length > 200_000) return null;
@@ -130,6 +134,7 @@ export function parsePlatformEmailSendBody(raw: unknown): OutboundEmailMessage |
 
   return {
     to,
+    ...(replyTo ? { replyTo } : {}),
     ...(fromName ? { fromName } : {}),
     subject,
     text,
@@ -166,7 +171,7 @@ export async function sendResendEmail(
     signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({
       from: resolveFromHeader(message.fromName, opts.fromEnv),
-      reply_to: process.env.EMAIL_REPLY_TO?.trim() || 'hello@oulin.eu',
+      reply_to: message.replyTo?.trim() || process.env.EMAIL_REPLY_TO?.trim() || 'hello@oulin.eu',
       to: [message.to],
       subject: message.subject,
       html: message.html,

@@ -12,6 +12,9 @@ export type PrintAgentDevicesBundle = {
   receiptSnapshot: ReceiptPrinterRoutingSnapshot | null;
 };
 
+/** Per device; older changes stay in the table. */
+const VERSION_CHANGES_SHOWN = 20;
+
 function mapDeviceHeartbeatRows(
   rows: Array<Record<string, unknown>>,
 ): PrintAgentDeviceHeartbeatRow[] {
@@ -44,11 +47,13 @@ async function loadPrintAgentDevicesBundle(
   const { data, error } = await admin
     .from('print_agent_devices')
     .select(
-      'id, label, valid_until, revoked_at, last_seen, agent_version, mapped_station_count, routing_snapshot, paired_at, last_print_at, last_print_status, schedule_open, notification_mode',
+      'id, label, valid_until, revoked_at, last_seen, agent_version, mapped_station_count, routing_snapshot, paired_at, last_print_at, last_print_status, schedule_open, notification_mode, version_changes:print_agent_version_changes(from_version, to_version, changed_at)',
     )
     .eq('restaurant_id', restaurantId)
     .is('revoked_at', null)
-    .order('last_seen', { ascending: false, nullsFirst: false });
+    .order('last_seen', { ascending: false, nullsFirst: false })
+    .order('changed_at', { referencedTable: 'version_changes', ascending: false })
+    .limit(VERSION_CHANGES_SHOWN, { referencedTable: 'version_changes' });
 
   if (error) {
     return { devices: [], receiptSnapshot: null };

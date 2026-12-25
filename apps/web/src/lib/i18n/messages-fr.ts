@@ -559,6 +559,8 @@ export const MESSAGES_FR = {
     "devicesLastSeen": "Dernier signal",
     "devicesVersion": "Version de l'agent",
     "devicesVersionBehind": "mettre à jour vers {ver}",
+    "devicesVersionHistory": "Historique des versions",
+    "devicesVersionFirst": "première version enregistrée {ver}",
     "devicesMappedStations": "Postes associés",
     "devicesUnmapped": "Aucun poste associé pour le moment",
     "devicesLastPrint": "Dernière impression",

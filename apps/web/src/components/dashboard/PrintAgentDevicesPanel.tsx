@@ -14,6 +14,7 @@ import {
   parsePrintAgentNotificationMode,
   type PrintAgentDeviceHeartbeatRow,
 } from '@/lib/print-agent-heartbeat';
+import { formatOrderHistoryInstant } from '@/lib/order-history/build-lifecycle-presentation';
 import { agentVersionOlderThan } from '@/lib/print-agent-version-compare';
 
 function deviceLabel(d: PrintAgentDeviceHeartbeatRow, fallback: string): string {
@@ -217,6 +218,23 @@ export function PrintAgentDevicesPanel({
                   </dd>
                 </div>
               </dl>
+              {d.version_changes?.length ? (
+                <details className="mt-2 text-brand-text-muted">
+                  <summary className="cursor-pointer hover:text-brand-text">{t.devicesVersionHistory}</summary>
+                  <ul className="mt-1 space-y-0.5">
+                    {d.version_changes.map((change) => (
+                      <li key={change.changed_at}>
+                        {formatOrderHistoryInstant(change.changed_at, store.timeZone)}{' '}
+                        <span className="text-brand-text">
+                          {change.from_version
+                            ? `${change.from_version} → ${change.to_version}`
+                            : t.devicesVersionFirst.replace('{ver}', change.to_version)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
             </li>
           );
         })}

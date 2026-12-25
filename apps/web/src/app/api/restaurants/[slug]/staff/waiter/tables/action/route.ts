@@ -83,6 +83,9 @@ export async function POST(
     if (action === 'merge' && /buffet_mismatch|multiple buffet types/.test(error.message)) {
       return NextResponse.json({ error: 'buffet_mismatch' }, { status: 409 });
     }
+    if (action === 'merge' && /merge_after_payment/.test(error.message)) {
+      return NextResponse.json({ error: 'merge_after_payment' }, { status: 409 });
+    }
     return NextResponse.json(
       { error: 'rpc_failed', message: error.message },
       { status: 400 },

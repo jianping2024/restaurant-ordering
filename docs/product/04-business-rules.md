@@ -353,6 +353,7 @@ pending|confirmed|requested ──(强制关台)──→ cancelled
 - 折后各行：`round(折前[i] × (1−率))`，**不再二次分摊余分**
 - 汇总栏应付：`round(total × (1−率))`；可能与 `sum(折后[i])` 差几分，**关台以各 index 台账为准**
 - 已有收款台账时折扣锁定
+- **并台**：两桌任一桌已收过款就不能并台（409 `merge_after_payment`，RPC `merge_table_sessions` 内判断），请分别结账
 
 ### 收款台账
 

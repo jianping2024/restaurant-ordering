@@ -379,6 +379,8 @@ export const WaiterBoardPartySections = forwardRef<WaiterBoardPartySectionHandle
             showToast(t.checkoutLockedHint, 'error');
           } else if (apiErr.code === 'buffet_mismatch') {
             showToast(t.mergeBuffetMismatch, 'error');
+          } else if (apiErr.code === 'merge_after_payment') {
+            showToast(t.mergeAfterPayment, 'error');
           } else {
             showToast(
               t.partyMergePartialFailed

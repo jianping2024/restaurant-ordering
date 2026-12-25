@@ -804,6 +804,8 @@ function WaiterTableDetailInner({
             notifyCheckoutLocked();
           } else if (apiErr.code === 'buffet_mismatch') {
             showToast(t.mergeBuffetMismatch, 'error');
+          } else if (apiErr.code === 'merge_after_payment') {
+            showToast(t.mergeAfterPayment, 'error');
           } else {
             showToast(t.actionFailed, 'error');
           }

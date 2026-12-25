@@ -15,7 +15,7 @@ import {
   type EvenPersonDraft,
 } from '@/lib/even-split-party';
 import { splitDraftPersonCount } from '@/lib/checkout-split-continuation';
-import { buildCustomerSplitDisplayRows } from '@/lib/customer-bill-split-display';
+import { buildGuestSplitDisplayRows } from '@/lib/customer-bill-split-display';
 import type { SessionCollectedPayment } from '@/lib/checkout-session-payments';
 import type { UILanguage } from '@/lib/i18n';
 import type { BillSplit, SplitPerson, SplitResult } from '@/types';
@@ -87,7 +87,7 @@ export function useGuestEvenSplit(params: {
   );
 
   const splitDisplayRows = useMemo(
-    () => buildCustomerSplitDisplayRows(results, collectedPayments, 0, total),
+    () => buildGuestSplitDisplayRows(results, collectedPayments, total),
     [results, collectedPayments, total],
   );
 

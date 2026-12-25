@@ -8,57 +8,57 @@ export function centsToEuros(cents: number): number {
 }
 
 /**
- * Split totalCents across slots by weight; remainder cents go to slots with lowest sort keys first.
- * Returns one cent amount per slot (same order as weights).
+ * Sole way to spread cents over weights: every slot gets its exact portion rounded to the nearest
+ * cent, then single cents move to (or from) the slot that is closest to deserving it.
+ * Σ = totalCents always. Taking a paid slot out together with its cents leaves every other slot
+ * unchanged. SQL twin: `public.allocate_proportional_cents` — keep both identical.
+ * Ties follow `tieKeyForIndex` when given, else slot order.
  */
 export function allocateProportionalCents(
   totalCents: number,
   weights: readonly number[],
-  sortKeyForIndex: (index: number) => string = () => '',
+  tieKeyForIndex?: (index: number) => string,
 ): number[] {
-  if (weights.length === 0) return [];
-  if (totalCents <= 0) return weights.map(() => 0);
+  const units = weights.map((weight) => Math.max(0, weight));
+  const unitSum = units.reduce((sum, unit) => sum + unit, 0);
+  if (totalCents <= 0 || unitSum <= 0) return units.map(() => 0);
 
-  const weightSum = weights.reduce((sum, w) => sum + Math.max(0, w), 0);
-  if (weightSum <= 0) return weights.map(() => 0);
-
-  const cents = weights.map((w) => Math.floor((totalCents * Math.max(0, w)) / weightSum));
-  let remainder = totalCents - cents.reduce((sum, c) => sum + c, 0);
-
-  const order = weights
-    .map((_, index) => ({ index, key: sortKeyForIndex(index) }))
-    .sort((a, b) => a.key.localeCompare(b.key));
-
-  for (const { index } of order) {
-    if (remainder <= 0) break;
-    cents[index] += 1;
-    remainder -= 1;
+  const cents = units.map((unit) => Math.floor((2 * totalCents * unit + unitSum) / (2 * unitSum)));
+  const order = units.map((_, index) => index);
+  if (tieKeyForIndex) {
+    const keys = order.map(tieKeyForIndex);
+    order.sort((a, b) => keys[a]!.localeCompare(keys[b]!) || a - b);
   }
 
+  let gap = totalCents - cents.reduce((sum, cent) => sum + cent, 0);
+  for (; gap > 0; gap -= 1) {
+    const next = order
+      .filter((index) => units[index]! > 0)
+      .reduce((best, index) =>
+        units[index]! * (2 * cents[best]! + 1) > units[best]! * (2 * cents[index]! + 1)
+          ? index
+          : best,
+      );
+    cents[next]! += 1;
+  }
+  for (; gap < 0; gap += 1) {
+    const next = order
+      .filter((index) => cents[index]! > 0)
+      .reduce((best, index) =>
+        units[index]! * (2 * cents[best]! - 1) <= units[best]! * (2 * cents[index]! - 1)
+          ? index
+          : best,
+      );
+    cents[next]! -= 1;
+  }
   return cents;
 }
 
-/**
- * Even split of totalCents across ordered names; remainder cents by name sort order.
- */
+/** Even split of totalEuros across names; leftover cents by name order. */
 export function allocateEvenAmounts(totalEuros: number, names: readonly string[]): number[] {
-  const n = names.length;
-  if (n === 0) return [];
-
-  const totalCents = eurosToCents(totalEuros);
-  const base = Math.floor(totalCents / n);
-  let remainder = totalCents - base * n;
-
-  const cents = Array.from({ length: n }, () => base);
-  const order = names
-    .map((name, index) => ({ index, name }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-  for (const { index } of order) {
-    if (remainder <= 0) break;
-    cents[index] += 1;
-    remainder -= 1;
-  }
-
-  return cents.map(centsToEuros);
+  return allocateProportionalCents(
+    eurosToCents(totalEuros),
+    names.map(() => 1),
+    (index) => names[index]!,
+  ).map(centsToEuros);
 }

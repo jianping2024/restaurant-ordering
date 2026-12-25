@@ -645,18 +645,6 @@ export function isByItemLineComplete(status: ByItemLineStatus): boolean {
   return status.kind === 'complete';
 }
 
-export function byItemLinePriceShare(
-  lineTotal: number,
-  shares: ByItemConsumerShare[],
-  personName: string,
-): number {
-  const allocated = allocateLineTotalByShares(lineTotal, shares);
-  const personKey = splitPersonKey(personName);
-  const index = shares.findIndex((share) => splitPersonKey(share.name) === personKey);
-  if (index < 0) return 0;
-  return allocated[index] ?? 0;
-}
-
 /**
  * Integer qty weights for menu cent allocation.
  * LCM of denominators — never drop den (1 vs 1/2), never float 1.5 weights.
@@ -683,83 +671,58 @@ function menuShareQtyWeightInts(shares: readonly ByItemConsumerShare[]): number[
   });
 }
 
-/**
- * Menu line from a known euro total: qty weights (num/den kept), remainder by name.
- * Prefer {@link allocateByItemShareAmounts} when the line + shares are available.
- */
-export function allocateLineTotalByShares(
-  lineTotal: number,
-  shares: ByItemConsumerShare[],
-): number[] {
-  const totalCents = eurosToCents(lineTotal);
-  if (totalCents <= 0 || shares.length === 0) return shares.map(() => 0);
+function isFrozenShare(share: ByItemConsumerShare): boolean {
+  return (
+    share.frozenAmount != null && Number.isFinite(share.frozenAmount) && share.frozenAmount >= 0
+  );
+}
 
-  const weightInts = menuShareQtyWeightInts(shares);
-  const cents = allocateProportionalCents(totalCents, weightInts, (i) => shares[i]?.name ?? '');
-  return cents.map(centsToEuros);
+/** Menu price of the claimed portions of a line, and each share's weight in it. */
+function byItemShareBasis(
+  line: ByItemSplitLine,
+  shares: readonly ByItemConsumerShare[],
+): { totalCents: number; weights: number[] } {
+  if (line.mode === 'buffet') {
+    const euros = shares.map((share) => {
+      const heads = share.qty.den > 0 ? Math.max(0, share.qty.num / share.qty.den) : 0;
+      return heads * (share.guestType === 'child' ? line.childUnitPrice : line.adultUnitPrice);
+    });
+    return {
+      totalCents: eurosToCents(euros.reduce((sum, amount) => sum + amount, 0)),
+      weights: euros.map(eurosToCents),
+    };
+  }
+  const claimed = sumRationals(shares.map((share) => share.qty));
+  return {
+    totalCents: claimed.num > 0 ? eurosToCents(line.unitPrice * (claimed.num / claimed.den)) : 0,
+    weights: menuShareQtyWeightInts(shares),
+  };
 }
 
 /**
- * Sole by-item share money for a split line.
- * Basis = qty × unit; money = integer-cent largest-remainder so Σ(shares) equals the
- * allocated total (never per-share `round(unit×qty)` — that can overshoot the line by 1¢).
- * Incomplete lines use only allocated qty/heads (not the full catalog line).
- * Paid shares with `frozenAmount` keep that stamp; open shares split the remainder.
+ * Sole by-item share money for a split line: Σ(shares) = menu price of the claimed portions
+ * (never per-share `round(unit×qty)` — that can overshoot the line by 1¢).
+ * Paid shares keep their `frozenAmount`; the others share the rest by portion. Leftover cents
+ * follow the ticket key, so the claim order never changes anyone's amount.
  */
 export function allocateByItemShareAmounts(
   line: ByItemSplitLine,
   shares: readonly ByItemConsumerShare[],
 ): number[] {
-  if (shares.length === 0) return [];
-
-  const frozenFlags = shares.map(
-    (share) =>
-      share.frozenAmount != null &&
-      Number.isFinite(share.frozenAmount) &&
-      share.frozenAmount >= 0,
-  );
-  const anyFrozen = frozenFlags.some(Boolean);
-
-  if (line.mode === 'buffet') {
-    let adultHeads = 0;
-    let childHeads = 0;
-    const weightInts = shares.map((share, index) => {
-      if (frozenFlags[index]) return 0;
-      const qty = share.qty.den > 0 ? share.qty.num / share.qty.den : 0;
-      if (qty <= 0) return 0;
-      if (share.guestType === 'child') {
-        childHeads += qty;
-        return eurosToCents(line.childUnitPrice * qty);
-      }
-      adultHeads += qty;
-      return eurosToCents(line.adultUnitPrice * qty);
-    });
-    // Heads on frozen shares still count toward line total basis.
-    for (let i = 0; i < shares.length; i++) {
-      if (!frozenFlags[i]) continue;
-      const share = shares[i]!;
-      const qty = share.qty.den > 0 ? share.qty.num / share.qty.den : 0;
-      if (qty <= 0) continue;
-      if (share.guestType === 'child') childHeads += qty;
-      else adultHeads += qty;
-    }
-    const totalCents = eurosToCents(
-      adultHeads * line.adultUnitPrice + childHeads * line.childUnitPrice,
-    );
-    if (totalCents <= 0) return shares.map(() => 0);
-    return allocateLineCentsWithFrozen(totalCents, shares, frozenFlags, weightInts);
-  }
-
-  const allocatedQty = sumRationals(shares.map((share) => share.qty));
-  if (allocatedQty.num <= 0) return shares.map(() => 0);
-  const totalCents = eurosToCents(line.unitPrice * (allocatedQty.num / allocatedQty.den));
+  const { totalCents, weights } = byItemShareBasis(line, shares);
   if (totalCents <= 0) return shares.map(() => 0);
-  const weightInts = anyFrozen
-    ? shares.map((share, index) =>
-        frozenFlags[index] ? 0 : menuShareQtyWeightInts([share])[0] ?? 0,
-      )
-    : menuShareQtyWeightInts(shares);
-  return allocateLineCentsWithFrozen(totalCents, shares, frozenFlags, weightInts);
+  const frozenCents = shares.reduce(
+    (sum, share) => sum + (isFrozenShare(share) ? eurosToCents(share.frozenAmount!) : 0),
+    0,
+  );
+  const open = allocateProportionalCents(
+    totalCents - frozenCents,
+    shares.map((share, index) => (isFrozenShare(share) ? 0 : weights[index]!)),
+    (index) => splitPartyKey(shares[index]!.partyId, shares[index]!.name),
+  );
+  return shares.map((share, index) =>
+    isFrozenShare(share) ? share.frozenAmount! : centsToEuros(open[index]!),
+  );
 }
 
 function byItemSplitLineFromSpec(spec: ByItemLineSpec): ByItemSplitLine {
@@ -808,43 +771,6 @@ export function stampCollectTicketFrozenAmounts(
     if (changed) next[spec.key] = stamped;
   }
   return next;
-}
-
-function allocateLineCentsWithFrozen(
-  totalCents: number,
-  shares: readonly ByItemConsumerShare[],
-  frozenFlags: readonly boolean[],
-  openWeightInts: readonly number[],
-): number[] {
-  const out = new Array<number>(shares.length).fill(0);
-  let frozenCents = 0;
-  for (let i = 0; i < shares.length; i++) {
-    if (!frozenFlags[i]) continue;
-    const cents = eurosToCents(shares[i]!.frozenAmount ?? 0);
-    out[i] = cents;
-    frozenCents += cents;
-  }
-  const openCents = Math.max(0, totalCents - frozenCents);
-  const openIndexes: number[] = [];
-  const openWeights: number[] = [];
-  for (let i = 0; i < shares.length; i++) {
-    if (frozenFlags[i]) continue;
-    openIndexes.push(i);
-    openWeights.push(openWeightInts[i] ?? 0);
-  }
-  if (openIndexes.length === 0) {
-    // All frozen — keep stamps even if they disagree with totalCents.
-    return out.map(centsToEuros);
-  }
-  const allocated = allocateProportionalCents(
-    openCents,
-    openWeights,
-    (j) => shares[openIndexes[j]!]?.name ?? '',
-  );
-  for (let j = 0; j < openIndexes.length; j++) {
-    out[openIndexes[j]!] = allocated[j] ?? 0;
-  }
-  return out.map(centsToEuros);
 }
 
 export function buildByItemAllocationsFromRows(
@@ -1089,53 +1015,6 @@ export function buildSplitPersonsFromAllocations(
   });
 }
 
-export function consumersForLineFromPersons(
-  persons: SplitPerson[],
-  lineKey: string,
-  spec: ByItemLineSpec,
-): ByItemConsumerShare[] {
-  const explicit: ByItemConsumerShare[] = [];
-  const legacyAssignees: { name: string; partyId?: string }[] = [];
-
-  for (const person of persons) {
-    const shares = person.item_shares?.filter((row) => row.key === lineKey) ?? [];
-    if (shares.length > 0) {
-      for (const share of shares) {
-        const guestType =
-          share.guest_type === 'adult' || share.guest_type === 'child'
-            ? share.guest_type
-            : undefined;
-        const partyId = parseOptionalPartyId(person.party_id ?? share.party_id);
-        explicit.push({
-          name: person.name,
-          ...(partyId ? { partyId } : {}),
-          qty: normalizeRational({ num: share.qty_num, den: share.qty_den }),
-          ...(parseOptionalUnitDen(share.qty_unit_den)
-            ? { unitDen: parseOptionalUnitDen(share.qty_unit_den) }
-            : {}),
-          ...(guestType ? { guestType } : {}),
-        });
-      }
-      continue;
-    }
-    if ((person.items || []).includes(lineKey)) {
-      const partyId = parseOptionalPartyId(person.party_id);
-      legacyAssignees.push({ name: person.name, ...(partyId ? { partyId } : {}) });
-    }
-  }
-
-  if (explicit.length > 0) return explicit;
-  if (legacyAssignees.length === 0) return [];
-
-  const lineQty = spec.mode === 'menu' ? spec.lineQty : 1;
-  const qty = lineQtyRational(lineQty);
-  return legacyAssignees.map(({ name, partyId }) => ({
-    name,
-    ...(partyId ? { partyId } : {}),
-    qty: normalizeRational({ num: qty.num, den: qty.den * legacyAssignees.length }),
-  }));
-}
-
 export function buffetShareUnitPrice(
   item: Pick<OrderItem, 'adult_unit_price' | 'child_unit_price'>,
   guestType: BuffetGuestType,
@@ -1150,41 +1029,3 @@ export function shareQtyLabel(share: Rational): string {
 }
 
 export { parseQtyInput };
-
-/** @deprecated Legacy equal-split label; kept for old persisted splits without item_shares. */
-export function legacyEqualShareQtyLabel(lineQty: number, assigneeCount: number): string {
-  const qty = rationalFromNumber(lineQty);
-  const count = Math.max(1, assigneeCount);
-  return formatRational(normalizeRational({ num: qty.num, den: qty.den * count }));
-}
-
-/** @deprecated Legacy cent-safe equal split among assignee ids. */
-export function legacyEqualLineShare(
-  lineTotal: number,
-  assigneeIds: string[],
-  personId: string,
-): number {
-  const n = assigneeIds.length;
-  if (n === 0) return 0;
-  const sorted = [...assigneeIds].sort();
-  const sortedIdx = sorted.indexOf(personId);
-  if (sortedIdx < 0) return 0;
-  const totalCents = Math.round(lineTotal * 100);
-  const base = Math.floor(totalCents / n);
-  const remainder = totalCents - base * n;
-  return (base + (sortedIdx < remainder ? 1 : 0)) / 100;
-}
-
-/** @deprecated Legacy helper for old persons[].items string[] format. */
-export function legacyAssigneeIdsForKey(
-  persons: Array<{ items?: string[] }>,
-  lineKey: string,
-): string[] {
-  const assignees: string[] = [];
-  persons.forEach((person, idx) => {
-    if ((person.items || []).includes(lineKey)) {
-      assignees.push(`p${idx + 1}`);
-    }
-  });
-  return assignees;
-}

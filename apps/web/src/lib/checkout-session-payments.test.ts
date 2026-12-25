@@ -2,18 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { BillSplit } from '@/types';
 import {
-  collectibleSplitRowsWithIndex,
   hasConfirmedPerson,
   isByItemPerTicketCheckoutPlan,
-  isSplitRowCollectible,
   ledgerPaymentTicketKey,
   omitsSessionResumeOrdering,
   parseSessionCollectedPayments,
-  reconcileSplitResultPaid,
   resumeCheckoutBlockReason,
-  suggestedCollectionAmount,
-  sumCollectedByPersonIndex,
-  sumCollectedForResultSeats,
+  paymentsForResultSeat,
   totalCollectedAmount,
 } from './checkout-session-payments';
 
@@ -46,8 +41,8 @@ describe('ledgerPaymentTicketKey', () => {
         person_name: 'Pedro',
       },
       [
-        { name: 'Pedro', party_id: pedroId },
-        { name: 'Y', party_id: yId },
+      { name: 'Pedro', party_id: pedroId },
+      { name: 'Y', party_id: yId },
       ],
     );
     assert.equal(key, `p:${pedroId}`);
@@ -62,8 +57,8 @@ describe('ledgerPaymentTicketKey', () => {
         person_name: 'Bob',
       },
       [
-        { name: 'Ana', party_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' },
-        { name: 'Bob', party_id: bobId },
+      { name: 'Ana', party_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' },
+      { name: 'Bob', party_id: bobId },
       ],
     );
     assert.equal(key, `p:${bobId}`);
@@ -79,118 +74,14 @@ describe('parseSessionCollectedPayments', () => {
         person_index: 1,
         person_name: 'John',
         amount: 26.4,
+        gross_amount: 26.4,
         created_at: '2026-06-27T14:30:00.000Z',
         payment_method: 'MULTIBANCO',
       },
     ]);
     assert.equal(rows[0]?.person_index, 1);
     assert.equal(rows[0]?.payment_method, 'MULTIBANCO');
-  });
-});
-
-describe('sumCollectedByPersonIndex', () => {
-  it('aggregates by index', () => {
-    const map = sumCollectedByPersonIndex([
-      { id: '1', party_id: null, person_index: 0, person_name: 'A', amount: 10, created_at: '', payment_method: null,
-      payment_lines: null },
-      { id: '2', party_id: null, person_index: 0, person_name: 'A', amount: 5, created_at: '', payment_method: null,
-      payment_lines: null },
-      { id: '3', party_id: null, person_index: 1, person_name: 'B', amount: 20, created_at: '', payment_method: null,
-      payment_lines: null },
-    ]);
-    assert.equal(map.get(0), 15);
-    assert.equal(map.get(1), 20);
-  });
-
-  it('ignores rows without index', () => {
-    const map = sumCollectedByPersonIndex([
-      { id: '1', party_id: null, person_index: null, person_name: 'Legacy', amount: 10, created_at: '', payment_method: null,
-      payment_lines: null },
-    ]);
-    assert.equal(map.size, 0);
-  });
-});
-
-describe('suggestedCollectionAmount', () => {
-  it('subtracts prior collections for index', () => {
-    const map = sumCollectedByPersonIndex([
-      { id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 24.45, created_at: '', payment_method: null,
-      payment_lines: null },
-    ]);
-    assert.equal(suggestedCollectionAmount(0, 30, map), 5.55);
-  });
-});
-
-describe('isSplitRowCollectible', () => {
-  it('uses index not name', () => {
-    const map = sumCollectedByPersonIndex([
-      { id: '1', party_id: null, person_index: 1, person_name: '张三', amount: 20, created_at: '', payment_method: null,
-      payment_lines: null },
-    ]);
-    assert.equal(isSplitRowCollectible(30, map, 0), true);
-    assert.equal(isSplitRowCollectible(30, map, 1), true);
-    assert.equal(isSplitRowCollectible(20, map, 1), false);
-  });
-
-  it('two same names different indices stay independent', () => {
-    const map = sumCollectedByPersonIndex([
-      { id: '1', party_id: null, person_index: 0, person_name: '张三', amount: 30, created_at: '', payment_method: null,
-      payment_lines: null },
-    ]);
-    assert.equal(isSplitRowCollectible(30, map, 0), false);
-    assert.equal(isSplitRowCollectible(25, map, 1), true);
-  });
-});
-
-describe('collectibleSplitRowsWithIndex', () => {
-  it('includes only indices with balance', () => {
-    const map = sumCollectedByPersonIndex([
-      { id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 30, created_at: '', payment_method: null,
-      payment_lines: null },
-    ]);
-    const pending = collectibleSplitRowsWithIndex(
-      [
-        { name: 'John', amount: 30, paid: true },
-        { name: 'Mary', amount: 20 },
-      ],
-      map,
-    );
-    assert.deepEqual(
-      pending.map((entry) => entry.index),
-      [1],
-    );
-  });
-
-  it('includes rows when ledger shows balance despite stale paid flag', () => {
-    const pending = collectibleSplitRowsWithIndex(
-      [
-        { name: 'John', amount: 30, paid: true },
-        { name: 'Mary', amount: 20 },
-      ],
-      new Map(),
-    );
-    assert.deepEqual(
-      pending.map((entry) => entry.index),
-      [0, 1],
-    );
-  });
-});
-
-describe('reconcileSplitResultPaid', () => {
-  it('marks paid when index ledger covers obligation', () => {
-    const map = sumCollectedByPersonIndex([
-      { id: '1', party_id: null, person_index: 0, person_name: 'Ana', amount: 20, created_at: '', payment_method: null,
-      payment_lines: null },
-    ]);
-    const rows = reconcileSplitResultPaid(
-      [
-        { name: 'Ana', amount: 30, paid: true },
-        { name: 'Bob', amount: 25 },
-      ],
-      map,
-    );
-    assert.equal(rows[0]?.paid, false);
-    assert.equal(rows[1]?.paid, false);
+    assert.equal(rows[0]?.gross_amount, 26.4);
   });
 });
 
@@ -223,9 +114,9 @@ describe('totalCollectedAmount', () => {
   it('sums all ledger rows', () => {
     assert.equal(
       totalCollectedAmount([
-        { id: '1', party_id: null, person_index: 0, person_name: 'A', amount: 10, created_at: '', payment_method: null,
+        { id: '1', party_id: null, person_index: 0, person_name: 'A', amount: 10, gross_amount: 10, created_at: '', payment_method: null,
       payment_lines: null },
-        { id: '2', party_id: null, person_index: 1, person_name: 'B', amount: 5.5, created_at: '', payment_method: null,
+        { id: '2', party_id: null, person_index: 1, person_name: 'B', amount: 5.5, gross_amount: 5.5, created_at: '', payment_method: null,
       payment_lines: null },
       ]),
       15.5,
@@ -289,16 +180,16 @@ describe('resumeCheckoutBlockReason', () => {
     const even = billSplit({
       split_mode: 'even',
       result: [
-        { name: 'Alice', amount: 10, paid: true },
-        { name: 'Bob', amount: 10 },
+      { name: 'Alice', amount: 10, paid: true },
+      { name: 'Bob', amount: 10 },
       ],
     });
     assert.equal(resumeCheckoutBlockReason(even, []), 'even_session');
     const unpaid = billSplit({
       split_mode: 'even',
       result: [
-        { name: 'Alice', amount: 10 },
-        { name: 'Bob', amount: 10 },
+      { name: 'Alice', amount: 10 },
+      { name: 'Bob', amount: 10 },
       ],
     });
     assert.equal(resumeCheckoutBlockReason(unpaid, []), null);
@@ -310,6 +201,7 @@ describe('resumeCheckoutBlockReason', () => {
           person_index: 0,
           person_name: 'Alice',
           amount: 10,
+          gross_amount: 10,
           created_at: '2026-10-10T12:00:00.000Z',
           payment_method: null,
           payment_lines: null,
@@ -330,21 +222,19 @@ describe('omitsSessionResumeOrdering', () => {
 });
 
 
-describe('sumCollectedForResultSeats', () => {
+describe('paymentsForResultSeat', () => {
   const partyA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const partyB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   it('attributes by party_id over index', () => {
-    const map = sumCollectedForResultSeats(
-      [
-        { id: '1', party_id: partyA, person_index: 9, person_name: 'A', amount: 10, created_at: '', payment_method: null, payment_lines: null },
-        { id: '2', party_id: null, person_index: 1, person_name: 'B', amount: 5, created_at: '', payment_method: null, payment_lines: null },
-      ],
-      [
-        { name: 'A', amount: 10, party_id: partyA },
-        { name: 'B', amount: 5, party_id: partyB },
-      ],
-    );
-    assert.equal(map.get(0), 10);
-    assert.equal(map.get(1), 5);
+    const payments = [
+      { id: '1', party_id: partyA, person_index: 9, person_name: 'A', amount: 10, gross_amount: 10, created_at: '', payment_method: null, payment_lines: null },
+      { id: '2', party_id: null, person_index: 1, person_name: 'B', amount: 5, gross_amount: 5, created_at: '', payment_method: null, payment_lines: null },
+    ];
+    const rows = [
+      { name: 'A', amount: 10, party_id: partyA },
+      { name: 'B', amount: 5, party_id: partyB },
+    ];
+    assert.deepEqual(paymentsForResultSeat(payments, rows, 0), [payments[0]]);
+    assert.deepEqual(paymentsForResultSeat(payments, rows, 1), [payments[1]]);
   });
 });

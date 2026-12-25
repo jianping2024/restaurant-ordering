@@ -43,7 +43,7 @@ describe('buildCheckoutSettlementSummary', () => {
     const summary = buildCheckoutSettlementSummary(
       billSplit(),
       0,
-      [{ id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 30, created_at: '', payment_method: null,
+      [{ id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 30, gross_amount: 30, created_at: '', payment_method: null,
       payment_lines: null }],
     );
     assert.equal(summary.payable, 60);
@@ -76,6 +76,7 @@ describe('buildCheckoutSettlementSummary', () => {
           person_index: 0,
           person_name: '客人 1',
           amount: 69.17,
+          gross_amount: 69.17,
           created_at: '',
           payment_method: 'CASH',
         },
@@ -93,7 +94,7 @@ describe('liveSessionUncollectedAmount', () => {
       orders: [],
       billSplit: billSplit({ discount_rate: 10 }),
       collectedPayments: [
-        { id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 27, created_at: '', payment_method: null,
+        { id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 27, gross_amount: 27, created_at: '', payment_method: null,
       payment_lines: null },
       ],
     });
@@ -127,7 +128,7 @@ describe('liveSessionUncollectedAmount', () => {
       ],
       billSplit: null,
       collectedPayments: [
-        { id: '1', party_id: null, person_index: null, person_name: '', amount: 3, created_at: '', payment_method: null,
+        { id: '1', party_id: null, person_index: null, person_name: '', amount: 3, gross_amount: 3, created_at: '', payment_method: null,
       payment_lines: null },
       ],
     });
@@ -158,6 +159,7 @@ describe('resolveGuestBillCollectionFooter', () => {
           person_index: 0,
           person_name: 'John',
           amount: 30,
+          gross_amount: 30,
           created_at: '',
           payment_method: null,
           payment_lines: null,
@@ -184,6 +186,7 @@ describe('resolveGuestBillCollectionFooter', () => {
           person_index: 0,
           person_name: 'John',
           amount: 27,
+          gross_amount: 27,
           created_at: '',
           payment_method: null,
           payment_lines: null,
@@ -261,6 +264,7 @@ describe('groupCollectedPaymentsBySession', () => {
         person_index: 0,
         person_name: 'John',
         amount: 10,
+        gross_amount: 10,
         created_at: '',
         payment_method: 'CASH',
       },
@@ -270,6 +274,7 @@ describe('groupCollectedPaymentsBySession', () => {
         person_index: 1,
         person_name: 'Mary',
         amount: 5,
+        gross_amount: 5,
         created_at: '',
         payment_method: 'MULTIBANCO',
       },

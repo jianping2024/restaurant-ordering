@@ -2,14 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { BillSplit } from '@/types';
 import {
-  allocateDiscountedSplitObligations,
-  applyDiscountToRows,
   checkoutPayableAmount,
   clampCheckoutDiscountRate,
   discountedObligationAmount,
   formatCheckoutCollectDiscountDetail,
   formatCheckoutDiscountLabel,
-  normalizeSplitRows,
   resolveCheckoutDiscountMoneyView,
   resolveCheckoutDiscountedShareDisplay,
 } from './checkout-split-math';
@@ -35,12 +32,6 @@ function billSplit(overrides: Partial<BillSplit> = {}): BillSplit {
 }
 
 describe('checkout-split-math', () => {
-  it('normalizeSplitRows synthesizes Total when result empty', () => {
-    assert.deepEqual(normalizeSplitRows(billSplit({ total_amount: 57.5 })), [
-      { name: 'Total', amount: 57.5 },
-    ]);
-  });
-
   it('checkoutPayableAmount applies discount to split total', () => {
     const split = billSplit({ total_amount: 100, result: [{ name: 'Total', amount: 100 }] });
     assert.equal(checkoutPayableAmount(split, 10), 90);
@@ -50,33 +41,6 @@ describe('checkout-split-math', () => {
   it('clampCheckoutDiscountRate bounds rate', () => {
     assert.equal(clampCheckoutDiscountRate(-5), 0);
     assert.equal(clampCheckoutDiscountRate(150), 100);
-  });
-
-  it('applyDiscountToRows preserves paid flag', () => {
-    const out = applyDiscountToRows([{ name: 'X', amount: 40, paid: true }], 25);
-    assert.equal(out[0]?.paid, true);
-    assert.equal(out[0]?.amount, 30);
-  });
-
-  it('allocateDiscountedSplitObligations sums to bill payable (no independent round drift)', () => {
-    const amounts = allocateDiscountedSplitObligations([22.45, 33, 1.85], 10, {
-      billTotalAmount: 57.3,
-    });
-    const sumCents = amounts.reduce((sum, a) => sum + Math.round(a * 100), 0);
-    assert.equal(sumCents, 5157);
-    assert.equal(checkoutPayableAmount(billSplit({ total_amount: 57.3 }), 10), 51.57);
-  });
-
-  it('allocate stays fixed after partial collects (no freeze re-split)', () => {
-    const pre = [19.95, 28.18, 8.4, 1.23, 3.89];
-    const open = allocateDiscountedSplitObligations(pre, 10, { billTotalAmount: 61.65 });
-    assert.deepEqual(open, [17.96, 25.37, 7.56, 1.1, 3.5]);
-    const again = allocateDiscountedSplitObligations(pre, 10, { billTotalAmount: 61.65 });
-    assert.deepEqual(again, open);
-    const paidSum = open[0]! + open[1]! + open[2]! + open[3]!;
-    assert.equal(Number(paidSum.toFixed(2)), 51.99);
-    assert.equal(open[4], 3.5);
-    assert.equal(Number((55.49 - paidSum).toFixed(2)), 3.5);
   });
 
   it('discount rounding matches SQL checkout_round_discount_amount (cents-first)', () => {

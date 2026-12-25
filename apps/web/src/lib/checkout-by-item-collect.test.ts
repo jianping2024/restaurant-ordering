@@ -100,13 +100,14 @@ describe('resolveByItemCollectTarget', () => {
         { name: '客人 4', amount: 2.2 },
       ],
       collectedPayments: [],
-      billPending: 10,
+      discountRate: 0,
+      billTotalAmount: 11.8,
     });
     assert.equal(target?.index, 3);
     assert.equal(target?.amount, 2.2);
   });
 
-  it('clamps collect amount to bill pending', () => {
+  it('an overpaid guest never changes what others owe', () => {
     const target = resolveByItemCollectTarget({
       personName: '客人 10',
       roster: [
@@ -121,17 +122,18 @@ describe('resolveByItemCollectTarget', () => {
           person_index: 0,
           person_name: '客人 1',
           amount: 76.99,
+          gross_amount: 76.99,
           created_at: '',
           payment_method: 'CASH',
         },
       ],
-      billPending: 6.21,
+      discountRate: 0,
+      billTotalAmount: 76.6,
     });
     assert.equal(target?.index, 1);
-    // Person due is obligation − prior; no silent clamp to bill pending.
     assert.equal(target?.amount, 6.6);
   });
-  it('applies discount then subtracts prior collected', () => {
+  it('charges only the dishes not paid yet, discount applied once', () => {
     const target = resolveByItemCollectTarget({
       personName: 'Ana',
       roster: [{ name: 'Ana', amount: 100 }],
@@ -142,15 +144,17 @@ describe('resolveByItemCollectTarget', () => {
           party_id: null,
           person_index: 0,
           person_name: 'Ana',
-          amount: 10,
+          amount: 9,
+          gross_amount: 10,
           created_at: '',
           payment_method: 'CASH',
         },
       ],
       discountRate: 10,
+      billTotalAmount: 100,
     });
-    // discounted 90 − prior 10 = 80 (never discount the outstanding again)
-    assert.equal(target?.amount, 80);
+    assert.equal(target?.amount, 81);
+    assert.equal(target?.unpaidGross, 90);
   });
 
   it('matches modal amount after discount without a second discount pass', () => {
@@ -160,9 +164,10 @@ describe('resolveByItemCollectTarget', () => {
       liveResults: [{ name: 'Ana', amount: 100 }],
       collectedPayments: [],
       discountRate: 10,
+      billTotalAmount: 100,
     });
     assert.equal(target?.amount, 90);
-    assert.equal(target?.preDiscountObligation, 100);
+    assert.equal(target?.unpaidGross, 100);
     assert.equal(collectModalAmountStillValid(target!.amount, 90), true);
     assert.equal(collectModalAmountStillValid(100, 90), false);
   });
@@ -182,6 +187,7 @@ describe('applyCollectedObligationFloors', () => {
           person_index: 0,
           person_name: '客人 4',
           amount: 2.2,
+          gross_amount: 2.2,
           created_at: '',
           payment_method: 'CASH',
         },
@@ -191,6 +197,7 @@ describe('applyCollectedObligationFloors', () => {
           person_index: 1,
           person_name: '客人 7',
           amount: 2.2,
+          gross_amount: 2.2,
           created_at: '',
           payment_method: 'CASH',
         },
@@ -215,6 +222,7 @@ describe('applyCollectedObligationFloors', () => {
           person_index: 1,
           person_name: 'Pedro',
           amount: 107.4,
+          gross_amount: 107.4,
           created_at: '',
           payment_method: 'CASH',
         },
@@ -239,6 +247,7 @@ describe('settledByItemPersonKeys', () => {
           person_index: 0,
           person_name: '客人 1',
           amount: 27.38,
+          gross_amount: 27.38,
           created_at: '',
           payment_method: 'CASH',
         },
@@ -248,10 +257,13 @@ describe('settledByItemPersonKeys', () => {
           person_index: 1,
           person_name: '客人 3',
           amount: 2.38,
+          gross_amount: 2.38,
           created_at: '',
           payment_method: 'CASH',
         },
       ],
+      0,
+      31.29,
     );
     assert.equal(keys.has(splitPartyKey(undefined, '客人 1')), false);
     assert.equal(keys.has(splitPartyKey(undefined, '客人 3')), true);
@@ -267,11 +279,13 @@ describe('settledByItemPersonKeys', () => {
           person_index: 0,
           person_name: 'J',
           amount: 20.21,
+          gross_amount: 22.45,
           created_at: '',
           payment_method: 'CASH',
         },
       ],
       10,
+      22.45,
     );
     assert.equal(keys.has(splitPartyKey(undefined, 'J')), true);
   });

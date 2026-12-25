@@ -21,7 +21,7 @@
 | 员工点「收款」找座位 | 先用 id（没有再用名字）在 `result` 里定位，再得到下标 |
 | **台账** `session_collected_payments` | **只存 `person_index`（+ 展示用 `person_name`），不存 `party_id`** |
 | 确认收款 RPC | `confirm_bill_split_payment(..., p_person_index, …)` |
-| 某人已收 / 是否付清 | TS：`sumCollectedByPersonIndex`；SQL：`session_person_collected_by_index`（付清戳 / 超收也靠它） |
+| 某人已收 / 是否付清 | TS：`paymentsForResultSeat`；SQL：`session_seat_payments`（付清与待收经 `checkout_seat_dues`） |
 | 按菜解锁删票 | 后面座位的台账 `person_index` 整体减 1 |
 
 点收款时的路径是：**用 id 找到人 → 把那个人的下标写进台账**。  

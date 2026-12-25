@@ -356,9 +356,10 @@ pending|confirmed|requested ──(强制关台)──→ cancelled
 
 ### 收款台账
 
-- **认人**：台账以 `session_collected_payments.party_id` 为人的唯一标记（与分单座位 / 按菜票同一套 id）。无 `party_id` 的旧行仍用 `person_index` 兼容。`person_name` 仅展示。sole 读法：TS `sumCollectedForResultSeats` / SQL `session_seat_collected`。方案见 [`checkout-ledger-party-id.zh.md`](./checkout-ledger-party-id.zh.md)。
+- **认人**：台账以 `session_collected_payments.party_id` 为人的唯一标记（与分单座位 / 按菜票同一套 id）。无 `party_id` 的旧行仍用 `person_index` 兼容。`person_name` 仅展示。sole 读法：TS `paymentsForResultSeat` / SQL `session_seat_payments`。方案见 [`checkout-ledger-party-id.zh.md`](./checkout-ledger-party-id.zh.md)。
 - 确认收款：调用方传 `party_id`；RPC `confirm_bill_split_payment` 用 id 定位座位；新行必写 `party_id`，不强制写 `person_index`。
-- 待收[座位] = 折后 − 该座位台账已收；RPC 拒绝超收与重复收满
+- 台账每笔另存 `gross_amount`（这次付掉的菜单原价，只由数据库写入）
+- 待收：整桌折后总额减去已收，剩下的钱**只按还没付掉的菜**分；没人认领的菜单独占一份；已付清且没再加菜的座位待收恒为 0。RPC 要求收款额与待收**完全相等**，多收少收都拒绝
 - 续结时 **保留已有 result 行顺序**；均摊 / 按菜有收款后按 `party_id` 合并（见均摊 / 按菜专节），禁止靠改名追加新人
 
 ### 校验（`validateBillSplit`）

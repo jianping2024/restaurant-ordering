@@ -88,27 +88,19 @@ if ! docker exec "${MESA_DB_CONTAINER}" pg_isready -U postgres -h localhost >/de
   exit 1
 fi
 
-# Row counts for the tables this purge touches (and a few keep-alive checks).
+# Row counts for exactly the tables the SQL file truncates (one list, kept there).
+OPS_TABLES=$(sed -nE 's/^[[:space:]]+public\.([a-z_]+),?[[:space:]]*$/\1/p' "$SQL_FILE")
+if [[ -z "$OPS_TABLES" ]]; then
+  echo "ERROR: no tables found in ${SQL_FILE}" >&2
+  exit 1
+fi
 count_ops() {
+  local query="" t
+  for t in $OPS_TABLES; do
+    query+="${query:+ UNION ALL }SELECT '${t}' AS tbl, count(*)::bigint AS n FROM public.${t}"
+  done
   docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$MESA_DB_CONTAINER" \
-    psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -P pager=off <<'SQL'
-SELECT 'table_sessions' AS tbl, count(*)::bigint AS n FROM public.table_sessions
-UNION ALL SELECT 'orders', count(*) FROM public.orders
-UNION ALL SELECT 'bill_splits', count(*) FROM public.bill_splits
-UNION ALL SELECT 'session_collected_payments', count(*) FROM public.session_collected_payments
-UNION ALL SELECT 'order_append_idempotency', count(*) FROM public.order_append_idempotency
-UNION ALL SELECT 'print_jobs', count(*) FROM public.print_jobs
-UNION ALL SELECT 'table_session_events', count(*) FROM public.table_session_events
-UNION ALL SELECT 'table_party_groups', count(*) FROM public.table_party_groups
-UNION ALL SELECT 'table_party_group_members', count(*) FROM public.table_party_group_members
-UNION ALL SELECT 'dish_feedback', count(*) FROM public.dish_feedback
-UNION ALL SELECT 'feedback_sessions', count(*) FROM public.feedback_sessions
-UNION ALL SELECT 'abnormal_operations', count(*) FROM public.abnormal_operations
-UNION ALL SELECT 'operation_logs', count(*) FROM public.operation_logs
-UNION ALL SELECT 'analytics_daily_restaurant_stats', count(*) FROM public.analytics_daily_restaurant_stats
-UNION ALL SELECT 'print_agent_support_tokens', count(*) FROM public.print_agent_support_tokens
-ORDER BY 1;
-SQL
+    psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -P pager=off -c "${query} ORDER BY 1;"
 }
 
 echo "=== Ops tables BEFORE ==="
@@ -117,7 +109,7 @@ count_ops
 if [[ "$DRY_RUN" == "1" ]]; then
   echo "Dry-run only; no truncate."
   echo "Keep-alive spot-check (should stay non-zero if configured):"
-  docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$MESA_DB_CONTAINER" \
+  docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" "$MESA_DB_CONTAINER" \
     psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -P pager=off <<'SQL'
 SELECT 'restaurants' AS tbl, count(*)::bigint AS n FROM public.restaurants
 UNION ALL SELECT 'restaurant_tables', count(*) FROM public.restaurant_tables
@@ -136,7 +128,7 @@ echo "=== Ops tables AFTER (expect all 0) ==="
 count_ops
 
 echo "=== Config still present (spot-check) ==="
-docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$MESA_DB_CONTAINER" \
+docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" "$MESA_DB_CONTAINER" \
   psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -P pager=off <<'SQL'
 SELECT 'restaurants' AS tbl, count(*)::bigint AS n FROM public.restaurants
 UNION ALL SELECT 'restaurant_tables', count(*) FROM public.restaurant_tables

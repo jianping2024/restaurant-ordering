@@ -36,8 +36,8 @@ function main() {
   assertNotContains('waiter shouldPromptCheckoutCloseConfirm', waiter, /shouldPromptCheckoutCloseConfirm/, pass);
   assertNotContains('waiter kitchen canCloseTableCard block', waiter, /canCloseTableCard/, pass);
 
-  assertContains('owner CloseTableSessionAction', owner, /CloseTableSessionAction/, pass);
-  assertContains('owner isCheckoutPending prop', owner, /isCheckoutPending/, pass);
+  // Closing lives on the table page only; the checkout page must not grow a second close button.
+  assertNotContains('checkout page has no close button', owner, /CloseTableSessionAction/, pass);
   assertNotContains('owner kitchen canClose block', owner, /card\.cooking > 0 \|\| card\.ready > 0/, pass);
   assertNotContains('owner force_reason (old phase3)', owner, /force_reason/, pass);
   assertNotContains('owner legacy checkout close modal state', owner, /setCheckoutCloseConfirmTableId/, pass);
@@ -72,7 +72,7 @@ function main() {
       changes: [
         'Checkout-pending close relies on server response to decide unpaid reason',
         'confirm_close:true on reason dialog confirm',
-        'Shared CloseTableSessionAction for waiter + owner',
+        'CloseTableSessionAction on the table page only',
         'Shared interpretCloseTableSessionResponse for response handling',
         'Removed kitchen-based close button disable',
       ],

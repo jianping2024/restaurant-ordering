@@ -88,7 +88,7 @@
 
 **DB 终态**：与 `person_0` 的写入一致，**`person_1` 的 paid 被覆盖丢失**。
 
-复现脚本：`scripts/phase0-checkout-confirm-race.mjs`（会重置目标 split 为未付；仅用于联调店）。
+复现脚本 `phase0-checkout-confirm-race.mjs` 已于 2026-12-25 删除（问题早已修复，且它会把真实账单改回未付）；并发验证见阶段 5。
 
 ---
 
@@ -234,7 +234,15 @@ confirm_bill_split_payment(
 
 **覆盖**：`normalizeSplitRows`、`applyDiscountToRows`、`httpStatusForConfirmPaymentRpcCode`、`checkoutReceiptIdempotencyKey`、`confirmBillSplitPayment` RPC 错误映射与成功路径（无打印副作用）。
 
-**并发 DB 行为**：仍由 `scripts/phase3-verify-checkout-confirm.mts` / `phase4-verify-checkout-print.mts` 联调验证（非 CI 单测）。
+**并发 DB 行为**：由 `scripts/phase3-verify-checkout-confirm.mts`（收款并发、重复请求、拒绝情形）和 `scripts/phase4-verify-checkout-print.mts`（小票去重）验证，非 CI 单测。2026-12-25 起两者直接调用现行产品函数，只连本地库，自建一次性桌台并在结束后删除：
+
+```bash
+cd apps/web
+node --import tsx ../../scripts/phase3-verify-checkout-confirm.mts [slug]
+node --import tsx ../../scripts/phase4-verify-checkout-print.mts [slug]
+```
+
+上文阶段 0–4 的命令、`person_index` 参数和小票 key 是 2026-05 当时的记录，不代表现行接口。
 
 ---
 

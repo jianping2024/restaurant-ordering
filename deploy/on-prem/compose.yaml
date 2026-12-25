@@ -68,16 +68,11 @@ services:
       options:
         max-size: "20m"
         max-file: "5"
-    # Read-only Engine API for Settings → 系统日志 (owner-only). No app dual-write.
     # License check-in config: host durable dir (survives web rebuild); sole Mode B authority.
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       - ${MESA_REPO_ROOT:?set MESA_REPO_ROOT via scripts/stack.sh}/deploy/on-prem/license-state:/mesa-license-state
     environment:
       MESA_ON_PREM: "1"
-      MESA_DOCKER_SOCK: /var/run/docker.sock
-      MESA_COMPOSE_PROJECT: mesa-on-prem
-      MESA_WEB_LOG_SERVICE: web
       MESA_WEB_VERSION: ${MESA_WEB_VERSION:-}
       MESA_LICENSE_CONFIG_PATH: /mesa-license-state/platform.json
       NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN: "1"

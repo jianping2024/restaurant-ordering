@@ -833,7 +833,6 @@ export const MESSAGES_DE = {
     "hintBuffet": "Buffet-Pakete, Zeitfenster und Feiertagspreise. Getrennt von den Menükategorien; dient der Preisberechnung pro Gast.",
     "hintWelcome": "Konfigurieren Sie den QR-Willkommensbildschirm mit eigenem Poster oder Live-Buffet-Preisen.",
     "hintPrintAssistant": "Druckoptionen für Kasse und Papier; Agent herunterladen und Drucker koppeln. Stationen im Menü; Zuordnung über „configure“.",
-    "hintSystemLogs": "Web-Backend-Protokolle dieses Hosts einsehen (Zeitraum + Stichwort). Nur für Backend-Administratoren.",
     "tabProfile": "Stammdaten",
     "tabFeatures": "Funktionen",
     "tabStaff": "Personal",
@@ -842,23 +841,7 @@ export const MESSAGES_DE = {
     "tabBuffet": "Buffetpreise",
     "tabWelcome": "Willkommen",
     "tabPrintAssistant": "Druck",
-    "tabSystemLogs": "Systemprotokolle",
     "appVersion": "Mesa Web {version}"
-  },
-  "settingsSystemLogs": {
-    "fromLabel": "Von",
-    "toLabel": "Bis",
-    "keywordLabel": "Stichwort",
-    "keywordPlaceholder": "Optionale Suche im Protokolltext",
-    "query": "Suchen",
-    "querying": "Wird gesucht…",
-    "idleHint": "Zeitraum wählen und dann suchen",
-    "empty": "Keine passenden Protokolle in diesem Zeitraum",
-    "truncated": "Ergebnisse gekürzt – Zeitraum oder Stichwort eingrenzen",
-    "errorInvalidRange": "Ungültiger Zeitraum oder länger als 7 Tage",
-    "errorUnavailable": "Protokollquelle nicht verfügbar",
-    "errorForbidden": "Keine Berechtigung zum Anzeigen der Systemprotokolle",
-    "errorFailed": "Suche fehlgeschlagen; bitte erneut versuchen"
   },
   "staffSettings": {
     "title": "Personalkonten",

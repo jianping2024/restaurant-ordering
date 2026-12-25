@@ -312,7 +312,6 @@ describe('settings permission tree / cascade', () => {
   it('settings nav tab permissions are requires-children of settings entry (one tree)', () => {
     const children = new Set(settingsPermissionChildren());
     for (const item of SETTINGS_NAV_TABS) {
-      if (!item.permission || item.backendAdminOnPremOnly) continue;
       assert.equal(
         children.has(item.permission),
         true,

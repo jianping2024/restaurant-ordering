@@ -36,7 +36,6 @@ function settingsTabNodes(): PermissionTreeNode[] {
   const nodes: PermissionTreeNode[] = [];
   const seen = new Set<PermissionKey>();
   for (const item of SETTINGS_NAV_TABS) {
-    if (!item.permission || item.backendAdminOnPremOnly) continue;
     // Tabs that share a permission (e.g. profile + welcome) emit one checkbox.
     if (seen.has(item.permission)) continue;
     seen.add(item.permission);

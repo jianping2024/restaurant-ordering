@@ -22,8 +22,7 @@ export type SettingsNavId =
   | 'print-assistant'
   | 'kitchen-screens'
   | 'reservations'
-  | 'online-takeaway'
-  | 'system-logs';
+  | 'online-takeaway';
 
 export type SettingsHubLabelKey =
   | 'tabProfile'
@@ -35,8 +34,7 @@ export type SettingsHubLabelKey =
   | 'tabPrintAssistant'
   | 'tabKitchenScreens'
   | 'tabReservations'
-  | 'tabOnlineTakeaway'
-  | 'tabSystemLogs';
+  | 'tabOnlineTakeaway';
 
 export type SettingsHubHintKey =
   | 'hintProfile'
@@ -46,8 +44,7 @@ export type SettingsHubHintKey =
   | 'hintPrintAssistant'
   | 'hintKitchenScreens'
   | 'hintReservations'
-  | 'hintOnlineTakeaway'
-  | 'hintSystemLogs';
+  | 'hintOnlineTakeaway';
 
 export type SettingsNavItem = {
   id: SettingsNavId;
@@ -56,13 +53,7 @@ export type SettingsNavItem = {
   labelKey: SettingsHubLabelKey;
   hintKey?: SettingsHubHintKey;
   icon: string;
-  /** Capability gate; omit when backendAdminOnPremOnly. */
-  permission?: PermissionKey;
-  /**
-   * Visible only when local-perm + restaurants.owner_id (后台管理员).
-   * Not a grantable permission — sole access representation with canAccessSystemLogs.
-   */
-  backendAdminOnPremOnly?: boolean;
+  permission: PermissionKey;
   isActive: (pathname: string) => boolean;
 };
 
@@ -155,15 +146,6 @@ export const SETTINGS_NAV_TABS: SettingsNavItem[] = [
     permission: 'settings.online_takeaway.manage',
     isActive: (pathname) => storePageUnder(pathname, '/settings/online-takeaway'),
   },
-  {
-    id: 'system-logs',
-    page: '/settings/system-logs',
-    labelKey: 'tabSystemLogs',
-    hintKey: 'hintSystemLogs',
-    icon: '📜',
-    backendAdminOnPremOnly: true,
-    isActive: (pathname) => storePageUnder(pathname, '/settings/system-logs'),
-  },
 ];
 
 export function getActiveSettingsNavItem(pathname: string): SettingsNavItem | null {
@@ -181,8 +163,7 @@ export function isSettingsWideLayout(pathname: string): boolean {
 export function firstAccessibleSettingsChildPage(capabilities: Capabilities): DashboardPagePath | null {
   for (const item of SETTINGS_NAV_TABS) {
     if (item.id === 'profile') continue;
-    if (item.backendAdminOnPremOnly) continue;
-    if (item.permission && can(capabilities, item.permission)) {
+    if (can(capabilities, item.permission)) {
       return item.page;
     }
   }

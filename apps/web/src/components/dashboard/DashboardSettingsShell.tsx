@@ -15,7 +15,6 @@ import type { PremiumKey } from '@mesa/shared';
 type Props = {
   children: React.ReactNode;
   capabilities: CapabilitiesPayload;
-  showSystemLogs?: boolean;
   /** Ops-only Pro keys not effective for this store — hides their settings tabs. */
   lockedOpsOnlyKeys?: readonly PremiumKey[];
   /** From getWebAppBuildInfo — empty hides the footer. */
@@ -25,7 +24,6 @@ type Props = {
 export function DashboardSettingsShell({
   children,
   capabilities,
-  showSystemLogs = false,
   lockedOpsOnlyKeys = [],
   webAppVersion = '',
 }: Props) {
@@ -51,7 +49,6 @@ export function DashboardSettingsShell({
       <div className={`min-w-0 w-full ${wide ? '' : 'mx-auto max-w-4xl'}`}>
         <SettingsTabs
           capabilities={capabilities}
-          showSystemLogs={showSystemLogs}
           lockedOpsOnlyKeys={lockedOpsOnlyKeys}
         />
         {showIntro ? (

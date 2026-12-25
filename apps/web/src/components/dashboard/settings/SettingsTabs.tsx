@@ -21,15 +21,12 @@ function tabClass(active: boolean) {
 
 type Props = {
   capabilities: CapabilitiesPayload;
-  /** local-prem + backend admin — sole nav gate for system logs. */
-  showSystemLogs?: boolean;
   /** Ops-only Pro keys not effective for this store — hides their settings tabs. */
   lockedOpsOnlyKeys?: readonly PremiumKey[];
 };
 
 export function SettingsTabs({
   capabilities: capabilitiesPayload,
-  showSystemLogs = false,
   lockedOpsOnlyKeys = [],
 }: Props) {
   const { href: storeHref } = useDashboardStore();
@@ -40,8 +37,7 @@ export function SettingsTabs({
   const lockedOpsOnlyKeySet = new Set(lockedOpsOnlyKeys);
 
   const visibleTabs = SETTINGS_NAV_TABS.filter((item) => {
-    if (item.backendAdminOnPremOnly) return showSystemLogs;
-    if (!item.permission || !can(capabilities, item.permission)) return false;
+    if (!can(capabilities, item.permission)) return false;
     const premiumKey = (PERMISSIONS[item.permission] as PermissionDef).premiumKey;
     if (premiumKey && lockedOpsOnlyKeySet.has(premiumKey)) return false;
     return true;

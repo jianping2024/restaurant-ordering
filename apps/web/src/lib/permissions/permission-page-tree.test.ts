@@ -27,9 +27,7 @@ describe('ROLE_PERMISSION_PAGE_TREE', () => {
     assert.equal(childKeys.filter((k) => k === 'floor.kitchen_screens.manage').length, 1);
     assert.ok(!flattenPermissionTreeKeys().filter((k) => k === 'floor.kitchen_screens.manage').slice(1).length);
 
-    const navPerms = SETTINGS_NAV_TABS.filter((t) => t.permission && !t.backendAdminOnPremOnly).map(
-      (t) => t.permission!,
-    );
+    const navPerms = SETTINGS_NAV_TABS.map((t) => t.permission);
     assert.deepEqual(new Set(childKeys), new Set(navPerms));
     assert.deepEqual(new Set(childKeys), new Set(settingsPermissionChildren()));
     assert.equal(childKeys.filter((k) => k === 'settings.profile.manage').length, 1);

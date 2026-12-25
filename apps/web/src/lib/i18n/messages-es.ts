@@ -831,7 +831,6 @@ export const MESSAGES_ES = {
     "hintBuffet": "Planes de bufé, franjas horarias y reglas de precio para festivos. Es independiente de las categorías de la carta; se usa para el precio por comensal.",
     "hintWelcome": "Configura la pantalla de bienvenida al escanear el QR con cartel propio o plantilla de precios en vivo.",
     "hintPrintAssistant": "Opciones de impresión en cobro y en papel; descarga el agente y empareja impresoras. Puestos en la Carta; asignación en configure.",
-    "hintSystemLogs": "Consulta los registros del backend web de este servidor (intervalo de tiempo + palabra clave). Solo para administradores del backend.",
     "tabProfile": "Perfil",
     "tabFeatures": "Funciones",
     "tabStaff": "Personal",
@@ -840,23 +839,7 @@ export const MESSAGES_ES = {
     "tabBuffet": "Precios de bufé",
     "tabWelcome": "Bienvenida",
     "tabPrintAssistant": "Impresión",
-    "tabSystemLogs": "Registros del sistema",
     "appVersion": "Mesa Web {version}"
-  },
-  "settingsSystemLogs": {
-    "fromLabel": "Desde",
-    "toLabel": "Hasta",
-    "keywordLabel": "Palabra clave",
-    "keywordPlaceholder": "Coincidencia opcional en el cuerpo del registro",
-    "query": "Buscar",
-    "querying": "Buscando…",
-    "idleHint": "Elige un intervalo y luego busca",
-    "empty": "No hay registros que coincidan en este intervalo",
-    "truncated": "Resultados truncados: acota el intervalo o la palabra clave",
-    "errorInvalidRange": "Intervalo no válido o superior a 7 días",
-    "errorUnavailable": "Origen de registros no disponible",
-    "errorForbidden": "No tienes permiso para ver los registros del sistema",
-    "errorFailed": "La búsqueda ha fallado; inténtalo de nuevo"
   },
   "staffSettings": {
     "title": "Cuentas de personal",

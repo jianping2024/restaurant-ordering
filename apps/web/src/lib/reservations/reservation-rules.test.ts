@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
 import {
+  RESERVATION_LINK_CHANNELS,
   RESERVATION_SETTINGS_DEFAULT,
+  buildReservationSourceLink,
   closestReservationSlot,
   composeReservationGuestPhone,
   firstBookableReservationDate,
@@ -184,5 +186,20 @@ describe('reservation staff input', () => {
 
   it('whatsapp link uses digits only and encodes the text', () => {
     assert.equal(reservationWhatsAppUrl('+351912345678', 'Olá'), 'https://wa.me/351912345678?text=Ol%C3%A1');
+  });
+
+  it('platform reservation links tag src per channel', () => {
+    const urls = RESERVATION_LINK_CHANNELS.map(({ source }) =>
+      buildReservationSourceLink('https://example.com/demo/reserve', source),
+    );
+    assert.deepEqual(urls, [
+      'https://example.com/demo/reserve?src=google',
+      'https://example.com/demo/reserve?src=instagram',
+      'https://example.com/demo/reserve?src=facebook',
+    ]);
+    assert.equal(
+      buildReservationSourceLink('https://example.com/reserve?src=old', 'instagram'),
+      'https://example.com/reserve?src=instagram',
+    );
   });
 });

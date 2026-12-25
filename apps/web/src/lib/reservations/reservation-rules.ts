@@ -237,6 +237,22 @@ export function parseReservationSource(raw: unknown): string | null {
   return SOURCE_RE.test(s) ? s : null;
 }
 
+/** Sole platform links exposed on the dashboard copy card. */
+export const RESERVATION_LINK_CHANNELS = [
+  { source: 'google', label: 'Google' },
+  { source: 'instagram', label: 'Instagram' },
+  { source: 'facebook', label: 'Facebook' },
+] as const;
+
+export type ReservationLinkSource = (typeof RESERVATION_LINK_CHANNELS)[number]['source'];
+
+/** Append/replace `?src=<source>` on a public reservation base URL. */
+export function buildReservationSourceLink(baseLink: string, source: ReservationLinkSource): string {
+  const url = new URL(baseLink);
+  url.searchParams.set('src', source);
+  return url.toString();
+}
+
 export type ReservationSubmitInput = {
   date: string;
   slotTime: string;

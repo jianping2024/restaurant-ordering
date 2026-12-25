@@ -14,7 +14,7 @@ import {
 } from '@/lib/reservations/reservation-rules';
 
 type Props = {
-  /** `{origin}/{slug}/reserve?src=google` — origin = host this dashboard is open on. */
+  /** `{origin}/{slug}/reserve` — origin = host this dashboard is open on. */
   link: string;
   initialSettings: ReservationSettings;
 };

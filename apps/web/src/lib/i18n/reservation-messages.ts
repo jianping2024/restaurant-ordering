@@ -262,7 +262,7 @@ const ZH: ReservationMessages = {
     title: '订座',
     link: '本店订座链接',
     linkHint:
-      '复制后发给客户，由客户配置到 Google 商家资料（Bookings → Add a link）或 IG、官网。链接按当前打开后台的域名生成：店机门店请用店机公网域名打开后台再复制。',
+      '按投放平台复制对应链接（Google 商家资料、Instagram、Facebook），后台会标出来源。链接按当前打开后台的域名生成：店机门店请用店机公网域名打开后台再复制。',
     copy: '复制',
     copied: '已复制',
     rulesTitle: '订座时段',
@@ -399,7 +399,7 @@ const EN: ReservationMessages = {
     title: 'Reservations',
     link: 'Reservation link',
     linkHint:
-      'Send it to the store; they add it to Google Business Profile (Bookings → Add a link), Instagram or their website. The link uses the domain this dashboard is open on — for on-prem stores open the dashboard on the store’s public domain first.',
+      'Copy the link for each platform (Google Business Profile, Instagram, Facebook) so the dashboard can show where requests come from. Links use the domain this dashboard is open on — for on-prem stores open the dashboard on the store’s public domain first.',
     copy: 'Copy',
     copied: 'Copied',
     rulesTitle: 'Booking slots',
@@ -536,7 +536,7 @@ const PT: ReservationMessages = {
     title: 'Reservas',
     link: 'Link de reservas',
     linkHint:
-      'Envie à loja; ela adiciona-o no Perfil da Empresa no Google (Reservas → Adicionar link), no Instagram ou no site. O link usa o domínio em que abriu o painel — nas lojas on-prem abra o painel no domínio público da loja antes de copiar.',
+      'Copie o link de cada plataforma (Perfil da Empresa no Google, Instagram, Facebook) para identificar a origem dos pedidos no painel. Os links usam o domínio em que abriu o painel — nas lojas on-prem abra o painel no domínio público da loja antes de copiar.',
     copy: 'Copiar',
     copied: 'Copiado',
     rulesTitle: 'Horários de reserva',

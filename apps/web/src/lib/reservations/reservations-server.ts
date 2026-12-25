@@ -31,7 +31,7 @@ export const RESERVATION_PREMIUM_KEY: PremiumKey = 'online_reservation';
  */
 export function buildReservationPublicLink(origin: string, slug: string): string {
   const path = isOnPremInstallHost() ? '/reserve' : `/${slug}/reserve`;
-  return `${origin}${path}?src=google`;
+  return `${origin}${path}`;
 }
 
 /** Upcoming list bound (one store; ≤ 2 per phone per day keeps real volume far below). */

@@ -3,6 +3,13 @@ export const PRINT_AGENT_HEARTBEAT_OFFLINE_MS = 10 * 60 * 1000;
 
 export type PrintAgentNotificationMode = 'realtime' | 'polling';
 
+export type PrintAgentVersionChange = {
+  /** Null: the first version the device ever reported. */
+  from_version: string | null;
+  to_version: string;
+  changed_at: string;
+};
+
 export type PrintAgentDeviceHeartbeatRow = {
   id: string;
   label: string | null;
@@ -10,6 +17,8 @@ export type PrintAgentDeviceHeartbeatRow = {
   revoked_at?: string | null;
   last_seen: string | null;
   agent_version?: string | null;
+  /** Newest first. */
+  version_changes?: PrintAgentVersionChange[];
   mapped_station_count?: number | null;
   mapped_station_labels?: string[];
   last_print_at?: string | null;

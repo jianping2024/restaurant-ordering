@@ -48,6 +48,8 @@ orders (id: uuid PK, restaurant_id: uuid FK -> restaurants.id, status: text [pen
 
 print_agent_devices (id: uuid PK, restaurant_id: uuid FK -> restaurants.id, pairing_id: uuid FK -> print_agent_pairings.id nullable, label: text nullable, paired_at: timestamptz, valid_until: timestamptz, revoked_at: timestamptz nullable, last_seen: timestamptz nullable, routing_snapshot: jsonb nullable, agent_version: text nullable, mapped_station_count: integer nullable, last_print_at: timestamptz nullable, last_print_status: text nullable, schedule_open: boolean nullable, notification_mode: text nullable check in realtime|polling)
 
+print_agent_version_changes (id: bigint identity PK, device_id: uuid FK -> print_agent_devices.id ON DELETE CASCADE, from_version: text nullable (null = first version reported), to_version: text, changed_at: timestamptz; sole writer = trigger `print_agent_devices_version_change` when `print_agent_devices.agent_version` changes)
+
 print_agent_support_tokens (id: uuid PK, device_id: uuid FK -> print_agent_devices.id, restaurant_id: uuid FK -> restaurants.id, actor_user_id: uuid FK -> auth.users.id, expires_at: timestamptz, consumed_at: timestamptz nullable, created_at: timestamptz)
 
 print_agent_pairings (id: uuid PK, restaurant_id: uuid FK -> restaurants.id, code: text check six_digits, expires_at: timestamptz, consumed_at: timestamptz nullable, created_by: uuid FK -> auth.users.id nullable, created_at: timestamptz, revoked_at: timestamptz nullable)
@@ -181,6 +183,7 @@ print_agent_pairings.created_by -> auth.users.id
 print_agent_devices.restaurant_id -> restaurants.id
 print_agent_devices.pairing_id -> print_agent_pairings.id
 print_agent_support_tokens.device_id -> print_agent_devices.id
+print_agent_version_changes.device_id -> print_agent_devices.id
 print_agent_support_tokens.restaurant_id -> restaurants.id
 print_agent_support_tokens.actor_user_id -> auth.users.id
 
@@ -380,6 +383,10 @@ print_agent_devices:
 - idx_print_agent_devices_restaurant: btree(restaurant_id)
 - print_agent_devices_pkey: PK btree(id)
 
+print_agent_version_changes:
+
+- print_agent_version_changes_device_idx: btree(device_id, changed_at desc)
+
 print_agent_pairings:
 
 - idx_print_agent_pairings_claim_lookup: btree(code) WHERE (consumed_at IS NULL) AND (revoked_at IS NULL)
@@ -544,6 +551,10 @@ orders:
 print_agent_devices:
 
 - SELECT: owner by restaurant ownership.
+
+print_agent_version_changes:
+
+- No policies; anon/authenticated revoked. Read by the server with the device list.
 
 print_agent_pairings:
 

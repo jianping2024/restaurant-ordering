@@ -61,6 +61,7 @@
 --   buffets / buffet_time_slots / buffet_price_rules / buffet_calendar_overrides
 --   print_stations
 --   print_agent_devices / print_agent_pairings   已配对打印助手与配对码记录
+--   print_agent_version_changes                  打印助手版本变更记录
 --   reservations / online_takeaway_orders        预订与线上外卖单
 --   platform_admin_*                            平台运维账号（若本机有）
 --

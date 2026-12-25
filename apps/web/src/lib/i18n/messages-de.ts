@@ -559,6 +559,8 @@ export const MESSAGES_DE = {
     "devicesLastSeen": "Letzter Heartbeat",
     "devicesVersion": "Agent-Version",
     "devicesVersionBehind": "auf {ver} aktualisieren",
+    "devicesVersionHistory": "Versionsverlauf",
+    "devicesVersionFirst": "erstmals erfasst {ver}",
     "devicesMappedStations": "Zugeordnete Stationen",
     "devicesUnmapped": "Noch keine Stationen zugeordnet",
     "devicesLastPrint": "Letzter Druck",

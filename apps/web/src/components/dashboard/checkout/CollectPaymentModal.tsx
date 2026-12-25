@@ -46,8 +46,6 @@ type Props = {
   /** Ticket pre-discount obligation — drives optional discount detail line. */
   preDiscountAmount?: number;
   discountRate?: number;
-  /** Seed for optional fiscal buyer name (person being collected). */
-  initialCustomerName?: string;
   labels: CollectPaymentModalLabels;
   paymentLabels: Record<BillSyncPaymentMethod, string>;
   fiscalLabels?: FiscalBuyerFieldLabels | null;
@@ -63,7 +61,6 @@ export function CollectPaymentModal({
   amount,
   preDiscountAmount,
   discountRate = 0,
-  initialCustomerName = '',
   labels,
   paymentLabels,
   fiscalLabels = null,
@@ -92,7 +89,7 @@ export function CollectPaymentModal({
     setTenderRaw(cashTenderDefaultRaw(amount));
     setMultibancoRaw(cashTenderDefaultRaw(amount));
     setNif('');
-    setName(initialCustomerName.trim());
+    setName('');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional open-edge reset
   }, [open]);
 

@@ -20,10 +20,7 @@ import {
   checkoutPersonKey,
   isCheckoutDetailLocked,
 } from '@/lib/checkout-request-state';
-import {
-  collectPaymentInitialCustomerName,
-  shouldAutoIssueFiscalAfterCollect,
-} from '@/lib/checkout-print-ask';
+import { shouldAutoIssueFiscalAfterCollect } from '@/lib/checkout-print-ask';
 import { splitPartyKey } from '@/lib/split-party-id';
 import {
   hasConfirmedPerson,
@@ -1306,11 +1303,6 @@ export function CheckoutRequestDetailHost({
         amount={collectPending?.amount ?? 0}
         preDiscountAmount={collectPending?.preDiscountAmount}
         discountRate={discountRate}
-        initialCustomerName={
-          collectPending?.kind === 'person'
-            ? collectPaymentInitialCustomerName(collectPending.personName)
-            : ''
-        }
         labels={{
           title: t.collectPaymentTitle,
           amount: t.collectPaymentAmount,

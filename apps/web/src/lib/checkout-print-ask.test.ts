@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import {
-  collectPaymentInitialCustomerName,
-  shouldAutoIssueFiscalAfterCollect,
-} from './checkout-print-ask';
-import { WHOLE_TABLE_PAYER_KEY } from './split-person-label';
+import { shouldAutoIssueFiscalAfterCollect } from './checkout-print-ask';
 
 describe('shouldAutoIssueFiscalAfterCollect', () => {
   it('is false when fiscal is off', () => {
@@ -68,15 +64,5 @@ describe('shouldAutoIssueFiscalAfterCollect', () => {
       }),
       false,
     );
-  });
-});
-
-describe('collectPaymentInitialCustomerName', () => {
-  it('trims person names and drops whole-table sentinels', () => {
-    assert.equal(collectPaymentInitialCustomerName('  Ana  '), 'Ana');
-    assert.equal(collectPaymentInitialCustomerName(WHOLE_TABLE_PAYER_KEY), '');
-    assert.equal(collectPaymentInitialCustomerName('整桌'), '');
-    assert.equal(collectPaymentInitialCustomerName(undefined), '');
-    assert.equal(collectPaymentInitialCustomerName(''), '');
   });
 });

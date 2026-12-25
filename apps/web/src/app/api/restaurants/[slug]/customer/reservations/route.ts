@@ -13,7 +13,7 @@ const ipBuckets = new Map<string, { count: number; windowStart: number }>();
 const IP_WINDOW_MS = 10 * 60_000;
 const IP_MAX_PER_WINDOW = 10;
 
-/** Guest reservation request (no login). Pro + pause + slot + ≤2 per phone/day + idempotent. */
+/** Guest reservation request (no login). Pro + pause + minimum party + slot + ≤2 per phone/day + idempotent. */
 export async function POST(req: Request, { params }: { params: { slug: string } }) {
   const slug = params.slug?.trim();
   if (!slug) return NextResponse.json({ error: 'missing_slug' }, { status: 400 });
@@ -52,6 +52,13 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   if (!loaded.ok) return NextResponse.json({ error: loaded.error }, { status: loaded.status });
 
   const result = await submitGuestReservation(admin, loaded.restaurant.id, parsed.input);
-  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+  if (!result.ok) {
+    return NextResponse.json(
+      result.error === 'reservation_party_below_min'
+        ? { error: result.error, min_party_size: result.minPartySize }
+        : { error: result.error },
+      { status: result.status },
+    );
+  }
   return NextResponse.json({ ok: true, id: result.id });
 }

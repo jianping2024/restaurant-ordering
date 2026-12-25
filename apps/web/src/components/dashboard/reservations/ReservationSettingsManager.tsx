@@ -19,14 +19,19 @@ type Props = {
   initialSettings: ReservationSettings;
 };
 
-const FIELDS: { key: keyof ReservationSettings; label: 'slotInterval' | 'lastBeforeClose' | 'window' | 'largeParty' }[] = [
+const FIELDS: {
+  key: keyof ReservationSettings;
+  label: 'slotInterval' | 'lastBeforeClose' | 'window' | 'minParty' | 'largeParty';
+  hint?: 'minPartyHint' | 'largePartyHint';
+}[] = [
   { key: 'slotIntervalMinutes', label: 'slotInterval' },
   { key: 'lastSlotBeforeCloseMinutes', label: 'lastBeforeClose' },
   { key: 'bookingWindowDays', label: 'window' },
-  { key: 'largePartyHintSize', label: 'largeParty' },
+  { key: 'minPartySize', label: 'minParty', hint: 'minPartyHint' },
+  { key: 'largePartyHintSize', label: 'largeParty', hint: 'largePartyHint' },
 ];
 
-/** Settings «订座»: the guest link to hand to the store + the four slot parameters. */
+/** Settings «订座»: the guest link to hand to the store + the booking rules. */
 export function ReservationSettingsManager({ link, initialSettings }: Props) {
   const { api } = useDashboardStore();
   const { lang } = useLanguage();
@@ -72,7 +77,7 @@ export function ReservationSettingsManager({ link, initialSettings }: Props) {
         {result === 'failed' ? <p className="mesa-alert-danger mt-4 px-4 py-2 text-sm">{t.saveFailed}</p> : null}
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          {FIELDS.map(({ key, label }) => {
+          {FIELDS.map(({ key, label, hint }) => {
             const bounds = RESERVATION_SETTINGS_BOUNDS[key];
             return (
               <label key={key} className="block">
@@ -86,7 +91,7 @@ export function ReservationSettingsManager({ link, initialSettings }: Props) {
                 />
                 <span className="mt-1 block text-xs text-brand-text-muted">
                   {fillTemplate(t.range, { min: bounds.min, max: bounds.max })}
-                  {key === 'largePartyHintSize' ? ` · ${t.largePartyHint}` : ''}
+                  {hint ? ` · ${t[hint]}` : ''}
                 </span>
               </label>
             );

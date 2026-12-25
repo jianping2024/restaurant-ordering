@@ -94,9 +94,10 @@ export async function resolveGuestReservationOpen(store: ReservationStore, now =
 
 type GuestReservationSubmitResult =
   | { ok: true; id: string }
+  | { ok: false; status: number; error: 'reservation_party_below_min'; minPartySize: number }
   | { ok: false; status: number; error: 'reservation_unavailable' | 'reservation_slot_unavailable' | 'reservation_phone_limit' | 'reservation_failed' };
 
-/** Guest write: pause/Pro/slot re-checked server-side, then the sole RPC (idempotent + caps + scrub). */
+/** Guest write: pause/Pro/minimum party/slot re-checked server-side, then the sole RPC (idempotent + caps + scrub). */
 export async function submitGuestReservation(
   admin: SupabaseClient,
   restaurantId: string,
@@ -106,6 +107,14 @@ export async function submitGuestReservation(
   const store = await loadReservationStore(admin, restaurantId);
   if (!store || store.onlinePaused || !(await reservationProEnabled(store))) {
     return { ok: false, status: 409, error: 'reservation_unavailable' };
+  }
+  if (input.partySize < store.settings.minPartySize) {
+    return {
+      ok: false,
+      status: 422,
+      error: 'reservation_party_below_min',
+      minPartySize: store.settings.minPartySize,
+    };
   }
   if (!reservationSlots(store.hours, store.timeZone, store.settings, input.date, now).includes(input.slotTime)) {
     return { ok: false, status: 422, error: 'reservation_slot_unavailable' };

@@ -14,6 +14,8 @@ export type ReservationMessages = {
     party: string;
     /** `{count}` */
     partyValue: string;
+    /** `{count}` — shown when the store sets a minimum above 1, and as the below-minimum error. */
+    minPartyNote: string;
     date: string;
     time: string;
     calendar: string;
@@ -133,6 +135,8 @@ export type ReservationMessages = {
     slotInterval: string;
     lastBeforeClose: string;
     window: string;
+    minParty: string;
+    minPartyHint: string;
     largeParty: string;
     largePartyHint: string;
     /** `{min}` `{max}` */
@@ -149,6 +153,7 @@ const ZH: ReservationMessages = {
     title: '订座',
     party: '人数',
     partyValue: '{count} 位',
+    minPartyNote: '本店在线订座 {count} 位起',
     date: '日期',
     time: '时间',
     calendar: '日历',
@@ -270,8 +275,10 @@ const ZH: ReservationMessages = {
     slotInterval: '时段间隔（分钟）',
     lastBeforeClose: '最后一档离打烊（分钟）',
     window: '可提前预订（天）',
+    minParty: '最少起订人数',
+    minPartyHint: '低于此人数的客人不能在线提交。',
     largeParty: '几人以上提示大桌',
-    largePartyHint: '只提示，不拦截；人数范围固定 1～99。',
+    largePartyHint: '只提示，不拦截。',
     range: '{min}～{max}',
     save: '保存',
     saved: '已保存',
@@ -285,6 +292,7 @@ const EN: ReservationMessages = {
     title: 'Book a table',
     party: 'Guests',
     partyValue: '{count} guests',
+    minPartyNote: 'Online reservations are for {count} guests or more',
     date: 'Date',
     time: 'Time',
     calendar: 'Calendar',
@@ -407,8 +415,10 @@ const EN: ReservationMessages = {
     slotInterval: 'Slot interval (min)',
     lastBeforeClose: 'Last slot before closing (min)',
     window: 'Bookable days ahead',
+    minParty: 'Minimum guests',
+    minPartyHint: 'Smaller groups cannot book online.',
     largeParty: 'Large-group hint from',
-    largePartyHint: 'Hint only, never blocks; party size is always 1–99.',
+    largePartyHint: 'Hint only, never blocks.',
     range: '{min}–{max}',
     save: 'Save',
     saved: 'Saved',
@@ -422,6 +432,7 @@ const PT: ReservationMessages = {
     title: 'Reservar mesa',
     party: 'Pessoas',
     partyValue: '{count} pessoas',
+    minPartyNote: 'Reservas online a partir de {count} pessoas',
     date: 'Data',
     time: 'Hora',
     calendar: 'Calendário',
@@ -544,8 +555,10 @@ const PT: ReservationMessages = {
     slotInterval: 'Intervalo (min)',
     lastBeforeClose: 'Último horário antes de fechar (min)',
     window: 'Dias de antecedência',
+    minParty: 'Mínimo de pessoas',
+    minPartyHint: 'Grupos mais pequenos não podem reservar online.',
     largeParty: 'Aviso de grupo a partir de',
-    largePartyHint: 'Só avisa, nunca bloqueia; pessoas sempre entre 1 e 99.',
+    largePartyHint: 'Só avisa, nunca bloqueia.',
     range: '{min}–{max}',
     save: 'Guardar',
     saved: 'Guardado',

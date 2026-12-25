@@ -53,7 +53,7 @@
    - 没填电话时不显示按钮行，订座本身不受影响。
 3. **订座选择：人数 / 日期 / 时间压成顶部一行**（参照 Google 原生订座和 TheFork），一进页面就有默认值，首屏能看到联系方式表单：
    - 顶部三个按钮：`2 位 ▾`、`今天 12/18 ▾`、`19:30 ▾`。默认人数 2；默认日期为最近一个可订日；默认时间为当天最接近 19:30 的可订时段。
-   - **人数**：底部面板，− / + 步进器，也可直接输入，范围 1～99。**不设拦截上限**：人数 ≥ `largePartyHintSize` 时只提示「大桌请求同样可以提交，餐厅会联系您确认座位安排」，照样能提交。
+   - **人数**：底部面板，− / + 步进器，也可直接输入，范围为门店起订人数 `minPartySize`～99，默认人数取 2 与起订人数中较大者；起订人数大于 1 时页面注明「本店在线订座 N 位起」。**不设拦截上限**：人数 ≥ `largePartyHintSize` 时只提示「大桌请求同样可以提交，餐厅会联系您确认座位安排」，照样能提交。
    - **日期**：底部面板，上面是快捷按钮「今天 / 明天 / 本周六 / 本周日」，下面是月历，可往后翻 `bookingWindowDays` 天。休息日、已过去的日子、当天已无可订时段的日子划线置灰。选完面板自动关闭；原来选的时间在新日期仍可订就保留，否则改选最接近 19:30 的时段。
    - **时间**：三个按钮下面是当天时段的横向滑条，选中的一档滚到中间；点「时间」按钮也可在底部面板看全部时段。时段按**所选那一天**的 `restaurants.business_hours` 生成（复用 `restaurant-business-hours.ts` 的 `restaurantDayWindows`）：每个营业段从开门起每 `slotIntervalMinutes` 一档，最后一档为打烊前 `lastSlotBeforeCloseMinutes`；分两段营业的店分两组（横条里用分隔线隔开）。当天已过的时段不显示。时区固定按 `restaurants.timezone`，不用客户端时区。下方提示「想订的时间不在列表里，请写在备注里」。
    - 不写死「午餐 / 晚餐」分组，也不写死固定天数的日期横条。
@@ -97,7 +97,7 @@
 - **放在门店后台「设置」里新增「订座」一节**，用新权限 `settings.reservations.manage`（同样挂 `premiumKey`）。
 - **谁来设**：每家店的管理员账号（`restaurants.owner_id`，一店一个，是我们自己的账号）。员工角色模板默认不给这项权限，所以商家改不了。
 - **为什么不放 ops**：店机门店的数据库在店里，ops 写不进去；放在门店后台，云端门店和店机门店都在同一处设置。
-- **参数**（存 `restaurants.reservation_settings`，见 §6）：时段间隔、最后一档离打烊多久、可提前多少天订、几人以上提示大桌。营业时间不另存，读 `restaurants.business_hours`；时区读 `restaurants.timezone`。
+- **参数**（存 `restaurants.reservation_settings`，见 §6）：时段间隔、最后一档离打烊多久、可提前多少天订、最少起订人数、几人以上提示大桌。营业时间不另存，读 `restaurants.business_hours`；时区读 `restaurants.timezone`。
 - **订座链接**：这一节顶部显示本店订座链接 + 「复制」按钮，我们从这里复制发给客户（§2）。
 - 暂停 / 恢复在线订座不在这里，单独做成角色权限项（§5.3）。
 
@@ -119,7 +119,8 @@
 
 1. **`restaurants.reservation_settings`**（jsonb not null，写法参照 `guest_order_stop`；只由 `settings.reservations.manage` 写）：
    - `slotIntervalMinutes`（默认 30）、`lastSlotBeforeCloseMinutes`（默认 60）、`bookingWindowDays`（默认 90）
-   - `largePartyHintSize`（默认 9，**只提示不拦截**；人数校验范围固定 1～99）
+   - `minPartySize`（默认 1，范围 1～20；低于它的提交由服务端拒绝 `reservation_party_below_min`）
+   - `largePartyHintSize`（默认 9，**只提示不拦截**）
    - **`restaurants.reservation_online_paused`**（boolean not null default false）：在线订座暂停开关，单独一列，只由 `dashboard.reservations.online.manage` 写（§5.3）。
 2. **`reservations`**
    - `id` uuid PK、`restaurant_id` uuid FK `restaurants`

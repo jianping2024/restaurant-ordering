@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CustomerMenuBottomSheet } from '@/components/menu/CustomerMenuBottomSheet';
 import { Button } from '@/components/ui/Button';
+import { IntegerInput } from '@/components/ui/IntegerInput';
 import type { UILanguage } from '@/lib/i18n';
 import type { ReservationMessages } from '@/lib/i18n/reservation-messages';
 import { UI_LOCALE_BY_LANG } from '@/lib/i18n/messages';
@@ -13,7 +14,6 @@ import {
 } from '@/lib/mesa-selection-chip';
 import {
   RESERVATION_PARTY_MAX,
-  RESERVATION_PARTY_MIN,
   reservationWeekdayKey,
 } from '@/lib/reservations/reservation-rules';
 import { addCalendarDays } from '@/lib/zoned-time';
@@ -23,8 +23,7 @@ type GuestMessages = ReservationMessages['guest'];
 /** Sheet body width cap — the shared bottom sheet spans the wide menu shell on desktop. */
 const SHEET_BODY_CLASS = 'mx-auto w-full max-w-sm';
 
-const QUICK_PARTY_VALUES = [1, 2, 3, 4, 5] as const;
-const QUICK_PARTY_MORE = 6;
+const QUICK_PARTY_COUNT = 5;
 const DATE_STRIP_DAYS = 14;
 
 export function ReservationLargePartyHint({ t }: { t: GuestMessages }) {
@@ -36,23 +35,26 @@ export function ReservationLargePartyHint({ t }: { t: GuestMessages }) {
 }
 
 /**
- * Single-row guest count selector (1–5 + 6+ stepper trigger) — zero truncation on mobile.
+ * Single-row guest count selector (five from the store minimum + «N+» stepper trigger) — zero truncation on mobile.
  */
 export function ReservationPartySelector({
   party,
+  minParty,
   onParty,
   onOpenMore,
   label,
 }: {
   party: number;
+  minParty: number;
   onParty: (n: number) => void;
   onOpenMore: () => void;
   label: string;
 }) {
-  const moreSelected = party >= QUICK_PARTY_MORE;
+  const more = minParty + QUICK_PARTY_COUNT;
+  const moreSelected = party >= more;
   return (
     <div className="grid grid-cols-6 gap-1.5" role="group" aria-label={label}>
-      {QUICK_PARTY_VALUES.map((n) => {
+      {Array.from({ length: QUICK_PARTY_COUNT }, (_, i) => minParty + i).map((n) => {
         const selected = party === n;
         return (
           <button
@@ -72,7 +74,7 @@ export function ReservationPartySelector({
         onClick={onOpenMore}
         className={`min-h-11 rounded-xl border text-[15px] font-semibold tabular-nums transition-colors ${mesaSelectionChipStrongClass(moreSelected)}`}
       >
-        {moreSelected ? (party > QUICK_PARTY_MORE ? party : `${QUICK_PARTY_MORE}+`) : `${QUICK_PARTY_MORE}+`}
+        {party > more ? party : `${more}+`}
       </button>
     </div>
   );
@@ -82,6 +84,7 @@ export function ReservationPartySheet({
   open,
   onClose,
   party,
+  minParty,
   onParty,
   largePartyHintSize,
   t,
@@ -89,12 +92,11 @@ export function ReservationPartySheet({
   open: boolean;
   onClose: () => void;
   party: number;
+  minParty: number;
   onParty: (n: number) => void;
   largePartyHintSize: number;
   t: GuestMessages;
 }) {
-  const set = (n: number) =>
-    onParty(Math.min(RESERVATION_PARTY_MAX, Math.max(RESERVATION_PARTY_MIN, n)));
   return (
     <CustomerMenuBottomSheet
       open={open}
@@ -106,26 +108,26 @@ export function ReservationPartySheet({
         </Button>
       }
     >
+      {/* Above the stepper: the sheet is bottom-anchored, so the hint grows it upward and −/+ stay put under the finger. */}
+      {party >= largePartyHintSize ? <ReservationLargePartyHint t={t} /> : null}
       <div className={`${SHEET_BODY_CLASS} flex items-center justify-center gap-5 py-4`}>
         <Button
           type="button"
           variant="outline"
           className="h-12 w-12 rounded-full text-2xl"
           aria-label={t.decrease}
-          disabled={party <= RESERVATION_PARTY_MIN}
-          onClick={() => set(party - 1)}
+          disabled={party <= minParty}
+          onClick={() => onParty(party - 1)}
         >
           −
         </Button>
-        <input
-          inputMode="numeric"
+        <IntegerInput
           aria-label={t.party}
-          className="h-12 w-20 rounded-xl border border-brand-border bg-brand-bg text-center text-2xl font-semibold tabular-nums text-brand-text"
-          value={String(party)}
-          onChange={(event) => {
-            const n = Number.parseInt(event.target.value, 10);
-            if (Number.isInteger(n)) set(n);
-          }}
+          className="h-12 w-20 rounded-xl border border-brand-border bg-brand-bg text-center font-semibold tabular-nums text-brand-text"
+          value={party}
+          min={minParty}
+          max={RESERVATION_PARTY_MAX}
+          onChange={onParty}
         />
         <Button
           type="button"
@@ -133,12 +135,11 @@ export function ReservationPartySheet({
           className="h-12 w-12 rounded-full text-2xl"
           aria-label={t.increase}
           disabled={party >= RESERVATION_PARTY_MAX}
-          onClick={() => set(party + 1)}
+          onClick={() => onParty(party + 1)}
         >
           +
         </Button>
       </div>
-      {party >= largePartyHintSize ? <ReservationLargePartyHint t={t} /> : null}
     </CustomerMenuBottomSheet>
   );
 }

@@ -95,20 +95,27 @@ describe('reservation settings', () => {
       slot_interval_minutes: 30,
       last_slot_before_close_minutes: 60,
       booking_window_days: 90,
+      min_party_size: 1,
       large_party_hint_size: 9,
     });
   });
 
-  it('settings body needs all four keys in range', () => {
+  it('settings body needs every key in range', () => {
     assert.deepEqual(
-      parseReservationSettingsBody({ slotIntervalMinutes: 20, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, largePartyHintSize: 8 }),
-      { ok: true, settings: { slotIntervalMinutes: 20, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, largePartyHintSize: 8 } },
+      parseReservationSettingsBody({ slotIntervalMinutes: 20, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, minPartySize: 4, largePartyHintSize: 8 }),
+      { ok: true, settings: { slotIntervalMinutes: 20, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, minPartySize: 4, largePartyHintSize: 8 } },
     );
     assert.deepEqual(parseReservationSettingsBody({ slotIntervalMinutes: 20 }), { ok: false, field: 'lastSlotBeforeCloseMinutes' });
     assert.deepEqual(
-      parseReservationSettingsBody({ slotIntervalMinutes: 4, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, largePartyHintSize: 8 }),
+      parseReservationSettingsBody({ slotIntervalMinutes: 4, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, minPartySize: 4, largePartyHintSize: 8 }),
       { ok: false, field: 'slotIntervalMinutes' },
     );
+    for (const minPartySize of [0, 21, 2.5, undefined]) {
+      assert.deepEqual(parseReservationSettingsBody({ ...S, minPartySize }), { ok: false, field: 'minPartySize' });
+    }
+    for (const minPartySize of [1, 20]) {
+      assert.deepEqual(parseReservationSettingsBody({ ...S, minPartySize }), { ok: true, settings: { ...S, minPartySize } });
+    }
   });
 });
 

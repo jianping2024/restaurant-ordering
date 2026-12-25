@@ -203,3 +203,7 @@
 20261219161000_reservation_phone_cap_5.sql
 20261219180000_reservation_email_status.sql
 20261220200000_online_takeaway.sql
+20261225120000_checkout_seat_dues.sql
+20261225180000_block_merge_after_payment.sql
+20261225200000_checkout_invoice_tickets.sql
+20261226100000_print_agent_version_changes.sql

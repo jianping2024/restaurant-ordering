@@ -6,6 +6,16 @@
 # Always apt-installs cloudflared (connector token / Public Hostname still done on the store after).
 set -euo pipefail
 
+INSTALL_START_SECONDS=$SECONDS
+format_elapsed() {
+  local s="${1:-0}"
+  if (( s >= 60 )); then
+    printf '%dm %ds' "$(( s / 60 ))" "$(( s % 60 ))"
+  else
+    printf '%ds' "$s"
+  fi
+}
+
 MESA_HOME_DEFAULT="/opt/mesa"
 MESA_HOME="${MESA_HOME:-$MESA_HOME_DEFAULT}"
 SKIP_PULL=0
@@ -324,6 +334,7 @@ fi
 
 log ""
 log "安装完成。"
+log "  总耗时: $(format_elapsed "$(( SECONDS - INSTALL_START_SECONDS ))") ($(( SECONDS - INSTALL_START_SECONDS ))s)"
 log "  开户:  ${WEB_URL}/setup"
 log "  主页:  $WEB_URL"
 log "  内置超管: admin（认领餐厅后可登录；与店主账号并行）"

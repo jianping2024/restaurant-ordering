@@ -33,14 +33,14 @@ ARG NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1
 ARG NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder
 ARG NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN=1
 ARG NEXT_PUBLIC_PRINT_AGENT_GITHUB_REPO
-# Pack / on-prem release id (same as manifest version). Runtime also set via compose.
-ARG MESA_WEB_VERSION=
+# Pack / on-prem release id is baked only in runner (runtime getWebAppBuildInfo)
+# so version-stamp bumps never bust the Next.js builder cache.
 ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL
 ENV NEXT_PUBLIC_SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY
 ENV NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN=$NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN
 ENV NEXT_PUBLIC_PRINT_AGENT_GITHUB_REPO=$NEXT_PUBLIC_PRINT_AGENT_GITHUB_REPO
-ENV MESA_WEB_VERSION=$MESA_WEB_VERSION
-RUN npm run build -w @mesa/web
+# BuildKit cache: reuse Next.js webpack cache across store upgrades.
+RUN --mount=type=cache,id=mesa-web-next-cache,target=/app/apps/web/.next/cache npm run build -w @mesa/web
 
 FROM node:20-bookworm-slim AS runner
 WORKDIR /app

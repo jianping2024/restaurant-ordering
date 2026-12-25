@@ -139,10 +139,14 @@ if ! grep -qE "ARRAY\[.*'print_jobs'" "$ENSURE_SQL"; then
   echo "ERROR: ensure_realtime_publication.sql must include print_jobs (print-agent Realtime CDC)" >&2
   exit 1
 fi
-# Gate: web Dockerfile must use BuildKit npm cache (docs / on-prem-pack.mdc — not docs-only).
+# Gate: web Dockerfile must use BuildKit npm + Next.js build caches (docs / on-prem-pack.mdc — not docs-only).
 WEB_DOCKERFILE="$STAGE/apps/web/Dockerfile"
 if ! grep -qE 'RUN --mount=type=cache,target=/root/\.npm[[:space:]]+npm ci' "$WEB_DOCKERFILE"; then
   echo "ERROR: apps/web/Dockerfile must use BuildKit npm cache: RUN --mount=type=cache,target=/root/.npm npm ci" >&2
+  exit 1
+fi
+if ! grep -qE 'RUN --mount=type=cache,(id=[^,]+,)?target=/app/apps/web/\.next/cache[[:space:]]+npm run build -w @mesa/web' "$WEB_DOCKERFILE"; then
+  echo "ERROR: apps/web/Dockerfile must use BuildKit Next cache: RUN --mount=type=cache,id=mesa-web-next-cache,target=/app/apps/web/.next/cache npm run build -w @mesa/web" >&2
   exit 1
 fi
 # Gate: never pass process.env into same-origin helper (breaks Next client inline).

@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict pr56qApx90O9EuPb68vzdv6VhNhmBL6TnB7s01zJMV39TPaAlb8yy9vDImfbxau
+\restrict 3dKM7vmIbXWnVLrwlWJ03UPahEOt8uXus2ECTBxl0Njk5vOIt2MMPsBga6ed4da
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -90,6 +90,63 @@ CREATE FUNCTION public.abnormal_operations_owner_list(p_restaurant_id uuid, p_st
     'total', stats.total_count
   )
   FROM stats, page;
+$$;
+
+
+--
+-- Name: allocate_proportional_cents(bigint, bigint[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.allocate_proportional_cents(p_total bigint, p_weights bigint[]) RETURNS bigint[]
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_sum numeric;
+  v_cents bigint[];
+  v_gap bigint;
+  v_best integer;
+begin
+  select coalesce(sum(greatest(0, w)), 0) into v_sum from unnest(p_weights) as w;
+  if coalesce(p_total, 0) <= 0 or v_sum <= 0 then
+    return array(select 0::bigint from unnest(p_weights));
+  end if;
+
+  -- Nearest cent for every slot, then move single cents until the total is exact.
+  select array_agg(floor((2 * p_total::numeric * greatest(0, w) + v_sum) / (2 * v_sum))::bigint order by i)
+  into v_cents
+  from unnest(p_weights) with ordinality as t(w, i);
+  v_gap := p_total - (select sum(c) from unnest(v_cents) as c);
+
+  -- Compared by cross-multiplication: division would break exact ties differently from the web.
+  while v_gap > 0 loop
+    v_best := null;
+    for v_i in 1 .. cardinality(p_weights) loop
+      if p_weights[v_i] > 0 and (
+        v_best is null
+        or p_weights[v_i] * (2 * v_cents[v_best] + 1) > p_weights[v_best] * (2 * v_cents[v_i] + 1)
+      ) then
+        v_best := v_i;
+      end if;
+    end loop;
+    v_cents[v_best] := v_cents[v_best] + 1;
+    v_gap := v_gap - 1;
+  end loop;
+  while v_gap < 0 loop
+    v_best := null;
+    for v_i in 1 .. cardinality(p_weights) loop
+      if v_cents[v_i] > 0 and (
+        v_best is null
+        or p_weights[v_i] * (2 * v_cents[v_best] - 1) <= p_weights[v_best] * (2 * v_cents[v_i] - 1)
+      ) then
+        v_best := v_i;
+      end if;
+    end loop;
+    v_cents[v_best] := v_cents[v_best] - 1;
+    v_gap := v_gap + 1;
+  end loop;
+  return v_cents;
+end;
 $$;
 
 
@@ -595,88 +652,6 @@ $$;
 
 
 --
--- Name: checkout_allocate_discounted_obligations(numeric[], numeric, numeric, numeric[]); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.checkout_allocate_discounted_obligations(p_pre_amounts numeric[], p_discount_rate numeric, p_bill_total numeric DEFAULT NULL::numeric, p_frozen_obligations numeric[] DEFAULT NULL::numeric[]) RETURNS numeric[]
-    LANGUAGE plpgsql IMMUTABLE
-    SET search_path TO 'public'
-    AS $$
-DECLARE
-  v_n integer;
-  v_rate numeric;
-  v_bill_pre numeric := 0;
-  v_payable_cents bigint;
-  v_out bigint[];
-  v_weights bigint[];
-  v_open_cents bigint[];
-  v_weight_sum bigint := 0;
-  v_i integer;
-  v_rem bigint;
-BEGIN
-  -- p_frozen_obligations intentionally unused (signature kept for callers).
-  PERFORM p_frozen_obligations;
-
-  v_n := coalesce(cardinality(p_pre_amounts), 0);
-  IF v_n = 0 THEN
-    RETURN ARRAY[]::numeric[];
-  END IF;
-
-  v_rate := least(100, greatest(0, coalesce(p_discount_rate, 0)));
-  IF v_rate <= 0 THEN
-    RETURN (
-      SELECT array_agg(round(coalesce(a, 0), 2) ORDER BY ord)
-      FROM unnest(p_pre_amounts) WITH ORDINALITY AS t(a, ord)
-    );
-  END IF;
-
-  IF p_bill_total IS NOT NULL THEN
-    v_bill_pre := coalesce(p_bill_total, 0);
-  ELSE
-    SELECT coalesce(sum(coalesce(a, 0)), 0) INTO v_bill_pre FROM unnest(p_pre_amounts) AS a;
-  END IF;
-
-  v_payable_cents := round(public.checkout_round_discount_amount(v_bill_pre, v_rate) * 100)::bigint;
-  v_weights := ARRAY[]::bigint[];
-  FOR v_i IN 1 .. v_n LOOP
-    v_weights := v_weights || greatest(0, round(coalesce(p_pre_amounts[v_i], 0) * 100)::bigint);
-  END LOOP;
-
-  SELECT coalesce(sum(w), 0) INTO v_weight_sum FROM unnest(v_weights) AS w;
-  v_open_cents := array_fill(0::bigint, ARRAY[v_n]);
-
-  IF v_weight_sum <= 0 OR v_payable_cents <= 0 THEN
-    IF v_payable_cents > 0 THEN
-      v_open_cents[1] := v_payable_cents;
-    END IF;
-  ELSE
-    FOR v_i IN 1 .. v_n LOOP
-      v_open_cents[v_i] := (v_payable_cents * v_weights[v_i]) / v_weight_sum;
-    END LOOP;
-    v_rem := v_payable_cents - (SELECT coalesce(sum(c), 0) FROM unnest(v_open_cents) AS c);
-    FOR v_i IN 1 .. v_n LOOP
-      EXIT WHEN v_rem <= 0;
-      v_open_cents[v_i] := v_open_cents[v_i] + 1;
-      v_rem := v_rem - 1;
-    END LOOP;
-  END IF;
-
-  RETURN (
-    SELECT array_agg((c::numeric / 100) ORDER BY ord)
-    FROM unnest(v_open_cents) WITH ORDINALITY AS t(c, ord)
-  );
-END;
-$$;
-
-
---
--- Name: FUNCTION checkout_allocate_discounted_obligations(p_pre_amounts numeric[], p_discount_rate numeric, p_bill_total numeric, p_frozen_obligations numeric[]); Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON FUNCTION public.checkout_allocate_discounted_obligations(p_pre_amounts numeric[], p_discount_rate numeric, p_bill_total numeric, p_frozen_obligations numeric[]) IS 'One-cut bill payable into person obligations; frozen arg ignored.';
-
-
---
 -- Name: checkout_discount_factor(numeric); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -689,14 +664,60 @@ $$;
 
 
 --
--- Name: checkout_payable_from_total(numeric, numeric); Type: FUNCTION; Schema: public; Owner: -
+-- Name: checkout_invoice_ticket_adds_up(jsonb, numeric, numeric, numeric, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.checkout_payable_from_total(p_total_amount numeric, p_discount_rate numeric) RETURNS numeric
+CREATE FUNCTION public.checkout_invoice_ticket_adds_up(p_lines jsonb, p_gross_before_discount numeric, p_discount_total numeric, p_gross_total numeric, p_payment_lines jsonb) RETURNS boolean
     LANGUAGE sql IMMUTABLE
     SET search_path TO 'public'
     AS $$
-  select round(coalesce(p_total_amount, 0) * public.checkout_discount_factor(p_discount_rate), 2);
+  select coalesce(
+    (
+      select bool_and(before - discount = paid and least(before, discount, paid) >= 0)
+        and count(*) = count(before - discount - paid)
+        and sum(before) = p_gross_before_discount
+        and sum(discount) = p_discount_total
+        and sum(paid) = p_gross_total
+      from (
+        select
+          (line ->> 'line_before_discount')::numeric as before,
+          (line ->> 'discount_amount')::numeric as discount,
+          (line ->> 'line_gross')::numeric as paid
+        from jsonb_array_elements(p_lines) as line
+      ) as lines
+    )
+    and (
+      select sum((payment ->> 'amount')::numeric) = p_gross_total
+      from jsonb_array_elements(p_payment_lines) as payment
+    ),
+    false
+  );
+$$;
+
+
+--
+-- Name: checkout_invoice_tickets_guard_update(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.checkout_invoice_tickets_guard_update() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public'
+    AS $$
+begin
+  if to_jsonb(new) - 'lines' is distinct from to_jsonb(old) - 'lines'
+    or exists (
+      select 1
+      from jsonb_array_elements(old.lines) with ordinality as o (line, i)
+      full join jsonb_array_elements(new.lines) with ordinality as n (line, i) using (i)
+      where o.line - array['item_code', 'vat_rate'] is distinct from n.line - array['item_code', 'vat_rate']
+        or coalesce(o.line ->> 'item_code' <> coalesce(n.line ->> 'item_code', ''), false)
+        or coalesce(o.line ->> 'vat_rate' <> coalesce(n.line ->> 'vat_rate', ''), false)
+    )
+  then
+    raise exception 'invoice_ticket_immutable';
+  end if;
+  return new;
+end;
 $$;
 
 
@@ -709,6 +730,70 @@ CREATE FUNCTION public.checkout_round_discount_amount(p_pre_amount numeric, p_di
     SET search_path TO 'public'
     AS $$
   select round(coalesce(p_pre_amount, 0) * public.checkout_discount_factor(p_discount_rate), 2);
+$$;
+
+
+--
+-- Name: checkout_seat_dues(uuid, uuid, jsonb, numeric, numeric); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.checkout_seat_dues(p_restaurant_id uuid, p_session_id uuid, p_result jsonb, p_total_amount numeric, p_discount_rate numeric) RETURNS TABLE(seat_index integer, unpaid_gross numeric, due numeric)
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_row jsonb;
+  v_party uuid;
+  v_unpaid bigint[] := array[]::bigint[];
+  v_claimed bigint := 0;
+  v_unclaimed bigint;
+  v_paid_gross bigint;
+  v_paid bigint;
+  v_open bigint;
+  v_dues bigint[];
+begin
+  for v_row in select elem from jsonb_array_elements(p_result) as elem loop
+    begin
+      v_party := nullif(btrim(coalesce(v_row ->> 'party_id', '')), '')::uuid;
+    exception
+      when others then
+        v_party := null;
+    end;
+    v_claimed := v_claimed + round(coalesce((v_row ->> 'amount')::numeric, 0) * 100)::bigint;
+    v_unpaid := v_unpaid || (
+      select greatest(
+        0,
+        round(coalesce((v_row ->> 'amount')::numeric, 0) * 100)
+          - round(coalesce(sum(p.gross_amount), 0) * 100)
+      )::bigint
+      from public.session_seat_payments(
+        p_restaurant_id, p_session_id, cardinality(v_unpaid), v_party
+      ) as p
+    );
+  end loop;
+
+  select
+    round(coalesce(sum(p.gross_amount), 0) * 100)::bigint,
+    round(coalesce(sum(p.amount), 0) * 100)::bigint
+  into v_paid_gross, v_paid
+  from public.session_collected_payments as p
+  where p.restaurant_id = p_restaurant_id
+    and p.session_id = p_session_id;
+
+  v_unclaimed := greatest(0, round(coalesce(p_total_amount, 0) * 100)::bigint - v_claimed);
+  v_open := v_unclaimed + (select coalesce(sum(u), 0) from unnest(v_unpaid) as u);
+  v_dues := public.allocate_proportional_cents(
+    round(
+      public.checkout_round_discount_amount((v_paid_gross + v_open)::numeric / 100, p_discount_rate)
+        * 100
+    )::bigint - v_paid,
+    v_unpaid || v_unclaimed
+  );
+
+  return query
+    select (t.i - 1)::integer, round(t.u::numeric / 100, 2), round(t.d::numeric / 100, 2)
+    from unnest(v_unpaid, v_dues[1:cardinality(v_unpaid)]) with ordinality as t(u, d, i);
+end;
 $$;
 
 
@@ -792,6 +877,7 @@ BEGIN
   DELETE FROM public.bill_split_ticket_calls WHERE restaurant_id = p_restaurant_id;
   DELETE FROM public.table_checkout_signals WHERE restaurant_id = p_restaurant_id;
   DELETE FROM public.session_collected_payments WHERE restaurant_id = p_restaurant_id;
+  DELETE FROM public.checkout_invoice_tickets WHERE restaurant_id = p_restaurant_id;
   DELETE FROM public.order_append_idempotency WHERE restaurant_id = p_restaurant_id;
   DELETE FROM public.table_order_round_lines
     WHERE round_id IN (
@@ -1197,10 +1283,10 @@ $$;
 
 
 --
--- Name: confirm_bill_split_payment(uuid, uuid, uuid, numeric, uuid, text, boolean, jsonb, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: confirm_bill_split_payment(uuid, uuid, uuid, jsonb, numeric, uuid, text, boolean, jsonb, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.confirm_bill_split_payment(p_restaurant_id uuid, p_bill_split_id uuid, p_party_id uuid, p_collected_amount numeric DEFAULT NULL::numeric, p_created_by_user_id uuid DEFAULT NULL::uuid, p_payment_method text DEFAULT NULL::text, p_hold_open boolean DEFAULT false, p_payment_lines jsonb DEFAULT NULL::jsonb, p_client_request_id uuid DEFAULT NULL::uuid) RETURNS jsonb
+CREATE FUNCTION public.confirm_bill_split_payment(p_restaurant_id uuid, p_bill_split_id uuid, p_party_id uuid, p_invoice_ticket jsonb, p_collected_amount numeric DEFAULT NULL::numeric, p_created_by_user_id uuid DEFAULT NULL::uuid, p_payment_method text DEFAULT NULL::text, p_hold_open boolean DEFAULT false, p_payment_lines jsonb DEFAULT NULL::jsonb, p_client_request_id uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -1212,7 +1298,7 @@ declare
   v_next_result jsonb;
   v_row jsonb;
   v_person jsonb;
-  v_all_paid boolean := true;
+  v_all_paid boolean;
   v_final_amount numeric := 0;
   v_i integer;
   v_len integer;
@@ -1220,12 +1306,11 @@ declare
   v_session public.table_sessions%rowtype;
   v_session_id uuid;
   v_precheck_status text;
-  v_obligation numeric;
+  v_due record;
   v_collected numeric;
-  v_prior_collected numeric;
-  v_outstanding numeric;
   v_person_name text;
   v_payment_id uuid;
+  v_ticket_id uuid;
   v_payment_method text;
   v_payment_lines jsonb;
   v_line jsonb;
@@ -1234,8 +1319,6 @@ declare
   v_has_mb boolean := false;
   v_line_method text;
   v_line_amount numeric;
-  v_pre_amounts numeric[];
-  v_obligations numeric[];
   v_dup public.session_collected_payments%rowtype;
   v_party uuid;
   v_row_party uuid;
@@ -1276,9 +1359,12 @@ begin
     return jsonb_build_object('ok', false, 'code', 'bill_split_cancelled');
   end if;
 
-  if v_session_id is not null then
-    perform pg_advisory_xact_lock(hashtext(v_session_id::text));
+  -- No session: no dishes and no payment ledger, so nothing can be collected.
+  if v_session_id is null then
+    return jsonb_build_object('ok', false, 'code', 'no_session');
   end if;
+
+  perform pg_advisory_xact_lock(hashtext(v_session_id::text));
 
   select *
   into v_split
@@ -1309,7 +1395,7 @@ begin
       end if;
       v_next_result := coalesce(v_split.result, '[]'::jsonb);
       v_all_paid := v_split.status = 'paid';
-      if v_all_paid and v_split.session_id is not null then
+      if v_all_paid then
         v_final_amount := public.session_total_collected(p_restaurant_id, v_split.session_id);
       else
         select coalesce(sum((elem->>'amount')::numeric), 0)
@@ -1327,7 +1413,9 @@ begin
         'order_ids', coalesce(to_jsonb(v_split.order_ids), '[]'::jsonb),
         'row_name', v_dup.person_name,
         'row_amount', v_dup.amount,
+        'row_gross_amount', v_dup.gross_amount,
         'collected_payment_id', v_dup.id,
+        'invoice_ticket_id', v_dup.invoice_ticket_id,
         'confirmed_party_id', v_dup.party_id,
         'confirmed_person_index', v_dup.person_index,
         'payment_method', v_dup.payment_method,
@@ -1435,46 +1523,26 @@ begin
     where id = p_bill_split_id;
   end if;
 
-  v_pre_amounts := array[]::numeric[];
-  for v_i in 0 .. v_len - 1 loop
-    v_row := v_base_rows -> v_i;
-    v_pre_amounts := array_append(v_pre_amounts, coalesce((v_row ->> 'amount')::numeric, 0));
-  end loop;
-
-  v_obligations := public.checkout_allocate_discounted_obligations(
-    v_pre_amounts,
-    v_split.discount_rate,
-    v_split.total_amount,
-    null
-  );
-
   v_row := v_base_rows -> v_person_index;
   v_person_name := coalesce(v_row ->> 'name', '');
-  v_obligation := v_obligations[v_person_index + 1];
   v_party := p_party_id;
 
-  if v_split.session_id is not null then
-    v_prior_collected := public.session_seat_collected(
-      p_restaurant_id,
-      v_split.session_id,
-      v_person_index,
-      v_party
-    );
-  else
-    v_prior_collected := 0;
-  end if;
+  select * into v_due
+  from public.checkout_seat_dues(
+    p_restaurant_id,
+    v_split.session_id,
+    v_base_rows,
+    v_split.total_amount,
+    v_split.discount_rate
+  )
+  where seat_index = v_person_index;
 
-  v_outstanding := round(v_obligation - v_prior_collected, 2);
-  if v_outstanding <= 0 then
+  if v_due.due <= 0 then
     return jsonb_build_object('ok', false, 'code', 'already_paid');
   end if;
 
-  v_collected := coalesce(p_collected_amount, v_outstanding);
-  if v_collected <= 0 then
-    return jsonb_build_object('ok', false, 'code', 'invalid_collected_amount');
-  end if;
-
-  if round(v_collected, 2) > round(v_outstanding, 2) then
+  v_collected := coalesce(p_collected_amount, v_due.due);
+  if v_collected <> v_due.due then
     return jsonb_build_object('ok', false, 'code', 'invalid_collected_amount');
   end if;
 
@@ -1498,69 +1566,61 @@ begin
     end if;
   end if;
 
-  if v_split.session_id is not null then
-    insert into public.session_collected_payments (
-      restaurant_id,
-      session_id,
-      party_id,
-      person_index,
-      person_name,
-      amount,
-      bill_split_id,
-      created_by_user_id,
-      payment_method,
-      payment_lines,
-      client_request_id
-    ) values (
-      p_restaurant_id,
-      v_split.session_id,
-      v_party,
-      v_person_index,
-      v_person_name,
-      v_collected,
-      p_bill_split_id,
-      p_created_by_user_id,
-      v_payment_method,
-      v_payment_lines,
-      p_client_request_id
-    )
-    returning id into v_payment_id;
+  v_ticket_id := public.save_checkout_invoice_ticket(
+    v_split, p_invoice_ticket, v_due.unpaid_gross, v_due.due
+  );
+  if v_ticket_id is null then
+    return jsonb_build_object('ok', false, 'code', 'bill_changed');
   end if;
+
+  insert into public.session_collected_payments (
+    restaurant_id,
+    session_id,
+    party_id,
+    person_index,
+    person_name,
+    amount,
+    gross_amount,
+    bill_split_id,
+    created_by_user_id,
+    payment_method,
+    payment_lines,
+    client_request_id,
+    invoice_ticket_id
+  ) values (
+    p_restaurant_id,
+    v_split.session_id,
+    v_party,
+    v_person_index,
+    v_person_name,
+    v_collected,
+    v_due.unpaid_gross,
+    p_bill_split_id,
+    p_created_by_user_id,
+    v_payment_method,
+    v_payment_lines,
+    p_client_request_id,
+    v_ticket_id
+  )
+  returning id into v_payment_id;
 
   v_next_result := public.reconcile_split_result_paid_from_ledger(
     v_base_rows,
     p_restaurant_id,
     v_split.session_id,
+    v_split.total_amount,
     v_split.discount_rate
   );
 
-  v_pre_amounts := array[]::numeric[];
-  for v_i in 0 .. v_len - 1 loop
-    v_row := v_next_result -> v_i;
-    v_pre_amounts := array_append(v_pre_amounts, coalesce((v_row ->> 'amount')::numeric, 0));
-  end loop;
-  v_obligations := public.checkout_allocate_discounted_obligations(
-    v_pre_amounts,
-    v_split.discount_rate,
-    v_split.total_amount,
-    null
-  );
-  for v_i in 0 .. v_len - 1 loop
-    v_obligation := v_obligations[v_i + 1];
-    if coalesce(v_obligation, 0) <= 0 then
-      continue;
-    end if;
-    if not coalesce((v_next_result -> v_i ->> 'paid')::boolean, false) then
-      v_all_paid := false;
-      exit;
-    end if;
-  end loop;
+  select coalesce(bool_and(coalesce((elem ->> 'paid')::boolean, false)), false)
+  into v_all_paid
+  from jsonb_array_elements(v_next_result) as elem;
 
   if coalesce(p_hold_open, false) then
     v_all_paid := false;
   end if;
 
-  if v_all_paid and v_split.session_id is not null then
+  if v_all_paid then
     v_final_amount := public.session_total_collected(
       p_restaurant_id,
       v_split.session_id
@@ -1580,7 +1640,7 @@ begin
 
   v_row := v_next_result -> v_person_index;
 
-  if v_all_paid and v_split.session_id is not null then
+  if v_all_paid then
     select *
     into v_session
     from public.table_sessions
@@ -1621,7 +1681,9 @@ begin
     'order_ids', coalesce(to_jsonb(v_split.order_ids), '[]'::jsonb),
     'row_name', v_row ->> 'name',
     'row_amount', v_collected,
+    'row_gross_amount', v_due.unpaid_gross,
     'collected_payment_id', v_payment_id,
+    'invoice_ticket_id', v_ticket_id,
     'confirmed_party_id', v_party,
     'confirmed_person_index', v_person_index,
     'payment_method', v_payment_method,
@@ -1629,8 +1691,7 @@ begin
     'newly_paid', true,
     'should_print_split', false,
     'should_print_final', false,
-    'should_close_session',
-      v_all_paid and v_split.session_id is not null
+    'should_close_session', v_all_paid
   );
 exception
   when others then
@@ -1644,10 +1705,10 @@ $$;
 
 
 --
--- Name: confirm_bill_split_remaining_payments(uuid, uuid, numeric, uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+-- Name: confirm_bill_split_remaining_payments(uuid, uuid, jsonb, numeric, uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.confirm_bill_split_remaining_payments(p_restaurant_id uuid, p_bill_split_id uuid, p_collected_amount numeric DEFAULT NULL::numeric, p_created_by_user_id uuid DEFAULT NULL::uuid, p_payment_method text DEFAULT NULL::text, p_client_request_id uuid DEFAULT NULL::uuid) RETURNS jsonb
+CREATE FUNCTION public.confirm_bill_split_remaining_payments(p_restaurant_id uuid, p_bill_split_id uuid, p_invoice_ticket jsonb, p_collected_amount numeric DEFAULT NULL::numeric, p_created_by_user_id uuid DEFAULT NULL::uuid, p_payment_method text DEFAULT NULL::text, p_client_request_id uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -1657,29 +1718,26 @@ declare
   v_base_rows jsonb;
   v_next_result jsonb;
   v_row jsonb;
-  v_all_paid boolean := true;
+  v_all_paid boolean;
   v_final_amount numeric := 0;
   v_i integer;
-  v_len integer;
   v_session public.table_sessions%rowtype;
   v_session_id uuid;
   v_precheck_status text;
   v_payment_method text;
   v_payment_lines jsonb;
-  v_pre_amounts numeric[];
-  v_obligations numeric[];
   v_dup public.session_collected_payments%rowtype;
   v_party uuid;
-  v_person_name text;
-  v_obligation numeric;
-  v_prior_collected numeric;
-  v_outstanding numeric;
+  v_due record;
   v_seat_indices integer[] := array[]::integer[];
   v_seat_parties uuid[] := array[]::uuid[];
   v_seat_names text[] := array[]::text[];
   v_seat_amounts numeric[] := array[]::numeric[];
-  v_total_outstanding numeric := 0;
+  v_seat_gross numeric[] := array[]::numeric[];
+  v_total_due numeric := 0;
+  v_total_gross numeric := 0;
   v_payment_id uuid;
+  v_ticket_id uuid;
   v_primary_payment_id uuid := null;
   v_seat_req_id uuid;
   v_party_ids_json jsonb := '[]'::jsonb;
@@ -1707,9 +1765,12 @@ begin
     return jsonb_build_object('ok', false, 'code', 'bill_split_cancelled');
   end if;
 
-  if v_session_id is not null then
-    perform pg_advisory_xact_lock(hashtext(v_session_id::text));
+  -- No session: no dishes and no payment ledger, so nothing can be collected.
+  if v_session_id is null then
+    return jsonb_build_object('ok', false, 'code', 'no_session');
   end if;
+
+  perform pg_advisory_xact_lock(hashtext(v_session_id::text));
 
   select *
   into v_split
@@ -1741,13 +1802,19 @@ begin
     end if;
     v_next_result := coalesce(v_split.result, '[]'::jsonb);
     v_all_paid := v_split.status = 'paid';
-    if v_all_paid and v_split.session_id is not null then
+    if v_all_paid then
       v_final_amount := public.session_total_collected(p_restaurant_id, v_split.session_id);
     else
       select coalesce(sum((elem->>'amount')::numeric), 0)
       into v_final_amount
       from jsonb_array_elements(v_next_result) as elem;
     end if;
+    -- Every payment of one batch is written in one transaction, so created_at is identical.
+    select sum(amount), sum(gross_amount), jsonb_agg(party_id order by person_index)
+    into v_total_due, v_total_gross, v_party_ids_json
+    from public.session_collected_payments
+    where bill_split_id = p_bill_split_id
+      and created_at = v_dup.created_at;
     return jsonb_build_object(
       'ok', true,
       'all_paid', v_all_paid,
@@ -1757,10 +1824,12 @@ begin
       'table_id', v_split.table_id,
       'display_name', v_split.display_name,
       'order_ids', coalesce(to_jsonb(v_split.order_ids), '[]'::jsonb),
-      'collected_total', coalesce(p_collected_amount, v_dup.amount),
-      'collected_count', 1,
-      'collected_party_ids', jsonb_build_array(v_dup.party_id),
+      'collected_total', v_total_due,
+      'collected_gross_total', v_total_gross,
+      'collected_count', jsonb_array_length(v_party_ids_json),
+      'collected_party_ids', v_party_ids_json,
       'primary_collected_payment_id', v_dup.id,
+      'invoice_ticket_id', v_dup.invoice_ticket_id,
       'payment_method', v_dup.payment_method,
       'newly_paid', false,
       'should_close_session', false
@@ -1773,128 +1842,112 @@ begin
   end if;
 
   v_base_rows := v_raw_result;
-  v_len := jsonb_array_length(v_base_rows);
 
-  v_pre_amounts := array[]::numeric[];
-  for v_i in 0 .. v_len - 1 loop
-    v_row := v_base_rows -> v_i;
-    v_pre_amounts := array_append(v_pre_amounts, coalesce((v_row ->> 'amount')::numeric, 0));
-  end loop;
-
-  v_obligations := public.checkout_allocate_discounted_obligations(
-    v_pre_amounts,
-    v_split.discount_rate,
-    v_split.total_amount,
-    null
-  );
-
-  for v_i in 0 .. v_len - 1 loop
-    v_row := v_base_rows -> v_i;
+  for v_due in
+    select *
+    from public.checkout_seat_dues(
+      p_restaurant_id,
+      v_split.session_id,
+      v_base_rows,
+      v_split.total_amount,
+      v_split.discount_rate
+    )
+    where due > 0
+    order by seat_index
+  loop
+    v_row := v_base_rows -> v_due.seat_index;
     begin
       v_party := nullif(btrim(coalesce(v_row ->> 'party_id', '')), '')::uuid;
     exception
       when others then
         v_party := null;
     end;
-    v_person_name := coalesce(v_row ->> 'name', '');
-    v_obligation := v_obligations[v_i + 1];
-
-    if v_split.session_id is not null then
-      v_prior_collected := public.session_seat_collected(
-        p_restaurant_id,
-        v_split.session_id,
-        v_i,
-        v_party
-      );
-    else
-      v_prior_collected := 0;
+    if v_party is null then
+      return jsonb_build_object('ok', false, 'code', 'invalid_party_id');
     end if;
-
-    v_outstanding := round(v_obligation - v_prior_collected, 2);
-    if v_outstanding > 0 then
-      if v_party is null then
-        return jsonb_build_object('ok', false, 'code', 'invalid_party_id');
-      end if;
-      v_seat_indices := array_append(v_seat_indices, v_i);
-      v_seat_parties := array_append(v_seat_parties, v_party);
-      v_seat_names := array_append(v_seat_names, v_person_name);
-      v_seat_amounts := array_append(v_seat_amounts, v_outstanding);
-      v_total_outstanding := round(v_total_outstanding + v_outstanding, 2);
-      v_party_ids_json := v_party_ids_json || jsonb_build_array(v_party);
-    end if;
+    v_seat_indices := array_append(v_seat_indices, v_due.seat_index);
+    v_seat_parties := array_append(v_seat_parties, v_party);
+    v_seat_names := array_append(v_seat_names, coalesce(v_row ->> 'name', ''));
+    v_seat_amounts := array_append(v_seat_amounts, v_due.due);
+    v_seat_gross := array_append(v_seat_gross, v_due.unpaid_gross);
+    v_total_due := v_total_due + v_due.due;
+    v_total_gross := v_total_gross + v_due.unpaid_gross;
+    v_party_ids_json := v_party_ids_json || jsonb_build_array(v_party);
   end loop;
 
   if array_length(v_seat_indices, 1) is null or array_length(v_seat_indices, 1) = 0 then
     return jsonb_build_object('ok', false, 'code', 'already_paid');
   end if;
 
-  if p_collected_amount is not null
-     and abs(round(p_collected_amount, 2) - round(v_total_outstanding, 2)) > 0.01 then
+  if p_collected_amount is distinct from v_total_due then
     return jsonb_build_object('ok', false, 'code', 'invalid_collected_amount');
   end if;
 
-  if v_split.session_id is not null then
-    for v_i in 1 .. array_length(v_seat_indices, 1) loop
-      if v_i = 1 then
-        v_seat_req_id := p_client_request_id;
-      else
-        v_seat_req_id := md5(p_client_request_id::text || ':seat:' || v_seat_indices[v_i]::text)::uuid;
-      end if;
-      v_payment_lines := jsonb_build_array(
-        jsonb_build_object('method', v_payment_method, 'amount', v_seat_amounts[v_i])
-      );
-      insert into public.session_collected_payments (
-        restaurant_id,
-        session_id,
-        party_id,
-        person_index,
-        person_name,
-        amount,
-        bill_split_id,
-        created_by_user_id,
-        payment_method,
-        payment_lines,
-        client_request_id
-      ) values (
-        p_restaurant_id,
-        v_split.session_id,
-        v_seat_parties[v_i],
-        v_seat_indices[v_i],
-        v_seat_names[v_i],
-        v_seat_amounts[v_i],
-        p_bill_split_id,
-        p_created_by_user_id,
-        v_payment_method,
-        v_payment_lines,
-        v_seat_req_id
-      )
-      returning id into v_payment_id;
-
-      if v_primary_payment_id is null then
-        v_primary_payment_id := v_payment_id;
-      end if;
-    end loop;
+  v_ticket_id := public.save_checkout_invoice_ticket(
+    v_split, p_invoice_ticket, v_total_gross, v_total_due
+  );
+  if v_ticket_id is null then
+    return jsonb_build_object('ok', false, 'code', 'bill_changed');
   end if;
+
+  for v_i in 1 .. array_length(v_seat_indices, 1) loop
+    if v_i = 1 then
+      v_seat_req_id := p_client_request_id;
+    else
+      v_seat_req_id := md5(p_client_request_id::text || ':seat:' || v_seat_indices[v_i]::text)::uuid;
+    end if;
+    v_payment_lines := jsonb_build_array(
+      jsonb_build_object('method', v_payment_method, 'amount', v_seat_amounts[v_i])
+    );
+    insert into public.session_collected_payments (
+      restaurant_id,
+      session_id,
+      party_id,
+      person_index,
+      person_name,
+      amount,
+      gross_amount,
+      bill_split_id,
+      created_by_user_id,
+      payment_method,
+      payment_lines,
+      client_request_id,
+      invoice_ticket_id
+    ) values (
+      p_restaurant_id,
+      v_split.session_id,
+      v_seat_parties[v_i],
+      v_seat_indices[v_i],
+      v_seat_names[v_i],
+      v_seat_amounts[v_i],
+      v_seat_gross[v_i],
+      p_bill_split_id,
+      p_created_by_user_id,
+      v_payment_method,
+      v_payment_lines,
+      v_seat_req_id,
+      v_ticket_id
+    )
+    returning id into v_payment_id;
+
+    if v_primary_payment_id is null then
+      v_primary_payment_id := v_payment_id;
+    end if;
+  end loop;
 
   v_next_result := public.reconcile_split_result_paid_from_ledger(
     v_base_rows,
     p_restaurant_id,
     v_split.session_id,
+    v_split.total_amount,
     v_split.discount_rate
   );
 
-  for v_i in 0 .. v_len - 1 loop
-    v_obligation := v_obligations[v_i + 1];
-    if coalesce(v_obligation, 0) <= 0 then
-      continue;
-    end if;
-    if not coalesce((v_next_result -> v_i ->> 'paid')::boolean, false) then
-      v_all_paid := false;
-      exit;
-    end if;
-  end loop;
+  select coalesce(bool_and(coalesce((elem ->> 'paid')::boolean, false)), false)
+  into v_all_paid
+  from jsonb_array_elements(v_next_result) as elem;
 
-  if v_all_paid and v_split.session_id is not null then
+  if v_all_paid then
     v_final_amount := public.session_total_collected(
       p_restaurant_id,
       v_split.session_id
@@ -1912,7 +1965,7 @@ begin
     result = v_next_result
   where id = p_bill_split_id;
 
-  if v_all_paid and v_split.session_id is not null then
+  if v_all_paid then
     select *
     into v_session
     from public.table_sessions
@@ -1951,14 +2004,15 @@ begin
     'table_id', v_split.table_id,
     'display_name', v_split.display_name,
     'order_ids', coalesce(to_jsonb(v_split.order_ids), '[]'::jsonb),
-    'collected_total', v_total_outstanding,
+    'collected_total', v_total_due,
+    'collected_gross_total', v_total_gross,
     'collected_count', array_length(v_seat_indices, 1),
     'collected_party_ids', v_party_ids_json,
     'primary_collected_payment_id', v_primary_payment_id,
+    'invoice_ticket_id', v_ticket_id,
     'payment_method', v_payment_method,
     'newly_paid', true,
-    'should_close_session',
-      v_all_paid and v_split.session_id is not null
+    'should_close_session', v_all_paid
   );
 exception
   when others then
@@ -3644,284 +3698,6 @@ $$;
 
 
 --
--- Name: merge_table_sessions(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.merge_table_sessions(p_restaurant_id uuid, p_source_table_id uuid, p_target_table_id uuid) RETURNS uuid
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $_$
-declare
-  v_source_session public.table_sessions%rowtype;
-  v_target_session public.table_sessions%rowtype;
-  v_source_split public.bill_splits%rowtype;
-  v_target_split public.bill_splits%rowtype;
-  v_target_display text;
-  v_buffet_id uuid;
-  v_buffet_name text;
-  v_distinct_buffets int;
-  v_adults int := 0;
-  v_children int := 0;
-  v_adult_price numeric;
-  v_child_price numeric;
-  v_rule_id uuid;
-  v_line_total numeric;
-  v_carrier_order_id uuid;
-  v_carrier_items jsonb;
-  v_merged_line jsonb;
-  v_now text;
-  v_new_items jsonb;
-  v_new_total numeric;
-  v_order_rec record;
-begin
-  if p_source_table_id = p_target_table_id then
-    raise exception 'source and target table cannot be the same';
-  end if;
-
-  select display_name into v_target_display
-  from public.get_active_restaurant_table(p_restaurant_id, p_target_table_id);
-  if v_target_display is null then
-    raise exception 'invalid target table';
-  end if;
-
-  select *
-  into v_source_session
-  from public.table_sessions
-  where restaurant_id = p_restaurant_id
-    and table_id = p_source_table_id
-    and status in ('open', 'billing')
-  order by opened_at desc
-  limit 1
-  for update;
-
-  if not found then
-    raise exception 'source table has no active session';
-  end if;
-
-  select *
-  into v_target_session
-  from public.table_sessions
-  where restaurant_id = p_restaurant_id
-    and table_id = p_target_table_id
-    and status in ('open', 'billing')
-  order by opened_at desc
-  limit 1
-  for update;
-
-  if not found then
-    raise exception 'target table has no active session';
-  end if;
-
-  update public.bill_splits
-  set session_id = v_source_session.id
-  where restaurant_id = p_restaurant_id
-    and table_id = p_source_table_id
-    and status in ('pending', 'confirmed', 'requested')
-    and session_id is null;
-
-  update public.bill_splits
-  set session_id = v_target_session.id
-  where restaurant_id = p_restaurant_id
-    and table_id = p_target_table_id
-    and status in ('pending', 'confirmed', 'requested')
-    and session_id is null;
-
-  update public.orders
-  set session_id = v_target_session.id
-  where restaurant_id = p_restaurant_id
-    and status in ('pending', 'cooking', 'done')
-    and (
-      session_id = v_source_session.id
-      or (
-        table_id = p_source_table_id
-        and (session_id is null or session_id = v_source_session.id)
-      )
-    );
-
-  select
-    count(distinct bl.buffet_id),
-    (min(bl.buffet_id::text))::uuid,
-    coalesce(sum(bl.adults), 0)::int,
-    coalesce(sum(bl.children), 0)::int
-  into v_distinct_buffets, v_buffet_id, v_adults, v_children
-  from (
-    select
-      (el->>'buffet_id')::uuid as buffet_id,
-      coalesce((el->>'adult_count')::int, 0) as adults,
-      coalesce((el->>'child_count')::int, 0) as children
-    from public.orders o
-    cross join lateral jsonb_array_elements(coalesce(o.items, '[]'::jsonb)) el
-    where o.restaurant_id = p_restaurant_id
-      and o.session_id = v_target_session.id
-      and o.status in ('pending', 'cooking', 'done')
-      and el->>'kind' = 'buffet_base'
-      and coalesce(el->>'item_status', 'pending') <> 'voided'
-      and el ? 'buffet_id'
-      and (el->>'buffet_id') ~* '^[0-9a-f-]{36}$'
-  ) bl;
-
-  if coalesce(v_distinct_buffets, 0) > 1 then
-    raise exception 'multiple buffet types cannot be merged';
-  end if;
-
-  if v_buffet_id is not null and (v_adults + v_children) > 0 then
-    for v_order_rec in
-      select o.id, o.items
-      from public.orders o
-      where o.restaurant_id = p_restaurant_id
-        and o.session_id = v_target_session.id
-        and o.status in ('pending', 'cooking', 'done')
-    loop
-      v_new_items := public.void_active_buffet_lines_in_items(v_order_rec.items);
-      v_new_total := public.recalc_order_total_from_items(v_new_items);
-      update public.orders
-      set items = v_new_items,
-          total_amount = v_new_total
-      where id = v_order_rec.id;
-    end loop;
-
-    select r.adult_price, r.child_price, r.rule_id
-    into v_adult_price, v_child_price, v_rule_id
-    from public.resolve_buffet_prices(p_restaurant_id, v_buffet_id, now()) r
-    limit 1;
-
-    if v_adult_price is null or v_child_price is null then
-      raise exception 'no buffet price rule at merge time';
-    end if;
-
-    select b.name into v_buffet_name
-    from public.buffets b
-    where b.id = v_buffet_id
-      and b.restaurant_id = p_restaurant_id;
-
-    v_line_total := v_adults * v_adult_price + v_children * v_child_price;
-    v_now := to_char(timezone('utc', now()), 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"');
-
-    v_merged_line := jsonb_build_object(
-      'id', 'buffet:' || v_buffet_id::text,
-      'kind', 'buffet_base',
-      'name', coalesce(v_buffet_name, 'Buffet'),
-      'name_pt', coalesce(v_buffet_name, 'Buffet'),
-      'qty', 1,
-      'price', v_line_total,
-      'emoji', '🍽️',
-      'item_status', 'done',
-      'buffet_id', v_buffet_id::text,
-      'adult_count', v_adults,
-      'child_count', v_children,
-      'adult_unit_price', v_adult_price,
-      'child_unit_price', v_child_price,
-      'price_rule_id', v_rule_id::text,
-      'added_at', v_now,
-      'batch_id', '__buffet__'
-    );
-
-    select o.id, o.items
-    into v_carrier_order_id, v_carrier_items
-    from public.orders o
-    where o.restaurant_id = p_restaurant_id
-      and o.session_id = v_target_session.id
-      and o.status in ('pending', 'cooking', 'done')
-    order by (o.table_id = p_target_table_id) desc, o.created_at desc
-    limit 1;
-
-    if v_carrier_order_id is null then
-      insert into public.orders (
-        restaurant_id,
-        session_id,
-        table_id,
-        display_name,
-        status,
-        items,
-        total_amount
-      )
-      values (
-        p_restaurant_id,
-        v_target_session.id,
-        p_target_table_id,
-        v_target_display,
-        'done',
-        jsonb_build_array(v_merged_line),
-        v_line_total
-      );
-    else
-      v_new_items := coalesce(v_carrier_items, '[]'::jsonb) || v_merged_line;
-      v_new_total := public.recalc_order_total_from_items(v_new_items);
-      update public.orders
-      set items = v_new_items,
-          total_amount = v_new_total,
-          status = case
-            when exists (
-              select 1
-              from jsonb_array_elements(v_new_items) el
-              where coalesce(el->>'item_status', 'pending') not in ('voided', 'done')
-                and coalesce(el->>'kind', 'menu') <> 'buffet_base'
-            ) then status
-            else 'done'
-          end
-      where id = v_carrier_order_id;
-    end if;
-  end if;
-
-  select *
-  into v_source_split
-  from public.bill_splits
-  where session_id = v_source_session.id
-    and status in ('pending', 'confirmed', 'requested')
-  order by created_at desc
-  limit 1
-  for update;
-
-  select *
-  into v_target_split
-  from public.bill_splits
-  where session_id = v_target_session.id
-    and status in ('pending', 'confirmed', 'requested')
-  order by created_at desc
-  limit 1
-  for update;
-
-  if v_source_split.id is not null and v_target_split.id is not null then
-    update public.bill_splits
-    set order_ids = (
-          select array_agg(distinct x)
-          from unnest(coalesce(v_target_split.order_ids, '{}'::uuid[]) || coalesce(v_source_split.order_ids, '{}'::uuid[])) as x
-        ),
-        persons = coalesce(v_target_split.persons, '[]'::jsonb) || coalesce(v_source_split.persons, '[]'::jsonb),
-        result = coalesce(v_target_split.result, '[]'::jsonb) || coalesce(v_source_split.result, '[]'::jsonb),
-        total_amount = coalesce(v_target_split.total_amount, 0) + coalesce(v_source_split.total_amount, 0)
-    where id = v_target_split.id;
-
-    delete from public.bill_splits
-    where id = v_source_split.id;
-  elsif v_source_split.id is not null then
-    update public.bill_splits
-    set session_id = v_target_session.id,
-        table_id = p_target_table_id,
-        display_name = v_target_display
-    where id = v_source_split.id;
-  end if;
-
-  update public.bill_splits
-  set session_id = v_target_session.id,
-      table_id = p_target_table_id,
-      display_name = v_target_display
-  where session_id = v_source_session.id
-    and status in ('pending', 'confirmed', 'requested');
-
-  update public.table_sessions
-  set status = 'closed',
-      closed_at = now(),
-      closed_reason = 'merged',
-      merge_into_session_id = v_target_session.id
-  where id = v_source_session.id;
-
-  return v_target_session.id;
-end;
-$_$;
-
-
---
 -- Name: merge_table_sessions(uuid, uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3966,6 +3742,18 @@ begin
     raise exception 'invalid target table';
   end if;
 
+  -- Same lock as collecting money, taken before any row lock: a payment is either visible below
+  -- or waits until the merge is done.
+  perform pg_advisory_xact_lock(hashtext(s.id::text))
+  from (
+    select id
+    from public.table_sessions
+    where restaurant_id = p_restaurant_id
+      and table_id in (p_source_table_id, p_target_table_id)
+      and status in ('open', 'billing')
+    order by id
+  ) as s;
+
   select *
   into v_source_session
   from public.table_sessions
@@ -3992,6 +3780,16 @@ begin
 
   if not found then
     raise exception 'target table has no active session';
+  end if;
+
+  -- Collected money belongs to one table's split: such tables are settled separately.
+  if exists (
+    select 1
+    from public.session_collected_payments
+    where restaurant_id = p_restaurant_id
+      and session_id in (v_source_session.id, v_target_session.id)
+  ) then
+    raise exception 'merge_after_payment';
   end if;
 
   -- One table, one buffet: different packages (incl. one side without a buffet) never merge.
@@ -4437,85 +4235,50 @@ $$;
 
 
 --
--- Name: reconcile_split_result_paid_from_ledger(jsonb, uuid, uuid, numeric); Type: FUNCTION; Schema: public; Owner: -
+-- Name: reconcile_split_result_paid_from_ledger(jsonb, uuid, uuid, numeric, numeric); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.reconcile_split_result_paid_from_ledger(p_result jsonb, p_restaurant_id uuid, p_session_id uuid, p_discount_rate numeric DEFAULT 0) RETURNS jsonb
+CREATE FUNCTION public.reconcile_split_result_paid_from_ledger(p_result jsonb, p_restaurant_id uuid, p_session_id uuid, p_total_amount numeric, p_discount_rate numeric) RETURNS jsonb
     LANGUAGE plpgsql STABLE
     SET search_path TO 'public'
     AS $$
-declare
-  v_result jsonb := '[]'::jsonb;
-  v_row jsonb;
-  v_len integer;
-  v_i integer;
-  v_obligation numeric;
-  v_collected numeric;
-  v_pre_amounts numeric[];
-  v_obligations numeric[];
-  v_bill_pre numeric;
-  v_party uuid;
 begin
   if p_session_id is null then
     return coalesce(p_result, '[]'::jsonb);
   end if;
-
   if jsonb_typeof(coalesce(p_result, '[]'::jsonb)) <> 'array' then
     return '[]'::jsonb;
   end if;
-
-  v_len := jsonb_array_length(p_result);
-  if v_len = 0 then
-    return p_result;
-  end if;
-
-  v_pre_amounts := array[]::numeric[];
-  v_bill_pre := 0;
-  for v_i in 0 .. v_len - 1 loop
-    v_row := p_result -> v_i;
-    v_pre_amounts := array_append(v_pre_amounts, coalesce((v_row ->> 'amount')::numeric, 0));
-    v_bill_pre := v_bill_pre + coalesce((v_row ->> 'amount')::numeric, 0);
-  end loop;
-
-  v_obligations := public.checkout_allocate_discounted_obligations(
-    v_pre_amounts,
-    p_discount_rate,
-    v_bill_pre,
-    null
+  return (
+    select coalesce(
+      jsonb_agg(
+        (p_result -> d.seat_index) || jsonb_build_object('paid', d.due = 0)
+        order by d.seat_index
+      ),
+      '[]'::jsonb
+    )
+    from public.checkout_seat_dues(
+      p_restaurant_id, p_session_id, p_result, p_total_amount, p_discount_rate
+    ) as d
   );
-
-  for v_i in 0 .. v_len - 1 loop
-    v_row := p_result -> v_i;
-    v_obligation := v_obligations[v_i + 1];
-    begin
-      v_party := nullif(btrim(coalesce(v_row ->> 'party_id', '')), '')::uuid;
-    exception
-      when others then
-        v_party := null;
-    end;
-    v_collected := public.session_seat_collected(
-      p_restaurant_id,
-      p_session_id,
-      v_i,
-      v_party
-    );
-    v_row := v_row || jsonb_build_object(
-      'paid',
-      round(v_collected, 2) >= round(coalesce(v_obligation, 0), 2)
-    );
-    v_result := v_result || jsonb_build_array(v_row);
-  end loop;
-
-  return v_result;
 end;
 $$;
 
 
 --
--- Name: FUNCTION reconcile_split_result_paid_from_ledger(p_result jsonb, p_restaurant_id uuid, p_session_id uuid, p_discount_rate numeric); Type: COMMENT; Schema: public; Owner: -
+-- Name: record_print_agent_version_change(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-COMMENT ON FUNCTION public.reconcile_split_result_paid_from_ledger(p_result jsonb, p_restaurant_id uuid, p_session_id uuid, p_discount_rate numeric) IS 'Stamp result[].paid from ledger via session_seat_collected (party_id first).';
+CREATE FUNCTION public.record_print_agent_version_change() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  insert into public.print_agent_version_changes (device_id, from_version, to_version)
+  values (new.id, old.agent_version, new.agent_version);
+  return null;
+end;
+$$;
 
 
 --
@@ -4839,6 +4602,7 @@ begin
           result,
           p_restaurant_id,
           v_session.id,
+          total_amount,
           coalesce(discount_rate, 0)
         )
       where restaurant_id = p_restaurant_id
@@ -4905,6 +4669,118 @@ BEGIN
      END IF;
   END LOOP;
 END;
+$$;
+
+
+--
+-- Name: bill_splits; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.bill_splits (
+    id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
+    restaurant_id uuid NOT NULL,
+    order_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    split_mode text NOT NULL,
+    persons jsonb DEFAULT '[]'::jsonb NOT NULL,
+    result jsonb DEFAULT '[]'::jsonb NOT NULL,
+    total_amount numeric(10,2) DEFAULT 0 NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    session_id uuid,
+    table_id uuid NOT NULL,
+    display_name text NOT NULL,
+    customer_nif text,
+    discount_rate numeric DEFAULT 0 NOT NULL,
+    discount_reason text,
+    discount_reason_detail text,
+    revision integer DEFAULT 0 NOT NULL,
+    staff_checkout_requested_at timestamp with time zone,
+    CONSTRAINT bill_splits_split_mode_check CHECK ((split_mode = ANY (ARRAY['whole_table'::text, 'even'::text, 'by_item'::text, 'custom'::text]))),
+    CONSTRAINT bill_splits_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'confirmed'::text, 'requested'::text, 'paid'::text, 'cancelled'::text])))
+);
+
+ALTER TABLE ONLY public.bill_splits REPLICA IDENTITY FULL;
+
+
+--
+-- Name: COLUMN bill_splits.customer_nif; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bill_splits.customer_nif IS 'Optional Portuguese NIF (9 digits) supplied by the guest at checkout request.';
+
+
+--
+-- Name: COLUMN bill_splits.discount_rate; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bill_splits.discount_rate IS 'Checkout discount percent (0–100) applied to the whole bill before split collection.';
+
+
+--
+-- Name: COLUMN bill_splits.discount_reason; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bill_splits.discount_reason IS 'Abnormal-operation reason code when discount_rate > 0.';
+
+
+--
+-- Name: COLUMN bill_splits.discount_reason_detail; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bill_splits.discount_reason_detail IS 'Optional detail when discount_reason requires it.';
+
+
+--
+-- Name: COLUMN bill_splits.staff_checkout_requested_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bill_splits.staff_checkout_requested_at IS 'Staff took over checkout (floor 呼叫结账 or by-item collect held open). While set, individual_refresh_split_status keeps status=requested. Cleared by resume_table_session_ordering.';
+
+
+--
+-- Name: save_checkout_invoice_ticket(public.bill_splits, jsonb, numeric, numeric); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.save_checkout_invoice_ticket(p_split public.bill_splits, p_ticket jsonb, p_unpaid_gross numeric, p_due numeric) RETURNS uuid
+    LANGUAGE plpgsql
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_id uuid;
+begin
+  if p_ticket is null
+    or (p_ticket ->> 'gross_total')::numeric is distinct from p_due
+    or (p_ticket ->> 'gross_before_discount')::numeric is distinct from p_unpaid_gross
+  then
+    return null;
+  end if;
+
+  insert into public.checkout_invoice_tickets (
+    restaurant_id,
+    session_id,
+    bill_split_id,
+    party_id,
+    lines,
+    gross_before_discount,
+    discount_total,
+    gross_total,
+    payment_method,
+    payment_lines
+  ) values (
+    p_split.restaurant_id,
+    p_split.session_id,
+    p_split.id,
+    (p_ticket ->> 'party_id')::uuid,
+    p_ticket -> 'lines',
+    (p_ticket ->> 'gross_before_discount')::numeric,
+    (p_ticket ->> 'discount_total')::numeric,
+    (p_ticket ->> 'gross_total')::numeric,
+    p_ticket ->> 'payment_method',
+    p_ticket -> 'payment_lines'
+  )
+  returning id into v_id;
+  return v_id;
+end;
 $$;
 
 
@@ -5061,23 +4937,6 @@ $$;
 
 
 --
--- Name: session_person_collected_by_index(uuid, uuid, integer); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.session_person_collected_by_index(p_restaurant_id uuid, p_session_id uuid, p_person_index integer) RETURNS numeric
-    LANGUAGE sql STABLE
-    SET search_path TO 'public'
-    AS $$
-  select public.session_seat_collected(
-    p_restaurant_id,
-    p_session_id,
-    p_person_index,
-    null::uuid
-  );
-$$;
-
-
---
 -- Name: session_seat_collected(uuid, uuid, integer, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5086,13 +4945,7 @@ CREATE FUNCTION public.session_seat_collected(p_restaurant_id uuid, p_session_id
     SET search_path TO 'public'
     AS $$
   select coalesce(sum(amount), 0)
-  from public.session_collected_payments
-  where restaurant_id = p_restaurant_id
-    and session_id = p_session_id
-    and (
-      (party_id is not null and p_party_id is not null and party_id = p_party_id)
-      or (party_id is null and person_index is not distinct from p_person_index)
-    );
+  from public.session_seat_payments(p_restaurant_id, p_session_id, p_person_index, p_party_id);
 $$;
 
 
@@ -5101,6 +4954,93 @@ $$;
 --
 
 COMMENT ON FUNCTION public.session_seat_collected(p_restaurant_id uuid, p_session_id uuid, p_person_index integer, p_party_id uuid) IS 'Sole per-seat ledger sum: payments with party_id match p_party_id; legacy null-party_id rows match person_index.';
+
+
+--
+-- Name: session_collected_payments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.session_collected_payments (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    restaurant_id uuid NOT NULL,
+    session_id uuid NOT NULL,
+    person_name text NOT NULL,
+    amount numeric NOT NULL,
+    bill_split_id uuid,
+    created_by_user_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    person_index integer,
+    payment_method text,
+    payment_lines jsonb,
+    client_request_id uuid,
+    party_id uuid,
+    gross_amount numeric NOT NULL,
+    invoice_ticket_id uuid,
+    CONSTRAINT session_collected_payments_amount_check CHECK ((amount > (0)::numeric)),
+    CONSTRAINT session_collected_payments_gross_amount_check CHECK ((gross_amount >= amount)),
+    CONSTRAINT session_collected_payments_payment_method_check CHECK (((payment_method IS NULL) OR (payment_method = ANY (ARRAY['CASH'::text, 'MULTIBANCO'::text, 'MIXED'::text]))))
+);
+
+
+--
+-- Name: TABLE session_collected_payments; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.session_collected_payments IS 'Append-only ledger of per-person collections within a table session; survives checkout resume and re-checkout.';
+
+
+--
+-- Name: COLUMN session_collected_payments.person_index; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.session_collected_payments.person_index IS 'Index into bill_splits.result[] at collection time; authoritative for reconciliation.';
+
+
+--
+-- Name: COLUMN session_collected_payments.payment_method; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.session_collected_payments.payment_method IS 'CASH | MULTIBANCO | MIXED (sole collect/invoice codes).';
+
+
+--
+-- Name: COLUMN session_collected_payments.payment_lines; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.session_collected_payments.payment_lines IS 'Sole multi-tender split [{method:CASH|MULTIBANCO, amount:"x.xx"}, …]; required for MIXED.';
+
+
+--
+-- Name: COLUMN session_collected_payments.party_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.session_collected_payments.party_id IS 'Stable seat/ticket id (same as bill_splits.result[].party_id). Authoritative for attribution; person_index is legacy-only when this is null.';
+
+
+--
+-- Name: COLUMN session_collected_payments.gross_amount; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.session_collected_payments.gross_amount IS 'Menu price of the dishes this payment covered, before the bill discount. Written only by the confirm payment functions.';
+
+
+--
+-- Name: session_seat_payments(uuid, uuid, integer, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.session_seat_payments(p_restaurant_id uuid, p_session_id uuid, p_person_index integer, p_party_id uuid) RETURNS SETOF public.session_collected_payments
+    LANGUAGE sql STABLE
+    SET search_path TO 'public'
+    AS $$
+  select *
+  from public.session_collected_payments
+  where restaurant_id = p_restaurant_id
+    and session_id = p_session_id
+    and case
+      when party_id is not null then party_id = p_party_id
+      else person_index = p_person_index
+    end;
+$$;
 
 
 --
@@ -6022,6 +5962,7 @@ begin
     v_next_result,
     p_restaurant_id,
     p_session_id,
+    p_total_amount,
     v_discount_rate
   );
 
@@ -6136,6 +6077,7 @@ begin
           v_next_result,
           p_restaurant_id,
           p_session_id,
+          p_total_amount,
           v_discount_rate
         );
 
@@ -6645,72 +6587,6 @@ COMMENT ON TABLE public.bill_split_ticket_calls IS 'Per-ticket call/unlock state
 
 
 --
--- Name: bill_splits; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.bill_splits (
-    id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
-    restaurant_id uuid NOT NULL,
-    order_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
-    split_mode text NOT NULL,
-    persons jsonb DEFAULT '[]'::jsonb NOT NULL,
-    result jsonb DEFAULT '[]'::jsonb NOT NULL,
-    total_amount numeric(10,2) DEFAULT 0 NOT NULL,
-    status text DEFAULT 'pending'::text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    session_id uuid,
-    table_id uuid NOT NULL,
-    display_name text NOT NULL,
-    customer_nif text,
-    discount_rate numeric DEFAULT 0 NOT NULL,
-    discount_reason text,
-    discount_reason_detail text,
-    revision integer DEFAULT 0 NOT NULL,
-    staff_checkout_requested_at timestamp with time zone,
-    CONSTRAINT bill_splits_discount_rate_range CHECK (((discount_rate >= (0)::numeric) AND (discount_rate <= (100)::numeric))),
-    CONSTRAINT bill_splits_split_mode_check CHECK ((split_mode = ANY (ARRAY['whole_table'::text, 'even'::text, 'by_item'::text, 'custom'::text]))),
-    CONSTRAINT bill_splits_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'confirmed'::text, 'requested'::text, 'paid'::text, 'cancelled'::text])))
-);
-
-ALTER TABLE ONLY public.bill_splits REPLICA IDENTITY FULL;
-
-
---
--- Name: COLUMN bill_splits.customer_nif; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.bill_splits.customer_nif IS 'Optional Portuguese NIF (9 digits) supplied by the guest at checkout request.';
-
-
---
--- Name: COLUMN bill_splits.discount_rate; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.bill_splits.discount_rate IS 'Checkout discount percent (0–100) applied to the whole bill before split collection.';
-
-
---
--- Name: COLUMN bill_splits.discount_reason; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.bill_splits.discount_reason IS 'Abnormal-operation reason code when discount_rate > 0.';
-
-
---
--- Name: COLUMN bill_splits.discount_reason_detail; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.bill_splits.discount_reason_detail IS 'Optional detail when discount_reason requires it.';
-
-
---
--- Name: COLUMN bill_splits.staff_checkout_requested_at; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.bill_splits.staff_checkout_requested_at IS 'Staff took over checkout (floor 呼叫结账 or by-item collect held open). While set, individual_refresh_split_status keeps status=requested. Cleared by resume_table_session_ordering.';
-
-
---
 -- Name: bill_sync_jobs; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -6721,7 +6597,6 @@ CREATE TABLE public.bill_sync_jobs (
     source_system text DEFAULT 'farvoo'::text NOT NULL,
     source_sale_id uuid NOT NULL,
     table_display_name text NOT NULL,
-    scope_type text NOT NULL,
     payload jsonb NOT NULL,
     status text DEFAULT 'pending'::text NOT NULL,
     error_code text,
@@ -6731,7 +6606,7 @@ CREATE TABLE public.bill_sync_jobs (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     document_id text,
     invoice_no text,
-    CONSTRAINT bill_sync_jobs_scope_type_check CHECK ((scope_type = ANY (ARRAY['whole_table'::text, 'split'::text]))),
+    ticket_id uuid,
     CONSTRAINT bill_sync_jobs_source_system_check CHECK ((source_system = 'farvoo'::text)),
     CONSTRAINT bill_sync_jobs_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'succeeded'::text, 'failed'::text])))
 );
@@ -6980,6 +6855,43 @@ CREATE TABLE public.chain_synced_table_sessions (
     CONSTRAINT chain_synced_table_sessions_ordering_channel_check CHECK ((ordering_channel = ANY (ARRAY['dine_in'::text, 'takeaway'::text]))),
     CONSTRAINT chain_synced_table_sessions_payment_method_check CHECK ((payment_method = ANY (ARRAY['MULTIBANCO'::text, 'CASH'::text, 'MIXED'::text])))
 );
+
+
+--
+-- Name: checkout_invoice_tickets; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.checkout_invoice_tickets (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    restaurant_id uuid NOT NULL,
+    session_id uuid NOT NULL,
+    bill_split_id uuid NOT NULL,
+    party_id uuid,
+    lines jsonb NOT NULL,
+    gross_before_discount numeric NOT NULL,
+    discount_total numeric NOT NULL,
+    gross_total numeric NOT NULL,
+    payment_method text NOT NULL,
+    payment_lines jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT checkout_invoice_tickets_adds_up CHECK (public.checkout_invoice_ticket_adds_up(lines, gross_before_discount, discount_total, gross_total, payment_lines)),
+    CONSTRAINT checkout_invoice_tickets_gross_total_check CHECK ((gross_total > (0)::numeric)),
+    CONSTRAINT checkout_invoice_tickets_payment_method_check CHECK ((payment_method = ANY (ARRAY['CASH'::text, 'MULTIBANCO'::text, 'MIXED'::text])))
+);
+
+
+--
+-- Name: TABLE checkout_invoice_tickets; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.checkout_invoice_tickets IS 'What one collection paid for. Written only by the confirm payment functions; money never changes afterwards.';
+
+
+--
+-- Name: COLUMN checkout_invoice_tickets.party_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.checkout_invoice_tickets.party_id IS 'Seat that paid; null for the whole table or several seats collected together.';
 
 
 --
@@ -7805,6 +7717,33 @@ CREATE TABLE public.print_agent_support_tokens (
 
 
 --
+-- Name: print_agent_version_changes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.print_agent_version_changes (
+    id bigint NOT NULL,
+    device_id uuid NOT NULL,
+    from_version text,
+    to_version text NOT NULL,
+    changed_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: print_agent_version_changes_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.print_agent_version_changes ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.print_agent_version_changes_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: print_jobs; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8423,64 +8362,6 @@ COMMENT ON VIEW public.restaurants_public IS 'Public restaurant fields for order
 
 
 --
--- Name: session_collected_payments; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.session_collected_payments (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    restaurant_id uuid NOT NULL,
-    session_id uuid NOT NULL,
-    person_name text NOT NULL,
-    amount numeric NOT NULL,
-    bill_split_id uuid,
-    created_by_user_id uuid,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    person_index integer,
-    payment_method text,
-    payment_lines jsonb,
-    client_request_id uuid,
-    party_id uuid,
-    CONSTRAINT session_collected_payments_amount_check CHECK ((amount > (0)::numeric)),
-    CONSTRAINT session_collected_payments_payment_method_check CHECK (((payment_method IS NULL) OR (payment_method = ANY (ARRAY['CASH'::text, 'MULTIBANCO'::text, 'MIXED'::text]))))
-);
-
-
---
--- Name: TABLE session_collected_payments; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.session_collected_payments IS 'Append-only ledger of per-person collections within a table session; survives checkout resume and re-checkout.';
-
-
---
--- Name: COLUMN session_collected_payments.person_index; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.session_collected_payments.person_index IS 'Index into bill_splits.result[] at collection time; authoritative for reconciliation.';
-
-
---
--- Name: COLUMN session_collected_payments.payment_method; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.session_collected_payments.payment_method IS 'CASH | MULTIBANCO | MIXED (sole collect/invoice codes).';
-
-
---
--- Name: COLUMN session_collected_payments.payment_lines; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.session_collected_payments.payment_lines IS 'Sole multi-tender split [{method:CASH|MULTIBANCO, amount:"x.xx"}, …]; required for MIXED.';
-
-
---
--- Name: COLUMN session_collected_payments.party_id; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.session_collected_payments.party_id IS 'Stable seat/ticket id (same as bill_splits.result[].party_id). Authoritative for attribution; person_index is legacy-only when this is null.';
-
-
---
 -- Name: staff_identities; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8704,6 +8585,14 @@ ALTER TABLE ONLY public.bill_split_ticket_calls
 
 
 --
+-- Name: bill_splits bill_splits_discount_rate_range; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.bill_splits
+    ADD CONSTRAINT bill_splits_discount_rate_range CHECK (((discount_rate >= (0)::numeric) AND (discount_rate < (100)::numeric))) NOT VALID;
+
+
+--
 -- Name: bill_splits bill_splits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8821,6 +8710,14 @@ ALTER TABLE ONLY public.chain_synced_abnormal_operations
 
 ALTER TABLE ONLY public.chain_synced_table_sessions
     ADD CONSTRAINT chain_synced_table_sessions_pkey PRIMARY KEY (restaurant_id, source_session_id);
+
+
+--
+-- Name: checkout_invoice_tickets checkout_invoice_tickets_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.checkout_invoice_tickets
+    ADD CONSTRAINT checkout_invoice_tickets_pkey PRIMARY KEY (id);
 
 
 --
@@ -9072,6 +8969,14 @@ ALTER TABLE ONLY public.print_agent_support_tokens
 
 
 --
+-- Name: print_agent_version_changes print_agent_version_changes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.print_agent_version_changes
+    ADD CONSTRAINT print_agent_version_changes_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: print_jobs print_jobs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9309,10 +9214,17 @@ CREATE INDEX bill_sync_jobs_restaurant_status_created_idx ON public.bill_sync_jo
 
 
 --
--- Name: bill_sync_jobs_sale_issued_idx; Type: INDEX; Schema: public; Owner: -
+-- Name: bill_sync_jobs_ticket_idx; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX bill_sync_jobs_sale_issued_idx ON public.bill_sync_jobs USING btree (restaurant_id, source_sale_id, created_at DESC) WHERE ((document_id IS NOT NULL) AND (status = 'succeeded'::text));
+CREATE INDEX bill_sync_jobs_ticket_idx ON public.bill_sync_jobs USING btree (ticket_id, created_at DESC);
+
+
+--
+-- Name: bill_sync_jobs_ticket_unfinished_uidx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX bill_sync_jobs_ticket_unfinished_uidx ON public.bill_sync_jobs USING btree (ticket_id) WHERE (status = ANY (ARRAY['pending'::text, 'processing'::text]));
 
 
 --
@@ -9320,6 +9232,27 @@ CREATE INDEX bill_sync_jobs_sale_issued_idx ON public.bill_sync_jobs USING btree
 --
 
 CREATE INDEX cash_drawer_jobs_restaurant_status_created_idx ON public.cash_drawer_jobs USING btree (restaurant_id, status, created_at);
+
+
+--
+-- Name: checkout_invoice_tickets_restaurant_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX checkout_invoice_tickets_restaurant_idx ON public.checkout_invoice_tickets USING btree (restaurant_id, created_at DESC);
+
+
+--
+-- Name: checkout_invoice_tickets_session_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX checkout_invoice_tickets_session_idx ON public.checkout_invoice_tickets USING btree (session_id);
+
+
+--
+-- Name: checkout_invoice_tickets_split_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX checkout_invoice_tickets_split_idx ON public.checkout_invoice_tickets USING btree (bill_split_id);
 
 
 --
@@ -9981,6 +9914,13 @@ CREATE INDEX online_takeaway_orders_tracking_idx ON public.online_takeaway_order
 
 
 --
+-- Name: print_agent_version_changes_device_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX print_agent_version_changes_device_idx ON public.print_agent_version_changes USING btree (device_id, changed_at DESC);
+
+
+--
 -- Name: reservations_restaurant_date_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -10100,6 +10040,13 @@ CREATE UNIQUE INDEX session_collected_payments_client_request_uidx ON public.ses
 
 
 --
+-- Name: session_collected_payments_invoice_ticket_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX session_collected_payments_invoice_ticket_idx ON public.session_collected_payments USING btree (invoice_ticket_id) WHERE (invoice_ticket_id IS NOT NULL);
+
+
+--
 -- Name: session_collected_payments_session_party_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -10212,6 +10159,13 @@ CREATE TRIGGER buffets_updated_at BEFORE UPDATE ON public.buffets FOR EACH ROW E
 
 
 --
+-- Name: checkout_invoice_tickets checkout_invoice_tickets_guard_update; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER checkout_invoice_tickets_guard_update BEFORE UPDATE ON public.checkout_invoice_tickets FOR EACH ROW EXECUTE FUNCTION public.checkout_invoice_tickets_guard_update();
+
+
+--
 -- Name: dish_feedback dish_feedback_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -10265,6 +10219,13 @@ CREATE TRIGGER menu_recommended_items_same_restaurant BEFORE INSERT OR UPDATE OF
 --
 
 CREATE TRIGGER orders_updated_at BEFORE UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+
+
+--
+-- Name: print_agent_devices print_agent_devices_version_change; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER print_agent_devices_version_change AFTER UPDATE OF agent_version ON public.print_agent_devices FOR EACH ROW WHEN (((new.agent_version IS NOT NULL) AND (new.agent_version IS DISTINCT FROM old.agent_version))) EXECUTE FUNCTION public.record_print_agent_version_change();
 
 
 --
@@ -10516,6 +10477,14 @@ ALTER TABLE ONLY public.bill_sync_jobs
 
 
 --
+-- Name: bill_sync_jobs bill_sync_jobs_ticket_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bill_sync_jobs
+    ADD CONSTRAINT bill_sync_jobs_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES public.checkout_invoice_tickets(id) ON DELETE CASCADE;
+
+
+--
 -- Name: buffet_calendar_overrides buffet_calendar_overrides_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10641,6 +10610,30 @@ ALTER TABLE ONLY public.chain_synced_abnormal_operations
 
 ALTER TABLE ONLY public.chain_synced_table_sessions
     ADD CONSTRAINT chain_synced_table_sessions_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: checkout_invoice_tickets checkout_invoice_tickets_bill_split_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.checkout_invoice_tickets
+    ADD CONSTRAINT checkout_invoice_tickets_bill_split_id_fkey FOREIGN KEY (bill_split_id) REFERENCES public.bill_splits(id);
+
+
+--
+-- Name: checkout_invoice_tickets checkout_invoice_tickets_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.checkout_invoice_tickets
+    ADD CONSTRAINT checkout_invoice_tickets_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: checkout_invoice_tickets checkout_invoice_tickets_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.checkout_invoice_tickets
+    ADD CONSTRAINT checkout_invoice_tickets_session_id_fkey FOREIGN KEY (session_id) REFERENCES public.table_sessions(id) ON DELETE CASCADE;
 
 
 --
@@ -11044,6 +11037,14 @@ ALTER TABLE ONLY public.print_agent_support_tokens
 
 
 --
+-- Name: print_agent_version_changes print_agent_version_changes_device_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.print_agent_version_changes
+    ADD CONSTRAINT print_agent_version_changes_device_id_fkey FOREIGN KEY (device_id) REFERENCES public.print_agent_devices(id) ON DELETE CASCADE;
+
+
+--
 -- Name: print_jobs print_jobs_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11201,6 +11202,14 @@ ALTER TABLE ONLY public.session_collected_payments
 
 ALTER TABLE ONLY public.session_collected_payments
     ADD CONSTRAINT session_collected_payments_created_by_user_id_fkey FOREIGN KEY (created_by_user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: session_collected_payments session_collected_payments_invoice_ticket_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.session_collected_payments
+    ADD CONSTRAINT session_collected_payments_invoice_ticket_id_fkey FOREIGN KEY (invoice_ticket_id) REFERENCES public.checkout_invoice_tickets(id) ON DELETE SET NULL;
 
 
 --
@@ -11790,6 +11799,19 @@ CREATE POLICY chain_synced_table_sessions_select_chain_owner ON public.chain_syn
 
 
 --
+-- Name: checkout_invoice_tickets; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.checkout_invoice_tickets ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: checkout_invoice_tickets checkout_invoice_tickets_staff_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY checkout_invoice_tickets_staff_select ON public.checkout_invoice_tickets FOR SELECT TO authenticated USING (((restaurant_id IN ( SELECT public.auth_owned_restaurant_ids() AS auth_owned_restaurant_ids)) OR public.staff_has_restaurant_permission(restaurant_id, ARRAY['checkout.confirm_payment'::text, 'checkout.sync_bill'::text])));
+
+
+--
 -- Name: dish_feedback; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -12298,6 +12320,12 @@ CREATE POLICY print_agent_pairings_owner_update ON public.print_agent_pairings F
 ALTER TABLE public.print_agent_support_tokens ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: print_agent_version_changes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.print_agent_version_changes ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: print_jobs; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -12774,7 +12802,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict pr56qApx90O9EuPb68vzdv6VhNhmBL6TnB7s01zJMV39TPaAlb8yy9vDImfbxau
+\unrestrict 3dKM7vmIbXWnVLrwlWJ03UPahEOt8uXus2ECTBxl0Njk5vOIt2MMPsBga6ed4da
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

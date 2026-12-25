@@ -4,6 +4,16 @@
 # Does NOT auto-upgrade Supabase vendor major versions (see images.lock).
 set -euo pipefail
 
+UPGRADE_START_SECONDS=$SECONDS
+format_elapsed() {
+  local s="${1:-0}"
+  if (( s >= 60 )); then
+    printf '%dm %ds' "$(( s / 60 ))" "$(( s % 60 ))"
+  else
+    printf '%ds' "$s"
+  fi
+}
+
 ONPREM_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SKIP_BACKUP=0
 SKIP_BUILD=0
@@ -80,6 +90,7 @@ write_upgrade() {
   local phase="$2"
   local detail="$3"
   local migrations="${4:-false}"
+  local elapsed_s=$(( SECONDS - UPGRADE_START_SECONDS ))
   cat >"$LAST_UPGRADE" <<JSON
 {
   "schemaVersion": 1,
@@ -87,6 +98,7 @@ write_upgrade() {
   "phase": "$(json_str "$phase")",
   "detail": "$(json_str "$detail")",
   "migrationsApplied": ${migrations},
+  "elapsedSeconds": ${elapsed_s},
   "fromVersion": "$(json_str "${FROM_VERSION:-}")",
   "toVersion": "$(json_str "${TO_VERSION:-}")",
   "previousRelease": "$(json_str "${PREV_RELEASE:-}")",
@@ -347,6 +359,7 @@ if [[ -n "${MESA_HOME:-}" ]] && command -v systemctl >/dev/null 2>&1 \
 fi
 
 echo "Upgrade OK → ${TO_VERSION}"
+echo "Total elapsed → $(format_elapsed "$(( SECONDS - UPGRADE_START_SECONDS ))") ($(( SECONDS - UPGRADE_START_SECONDS ))s)"
 echo "CURRENT → ${CURRENT_JSON}"
 echo "LAST_UPGRADE → ${LAST_UPGRADE}"
 echo "Tunnel logs → ${MESA_HOME:-/opt/mesa}/logs/tunnel/"

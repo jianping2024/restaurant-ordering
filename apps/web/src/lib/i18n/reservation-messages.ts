@@ -3,7 +3,7 @@ import type { UILanguage } from '@/lib/i18n';
 import type { ReservationGuestLocale } from '@/lib/reservations/reservation-rules';
 
 /**
- * Online reservation copy (guest page, dashboard 「预订」, settings «订座»).
+ * Online reservation copy (guest page, dashboard 「订座」, settings «订座设置»).
  * Wording per docs/google-reservation-plan.zh.md: never «已预订 / 已确认» on the guest side;
  * the switch is called «在线订座». Hidden UI languages (es/fr/de) read English.
  */
@@ -207,7 +207,7 @@ const ZH: ReservationMessages = {
     },
   },
   staff: {
-    title: '预订',
+    title: '订座',
     subtitle: '客人通过订座链接发来的请求。联系客人后标记状态。',
     online: '在线订座',
     onlineOpen: '开放中',
@@ -216,13 +216,13 @@ const ZH: ReservationMessages = {
     resumeOnline: '恢复在线订座',
     pausedHint: '暂停后客人打开订座链接只看到电话和营业时间；店里照样可以接电话订座。',
     newSection: '待确认',
-    empty: '暂无预订',
+    empty: '暂无订座',
     loadFailed: '加载失败',
     retry: '重试',
     partySize: '{count} 位',
     status: { new: '待确认', confirmed: '已确认', declined: '已婉拒' },
-    confirm: '接受预订并发邮件',
-    decline: '拒绝预订并发邮件',
+    confirm: '接受订座并发邮件',
+    decline: '拒绝订座并发邮件',
     reopen: '改回待确认',
     call: '拨号',
     whatsapp: 'WhatsApp',
@@ -236,11 +236,11 @@ const ZH: ReservationMessages = {
     handledBy: '{name} · {time}',
     createdAt: '{time} 提交',
     actionFailed: '操作失败，请重试',
-    bannerText: '有 {count} 条新预订待确认',
+    bannerText: '有 {count} 条新订座待确认',
     bannerAction: '去处理',
     today: '今天',
     tomorrow: '明天',
-    soundLabel: '新预订语音提醒',
+    soundLabel: '新订座语音提醒',
     soundTest: '试听',
     filterAll: '全部',
     filterNew: '待确认',
@@ -249,15 +249,15 @@ const ZH: ReservationMessages = {
     emailSent: '已发邮件',
     emailFailed: '邮件发送失败',
     emailErrors: {
-      "email_not_configured": "预订已保存，但邮件服务尚未配置，请联系管理员。",
-      "email_authentication_failed": "预订已保存，但邮件服务认证失败，请联系管理员。",
-      "email_sender_forbidden": "预订已保存，但发件域名未获授权，请管理员检查发件地址与密钥。",
-      "email_rate_limited": "预订已保存，但邮件发送过于频繁，请稍后重试。",
-      "email_unavailable": "预订已保存，但暂时无法确认邮件发送结果，请稍后重试。",
-      "email_rejected": "预订已保存，但邮件被发送服务拒绝，请联系管理员。"
+      "email_not_configured": "订座已保存，但邮件服务尚未配置，请联系管理员。",
+      "email_authentication_failed": "订座已保存，但邮件服务认证失败，请联系管理员。",
+      "email_sender_forbidden": "订座已保存，但发件域名未获授权，请管理员检查发件地址与密钥。",
+      "email_rate_limited": "订座已保存，但邮件发送过于频繁，请稍后重试。",
+      "email_unavailable": "订座已保存，但暂时无法确认邮件发送结果，请稍后重试。",
+      "email_rejected": "订座已保存，但邮件被发送服务拒绝，请联系管理员。"
 },
     emailStatusSaveFailed: "邮件可能已发送，但发送状态保存失败。请刷新后核对，勿立即重复发送。",
-    emailNotSendable: "当前预订无法发送邮件，请刷新后检查预订状态和邮箱。",
+    emailNotSendable: "当前订座无法发送邮件，请刷新后检查订座状态和邮箱。",
     resendEmail: '重新发送邮件',
     senderHint: '邮件由 OULIN 代发',
     missingLogoHint: '本店尚未上传 Logo，客人邮件将显示店名首字母徽标。',
@@ -274,7 +274,7 @@ const ZH: ReservationMessages = {
     hoursNote: '时段按「基本资料」里的营业时间生成，按门店时区计算。',
     slotInterval: '时段间隔（分钟）',
     lastBeforeClose: '最后一档离打烊（分钟）',
-    window: '可提前预订（天）',
+    window: '可提前订座（天）',
     minParty: '最少起订人数',
     minPartyHint: '低于此人数的客人不能在线提交。',
     largeParty: '几人以上提示大桌',

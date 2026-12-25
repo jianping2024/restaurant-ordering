@@ -34,8 +34,19 @@ export type PermissionTreeNode = {
 
 function settingsTabNodes(): PermissionTreeNode[] {
   const nodes: PermissionTreeNode[] = [];
+  const seen = new Set<PermissionKey>();
   for (const item of SETTINGS_NAV_TABS) {
     if (!item.permission || item.backendAdminOnPremOnly) continue;
+    // Tabs that share a permission (e.g. profile + welcome) emit one checkbox.
+    if (seen.has(item.permission)) continue;
+    seen.add(item.permission);
+    if (item.permission === 'settings.profile.manage') {
+      nodes.push({
+        permission: item.permission,
+        label: { source: 'action', labelKey: 'settingsProfileAndWelcome' },
+      });
+      continue;
+    }
     if (item.permission === 'settings.print_assistant.manage') {
       nodes.push({
         permission: item.permission,

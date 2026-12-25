@@ -42,6 +42,7 @@ const ROLE_PERMISSION_MESSAGES = {
     resetOk: '已恢复默认',
     dangerous: '高危',
     perm: {
+      settingsProfileAndWelcome: '基本资料（含欢迎页）',
       checkoutConfirmPayment: '确认收款',
       checkoutAssistBill: '协助结账',
       checkoutPrintPreBill: '打印预结单',
@@ -61,7 +62,7 @@ const ROLE_PERMISSION_MESSAGES = {
       ordersMenuDecrement: '菜单减菜',
       ordersKitchenUpdate: '厨房改状态',
       ordersServeToTable: '上桌',
-      printAgentReceiptPrinters: '读取小票打印机',
+      printAgentReceiptPrinters: '查看打印机列表',
       onlineTakeawayManage: '接单与处理外卖',
       onlineTakeawayToggle: '开关线上外卖',
     },
@@ -108,6 +109,7 @@ const ROLE_PERMISSION_MESSAGES = {
     resetOk: 'Reset',
     dangerous: 'sensitive',
     perm: {
+      settingsProfileAndWelcome: 'Profile & welcome page',
       checkoutConfirmPayment: 'Confirm payment',
       checkoutAssistBill: 'Assist checkout',
       checkoutPrintPreBill: 'Print pre-bill',
@@ -173,6 +175,7 @@ const ROLE_PERMISSION_MESSAGES = {
     resetOk: 'Reposto',
     dangerous: 'sensível',
     perm: {
+      settingsProfileAndWelcome: 'Perfil e página de boas-vindas',
       checkoutConfirmPayment: 'Confirmar pagamento',
       checkoutAssistBill: 'Ajudar checkout',
       checkoutPrintPreBill: 'Pré-conta / imprimir ao fechar',
@@ -239,6 +242,7 @@ const ROLE_PERMISSION_MESSAGES = {
     resetOk: 'Restaurado',
     dangerous: 'sensible',
     perm: {
+      settingsProfileAndWelcome: 'Perfil y página de bienvenida',
       checkoutConfirmPayment: 'Confirmar cobro',
       checkoutAssistBill: 'Asistir en el cobro',
       checkoutPrintPreBill: 'Precuenta / imprimir al cerrar mesa',
@@ -306,6 +310,7 @@ const ROLE_PERMISSION_MESSAGES = {
     resetOk: 'Rétabli',
     dangerous: 'sensible',
     perm: {
+      settingsProfileAndWelcome: 'Profil et page d’accueil',
       checkoutConfirmPayment: 'Valider le paiement',
       checkoutAssistBill: 'Assister l’encaissement',
       checkoutPrintPreBill: 'Pré-addition / impression à la clôture',
@@ -373,6 +378,7 @@ const ROLE_PERMISSION_MESSAGES = {
     resetOk: 'Zurückgesetzt',
     dangerous: 'sensibel',
     perm: {
+      settingsProfileAndWelcome: 'Profil & Willkommensseite',
       checkoutConfirmPayment: 'Zahlung bestätigen',
       checkoutAssistBill: 'Bei der Abrechnung helfen',
       checkoutPrintPreBill: 'Vorabrechnung / Druck beim Tischabschluss',

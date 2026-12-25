@@ -32,6 +32,29 @@ describe('ROLE_PERMISSION_PAGE_TREE', () => {
     );
     assert.deepEqual(new Set(childKeys), new Set(navPerms));
     assert.deepEqual(new Set(childKeys), new Set(settingsPermissionChildren()));
+    assert.equal(childKeys.filter((k) => k === 'settings.profile.manage').length, 1);
+  });
+
+  it('resolves unified Chinese labels for merged profile, bookings, takeaway, and printers', () => {
+    const settings = ROLE_PERMISSION_PAGE_TREE.find(
+      (n) => n.permission === 'dashboard.settings.view',
+    );
+    const profileNode = settings?.children?.find((c) => c.permission === 'settings.profile.manage');
+    assert.ok(profileNode);
+    assert.equal(resolvePermissionTreeLabel(profileNode.label, 'zh'), '基本资料（含欢迎页）');
+    assert.equal(resolvePermissionTreeLabel({ source: 'nav', key: 'reservations' }, 'zh'), '订座');
+    assert.equal(
+      resolvePermissionTreeLabel({ source: 'settingsTab', labelKey: 'tabReservations' }, 'zh'),
+      '订座设置',
+    );
+    assert.equal(
+      resolvePermissionTreeLabel({ source: 'settingsTab', labelKey: 'tabOnlineTakeaway' }, 'zh'),
+      '线上外卖设置',
+    );
+    assert.equal(
+      resolvePermissionTreeLabel({ source: 'action', labelKey: 'printAgentReceiptPrinters' }, 'zh'),
+      '查看打印机列表',
+    );
   });
 
   it('resolves settings tab label from product settings i18n (not a second name)', () => {

@@ -65,7 +65,7 @@ export function ReservationSettingsManager({ link, initialSettings }: Props) {
   };
 
   return (
-    <div className="w-full max-w-2xl space-y-6">
+    <div className="w-full space-y-6">
       <h1 className="font-heading text-3xl text-brand-text">{t.title}</h1>
       <ReservationLinkCard link={link} />
 

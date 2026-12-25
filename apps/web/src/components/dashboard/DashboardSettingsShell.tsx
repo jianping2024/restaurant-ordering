@@ -48,7 +48,7 @@ export function DashboardSettingsShell({
   // position:sticky under the staff top bar (settings profile save toolbar).
   return (
     <div className="w-full min-w-0 max-w-full">
-      <div className={`min-w-0 w-full ${wide ? '' : 'max-w-4xl'}`}>
+      <div className={`min-w-0 w-full ${wide ? '' : 'mx-auto max-w-4xl'}`}>
         <SettingsTabs
           capabilities={capabilities}
           showSystemLogs={showSystemLogs}

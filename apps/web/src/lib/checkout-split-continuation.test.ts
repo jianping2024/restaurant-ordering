@@ -155,7 +155,7 @@ describe('buildLockedPersonLineMins', () => {
         ],
       }),
       true,
-      [{ id: '1', person_name: 'Ana', amount: 20, created_at: '' }],
+      [{ id: '1', person_name: 'Ana', amount: 20, gross_amount: 20, created_at: '' }],
     );
     assert.ok(locked.menu.has(lockedPersonLineKey(LINE_KEY, 'Ana')));
     assert.equal(locked.menu.has(lockedPersonLineKey('d2::8', 'Bob')), false);
@@ -371,6 +371,7 @@ describe('allocationLockedTicketKeys', () => {
           person_index: 1,
           person_name: 'Pedro',
           amount: 107.4,
+          gross_amount: 107.4,
           created_at: '',
           payment_method: 'CASH',
           payment_lines: null,
@@ -397,6 +398,7 @@ describe('allocationLockedTicketKeys', () => {
           person_index: 1,
           person_name: 'Bob',
           amount: 20,
+          gross_amount: 20,
           created_at: '',
           payment_method: 'CASH',
           payment_lines: null,

@@ -11,7 +11,7 @@
 
 ## 0. 一句话
 
-在现有结账链路上只动 **两个 sole 落点**：收款 RPC `confirm_bill_split_payment`、付清判定 `reconcile_split_result_paid_from_ledger`。**券与员工折扣一律互斥（已定，取消「同用」）**：本桌任一笔有券 → `discount_rate` 必须为 0；`checkout_allocate_discounted_obligations` 本身不改，有券时折扣率传 0。券 = 进分摊前从「这一笔」的折前应付里减掉。其余（顾客认证、活动、邮件、UI）都是新增，不碰现有表面。
+在现有结账链路上只动 **两个 sole 落点**：收款 RPC `confirm_bill_split_payment`、付清判定 `reconcile_split_result_paid_from_ledger`。**券与员工折扣一律互斥（已定，取消「同用」）**：本桌任一笔有券 → `discount_rate` 必须为 0；应付算法 `checkout_seat_dues` 本身不改，有券时折扣率传 0。券 = 进分摊前从「这一笔」的折前应付里减掉。其余（顾客认证、活动、邮件、UI）都是新增，不碰现有表面。
 
 ---
 
@@ -19,9 +19,9 @@
 
 | 落点 | 现状 | 结论 |
 |---|---|---|
-| 收款 RPC | `confirm_bill_split_payment(p_party_id, p_collected_amount, …)` 最新在 `20261010240000_checkout_ledger_party_id.sql`；按 `result[]` 每行 `amount` 组 `pre_amounts` → `checkout_allocate_discounted_obligations(pre, discount_rate, total, …)` 得每行应付 → 插 `session_collected_payments`（含 `party_id`）| **sole 收款入口**，券在这里接 |
-| 折扣 | `discount_rate` 是 **整单** 字段（`bill_splits.discount_rate`），按比例分摊到每行（分摊到分）。TS 侧 sole：`allocateDiscountedSplitObligations` / `buildSplitSettlementRows` / `resolveCheckoutDiscountMoneyView`（`lib/checkout-split-math.ts`、`checkout-split-settlement.ts`）| 折扣是整单的，券是单笔的 → **互斥按整桌判**：有券则折扣率 0，有折扣则不能选券。有券时该行 `pre` 换成 `max(0, pre − 券)`，分摊函数不改 |
-| 付清判定 | `reconcile_split_result_paid_from_ledger` 同样用 `pre_amounts` 分摊后与 `session_seat_collected` 比 | 草案 §5.1 担心"用券后永远未付"——**只要 reconcile 的 `pre` 也减券就自动正确**，不必改用 `gross_amount` 比较 |
+| 收款 RPC | `confirm_bill_split_payment(p_party_id, p_collected_amount, …)` 最新在 `20261010240000_checkout_ledger_party_id.sql`；`checkout_seat_dues(…, result, total_amount, discount_rate)` 得每个座位未付折前与应付 → 插 `session_collected_payments`（含 `party_id`、`gross_amount`）| **sole 收款入口**，券在这里接 |
+| 折扣 | `discount_rate` 是 **整单** 字段（`bill_splits.discount_rate`），按比例分摊到每行（分摊到分）。TS 侧 sole：`resolveCheckoutSeatDues` / `buildSplitSettlementRows` / `resolveCheckoutDiscountMoneyView`（`lib/checkout-split-math.ts`、`checkout-split-settlement.ts`）| 折扣是整单的，券是单笔的 → **互斥按整桌判**：有券则折扣率 0，有折扣则不能选券。有券时该行 `pre` 换成 `max(0, pre − 券)`，分摊函数不改 |
+| 付清判定 | `reconcile_split_result_paid_from_ledger` `paid` = `checkout_seat_dues` 的应付为 0（未付折前按 `gross_amount` 算） | 草案 §5.1 担心"用券后永远未付"——付清已按台账 `gross_amount` 判断；用券时该笔仍写**减券前**的折前金额，就不会永远未付 |
 | 台账 `party_id` | 已有列（可空，legacy 行回填过）+ 索引 `(session_id, party_id)`；同一 `party_id` 可有 **多行**（`p_collected_amount` 允许分次收）| 草案"每笔一张券"唯一索引可行；券只记在 **该笔第一行** 收款上 |
 | 呼叫结账写入 | 整桌/均摊：`submitCheckoutRequestForTable` → RPC `upsert_bill_split_request`（`lib/checkout-request-server.ts`）；按菜：`submitIndividualCall` → RPC `individual_checkout_apply`（`lib/individual-checkout-server.ts`），呼叫人见 `bill_split_ticket_calls.client_id` | 选券在这两个 **服务端函数** 里写 `checkout_coupon_selections`，不改 RPC 签名（见 §2-3）|
 | 均摊认领 | **不存在**：均摊座位 `party_id` 由 `ensureEvenPersonDrafts` 生成，呼叫人与哪一份 **没有绑定** | 已定改为每人认领一份各自呼叫（§2-2）|
@@ -100,7 +100,7 @@
 
 - 选券：`checkout_coupon_select` 在呼叫后写；员工结账页调整走 `PATCH /api/restaurant/checkout/coupon`（`checkout.confirm_payment`）。
 - `confirm_bill_split_payment` 内同一事务：重新校验选券 → 用 `checkout_party_pre_after_coupon` 组 `pre_amounts` → 分摊 → 插台账（首行带券列）→ 券 `redeemed` → 删选券行 → 邀请人奖励（被邀请人首次带券或登录收款）。有券且 `discount_rate > 0` → RPC **拒绝** `coupon_discount_exclusive`（已定）；`checkout_coupon_select` 与员工改折扣的写路径同样互相拒绝，UI 切换前先提示。
-- TS 侧 sole：`allocateDiscountedSplitObligations` 入参加 `couponByParty`，`buildSplitSettlementRows` / `resolveCheckoutDiscountMoneyView` / `resolveByItemCollectTarget` 全部经它——**不在组件里另算券后金额**。
+- TS 侧 sole：`resolveCheckoutSeatDues` 入参加 `couponByParty`，`buildSplitSettlementRows` / `resolveCheckoutDiscountMoneyView` / `resolveByItemCollectTarget` 全部经它——**不在组件里另算券后金额**。
 - 顾客侧 `buildCustomerTableSettlementSummary` / `guestClaimLineAmounts` 同样经该 sole。
 - 风险：分次收、按菜 unlock 删票（选券行孤儿→收款时视为无券）、换桌/并台、`client_request_id` 幂等重放不能二次核销（唯一索引兜底）。
 - UAT：三模式 × {无券, 券<应付, 券>应付, 有券再加折扣被拒, 有折扣再选券被拒} 金额对表；撤销收款后券回到可用；两手机同券并发收款仅一张核销；收款失败券仍可用；总闸关后已选券不核销。

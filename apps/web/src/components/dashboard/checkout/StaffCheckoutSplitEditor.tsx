@@ -36,9 +36,9 @@ import {
 } from '@/lib/checkout-by-item-collect';
 import {
   isSplitSettlementPending,
+  buildSplitSettlementRows,
   splitSettlementCollectAmount,
 } from '@/lib/checkout-split-settlement';
-import { buildCustomerSplitDisplayRows } from '@/lib/customer-bill-split-display';
 import {
   resolveStaffByItemRailPeople,
   staffByItemLedgerPeople,
@@ -340,13 +340,24 @@ export function StaffCheckoutSplitEditor({
   );
   const byItemSplitDisplayRows = useMemo(
     () =>
-      buildCustomerSplitDisplayRows(
+      buildSplitSettlementRows(
         byItemDisplayResults,
         collectedPayments,
         discountRate,
         total,
       ),
     [byItemDisplayResults, collectedPayments, discountRate, total],
+  );
+
+  const byItemPayableByTicketKey = useMemo(
+    () =>
+      new Map(
+        byItemDisplayResults.map((row, index) => [
+          splitResultTicketKey(row),
+          byItemSplitDisplayRows[index]!.obligationAmount,
+        ]),
+      ),
+    [byItemDisplayResults, byItemSplitDisplayRows],
   );
 
   const settledTicketKeys = useMemo(
@@ -875,7 +886,7 @@ export function StaffCheckoutSplitEditor({
             imageUrlByMenuId={imageUrlByMenuId}
             guestName={guestName}
             discountRate={discountRate}
-            billTotalAmount={total}
+            payableByTicketKey={byItemPayableByTicketKey}
             discountPreLabel={checkoutT.discountPreAmount}
             labels={staffByItemLabels}
             disabled={submitting || detailLocked}
@@ -900,7 +911,6 @@ export function StaffCheckoutSplitEditor({
                 collectedPayments,
                 discountRate,
                 billTotalAmount: total,
-                billPending: summary.pending,
               });
               if (!target) {
                 showToast(checkoutT.staffByItemNoCollectableShare, 'error');
@@ -911,7 +921,7 @@ export function StaffCheckoutSplitEditor({
                 target.amount,
                 target.personName,
                 target.partyId,
-                target.preDiscountObligation,
+                target.unpaidGross,
               );
             }}
           />

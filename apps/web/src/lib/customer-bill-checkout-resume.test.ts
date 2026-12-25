@@ -25,7 +25,7 @@ describe('detectCheckoutResumedFromBillContext', () => {
   it('passes ledger rows on continuation', () => {
     const split = { id: 'bs1', status: 'confirmed', split_mode: 'by_item' } as never;
     const collected_payments = [
-      { id: 'p1', person_name: 'Ana', amount: 19.95, created_at: '2026-01-01T00:00:00.000Z' },
+      { id: 'p1', person_name: 'Ana', amount: 19.95, gross_amount: 19.95, created_at: '2026-01-01T00:00:00.000Z' },
     ];
     const result = detectCheckoutResumedFromBillContext({
       ...base,

@@ -313,6 +313,35 @@ describe('buildBillSyncJobPayload', () => {
     assert.equal(tom?.gross_total, '14.35');
   });
 
+  it('by_item bills only the claimed share, at the menu price', () => {
+    const party = '99999999-9999-4999-8999-999999999991';
+    const other = '99999999-9999-4999-8999-999999999992';
+    const claim = (party_id: string, qty_num: number, qty_den: number): SplitPerson => ({
+      name: 'Ana',
+      party_id,
+      item_shares: [{ key: menuLineKey(), qty_num, qty_den, party_id }],
+    });
+    const built = buildBillSyncJobPayload({
+      requestId: '22222222-2222-4222-8222-222222222229',
+      billSplitId: BILL_SPLIT_ID,
+      tableDisplayName: 'A-02',
+      splitMode: 'by_item',
+      // 2 beers on the bill: one is shared, one is claimed by nobody. Both guests are called Ana.
+      persons: [claim(party, 1, 2), claim(other, 1, 2)],
+      orders,
+      itemCodeByMenuId: { [MENU_ID]: '006' },
+      vatRates: { byMenuId: { [MENU_ID]: 23 }, byBuffetId: {}, takeaway: null },
+    });
+    assert.ok(built.ok);
+    assert.deepEqual(
+      built.payload.splits?.map((s) => [s.gross_total, s.lines[0]?.qty, s.lines[0]?.unit_price_gross]),
+      [
+        ['1.13', '0.50', '2.25'],
+        ['1.12', '0.50', '2.25'],
+      ],
+    );
+  });
+
   it('emits separate adult/child buffet lines on whole_table', () => {
     const buffetId = '6b5606fc-29c7-4656-b428-8dd6b314306f';
     const buffetOrders: Order[] = [

@@ -2,7 +2,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { markBillSplitStaffCheckout } from '@/lib/bill-split-staff-checkout';
 import { checkoutErrorStatus } from '@/lib/checkout-error-codes';
 import type { SplitPerson, SplitResult } from '@/types';
-import type { SessionCollectedPayment } from '@/lib/checkout-session-payments';
+import {
+  SESSION_COLLECTED_PAYMENT_SELECT,
+  parseSessionCollectedPayments,
+  type SessionCollectedPayment,
+} from '@/lib/checkout-session-payments';
 import { AUDIT_EVENT, scheduleRecordAudit, type AuditActor } from '@/lib/audit';
 import { purgeTablePartyMembership } from '@/lib/table-party-groups-server';
 import { enqueueCashDrawerOpen } from '@/lib/cash-drawer-enqueue';
@@ -21,14 +25,6 @@ import {
   isByItemLineComplete,
 } from '@/lib/bill-split-by-item';
 import { parseOptionalPartyId, splitPartyKey } from '@/lib/split-party-id';
-
-export {
-  applyDiscountToRows,
-  checkoutPayableAmount,
-  clampCheckoutDiscountRate,
-  normalizeSplitRows,
-  sumSplitRowAmounts,
-} from '@/lib/checkout-split-math';
 
 export type ConfirmPaymentCollectionRecord = SessionCollectedPayment;
 
@@ -78,6 +74,7 @@ type ConfirmBillSplitRemainingPaymentsRpc = {
   display_name?: string;
   order_ids?: unknown;
   collected_total?: number;
+  collected_gross_total?: number;
   collected_count?: number;
   collected_party_ids?: unknown;
   primary_collected_payment_id?: string | null;
@@ -99,6 +96,7 @@ type ConfirmBillSplitPaymentRpc = {
   order_ids?: unknown;
   row_name?: string;
   row_amount?: number;
+  row_gross_amount?: number;
   collected_payment_id?: string | null;
   confirmed_party_id?: string | null;
   confirmed_person_index?: number | null;
@@ -130,6 +128,7 @@ function parseCollectionRecord(
     person_index: indexOk,
     person_name: payload.row_name ?? '',
     amount: Number(payload.row_amount) || 0,
+    gross_amount: Number(payload.row_gross_amount) || 0,
     created_at: new Date().toISOString(),
     payment_method: parseBillSyncPaymentMethod(payload.payment_method),
     payment_lines: parseBillSyncPaymentLines(
@@ -413,6 +412,7 @@ export async function confirmBillSplitRemainingPayments(params: {
         person_index: 0,
         person_name: '',
         amount: collectedTotal,
+        gross_amount: Number(payload.collected_gross_total) || 0,
         created_at: new Date().toISOString(),
         payment_method: resolvedMethod,
         payment_lines: [{ method: lineMethod, amount: collectedTotal.toFixed(2) }],
@@ -430,24 +430,12 @@ export async function confirmBillSplitRemainingPayments(params: {
   if (sessionId && collectedPartyIds.length > 0) {
     const { data: ledgerRows } = await admin
       .from('session_collected_payments')
-      .select('id, party_id, person_index, person_name, amount, created_at, payment_method, payment_lines')
+      .select(SESSION_COLLECTED_PAYMENT_SELECT)
       .eq('restaurant_id', restaurantId)
       .eq('session_id', sessionId)
       .in('party_id', collectedPartyIds)
       .order('created_at', { ascending: true });
-    if (Array.isArray(ledgerRows)) {
-      collections = ledgerRows.map((entry) => ({
-        id: String(entry.id),
-        party_id: parseOptionalPartyId(entry.party_id) ?? null,
-        person_index: typeof entry.person_index === 'number' ? entry.person_index : null,
-        person_name: typeof entry.person_name === 'string' ? entry.person_name : '',
-        amount: Number(entry.amount) || 0,
-        created_at:
-          typeof entry.created_at === 'string' ? entry.created_at : new Date().toISOString(),
-        payment_method: parseBillSyncPaymentMethod(entry.payment_method),
-        payment_lines: parseBillSyncPaymentLines(entry.payment_lines),
-      }));
-    }
+    collections = parseSessionCollectedPayments(ledgerRows);
   }
 
   if (actor && payload.newly_paid) {

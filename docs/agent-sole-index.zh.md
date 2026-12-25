@@ -182,7 +182,11 @@ sole money view `resolveCheckoutDiscountMoneyView` + labels `formatCheckoutDisco
 
 ### Checkout split settlement obligation
 
-sole fold `buildSplitSettlementRows(..., discountRate)` via `allocateDiscountedSplitObligations` (bill payable once + proportional cents; one cut — no freeze/re-split after collects) — Host / `settledByItemPersonKeys` / `resolveByItemCollectTarget` / guest display / order-history; persist `result[].amount` stays pre-discount — never independent per-row `discountedObligationAmount` as multi-person settle truth, never freeze+reallocate unpaid after partial collect, never a second settled/partial calculator beside it.
+sole dues `resolveCheckoutSeatDues` (SQL twin `checkout_seat_dues`): every payment stores `gross_amount` (menu price it covered, written only by the confirm RPCs); what is left of the discounted bill (`round(bill × rate) − collected`) is spread only over dishes no payment covers yet, unclaimed dishes hold their own share, a seat with nothing unpaid owes 0; sole rounding `allocateProportionalCents` (SQL twin `allocate_proportional_cents`, exact ties by cross-multiplication — change both together); a collection must equal the due exactly; settlement rows sole `buildSplitSettlementRows(rows, payments, discountRate, billTotalAmount)`; guest pages show menu price via `buildGuestSplitDisplayRows` — Host / `settledByItemPersonKeys` / `resolveByItemCollectTarget` / guest display / order-history; persist `result[].amount` stays pre-discount — never independent per-row `discountedObligationAmount` as multi-person settle truth, never compare discounted money with menu-price amounts to decide who has paid, never spread the whole bill over claimed seats only, never a second settled/partial calculator beside it.
+
+### Checkout ticket money (dish lines per collection)
+
+sole `lib/checkout-invoice-ticket`: `buildCheckoutSeatGrossLines` = one seat's dishes before discount (thermal split receipt + order history via `byItemPersonGrossLines`), `buildCheckoutInvoiceTicket` = those lines − earlier tickets, discount per line, every total equal to the amount collected or a named error; people matched by `party_id`, buffet adult/child are separate lines, `unit_price_gross` is always the menu price — never name matching, never amount ÷ qty, never adjust a total to fit. Plan: `docs/technical/checkout-invoice-ticket-plan.zh.md`.
 
 ### Checkout bill discount commit
 

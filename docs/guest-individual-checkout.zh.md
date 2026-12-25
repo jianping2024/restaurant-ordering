@@ -136,7 +136,7 @@
 ### 3.8 金额冻结机制
 
 - `stampCollectTicketFrozenAmounts`（`lib/bill-split-by-item.ts`）：收款确认时把这张票每道菜份额的金额写进 `frozenAmount`（存为 `locked_amount`）。
-- `allocateLineCentsWithFrozen`：分摊零头时，已冻结的金额原样保留，只把剩余分给未冻结的份额。
+- `allocateByItemShareAmounts`：已冻结的金额原样保留，剩余按**份数**分给未冻结的份额（一整份是半份的两倍）。
 - 只有「拆成几分之一」的菜才有零头，整份的菜不受影响。
 - 现状缺口：冻结金额**只对已付款行生效**（`bill-split-by-item.ts:477`：`row.paidLocked && row.lockedAmount != null`），已呼叫未付款的票没有冻结。
 
@@ -330,7 +330,7 @@
 
 **未证实（读代码核对）：**
 - `session_billing` 拦截的每一处使用点（下单、自助餐开台等）。
-- 部分分单加整单打折时，各人应收分摊是否正确（`allocateDiscountedSplitObligations`）。
+- 部分分单加整单打折时，各人应收分摊是否正确（`resolveCheckoutSeatDues`；没人认领的菜单独占一份，不会摊给已认领的人）。
 - 员工代顾客呼叫结账（`ensure-entry`、`ensureStaffCheckoutEntryForTable`）在桌上已有按菜票时，是否保持重开现有计划、不另建整桌分单。
 - 评价状态是按会话还是按手机记的；别人后加的菜是否会出现在已评价页面。
 - 今日「未收」`liveSessionUncollectedAmount` 在部分呼叫场景下是否正确。
@@ -451,7 +451,7 @@
 
 - 呼叫时间复用 `bill_split_ticket_calls.called_at`，经 `loadIndividualTickets` 带到顾客端（`IndividualTicketInfo.called_at`）。没有新字段、没有新迁移。
 - 菜品清单唯一入口 `guestCalledTicket`（`lib/guest-claim.ts`）：份数取 `guestOthersClaimBlocks`，每道菜金额取 `guestClaimLineAmounts`（与认领面板同一个分摊器，合计精确到分；不用「单价 × 份数」），不新写金额算法。
-- 三笔汇总唯一入口 `buildCustomerTableSettlementSummary`；整行排序唯一入口 `orderCustomerTableSplitRows`（均在 `lib/customer-bill-split-display.ts`）；分单行金额和已收/待收状态仍来自 `buildCustomerSplitDisplayRows` → `buildSplitSettlementRows`（账本为准）。
+- 三笔汇总唯一入口 `buildCustomerTableSettlementSummary`；整行排序唯一入口 `orderCustomerTableSplitRows`（均在 `lib/customer-bill-split-display.ts`）；分单行金额和已收/待收状态来自 `buildGuestSplitDisplayRows` → `buildSplitSettlementRows`（账本为准；客人页一律显示菜单原价，按 `gross_amount` 判断是否付清，员工给的折扣不显示在这里）。
 - 文案复用已有 key：已收款 `splitPaid`、已呼叫结账 `claimOthersCalled`、待认领 `claimMoneyLeft`、我 `claimMoneyMine`、清单标题 `claimDockTitle`、自助餐人数 `buffetGuestCounts`，没有新增 key。
 
 ### 关台后的最终读取

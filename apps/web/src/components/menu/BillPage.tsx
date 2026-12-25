@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SessionCollectedPayment } from '@/lib/checkout-session-payments';
 import {
-  buildCustomerSplitDisplayRows,
+  buildGuestSplitDisplayRows,
   buildCustomerTableSettlementSummary,
   orderCustomerTableSplitRows,
 } from '@/lib/customer-bill-split-display';
@@ -419,7 +419,7 @@ function GuestBillPage({
     if (!billSubmitted) return null;
     const results = (liveSplit?.result ?? []) as SplitResult[];
     if (guestMode !== 'by_item') {
-      const rows = buildCustomerSplitDisplayRows(results, collectedPayments, 0, total);
+      const rows = buildGuestSplitDisplayRows(results, collectedPayments, total);
       if (rows.length === 0) return null;
       return {
         rows,
@@ -435,7 +435,7 @@ function GuestBillPage({
       individualTickets.map((ticket) => [ticket.ticket_key, ticket.called_at]),
     );
     const rows = orderCustomerTableSplitRows(
-      buildCustomerSplitDisplayRows(results, collectedPayments, 0, total).map((row, index) => {
+      buildGuestSplitDisplayRows(results, collectedPayments, total).map((row, index) => {
         const key = splitResultTicketKey(results[index]!);
         return { ...row, mine: mineKeys.has(key), ticketKey: key, calledAt: calledAtByKey.get(key) };
       }),

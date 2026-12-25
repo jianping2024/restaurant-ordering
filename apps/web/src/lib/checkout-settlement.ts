@@ -155,19 +155,10 @@ export function groupCollectedPaymentsBySession(
   rows: Array<SessionCollectedPayment & { session_id: string }>,
 ): Map<string, SessionCollectedPayment[]> {
   const map = new Map<string, SessionCollectedPayment[]>();
-  for (const row of rows) {
-    const list = map.get(row.session_id) ?? [];
-    list.push({
-      id: row.id,
-      party_id: row.party_id,
-      person_index: row.person_index,
-      person_name: row.person_name,
-      amount: row.amount,
-      created_at: row.created_at,
-      payment_method: row.payment_method,
-      payment_lines: row.payment_lines ?? null,
-    });
-    map.set(row.session_id, list);
+  for (const { session_id, ...payment } of rows) {
+    const list = map.get(session_id) ?? [];
+    list.push(payment);
+    map.set(session_id, list);
   }
   return map;
 }

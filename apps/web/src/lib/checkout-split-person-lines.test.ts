@@ -2,10 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { BillSplit, Order } from '@/types';
 import { limitedBillableMergeKey } from '@/lib/billable-session-lines';
-import {
-  buildCheckoutPersonShareLines,
-  buildSplitPersonShareLines,
-} from './checkout-split-person-lines';
+import { buildCheckoutPersonShareLines } from './checkout-split-person-lines';
 
 const ORDER_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const MENU_KEY = 'menu-coke::3';
@@ -72,37 +69,31 @@ const orders: Order[] = [
   },
 ];
 
-describe('buildSplitPersonShareLines', () => {
-  it('returns share qty and amount for by_item person', () => {
-    const lines = buildSplitPersonShareLines(byItemSplit(), 0, orders, 'pt');
-    assert.equal(lines.length, 1);
-    assert.equal(lines[0]?.key, MENU_KEY);
-    assert.equal(lines[0]?.quantityLabel, '1/3');
-    assert.equal(lines[0]?.shareAmount, 1);
-  });
-
-  it('returns empty for even split', () => {
-    const lines = buildSplitPersonShareLines(
-      byItemSplit({
-        split_mode: 'even',
-        persons: [{ name: 'A' }],
-        result: [{ name: 'A', amount: 3 }],
-      }),
-      0,
-      orders,
-      'pt',
-    );
-    assert.deepEqual(lines, []);
-  });
-});
-
 describe('buildCheckoutPersonShareLines', () => {
-  it('uses staff menu-code label from order snapshot', () => {
+  it('shows menu-code label, share quantity and amount', () => {
     const lines = buildCheckoutPersonShareLines(byItemSplit(), 0, orders, 'pt');
     assert.equal(lines.length, 1);
+    assert.equal(lines[0]?.key, MENU_KEY);
     assert.match(lines[0]?.label ?? '', /028/);
     assert.equal(lines[0]?.quantityLabel, '1/3');
     assert.equal(lines[0]?.shareAmount, 1);
+  });
+
+  it('charges a share alone, not the whole dish, while the rest is unclaimed', () => {
+    const split = byItemSplit({
+      persons: [byItemSplit().persons[0]!],
+      result: [{ name: 'Guest 1', amount: 1 }],
+    });
+    assert.equal(buildCheckoutPersonShareLines(split, 0, orders, 'pt')[0]?.shareAmount, 1);
+  });
+
+  it('returns empty for even split', () => {
+    const split = byItemSplit({
+      split_mode: 'even',
+      persons: [{ name: 'A' }],
+      result: [{ name: 'A', amount: 3 }],
+    });
+    assert.deepEqual(buildCheckoutPersonShareLines(split, 0, orders, 'pt'), []);
   });
 });
 
@@ -174,10 +165,46 @@ describe('limited sushi by_item person shares', () => {
       created_at: '2026-06-22T00:00:00.000Z',
     };
 
-    const lines = buildSplitPersonShareLines(split, 0, limitedSushiOrders, 'pt');
+    const lines = buildCheckoutPersonShareLines(split, 0, limitedSushiOrders, 'pt');
     const sushi = lines.find((line) => line.key === LIMITED_KEY);
     assert.ok(sushi);
     assert.equal(sushi?.shareAmount, 9);
     assert.equal(sushi?.quantityLabel, '2');
+  });
+
+  it('one payer with an adult and a child gets both buffet rows', () => {
+    const buffetOrders: Order[] = [
+      {
+        ...limitedSushiOrders[0]!,
+        items: [
+          { ...limitedSushiOrders[0]!.items[0]!, child_count: 1, price: 24.45 },
+        ],
+      },
+    ];
+    const split = byItemSplit({
+      persons: [
+        {
+          name: 'John',
+          item_shares: [
+            { key: 'buffet:b1', qty_num: 1, qty_den: 1, guest_type: 'adult' },
+            { key: 'buffet:b1', qty_num: 1, qty_den: 1, guest_type: 'child' },
+          ],
+        },
+      ],
+      result: [{ name: 'John', amount: 24.45 }],
+      total_amount: 24.45,
+    });
+    assert.deepEqual(
+      buildCheckoutPersonShareLines(split, 0, buffetOrders, 'pt').map((line) => [
+        line.key,
+        line.label,
+        line.quantityLabel,
+        line.shareAmount,
+      ]),
+      [
+        ['buffet:b1:adult', 'Buffet', 'A1', 14.95],
+        ['buffet:b1:child', 'Buffet', 'C1', 9.5],
+      ],
+    );
   });
 });

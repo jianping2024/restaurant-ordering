@@ -1,34 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { BillSplit } from '@/types';
-import {
-  applyDiscountToRows,
-  confirmBillSplitPayment,
-  normalizeSplitRows,
-} from './checkout-confirm-payment';
+import { confirmBillSplitPayment } from './checkout-confirm-payment';
 import { checkoutReceiptIdempotencyKey } from './order-receipt-enqueue';
 
 const RESTAURANT_ID = '11111111-1111-4111-8111-111111111111';
 const BILL_SPLIT_ID = '22222222-2222-4222-8222-222222222222';
-
-function billSplit(overrides: Partial<BillSplit> = {}): BillSplit {
-  return {
-    id: BILL_SPLIT_ID,
-    restaurant_id: RESTAURANT_ID,
-    order_ids: [],
-    split_mode: 'even',
-    persons: [],
-    result: [],
-    total_amount: 0,
-    status: 'requested',
-    created_at: '2026-05-29T00:00:00.000Z',
-    session_id: null,
-    table_id: '33333333-3333-4333-8333-333333333333',
-    display_name: 'A-01',
-    ...overrides,
-  };
-}
 
 function mockAdminRpc(
   data: unknown,
@@ -38,55 +15,6 @@ function mockAdminRpc(
     rpc: async () => ({ data, error: rpcError }),
   } as unknown as SupabaseClient;
 }
-
-describe('normalizeSplitRows', () => {
-  it('returns result rows when present', () => {
-    const rows = normalizeSplitRows(
-      billSplit({
-        result: [
-          { name: '客人 1', amount: 10 },
-          { name: '客人 2', amount: 20 },
-        ],
-      }),
-    );
-    assert.equal(rows.length, 2);
-    assert.equal(rows[0].amount, 10);
-  });
-
-  it('synthesizes Total row when result empty but total_amount > 0', () => {
-    const rows = normalizeSplitRows(billSplit({ result: [], total_amount: 57.5 }));
-    assert.deepEqual(rows, [{ name: 'Total', amount: 57.5 }]);
-  });
-
-  it('returns empty when no result and zero total', () => {
-    assert.deepEqual(normalizeSplitRows(billSplit({ result: [], total_amount: 0 })), []);
-  });
-});
-
-describe('applyDiscountToRows', () => {
-  const base = [
-    { name: 'A', amount: 100 },
-    { name: 'B', amount: 50 },
-  ];
-
-  it('applies percent discount', () => {
-    const out = applyDiscountToRows(base, 10);
-    assert.equal(out[0].amount, 90);
-    assert.equal(out[1].amount, 45);
-  });
-
-  it('clamps rate to 0–100', () => {
-    assert.equal(applyDiscountToRows(base, -5)[0].amount, 100);
-    assert.equal(applyDiscountToRows(base, 150)[0].amount, 0);
-  });
-
-  it('preserves paid flag and name', () => {
-    const out = applyDiscountToRows([{ name: 'X', amount: 40, paid: true }], 25);
-    assert.equal(out[0].name, 'X');
-    assert.equal(out[0].paid, true);
-    assert.equal(out[0].amount, 30);
-  });
-});
 
 describe('checkoutReceiptIdempotencyKey', () => {
   it('builds pre_bill, split, and final keys', () => {

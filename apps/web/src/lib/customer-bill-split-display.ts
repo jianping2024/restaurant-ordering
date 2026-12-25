@@ -20,26 +20,20 @@ export type CustomerSplitRowDisplay = {
   calledAt?: string;
 };
 
-/** Customer bill: obligation from split result, collection state from session ledger. */
-export function buildCustomerSplitDisplayRows(
+/**
+ * Guest phone rows, all at menu price (the phone never shows the staff discount): a ticket is
+ * settled once payments cover its dishes, whatever discount was given at the till.
+ */
+export function buildGuestSplitDisplayRows(
   resultRows: SplitResult[],
-  collectedPayments: SessionCollectedPayment[],
-  discountRate = 0,
-  billTotalAmount?: number,
+  collectedPayments: ReadonlyArray<SessionCollectedPayment>,
+  billTotalAmount: number,
 ): CustomerSplitRowDisplay[] {
   return buildSplitSettlementRows(
     resultRows,
-    collectedPayments,
-    discountRate,
+    collectedPayments.map((payment) => ({ ...payment, amount: payment.gross_amount })),
+    0,
     billTotalAmount,
-  ).map(
-    ({ name, obligationAmount, collectedAmount, outstandingAmount, settlementStatus }) => ({
-      name,
-      obligationAmount,
-      collectedAmount,
-      outstandingAmount,
-      settlementStatus,
-    }),
   );
 }
 
@@ -91,10 +85,9 @@ export function guestByItemPoolFullyCalledFromSplit(params: {
 }): boolean {
   const split = params.split;
   if (!split || split.split_mode !== 'by_item') return false;
-  const rows = buildCustomerSplitDisplayRows(
+  const rows = buildGuestSplitDisplayRows(
     (split.result ?? []) as SplitResult[],
-    [...params.collectedPayments],
-    0,
+    params.collectedPayments,
     params.tableTotal,
   );
   return guestByItemPoolFullyCalled(

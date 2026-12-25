@@ -1,0 +1,759 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  buildByItemAllocationsFromPersons,
+  buildSplitPersonsFromAllocations,
+  calcByItemSplitResults,
+  stampCollectTicketFrozenAmounts,
+  type ByItemConsumerShare,
+  type ByItemLineAllocation,
+} from './bill-split-by-item';
+import {
+  buildByItemLineSpecs,
+  buildByItemSplitOrderLines,
+  byItemSplitLineFromOrderLine,
+} from './bill-split-by-item-lines';
+import type { BillSyncPaymentLine, BillSyncPaymentMethod } from './bill-sync-payload';
+import { sumBillableSessionTotal } from './billable-session-lines';
+import {
+  buildCheckoutInvoiceTicket,
+  type CheckoutInvoiceTicket,
+  type CheckoutTicketSplit,
+} from './checkout-invoice-ticket';
+import type { SessionCollectedPayment } from './checkout-session-payments';
+import { checkoutPayableAmount } from './checkout-split-math';
+import { buildSplitSettlementRows } from './checkout-split-settlement';
+import { buildTakeawayChargeItem } from './checkout-takeaway';
+import { allocateEvenAmounts, eurosToCents } from './money-allocation';
+import type { OrderLineVatRates } from './order-line-vat';
+import {
+  addRationals,
+  normalizeRational,
+  rationalFromNumber,
+  sumRationals,
+} from './rational-qty';
+import { splitPartyKey, toWireSplitResult } from './split-party-id';
+import type { Order, OrderItem, SplitResult } from '@/types';
+
+const BUFFET_ID = 'f5c81888-7b78-40da-ba60-519e185e48d6';
+const VAT_CLASSES = [6, 13, 23];
+
+const vatRates: OrderLineVatRates = {
+  byMenuId: Object.fromEntries(
+    Array.from({ length: 12 }, (_, i) => [`dish-${i}`, VAT_CLASSES[i % 3]!]),
+  ),
+  byBuffetId: { [BUFFET_ID]: 13 },
+  takeaway: 23,
+};
+
+function partyId(n: number): string {
+  return `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+}
+
+function dish(n: number, qty: number, price: number): OrderItem {
+  return {
+    id: `dish-${n}`,
+    name: `Dish ${n}`,
+    name_pt: `Prato ${n}`,
+    qty,
+    price,
+    emoji: '',
+    item_code: String(n + 1).padStart(3, '0'),
+  };
+}
+
+function buffet(adults: number, children: number, adultPrice: number, childPrice: number): OrderItem {
+  return {
+    id: `buffet:${BUFFET_ID}`,
+    kind: 'buffet_base',
+    buffet_id: BUFFET_ID,
+    name: 'Buffet',
+    name_pt: 'Buffet livre',
+    qty: 1,
+    price: (eurosToCents(adultPrice) * adults + eurosToCents(childPrice) * children) / 100,
+    emoji: '',
+    adult_count: adults,
+    child_count: children,
+    adult_unit_price: adultPrice,
+    child_unit_price: childPrice,
+    item_status: 'done',
+  };
+}
+
+function takeaway(amount: number, qty: number): OrderItem {
+  return buildTakeawayChargeItem({
+    lineId: partyId(900),
+    amount,
+    qty,
+    batchId: partyId(901),
+    addedAt: '2026-12-25T12:30:00.000Z',
+  });
+}
+
+function ordersOf(...rounds: OrderItem[][]): Order[] {
+  return rounds.map((items, i) => ({
+    id: partyId(800 + i),
+    restaurant_id: 'rest-1',
+    table_id: 'table-1',
+    display_name: 'A-01',
+    session_id: 'sess-1',
+    status: 'done',
+    total_amount: 0,
+    created_at: `2026-12-25T12:0${i}:00.000Z`,
+    updated_at: `2026-12-25T12:0${i}:00.000Z`,
+    items,
+  }));
+}
+
+function share(
+  person: number,
+  num: number,
+  den = 1,
+  extra: Partial<ByItemConsumerShare> = {},
+): ByItemConsumerShare {
+  return { name: `Guest ${person}`, partyId: partyId(person), qty: { num, den }, ...extra };
+}
+
+/** Bill rows exactly as checkout persists them. */
+function wholeSplit(orders: Order[], rate = 0): CheckoutTicketSplit {
+  const total = sumBillableSessionTotal(orders);
+  return {
+    split_mode: 'whole_table',
+    persons: [{ name: '__whole_table__' }],
+    result: [{ name: '__whole_table__', amount: total, party_id: partyId(1) }],
+    total_amount: total,
+    discount_rate: rate,
+  };
+}
+
+function evenSplit(orders: Order[], names: string[], rate = 0): CheckoutTicketSplit {
+  const total = sumBillableSessionTotal(orders);
+  const amounts = allocateEvenAmounts(total, names);
+  return {
+    split_mode: 'even',
+    persons: names.map((name, i) => ({ name, party_id: partyId(i + 1) })),
+    result: names.map((name, i) => ({ name, amount: amounts[i]!, party_id: partyId(i + 1) })),
+    total_amount: total,
+    discount_rate: rate,
+  };
+}
+
+function byItemSplit(
+  orders: Order[],
+  allocations: ByItemLineAllocation,
+  rate = 0,
+  roster: SplitResult[] = [],
+): CheckoutTicketSplit {
+  const rows = calcByItemSplitResults({
+    lines: buildByItemSplitOrderLines(orders).map((line) => byItemSplitLineFromOrderLine(line, 'x')),
+    allocations,
+    personOrder: roster.map((row) => row.name),
+    personPartyIds: roster.map((row) => row.party_id),
+  });
+  return {
+    split_mode: 'by_item',
+    persons: buildSplitPersonsFromAllocations(allocations),
+    result: rows.map((row) => toWireSplitResult(row)),
+    total_amount: sumBillableSessionTotal(orders),
+    discount_rate: rate,
+  };
+}
+
+function payment(party: string, ticket: CheckoutInvoiceTicket): SessionCollectedPayment {
+  return {
+    id: party,
+    party_id: party,
+    person_index: null,
+    person_name: '',
+    amount: Number(ticket.gross_total),
+    gross_amount: Number(ticket.gross_before_discount),
+    created_at: '',
+    payment_method: 'CASH',
+  };
+}
+
+/** What checkout asks this seat to pay now. Same function the collect screens use. */
+function dueFor(
+  split: CheckoutTicketSplit,
+  parties: string[],
+  payments: SessionCollectedPayment[] = [],
+): number {
+  const rows = buildSplitSettlementRows(
+    split.result,
+    payments,
+    split.discount_rate ?? 0,
+    split.total_amount,
+  );
+  const cents = rows
+    .filter((row) => parties.includes(split.result[row.index]!.party_id!))
+    .reduce((sum, row) => sum + eurosToCents(row.outstandingAmount), 0);
+  return cents / 100;
+}
+
+function tender(
+  amount: number,
+  method: BillSyncPaymentMethod = 'CASH',
+): { paymentMethod: BillSyncPaymentMethod; paymentLines: BillSyncPaymentLine[] } {
+  if (method !== 'MIXED') {
+    return { paymentMethod: method, paymentLines: [{ method, amount: amount.toFixed(2) }] };
+  }
+  const card = Math.floor(eurosToCents(amount) / 2) / 100;
+  return {
+    paymentMethod: 'MIXED',
+    paymentLines: [
+      { method: 'MULTIBANCO', amount: card.toFixed(2) },
+      { method: 'CASH', amount: (amount - card).toFixed(2) },
+    ],
+  };
+}
+
+function build(
+  split: CheckoutTicketSplit,
+  orders: Order[],
+  parties: string[],
+  options: {
+    due?: number;
+    prior?: CheckoutInvoiceTicket[];
+    payments?: SessionCollectedPayment[];
+    method?: BillSyncPaymentMethod;
+  } = {},
+) {
+  const due = options.due ?? dueFor(split, parties, options.payments);
+  return buildCheckoutInvoiceTicket({
+    split,
+    orders,
+    partyIds: parties,
+    collectedPayments: options.payments ?? [],
+    priorTickets: options.prior,
+    collectedAmount: due,
+    ...tender(due, options.method),
+    itemCodeByMenuId: {},
+    vatRates,
+  });
+}
+
+function mustBuild(...args: Parameters<typeof build>): CheckoutInvoiceTicket {
+  const built = build(...args);
+  assert.ok(built.ok, built.ok ? '' : built.error);
+  return built.ticket;
+}
+
+const cents = (value: string) => eurosToCents(Number(value));
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+
+/** Plan §3 equations, checked independently of the builder. Returns the worst qty × price gap. */
+function assertBalanced(ticket: CheckoutInvoiceTicket, due: number): number {
+  let worstGap = 0;
+  assert.ok(ticket.lines.length > 0);
+  for (const line of ticket.lines) {
+    const [before, discount, gross] = [
+      cents(line.line_before_discount),
+      cents(line.discount_amount),
+      cents(line.line_gross),
+    ];
+    assert.equal(before - discount, gross);
+    assert.ok(before > 0 && discount >= 0 && gross >= 0);
+    assert.ok(Number(line.qty) > 0);
+    worstGap = Math.max(
+      worstGap,
+      Math.abs(Number(line.qty) * Number(line.unit_price_gross) * 100 - before),
+    );
+  }
+  assert.equal(new Set(ticket.lines.map((l) => l.line_key)).size, ticket.lines.length);
+  assert.equal(sum(ticket.lines.map((l) => cents(l.line_gross))), eurosToCents(due));
+  assert.equal(cents(ticket.gross_total), eurosToCents(due));
+  assert.equal(sum(ticket.payment_lines.map((l) => cents(l.amount))), eurosToCents(due));
+  assert.equal(
+    sum(ticket.lines.map((l) => cents(l.line_before_discount))),
+    cents(ticket.gross_before_discount),
+  );
+  assert.equal(
+    sum(ticket.lines.map((l) => cents(l.discount_amount))),
+    cents(ticket.discount_total),
+  );
+  return worstGap;
+}
+
+describe('buildCheckoutInvoiceTicket fixed cases', () => {
+  it('whole table 10% off: menu price stays, discount is its own amount', () => {
+    const orders = ordersOf([dish(0, 1, 50)]);
+    const ticket = mustBuild(wholeSplit(orders, 10), orders, [partyId(1)]);
+    assert.deepEqual(ticket, {
+      party_id: null,
+      lines: [
+        {
+          line_key: 'dish-0::50',
+          item_code: '001',
+          name: 'Prato 0',
+          vat_rate: '6.00',
+          qty: '1',
+          unit_price_gross: '50.00',
+          line_before_discount: '50.00',
+          discount_amount: '5.00',
+          line_gross: '45.00',
+        },
+      ],
+      gross_before_discount: '50.00',
+      discount_total: '5.00',
+      gross_total: '45.00',
+      payment_method: 'CASH',
+      payment_lines: [{ method: 'CASH', amount: '45.00' }],
+    });
+  });
+
+  it('€10 shared by three, even and by item: 3.34 / 3.33 / 3.33 at the €10 menu price', () => {
+    const orders = ordersOf([dish(0, 1, 10)]);
+    const allocations = { 'dish-0::10': [1, 2, 3].map((n) => share(n, 1, 3)) };
+    for (const split of [
+      evenSplit(orders, ['Guest 1', 'Guest 2', 'Guest 3']),
+      byItemSplit(orders, allocations),
+    ]) {
+      const tickets = [1, 2, 3].map((n) => mustBuild(split, orders, [partyId(n)]));
+      assert.deepEqual(tickets.map((t) => t.gross_total), ['3.34', '3.33', '3.33']);
+      for (const ticket of tickets) {
+        assert.equal(ticket.lines[0]!.qty, '0.3333');
+        assert.equal(ticket.lines[0]!.unit_price_gross, '10.00');
+      }
+    }
+  });
+
+  it('even: several seats collected together give one line per dish', () => {
+    const orders = ordersOf([dish(0, 1, 10), dish(1, 2, 3.35)]);
+    const split = evenSplit(orders, ['Guest 1', 'Guest 2', 'Guest 3']);
+    const batch = mustBuild(split, orders, [partyId(2), partyId(3)]);
+    assert.equal(batch.party_id, null);
+    assert.deepEqual(batch.lines.map((l) => l.qty), ['0.6667', '1.3333']);
+    assertBalanced(batch, dueFor(split, [partyId(2), partyId(3)]));
+
+    const everyone = mustBuild(split, orders, [1, 2, 3].map(partyId));
+    assert.deepEqual(everyone.lines.map((l) => l.line_gross), ['10.00', '6.70']);
+  });
+
+  it('two guests with the same name are told apart by party_id', () => {
+    const orders = ordersOf([dish(0, 1, 10), dish(1, 1, 7)]);
+    const split = byItemSplit(orders, {
+      'dish-0::10': [share(1, 1, 1, { name: 'Ana' })],
+      'dish-1::7': [share(2, 1, 1, { name: 'Ana' })],
+    });
+    assert.equal(mustBuild(split, orders, [partyId(1)]).gross_total, '10.00');
+    const second = mustBuild(split, orders, [partyId(2)]);
+    assert.equal(second.gross_total, '7.00');
+    assert.deepEqual(second.lines.map((l) => l.line_key), ['dish-1::7']);
+  });
+
+  it('unclaimed portions are charged to nobody', () => {
+    const orders = ordersOf([dish(0, 1, 10), dish(1, 1, 7)]);
+    const split = byItemSplit(orders, { 'dish-0::10': [share(1, 1, 3)] });
+    const ticket = mustBuild(split, orders, [partyId(1)]);
+    assert.equal(ticket.gross_total, '3.33');
+    assert.equal(ticket.lines.length, 1);
+  });
+
+  it('discount while portions are unclaimed: only the claimed dishes are charged', () => {
+    const orders = ordersOf([dish(0, 1, 30), dish(1, 1, 70)]);
+    const split = byItemSplit(orders, { 'dish-0::30': [share(1, 1)] }, 10);
+    const ticket = mustBuild(split, orders, [partyId(1)]);
+    assert.deepEqual([ticket.discount_total, ticket.gross_total], ['3.00', '27.00']);
+  });
+
+  it('buffet: adult and child are separate lines, for the table and for one payer', () => {
+    const orders = ordersOf([buffet(2, 1, 14.95, 9.5), takeaway(0.5, 3)]);
+    const whole = mustBuild(wholeSplit(orders), orders, [partyId(1)]);
+    assert.deepEqual(
+      whole.lines.map((l) => [l.item_code, l.qty, l.unit_price_gross, l.line_gross, l.vat_rate]),
+      [
+        ['BFF5C81888A', '2', '14.95', '29.90', '13.00'],
+        ['BFF5C81888C', '1', '9.50', '9.50', '13.00'],
+        ['TAKEAWAY', '3', '0.50', '1.50', '23.00'],
+      ],
+    );
+    const split = byItemSplit(orders, {
+      [`buffet:${BUFFET_ID}`]: [
+        share(1, 1, 1, { guestType: 'adult' }),
+        share(1, 1, 1, { guestType: 'child' }),
+        share(2, 1, 1, { guestType: 'adult' }),
+      ],
+    });
+    assert.deepEqual(
+      mustBuild(split, orders, [partyId(1)]).lines.map((l) => [l.item_code, l.line_gross]),
+      [
+        ['BFF5C81888A', '14.95'],
+        ['BFF5C81888C', '9.50'],
+      ],
+    );
+  });
+
+  it('sushi over the free limit: only the charged portions, at the over-limit price', () => {
+    const orders = ordersOf([
+      buffet(1, 0, 14.95, 9.5),
+      {
+        ...dish(0, 4, 0),
+        per_person_qty_limit: 2,
+        over_limit_unit_price: 4.5,
+        added_at: '2026-12-25T12:10:00.000Z',
+      },
+    ]);
+    const line = mustBuild(wholeSplit(orders), orders, [partyId(1)]).lines[1]!;
+    assert.deepEqual([line.qty, line.unit_price_gross, line.line_gross], ['2', '4.50', '9.00']);
+  });
+
+  it('paid, ordered more, paid again: the second ticket has only the new dishes', () => {
+    const before = ordersOf([dish(0, 1, 10), dish(1, 1, 4)]);
+    const first = mustBuild(wholeSplit(before, 10), before, [partyId(1)]);
+    const after = ordersOf([dish(0, 1, 10), dish(1, 1, 4)], [dish(1, 2, 4), dish(2, 1, 1.85)]);
+    const split = wholeSplit(after, 10);
+    const payments = [payment(partyId(1), first)];
+    const second = mustBuild(split, after, [partyId(1)], { prior: [first], payments });
+    assert.deepEqual(
+      second.lines.map((l) => [l.line_key, l.qty, l.line_before_discount]),
+      [
+        ['dish-1::4', '2', '8.00'],
+        ['dish-2::1.85', '1', '1.85'],
+      ],
+    );
+    assertBalanced(second, dueFor(split, [partyId(1)], payments));
+  });
+
+  it('missing item code or VAT rate does not block collection', () => {
+    const orders = ordersOf([{ ...dish(0, 1, 10), id: 'unknown', item_code: undefined }]);
+    const line = mustBuild(wholeSplit(orders), orders, [partyId(1)]).lines[0]!;
+    assert.equal(line.item_code, null);
+    assert.equal(line.vat_rate, null);
+  });
+
+  it('mixed tender', () => {
+    const orders = ordersOf([dish(0, 1, 10.01)]);
+    const ticket = mustBuild(wholeSplit(orders), orders, [partyId(1)], { method: 'MIXED' });
+    assert.deepEqual(ticket.payment_lines.map((l) => l.amount), ['5.00', '5.01']);
+  });
+});
+
+describe('buildCheckoutInvoiceTicket refuses amounts that do not add up', () => {
+  const orders = ordersOf([dish(0, 1, 10)]);
+  const party = [partyId(1)];
+
+  function errorOf(...args: Parameters<typeof build>): string | null {
+    const built = build(...args);
+    return built.ok ? null : built.error;
+  }
+
+  it('names the reason', () => {
+    const split = wholeSplit(orders);
+    assert.equal(errorOf(split, orders, []), 'seat_not_found');
+    assert.equal(errorOf(split, orders, [partyId(9)]), 'seat_not_found');
+    assert.equal(errorOf(split, orders, [...party, ...party]), 'seat_not_found');
+    assert.equal(errorOf(split, orders, party, { due: 9.99 }), 'collected_amount_mismatch');
+    assert.equal(errorOf(wholeSplit(orders, 100), orders, party), 'nothing_due');
+    assert.equal(errorOf(split, ordersOf([dish(0, 2, 10)]), party), 'bill_total_mismatch');
+    assert.equal(
+      errorOf({ ...split, result: [{ ...split.result[0]!, amount: 9 }] }, orders, party),
+      'seat_total_mismatch',
+    );
+    const wrongBuffet = ordersOf([{ ...buffet(2, 0, 10, 5), price: 19 }]);
+    assert.equal(errorOf(wholeSplit(wrongBuffet), wrongBuffet, party), 'buffet_price_mismatch');
+  });
+
+  it('payment lines must equal the amount', () => {
+    const built = buildCheckoutInvoiceTicket({
+      split: wholeSplit(orders),
+      orders,
+      partyIds: party,
+      collectedPayments: [],
+      collectedAmount: 10,
+      paymentMethod: 'CASH',
+      paymentLines: [{ method: 'CASH', amount: '9.99' }],
+      itemCodeByMenuId: {},
+      vatRates,
+    });
+    assert.deepEqual(built, { ok: false, error: 'payment_lines_mismatch' });
+  });
+
+  it('a dish already on an earlier ticket was removed', () => {
+    const both = ordersOf([dish(0, 1, 10), dish(1, 1, 4)]);
+    const first = mustBuild(wholeSplit(both), both, party);
+    const swapped = ordersOf([dish(0, 1, 10), dish(2, 1, 9)]);
+    assert.equal(
+      errorOf(wholeSplit(swapped), swapped, party, {
+        prior: [first],
+        payments: [payment(partyId(1), first)],
+      }),
+      'prior_tickets_mismatch',
+    );
+  });
+});
+
+describe('buildCheckoutInvoiceTicket and shared dishes', () => {
+  it('two guests with one name: the last cent follows party_id, whatever the claim order', () => {
+    const orders = ordersOf([buffet(2, 0, 19.95, 10), dish(0, 1, 10)]);
+    const ana = { name: 'Ana' };
+    const split = byItemSplit(orders, {
+      [`buffet:${BUFFET_ID}`]: [1, 2].map((n) => share(n, 1, 1, { ...ana, guestType: 'adult' })),
+      'dish-0::10': [share(2, 1, 3, ana), share(1, 1, 3, ana), share(3, 1, 3)],
+    });
+    split.persons.reverse();
+    assert.deepEqual(
+      [1, 2, 3].map((n) => mustBuild(split, orders, [partyId(n)]).lines.map((l) => l.line_gross)),
+      [['19.95', '3.34'], ['19.95', '3.33'], ['3.33']],
+    );
+  });
+
+  it('beside a paid half, a whole portion costs twice a half', () => {
+    const orders = ordersOf([dish(0, 2, 12)]);
+    const split = byItemSplit(orders, {
+      'dish-0::12': [share(1, 1, 2, { frozenAmount: 6 }), share(2, 1), share(3, 1, 2)],
+    });
+    assert.deepEqual(
+      [2, 3].map((n) => mustBuild(split, orders, [partyId(n)]).gross_total),
+      ['12.00', '6.00'],
+    );
+  });
+
+  it('a share stored at the wrong price is refused', () => {
+    const orders = ordersOf([dish(0, 2, 12)]);
+    const split = byItemSplit(orders, {
+      'dish-0::12': [share(1, 1, 1, { frozenAmount: 9 }), share(2, 1)],
+    });
+    assert.deepEqual(build(split, orders, [partyId(1)]), {
+      ok: false,
+      error: 'line_price_mismatch',
+    });
+  });
+});
+
+/** Repeatable generator (mulberry32): a failing seed can be re-run as is. */
+function randomFrom(seed: number) {
+  let state = seed;
+  const next = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const int = (min: number, max: number) => min + Math.floor(next() * (max - min + 1));
+  return { int, chance: (p: number) => next() < p, pick: <T>(list: T[]) => list[int(0, list.length - 1)]! };
+}
+type Random = ReturnType<typeof randomFrom>;
+
+function randomDishes(random: Random, count: number, firstDish = 0): OrderItem[] {
+  return Array.from({ length: count }, (_, i) =>
+    // One dish always keeps one price, as on a real menu.
+    dish(firstDish + i, random.int(1, 4), random.int(50, 4500) / 100),
+  );
+}
+
+function randomBill(random: Random): OrderItem[] {
+  const items = randomDishes(random, random.int(1, 6));
+  if (random.chance(0.4)) {
+    items.unshift(
+      buffet(random.int(1, 4), random.int(0, 3), random.int(900, 2500) / 100, random.int(400, 1200) / 100),
+    );
+  }
+  if (random.chance(0.3)) items.push(takeaway(random.int(10, 150) / 100, random.int(1, 5)));
+  return items;
+}
+
+/** Hand every portion not in `paid` to one of 6 guests; `skip` leaves some portions unclaimed. */
+function claimRest(
+  random: Random,
+  orders: Order[],
+  paid: ByItemLineAllocation,
+  options: { skip?: number; sameName?: boolean } = {},
+): ByItemLineAllocation {
+  const allocations: ByItemLineAllocation = {};
+  const people = Array.from({ length: random.int(1, 6) }, (_, i) => i + 1);
+  const extra = options.sameName ? { name: 'Ana' } : {};
+  for (const spec of buildByItemLineSpecs(buildByItemSplitOrderLines(orders))) {
+    const kept = paid[spec.key] ?? [];
+    const rows: ByItemConsumerShare[] = [];
+    const add = (num: number, den: number, guestType?: 'adult' | 'child') => {
+      if (random.chance(options.skip ?? 0)) return;
+      const person = random.pick(people);
+      const same = rows.find(
+        (row) => row.partyId === partyId(person) && row.guestType === guestType,
+      );
+      if (same) same.qty = addRationals(same.qty, { num, den });
+      else rows.push(share(person, num, den, { ...extra, ...(guestType ? { guestType } : {}) }));
+    };
+    if (spec.mode === 'buffet') {
+      for (const guestType of ['adult', 'child'] as const) {
+        const heads = guestType === 'adult' ? spec.adults : spec.children;
+        const taken = sum(kept.filter((r) => r.guestType === guestType).map((r) => r.qty.num));
+        for (let i = taken; i < heads; i += 1) add(1, 1, guestType);
+      }
+    } else {
+      const taken = sumRationals(kept.map((row) => row.qty));
+      const left = addRationals(rationalFromNumber(spec.lineQty), {
+        num: -taken.num,
+        den: taken.den,
+      });
+      const parts = random.pick([1, 1, 2, 3, 4, 5]);
+      for (let i = 0; i < parts; i += 1) {
+        if (left.num > 0) add(left.num, left.den * parts);
+      }
+    }
+    const all = [...kept, ...rows.map((row) => ({ ...row, qty: normalizeRational(row.qty) }))];
+    if (all.length > 0) allocations[spec.key] = all;
+  }
+  return allocations;
+}
+
+const RATES = [0, 0, 5, 7.5, 10, 15, 33, 50, 99];
+const METHODS: BillSyncPaymentMethod[] = ['CASH', 'MULTIBANCO', 'MIXED'];
+
+function assertTicket(
+  random: Random,
+  split: CheckoutTicketSplit,
+  orders: Order[],
+  parties: string[],
+  label: string,
+  prior: { tickets: CheckoutInvoiceTicket[]; payments: SessionCollectedPayment[] } = {
+    tickets: [],
+    payments: [],
+  },
+): { ticket: CheckoutInvoiceTicket; gap: number } | null {
+  const due = dueFor(split, parties, prior.payments);
+  if (due === 0) return null;
+  const method = eurosToCents(due) > 1 ? random.pick(METHODS) : 'CASH';
+  const built = build(split, orders, parties, {
+    due,
+    prior: prior.tickets,
+    payments: prior.payments,
+    method,
+  });
+  assert.ok(built.ok, `${label}: ${built.ok ? '' : built.error}`);
+  return { ticket: built.ticket, gap: assertBalanced(built.ticket, due) };
+}
+
+describe('buildCheckoutInvoiceTicket random bills', () => {
+  const BILLS = 1500;
+  const discounted = (split: CheckoutTicketSplit) =>
+    eurosToCents(checkoutPayableAmount(split, split.discount_rate ?? 0));
+
+  function run(label: string, bill: (random: Random, seed: number) => number | void) {
+    it(label, () => {
+      for (let seed = 1; seed <= BILLS; seed += 1) bill(randomFrom(seed), seed);
+    });
+  }
+
+  run('whole table, then more dishes, then paid again', (random, seed) => {
+    const first = randomBill(random);
+    const rate = random.pick(RATES);
+    const orders = ordersOf(first);
+    const paid = assertTicket(random, wholeSplit(orders, rate), orders, [partyId(1)], `#${seed}`);
+    if (!paid) return;
+    assert.ok(paid.gap < 0.001);
+
+    const more = ordersOf(first, [
+      ...first.filter((item) => item.id.startsWith('dish-') && random.chance(0.4)),
+      ...randomDishes(random, random.int(1, 3), 6),
+    ]);
+    assertTicket(random, wholeSplit(more, rate), more, [partyId(1)], `#${seed} again`, {
+      tickets: [paid.ticket],
+      payments: [payment(partyId(1), paid.ticket)],
+    });
+  });
+
+  run('even: one by one, and several seats at once', (random, seed) => {
+    const orders = ordersOf(randomBill(random));
+    const people = random.int(1, 10);
+    const sameName = random.chance(0.3);
+    const names = Array.from({ length: people }, (_, i) => (sameName ? 'Ana' : `Guest ${i + 1}`));
+    const split = evenSplit(orders, names, random.pick(RATES));
+    const seats = names.map((_, i) => partyId(i + 1));
+    const alone = random.int(0, people);
+    const payments: SessionCollectedPayment[] = [];
+    for (const seat of seats.slice(0, alone)) {
+      const paid = assertTicket(random, split, orders, [seat], `#${seed}`, { tickets: [], payments });
+      if (paid) payments.push(payment(seat, paid.ticket));
+    }
+    const rest = seats.slice(alone);
+    if (rest.length > 0) {
+      const due = dueFor(split, rest, payments);
+      const paid = assertTicket(random, split, orders, rest, `#${seed} rest`, { tickets: [], payments });
+      assert.equal(paid ? cents(paid.ticket.gross_total) : 0, eurosToCents(due));
+      if (paid) payments.push(payment(rest[0]!, paid.ticket));
+    }
+    const collected = sum(payments.map((p) => eurosToCents(p.amount)));
+    assert.equal(collected, discounted(split));
+  });
+
+  run('by item: pay in any order, claim late, order more, until everything is paid', (random, seed) => {
+    const rate = random.pick(RATES);
+    const rounds = [randomBill(random)];
+    const payments: SessionCollectedPayment[] = [];
+    const tickets = new Map<string, CheckoutInvoiceTicket[]>();
+    let moreRounds = random.int(0, 2);
+    let orders = ordersOf(...rounds);
+    let split = byItemSplit(
+      orders,
+      claimRest(random, orders, {}, { skip: 0.3, sameName: random.chance(0.3) }),
+      rate,
+    );
+    const dues = () => split.result.map((row) => dueFor(split, [row.party_id!], payments));
+
+    for (let step = 0; step < 60; step += 1) {
+      const before = dues();
+      const open = before.flatMap((due, index) => (due > 0 ? [index] : []));
+      if (open.length > 0 && !random.chance(0.15)) {
+        const index = random.pick(open);
+        const payer = split.result[index]!;
+        const paid = assertTicket(random, split, orders, [payer.party_id!], `#${seed}.${step}`, {
+          tickets: tickets.get(payer.party_id!) ?? [],
+          payments,
+        })!;
+        payments.push(payment(payer.party_id!, paid.ticket));
+        tickets.set(payer.party_id!, [...(tickets.get(payer.party_id!) ?? []), paid.ticket]);
+        const specs = buildByItemLineSpecs(buildByItemSplitOrderLines(orders));
+        split = {
+          ...split,
+          persons: buildSplitPersonsFromAllocations(
+            stampCollectTicketFrozenAmounts(
+              specs,
+              buildByItemAllocationsFromPersons(split.persons, specs),
+              splitPartyKey(payer.party_id, payer.name),
+            ),
+          ),
+        };
+        // Paying changes nobody else, and never leaves the payer owing.
+        assert.deepEqual(
+          dues(),
+          before.map((due, i) => (i === index ? 0 : due)),
+          `#${seed}.${step}`,
+        );
+        continue;
+      }
+      if (moreRounds > 0) {
+        moreRounds -= 1;
+        rounds.push([
+          ...rounds[0]!.filter((item) => item.id.startsWith('dish-') && random.chance(0.4)),
+          ...randomDishes(random, random.int(1, 2), 6 + 2 * moreRounds),
+        ]);
+      }
+      const settled = new Set(
+        split.result.filter((_, i) => before[i] === 0).map((row) => row.party_id),
+      );
+      const claimedBefore = new Map(split.result.map((row) => [row.party_id, row.amount]));
+      orders = ordersOf(...rounds);
+      const specs = buildByItemLineSpecs(buildByItemSplitOrderLines(orders));
+      const paidShares = Object.fromEntries(
+        Object.entries(buildByItemAllocationsFromPersons(split.persons, specs)).map(
+          ([key, rows]) => [key, rows.filter((row) => row.frozenAmount != null)],
+        ),
+      );
+      split = byItemSplit(
+        orders,
+        claimRest(random, orders, paidShares, { skip: moreRounds > 0 ? 0.3 : 0 }),
+        rate,
+        split.result,
+      );
+      const after = dues();
+      split.result.forEach((row, i) => {
+        if (settled.has(row.party_id) && row.amount === claimedBefore.get(row.party_id)) {
+          assert.equal(after[i], 0, `#${seed}.${step}: a settled guest owes again`);
+        }
+      });
+      if (moreRounds === 0 && after.every((due) => due === 0)) break;
+    }
+    assert.equal(sum(payments.map((p) => eurosToCents(p.amount))), discounted(split), `#${seed}`);
+  });
+});

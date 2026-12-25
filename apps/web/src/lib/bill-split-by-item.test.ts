@@ -2,18 +2,16 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ByItemConsumerRow } from './bill-split-by-item';
 import {
+  allocateByItemShareAmounts,
   buildByItemAllocationsFromPersons,
   buildByItemAllocationsFromRows,
   buildSplitPersonsFromAllocations,
-  byItemLinePriceShare,
   calcByItemSplitResults,
-  consumersForLineFromPersons,
   getBuffetLineStatusFromRows,
   getBuffetLineStatusFromShares,
   getByItemLineStatusFromRows,
   getByItemLineStatusFromShares,
   locateByItemSplitResult,
-  parseConsumerRows,
   rationalToRowQtyFields,
   resolveBuffetRowCounts,
   shareQtyLabel,
@@ -76,6 +74,36 @@ function buffetSpec(
     childUnitPrice,
   };
 }
+
+describe('allocateByItemShareAmounts', () => {
+  const dish = (unitPrice: number, qty: number) =>
+    ({ key: 'd', name: 'd', mode: 'menu', qty, unitPrice }) as const;
+  const share = (partyId: string, num: number, den: number, frozenAmount?: number) => ({
+    name: 'Ana',
+    partyId,
+    qty: { num, den },
+    ...(frozenAmount == null ? {} : { frozenAmount }),
+  });
+
+  it('after someone paid, a whole portion still costs twice a half', () => {
+    assert.deepEqual(
+      allocateByItemShareAmounts(dish(12, 2), [
+        share(PARTY_A, 1, 2, 6),
+        share(PARTY_B, 1, 1),
+        share('33333333-3333-4333-8333-333333333333', 1, 2),
+      ]),
+      [6, 12, 6],
+    );
+  });
+
+  it('the leftover cent does not depend on claim order', () => {
+    const a = share(PARTY_A, 1, 2);
+    const b = share(PARTY_B, 1, 2);
+    const [a1, b1] = allocateByItemShareAmounts(dish(3.95, 1), [a, b]);
+    const [b2, a2] = allocateByItemShareAmounts(dish(3.95, 1), [b, a]);
+    assert.deepEqual([a1, b1], [a2, b2]);
+  });
+});
 
 describe('validateQtyParts', () => {
   it('composes whole and fraction without symbols', () => {
@@ -232,25 +260,6 @@ describe('fraction unit on the wire', () => {
   });
 });
 
-describe('consumersForLineFromPersons', () => {
-  it('reads buffet shares with qty greater than 1', () => {
-    const consumers = consumersForLineFromPersons(
-      [{
-        name: 'John',
-        item_shares: [
-          { key: 'buffet-0', qty_num: 2, qty_den: 1, guest_type: 'adult' },
-          { key: 'buffet-0', qty_num: 1, qty_den: 1, guest_type: 'child' },
-        ],
-      }],
-      'buffet-0',
-      buffetSpec('buffet-0', 2, 1),
-    );
-    assert.equal(consumers.length, 2);
-    assert.equal(shareQtyLabel(consumers[0]!.qty), '2');
-    assert.equal(consumers[0]?.guestType, 'adult');
-  });
-});
-
 describe('validateBillSplit by_item', () => {
   it('accepts buffet line fully assigned to one payer', () => {
     const spec = buffetSpec('buffet-0', 2, 1);
@@ -302,33 +311,6 @@ describe('validateBillSplit by_item', () => {
       { name: 'Alex', partyId: 'party-b', guestType: 'adult', qty: { num: 1, den: 1 } },
     ]);
     assert.equal(status.kind, 'complete');
-  });
-});
-
-describe('byItemLinePriceShare', () => {
-  it('distributes cents without losing the line total', () => {
-    const shares = parseConsumerRows([
-      row('1', 'tom', { whole: '2', num: '1', den: '3' }),
-      row('2', 'jerry', { whole: '1', num: '1', den: '3' }),
-      row('3', 'candy', { whole: '1', num: '1', den: '3' }),
-    ]);
-    const total = shares.reduce(
-      (sum, share) => sum + byItemLinePriceShare(10, shares, share.name),
-      0,
-    );
-    assert.equal(total, 10);
-  });
-
-  it('weights whole vs half by real qty (not equal nums)', () => {
-    const shares = [
-      { name: '客人 10', qty: { num: 1, den: 1 } },
-      { name: '客人 11', qty: { num: 1, den: 2 } },
-      { name: '客人 12', qty: { num: 1, den: 2 } },
-    ];
-    assert.deepEqual(
-      shares.map((share) => byItemLinePriceShare(4.4, shares, share.name)),
-      [2.2, 1.1, 1.1],
-    );
   });
 });
 

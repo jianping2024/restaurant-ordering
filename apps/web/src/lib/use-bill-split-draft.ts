@@ -43,7 +43,7 @@ import {
   type EvenPersonDraft,
 } from '@/lib/even-split-party';
 import type { SessionCollectedPayment } from '@/lib/checkout-session-payments';
-import { buildCustomerSplitDisplayRows } from '@/lib/customer-bill-split-display';
+import { buildSplitSettlementRows } from '@/lib/checkout-split-settlement';
 import { useByItemSplitState } from '@/lib/use-by-item-split-state';
 import type { BillSplitOrderLine, ByItemLineSpec } from '@/lib/bill-split-by-item-lines';
 import { mintSplitPartyId } from '@/lib/split-party-id';
@@ -506,7 +506,7 @@ export function useBillSplitDraft(params: {
   const results = computedResults;
 
   const splitDisplayRows = useMemo(
-    () => buildCustomerSplitDisplayRows(results, collectedPayments, discountRate, total),
+    () => buildSplitSettlementRows(results, collectedPayments, discountRate, total),
     [results, collectedPayments, discountRate, total],
   );
 

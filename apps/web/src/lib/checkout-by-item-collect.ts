@@ -10,14 +10,9 @@ import {
 import type { ByItemLineSpec } from '@/lib/bill-split-by-item-lines';
 import {
   ledgerPaymentTicketKey,
-  outstandingAmount,
-  sumCollectedForResultSeats,
   type SessionCollectedPayment,
 } from '@/lib/checkout-session-payments';
-import {
-  allocateDiscountedSplitObligations,
-} from '@/lib/checkout-split-math';
-import { buildSplitSettlementRows } from '@/lib/checkout-split-settlement';
+import { buildSplitSettlementRows, resolveCheckoutSeatDues } from '@/lib/checkout-split-settlement';
 import { eurosToCents } from '@/lib/money-allocation';
 import { isWholeTablePayerName } from '@/lib/split-person-label';
 import { splitPartyKey, splitResultTicketKey, toWireSplitResult } from '@/lib/split-party-id';
@@ -99,8 +94,8 @@ export function orderByItemResultsToRoster(
   return ordered;
 }
 
-/** Collected euros keyed by ticket key — sole {@link ledgerPaymentTicketKey}. */
-export function collectedTotalsByPersonKey(
+/** Menu price already paid, keyed by ticket key — sole {@link ledgerPaymentTicketKey}. */
+function collectedGrossByPersonKey(
   payments: SessionCollectedPayment[],
   roster: ReadonlyArray<SplitResult>,
 ): Map<string, number> {
@@ -108,21 +103,21 @@ export function collectedTotalsByPersonKey(
   for (const payment of payments) {
     const key = ledgerPaymentTicketKey(payment, roster);
     if (!key) continue;
-    byKey.set(key, (byKey.get(key) ?? 0) + Number(payment.amount || 0));
+    byKey.set(key, (byKey.get(key) ?? 0) + Number(payment.gross_amount));
   }
   return byKey;
 }
 
 /**
  * Sole obligation floor after collection: amount may rise with new shares,
- * never fall below what this ticket already paid into the ledger.
+ * never fall below the menu price this ticket already paid for.
  */
 export function applyCollectedObligationFloors(
   results: SplitResult[],
   payments: SessionCollectedPayment[],
 ): SplitResult[] {
   if (payments.length === 0) return results;
-  const collected = collectedTotalsByPersonKey(payments, results);
+  const collected = collectedGrossByPersonKey(payments, results);
   return results.map((row) => {
     const key = splitResultTicketKey(row);
     const floor = key ? collected.get(key) ?? 0 : 0;
@@ -134,10 +129,10 @@ export function applyCollectedObligationFloors(
 
 export type ByItemCollectTarget = {
   index: number;
-  /** Outstanding to collect now (折后义务 − 已收). */
+  /** Money to collect now (after discount). */
   amount: number;
-  /** Ticket pre-discount obligation (collect modal discount context). */
-  preDiscountObligation: number;
+  /** Menu price of the dishes being collected now (collect modal discount context). */
+  unpaidGross: number;
   personName: string;
   partyId?: string;
 };
@@ -145,7 +140,7 @@ export type ByItemCollectTarget = {
 /**
  * Sole staff by-item collect target:
  * - person_index = index in roster (`bill_splits.result` order)
- * - amount = discountedObligation(折前票应付) − 当前票历史已收
+ * - amount = {@link resolveCheckoutSeatDues} on the live claims
  * Open-modal and confirm-before-pay must both call this (never discount again outside).
  */
 export function resolveByItemCollectTarget(params: {
@@ -156,12 +151,8 @@ export function resolveByItemCollectTarget(params: {
   /** Live calc rows (any order); matched by ticket key — pre-discount obligations. */
   liveResults: ReadonlyArray<SplitResult>;
   collectedPayments: SessionCollectedPayment[];
-  /** Bill-level discount %; default 0. */
-  discountRate?: number;
-  /** Bill `total_amount` — payable basis when set. */
-  billTotalAmount?: number;
-  /** @deprecated Ignored — kept so call sites need not fork. */
-  billPending?: number;
+  discountRate: number;
+  billTotalAmount: number;
 }): ByItemCollectTarget | null {
   const key = splitPartyKey(params.partyId, params.personName);
   if (!key) return null;
@@ -169,29 +160,23 @@ export function resolveByItemCollectTarget(params: {
   const index = params.roster.findIndex((row) => splitResultTicketKey(row) === key);
   if (index < 0) return null;
 
-  const discountRate = params.discountRate ?? 0;
-  const preAmounts = params.roster.map((row) => {
-    const live = params.liveResults.find((r) => splitResultTicketKey(r) === splitResultTicketKey(row));
-    return live?.amount ?? row.amount ?? 0;
-  });
-  const preDiscountObligation = preAmounts[index] ?? 0;
-  const collectedByIndex = sumCollectedForResultSeats(
-    params.collectedPayments,
-    [...params.roster],
-  );
-  const obligations = allocateDiscountedSplitObligations(preAmounts, discountRate, {
+  const liveByKey = new Map(params.liveResults.map((row) => [splitResultTicketKey(row), row]));
+  const seat = resolveCheckoutSeatDues({
+    resultRows: params.roster.map((row) => ({
+      ...row,
+      amount: liveByKey.get(splitResultTicketKey(row))?.amount ?? row.amount,
+    })),
+    payments: params.collectedPayments,
+    discountRate: params.discountRate,
     billTotalAmount: params.billTotalAmount,
-  });
-  const discountedObligation = obligations[index] ?? 0;
-  const prior = collectedByIndex.get(index) ?? 0;
-  const amount = outstandingAmount(discountedObligation, prior);
-  if (amount <= 0) return null;
+  })[index]!;
+  if (seat.due <= 0) return null;
 
   const rosterRow = params.roster[index]!;
   return {
     index,
-    amount,
-    preDiscountObligation,
+    amount: seat.due,
+    unpaidGross: seat.unpaidGross,
     personName: rosterRow.name ?? params.personName,
     ...(rosterRow.party_id?.trim()
       ? { partyId: rosterRow.party_id.trim() }
@@ -205,8 +190,8 @@ export function resolveByItemCollectTarget(params: {
 export function settledByItemPersonKeys(
   roster: ReadonlyArray<SplitResult>,
   collectedPayments: SessionCollectedPayment[],
-  discountRate = 0,
-  billTotalAmount?: number,
+  discountRate: number,
+  billTotalAmount: number,
 ): ReadonlySet<string> {
   const rows = buildSplitSettlementRows(
     roster.map((row) => ({

@@ -25,7 +25,6 @@ import {
   STAFF_BY_ITEM_POOL_ACTION_PRIMARY_CLASS,
 } from '@/lib/staff-by-item-pool-action';
 import {
-  allocateDiscountedSplitObligations,
   resolveCheckoutDiscountedShareDisplay,
 } from '@/lib/checkout-split-math';
 import { splitPartyKey, splitResultTicketKey } from '@/lib/split-party-id';
@@ -380,8 +379,8 @@ type Props = {
   guestName: (n: number) => string;
   /** Bill-level % — chip / estimate show 折后; optional 折前 line. */
   discountRate?: number;
-  /** Session bill total — payable basis for allocated 折后. */
-  billTotalAmount?: number;
+  /** Each ticket's 折后 total — editor's settlement rows, never recomputed here. */
+  payableByTicketKey: ReadonlyMap<string, number>;
   discountPreLabel?: string;
   labels: StaffByItemWorkbenchLabels;
   disabled?: boolean;
@@ -420,7 +419,7 @@ export function StaffByItemSplitWorkbench({
   imageUrlByMenuId = {},
   guestName,
   discountRate = 0,
-  billTotalAmount,
+  payableByTicketKey,
   discountPreLabel,
   labels,
   disabled = false,
@@ -617,19 +616,6 @@ export function StaffByItemSplitWorkbench({
     ],
   );
 
-  const allocatedByTicketKey = useMemo(() => {
-    const preAmounts = splitResults.map((row) => row.amount);
-    const amounts = allocateDiscountedSplitObligations(preAmounts, discountRate, {
-      billTotalAmount,
-    });
-    const map = new Map<string, number>();
-    splitResults.forEach((row, index) => {
-      const key = splitResultTicketKey(row);
-      if (key) map.set(key, amounts[index] ?? 0);
-    });
-    return map;
-  }, [billTotalAmount, discountRate, splitResults]);
-
   const estimate = useMemo(() => {
     const located = locateByItemSplitResult(splitResults, currentName, currentPartyId);
     const pre = located?.row.amount ?? 0;
@@ -637,11 +623,11 @@ export function StaffByItemSplitWorkbench({
       name: currentName,
       ...(currentPartyId ? { party_id: currentPartyId } : {}),
     });
-    const allocated = key ? allocatedByTicketKey.get(key) : undefined;
+    const allocated = key ? payableByTicketKey.get(key) : undefined;
     const share = resolveCheckoutDiscountedShareDisplay(pre, discountRate, allocated);
     return { rows: shares.length, amount: share.displayAmount, preAmount: share.preAmount, showPre: share.showPreLine };
   }, [
-    allocatedByTicketKey,
+    payableByTicketKey,
     currentName,
     currentPartyId,
     discountRate,
@@ -655,7 +641,7 @@ export function StaffByItemSplitWorkbench({
   const personShareDisplay = (person: StaffByItemRailPerson) => {
     const pre = personAmount(person);
     const key = staffByItemRailPersonKey(person);
-    const allocated = key ? allocatedByTicketKey.get(key) : undefined;
+    const allocated = key ? payableByTicketKey.get(key) : undefined;
     return resolveCheckoutDiscountedShareDisplay(pre, discountRate, allocated);
   };
 

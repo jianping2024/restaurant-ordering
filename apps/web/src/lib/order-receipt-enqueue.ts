@@ -8,11 +8,13 @@ import {
   formatBillSyncVatRate,
   type BillSyncPaymentLine,
 } from '@/lib/bill-sync-payload';
-import { buildByItemSplitOrderLines } from '@/lib/bill-split-by-item-lines';
 import { billableLineAmount, buildPaperBillableSessionItems } from '@/lib/billable-session-lines';
 import { isBuffetBaseItem } from '@/lib/order-items';
 import { isRestaurantFeatureEnabled } from '@/lib/restaurant-features';
-import { buildSplitPersonShareLines } from '@/lib/checkout-split-person-lines';
+import {
+  byItemPersonGrossLines,
+  grossLineQuantityLabel,
+} from '@/lib/checkout-split-person-lines';
 import { normalizePrintLocale, type PrintLocale } from '@/lib/i18n';
 import {
   EMPTY_ORDER_LINE_VAT_RATES,
@@ -21,6 +23,7 @@ import {
   type OrderLineVatRates,
 } from '@/lib/order-line-vat';
 import { orderItemReceiptLineLabel } from '@/lib/menu-print-label';
+import { centsToEuros } from '@/lib/money-allocation';
 import { checkoutPayableAmount } from '@/lib/checkout-split-math';
 import { receiptPayerNameForPrint } from '@/lib/receipt-payer-label';
 import { resolveReceiptPrinterId } from '@/lib/restaurant-receipt-printers-server';
@@ -145,26 +148,17 @@ export function buildSplitPersonReceiptLines(
   locale: PrintLocale = 'pt',
   vatRates: OrderLineVatRates = EMPTY_ORDER_LINE_VAT_RATES,
 ): OrderReceiptJobPayload['lines'] | { error: string } {
-  const byKey = new Map(
-    buildByItemSplitOrderLines(orders).map((line) => [line.key, line]),
-  );
-  const shares = buildSplitPersonShareLines(split, personIndex, orders, locale);
   const lines: OrderReceiptJobPayload['lines'] = [];
-  for (let index = 0; index < shares.length; index++) {
-    const row = shares[index]!;
-    if (!(row.shareAmount > 0)) continue;
-    const catalog = byKey.get(row.key);
-    const vat_rate = catalog
-      ? vatRateStringForItem(catalog, vatRates)
-      : null;
+  for (const row of byItemPersonGrossLines(split, personIndex, orders)) {
+    const vat_rate = vatRateStringForItem(row.catalogLine, vatRates);
     if (!vat_rate) return { error: 'missing_vat_rate' };
     lines.push({
       item_index: lines.length + 1,
-      display_name: row.receiptLabel,
+      display_name: orderItemReceiptLineLabel(row.catalogLine, locale),
       qty: 1,
-      unit_price: row.shareAmount,
+      unit_price: centsToEuros(row.cents),
       vat_rate,
-      share_qty_label: row.quantityLabel,
+      share_qty_label: grossLineQuantityLabel(row),
     });
   }
   return lines;

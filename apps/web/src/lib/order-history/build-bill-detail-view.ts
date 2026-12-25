@@ -19,6 +19,10 @@ import {
   type OrderHistoryPersonLedgerDisplayMode,
   type OrderHistorySettlementVariant,
 } from '@/lib/order-history/build-detail-presentation';
+import {
+  invoiceTicketsFromPayments,
+  type OrderHistoryInvoiceTicket,
+} from '@/lib/order-history/invoice-tickets';
 import { buildOrderHistorySessionLines } from '@/lib/order-history/build-session-lines';
 import type { OrderHistoryBillSplitSummary } from '@/lib/order-history-bill-splits';
 import type { OrderHistoryEntry } from '@/lib/order-history/types';
@@ -37,6 +41,7 @@ export type OrderHistoryPersonLedgerRow = SplitSettlementRow & {
   latestCollectedAt: string | null;
   displayMode: OrderHistoryPersonLedgerDisplayMode;
   printPayment: SessionCollectedPayment | null;
+  invoiceTickets: OrderHistoryInvoiceTicket[];
 };
 
 export type OrderHistoryPersonLedger = {
@@ -54,6 +59,8 @@ export type OrderHistorySettlementPresentation = {
 export type OrderHistoryDetailActions = {
   canPrintBill: boolean;
   canPrintSplitReceipts: boolean;
+  /** Tickets no person row shows (whole table, or the person list is hidden). */
+  invoiceTickets: OrderHistoryInvoiceTicket[];
 };
 
 export type OrderHistoryBillDetailView = {
@@ -76,6 +83,7 @@ function buildPersonLedgerRows(
   settlementRows: SplitSettlementRow[],
   entry: OrderHistoryEntry,
   billSplitForLines: BillSplit | null,
+  invoiceTickets: OrderHistoryInvoiceTicket[],
   canExpandPersonDishes: boolean,
   itemCodeByMenuId: Record<string, string>,
   lang: UILanguage,
@@ -104,6 +112,7 @@ function buildPersonLedgerRows(
       latestCollectedAt: latestPaymentForPerson(personPayments)?.created_at ?? null,
       displayMode,
       printPayment: latestPaymentForPerson(personPayments),
+      invoiceTickets: invoiceTickets.filter((ticket) => ticket.personIndex === row.index),
     };
   });
 }
@@ -150,10 +159,12 @@ export function buildOrderHistoryBillDetailView(
 
   const canExpandPersonDishes = split?.split_mode === 'by_item';
   const billSplitForLines = split ? asBillSplitForHistory(split) : null;
+  const invoiceTickets = invoiceTicketsFromPayments(settlement.collectedPayments);
   const personLedgerRows = buildPersonLedgerRows(
     settlementRows,
     entry,
     billSplitForLines,
+    invoiceTickets,
     canExpandPersonDishes,
     itemCodeByMenuId,
     lang,
@@ -165,6 +176,10 @@ export function buildOrderHistoryBillDetailView(
     shouldShowPersonLedger(settlementRows, split);
   const settlementVariant = resolveSettlementVariant(settlement.outcome);
   const showSettlement = settlement.showFinancialDetails && settlement.summary != null && settlementVariant != null;
+
+  const ticketsOnRows = new Set(
+    showPersonLedger ? personLedgerRows.flatMap((row) => row.invoiceTickets) : [],
+  );
 
   const personLedger: OrderHistoryPersonLedger = {
     show: showPersonLedger,
@@ -216,6 +231,7 @@ export function buildOrderHistoryBillDetailView(
       canPrintBill: settlement.canPrintBill,
       canPrintSplitReceipts:
         !!split && isMultiPersonSplitBill(split) && settlement.collectedPayments.length > 0,
+      invoiceTickets: invoiceTickets.filter((ticket) => !ticketsOnRows.has(ticket)),
     },
   };
 }

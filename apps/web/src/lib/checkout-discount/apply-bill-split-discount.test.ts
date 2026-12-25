@@ -6,7 +6,13 @@ import { applyBillSplitDiscount } from './apply-bill-split-discount';
 const RESTAURANT_ID = '11111111-1111-4111-8111-111111111111';
 const BILL_SPLIT_ID = '22222222-2222-4222-8222-222222222222';
 
-type SplitRow = { id: string; result: unknown; status: string; discount_reason?: string | null };
+type SplitRow = {
+  id: string;
+  result: unknown;
+  status: string;
+  total_amount?: number;
+  discount_reason?: string | null;
+};
 
 function mockAdmin(options?: {
   split?: SplitRow | null;
@@ -132,4 +138,21 @@ describe('applyBillSplitDiscount', () => {
     if (r.ok) return;
     assert.equal(r.code, 'discount_locked_after_payment');
   });
+
+  for (const [rate, total] of [[100, 100], [150, 100], [99, 0.3]] as const) {
+    it(`rejects ${rate}% of €${total}: nothing would be left to pay`, async () => {
+      const r = await applyBillSplitDiscount({
+        admin: mockAdmin({
+          split: { id: BILL_SPLIT_ID, status: 'requested', result: [], total_amount: total },
+        }),
+        restaurantId: RESTAURANT_ID,
+        billSplitId: BILL_SPLIT_ID,
+        discountRate: rate,
+        discountReason: 'owner_approved',
+      });
+      assert.equal(r.ok, false);
+      if (r.ok) return;
+      assert.deepEqual([r.code, r.status], ['discount_must_leave_payable', 400]);
+    });
+  }
 });

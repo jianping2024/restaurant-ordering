@@ -2,16 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
-import { showToast } from '@/components/ui/Toast';
 import {
   CheckoutPrintChoiceDialog,
   type CheckoutPrintAsk,
 } from '@/components/dashboard/checkout/CheckoutPrintChoiceDialog';
-import { billSyncBatchScopeId, billSyncByItemScopeId } from '@/lib/bill-sync-scope-id';
 import { claimCheckoutPrintAskAutoIssue } from '@/lib/checkout-print-ask';
 import { getMessages } from '@/lib/i18n/messages';
-import { runStaffPrintFiscalInvoice } from '@/lib/run-staff-print-fiscal-invoice';
 import { useStaffCheckoutBillPrint } from '@/lib/use-staff-checkout-bill-print';
+import { useStaffPrintFiscalInvoice } from '@/lib/use-staff-print-fiscal-invoice';
 
 type Props = {
   ask: CheckoutPrintAsk | null;
@@ -26,6 +24,7 @@ export function CheckoutPrintAskController({ ask, restaurantSlug, onDone }: Prop
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const { printSplitReceipt } = useStaffCheckoutBillPrint(restaurantSlug);
+  const { printFiscalInvoice } = useStaffPrintFiscalInvoice(restaurantSlug);
 
   const answer = async (yes: boolean, forAsk: CheckoutPrintAsk) => {
     if (busyRef.current) return;
@@ -33,30 +32,13 @@ export function CheckoutPrintAskController({ ask, restaurantSlug, onDone }: Prop
     setBusy(true);
     try {
       if (forAsk.fiscal) {
-        if (!yes) return;
-        const outcome = await runStaffPrintFiscalInvoice({
-          restaurantSlug,
-          billSplitId: forAsk.billSplitId,
-          paymentMethod: forAsk.paymentMethod,
-          paymentLines: forAsk.payment_lines,
-          amount: forAsk.obligation,
-          customerNif: forAsk.customerNif,
-          customerName: forAsk.customerName,
-          issueScopeId: forAsk.wholeTable
-            ? undefined
-            : forAsk.batchPartyIds?.length
-              ? billSyncBatchScopeId(forAsk.billSplitId, forAsk.batchPartyIds)
-              : billSyncByItemScopeId(
-                  forAsk.billSplitId,
-                  forAsk.personName,
-                  forAsk.partyId,
-                ),
-        });
-        if (!outcome.ok) {
-          showToast(outcome.message || t.printInvoiceFailed, 'error');
-        } else {
-          const no = outcome.invoiceNo ? ` ${outcome.invoiceNo}` : '';
-          showToast(`${t.printInvoiceSuccess}${no}`, 'success');
+        const ticketId = forAsk.collection.invoice_ticket_id;
+        if (yes && ticketId) {
+          await printFiscalInvoice({
+            ticketId,
+            customerNif: forAsk.customerNif,
+            customerName: forAsk.customerName,
+          });
         }
         return;
       }

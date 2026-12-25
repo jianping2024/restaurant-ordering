@@ -5,7 +5,6 @@ import { authorizeCheckoutConfirmPayment } from '@/lib/checkout-confirm-payment-
 import {
   confirmBillSplitPayment,
   confirmBillSplitRemainingPayments,
-  shouldHoldCheckoutSessionOpen,
 } from '@/lib/checkout-confirm-payment';
 import {
   parseBillSyncPaymentLines,
@@ -59,7 +58,10 @@ export async function POST(
   const collectedAmount =
     typeof body.collected_amount === 'number' && Number.isFinite(body.collected_amount)
       ? body.collected_amount
-      : undefined;
+      : null;
+  if (collectedAmount == null) {
+    return checkoutErrorResponse('invalid_collected_amount');
+  }
 
   const paymentMethodRaw =
     typeof body.payment_method === 'string' ? body.payment_method.trim() : '';
@@ -83,7 +85,7 @@ export async function POST(
   }
   const linesErr = collectRemaining
     ? null
-    : validatePaymentLinesForMethod(paymentMethod, paymentLines, collectedAmount ?? 0);
+    : validatePaymentLinesForMethod(paymentMethod, paymentLines, collectedAmount);
   if (linesErr) {
     return NextResponse.json({ error: linesErr }, { status: 400 });
   }
@@ -117,18 +119,10 @@ export async function POST(
       final_amount: batchResult.final_amount,
       collected_total: batchResult.collected_total,
       collected_count: batchResult.collected_count,
-      collected_party_ids: batchResult.collected_party_ids,
       collection: batchResult.collection,
       collections: batchResult.collections,
     });
   }
-
-  const holdSessionOpen = await shouldHoldCheckoutSessionOpen({
-    admin: auth.admin,
-    restaurantId: auth.restaurantId,
-    billSplitId,
-    partyId: partyId!,
-  });
 
   const result = await confirmBillSplitPayment({
     admin: auth.admin,
@@ -141,7 +135,6 @@ export async function POST(
     clientRequestId,
     createdByUserId: auth.actor.userId,
     actor: auth.actor,
-    holdSessionOpen,
   });
 
   if (!result.ok) {

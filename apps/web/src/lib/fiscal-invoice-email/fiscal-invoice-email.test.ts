@@ -58,6 +58,8 @@ function samplePayload(overrides: Partial<InvoiceEmailRequest> = {}): InvoiceEma
         unit_price_gross: '12.30',
         line_net: '10.00',
         line_tax: '2.30',
+        line_before_discount: '12.30',
+        discount_amount: '0.00',
         line_gross: '12.30',
         vat_rate: '23',
         tax_code: 'NOR',
@@ -150,6 +152,8 @@ test('renderFiscalInvoicePdf outputs valid A4 PDF with QR rectangles, ATCUD, and
       unit_price_gross: '6.15',
       line_net: '10.00',
       line_tax: '2.30',
+      line_before_discount: '12.30',
+      discount_amount: '0.00',
       line_gross: '12.30',
       vat_rate: '23',
       tax_code: 'NOR',
@@ -165,4 +169,24 @@ test('renderFiscalInvoicePdf outputs valid A4 PDF with QR rectangles, ATCUD, and
   const multiRaw = multiBuf.toString('latin1');
   assert.match(multiRaw, /\/Count [2-9]/, 'expected multi-page PDF for 65 lines');
   assert.match(multiRaw, /%%EOF\n$/);
+});
+
+test('a discounted line shows menu price, discount and what was paid', () => {
+  const sample = samplePayload();
+  const discounted = {
+    ...sample.lines[0]!,
+    line_before_discount: '13.67',
+    discount_amount: '1.37',
+  };
+  const parsed = parseInvoiceEmailRequest(samplePayload({ lines: [discounted] }));
+  assert.equal(parsed.ok && parsed.data.lines[0]!.discount_amount, '1.37');
+
+  const text = (lines: InvoiceEmailRequest['lines']) =>
+    renderFiscalInvoicePdf(samplePayload({ lines })).toString('latin1').toUpperCase();
+  const hex = (value: string) => `<${Buffer.from(value, 'latin1').toString('hex').toUpperCase()}>`;
+  const withDiscount = text([discounted]);
+  for (const part of ['Desconto', '-1.37', '13.67', '12.30']) {
+    assert.ok(withDiscount.includes(hex(part)), part);
+  }
+  assert.ok(!text(sample.lines).includes(hex('Desconto')));
 });

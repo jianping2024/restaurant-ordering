@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import './next-server.test-helper';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { confirmBillSplitPayment } from './checkout-confirm-payment';
 import { checkoutReceiptIdempotencyKey } from './order-receipt-enqueue';
@@ -46,7 +47,8 @@ describe('confirmBillSplitPayment', () => {
     restaurantId: RESTAURANT_ID,
     billSplitId: BILL_SPLIT_ID,
     partyId: '11111111-1111-4111-8111-111111111111',
-    paymentMethod: 'CASH' as const,
+    paymentMethod: 'MULTIBANCO' as const,
+    collectedAmount: 50,
     clientRequestId: '11111111-1111-4111-8111-111111111111',
   };
 
@@ -111,7 +113,7 @@ describe('confirmBillSplitPayment', () => {
   });
 
   it('purges party membership when should_close_session', async () => {
-    const purged: Array<{ restaurantId: string; tableId: string }> = [];
+    const purged: string[] = [];
     const tableId = '33333333-3333-4333-8333-333333333333';
     const admin = {
       rpc: async () => ({
@@ -132,24 +134,32 @@ describe('confirmBillSplitPayment', () => {
         error: null,
       }),
       from(table: string) {
-        assert.equal(table, 'table_party_group_members');
-        return {
-          delete: () => ({
-            eq: (col1: string, val1: string) => ({
-              eq: async (col2: string, val2: string) => {
-                assert.equal(col1, 'restaurant_id');
-                assert.equal(col2, 'table_id');
-                purged.push({ restaurantId: val1, tableId: val2 });
-                return { error: null };
-              },
-            }),
+        const filters: string[] = [];
+        const chain = {
+          select: () => chain,
+          order: () => chain,
+          limit: () => chain,
+          eq: (_column: string, value: string) => (filters.push(value), chain),
+          delete: () => {
+            if (table === 'table_party_group_members') purged.push(table);
+            return chain;
+          },
+          maybeSingle: async () => ({
+            data:
+              table === 'table_party_group_members' && filters.join() === `${RESTAURANT_ID},${tableId}`
+                ? { party_id: 'party-1' }
+                : null,
+            error: null,
           }),
+          then: (resolve: (value: unknown) => unknown) =>
+            Promise.resolve({ data: [], error: null, count: 1 }).then(resolve),
         };
+        return chain;
       },
     } as unknown as SupabaseClient;
 
     const r = await confirmBillSplitPayment({ ...baseParams, admin });
     assert.equal(r.ok, true);
-    assert.deepEqual(purged, [{ restaurantId: RESTAURANT_ID, tableId }]);
+    assert.deepEqual(purged, ['table_party_group_members']);
   });
 });

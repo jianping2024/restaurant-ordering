@@ -481,7 +481,11 @@ export function renderFiscalInvoicePdf(payload: InvoiceEmailRequest): Buffer {
     const descLines = wrapText(line.description || line.product_code || '-', COL.descW, 8.2);
     const exempParts = [line.tax_exemption_code, line.tax_exemption_reason].filter(Boolean).join(' - ');
     const exempLines = exempParts ? wrapText(exempParts, COL.descW, 6.8) : [];
-    const rowH = Math.max(18, descLines.length * 10.5 + exempLines.length * 8.5 + 7);
+    const discounted = Number(line.discount_amount) > 0;
+    const rowH = Math.max(
+      18,
+      descLines.length * 10.5 + exempLines.length * 8.5 + (discounted ? 21 : 0) + 7,
+    );
 
     if (y + rowH > bottomLimit) {
       startPage();
@@ -517,7 +521,24 @@ export function renderFiscalInvoicePdf(payload: InvoiceEmailRequest): Buffer {
       color: COLOR.secondary,
       align: 'right',
     });
-    pdf.text(line.line_gross, COL.totalX, y + 5, { size: 8.2, font: 'F2', color: COLOR.ink, align: 'right' });
+    const amounts = discounted
+      ? ([
+          [line.line_before_discount, 'F1'],
+          [`-${line.discount_amount}`, 'F1'],
+          [line.line_gross, 'F2'],
+        ] as const)
+      : ([[line.line_gross, 'F2']] as const);
+    if (discounted) {
+      pdf.text('Desconto', COL.vatX, y + 15.5, { size: 7.5, color: COLOR.muted, align: 'right' });
+    }
+    amounts.forEach(([amount, font], index) =>
+      pdf.text(amount, COL.totalX, y + 5 + index * 10.5, {
+        size: 8.2,
+        font,
+        color: COLOR.ink,
+        align: 'right',
+      }),
+    );
 
     y += rowH;
     pdf.line(MARGIN_X, y, MARGIN_X + CONTENT_W, y, [0.91, 0.92, 0.935], 0.4);

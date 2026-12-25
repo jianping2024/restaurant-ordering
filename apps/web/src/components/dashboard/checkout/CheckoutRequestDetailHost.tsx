@@ -40,7 +40,6 @@ import { requestCheckoutRequest } from '@/lib/request-checkout-request';
 import { useCheckoutResumeOrdering } from '@/lib/use-checkout-resume-ordering';
 import { useIndividualTicketUnlock } from '@/lib/use-individual-ticket-unlock';
 import { mayFiscalBillQueue } from '@/lib/bill-sync-permission';
-import { useStaffPrintFiscalInvoice } from '@/lib/use-staff-print-fiscal-invoice';
 import { CheckoutHeadcountAdjustModal } from '@/components/dashboard/checkout/CheckoutHeadcountAdjustModal';
 import { CheckoutPackagingModal, type PackagingCatalogItem } from '@/components/dashboard/checkout/CheckoutPackagingModal';
 import { CheckoutTakeawayModal } from '@/components/dashboard/checkout/CheckoutTakeawayModal';
@@ -65,6 +64,7 @@ import { menuItemThumbRefLookupFromRows } from '@/lib/menu-image';
 import { sumBillableSessionTotal } from '@/lib/billable-session-lines';
 import { isEvenSplitEditLocked } from '@/lib/checkout-split-continuation';
 import { allocateEvenAmounts } from '@/lib/money-allocation';
+import { checkoutDiscountLeavesPayable } from '@/lib/checkout-split-math';
 import { buildCheckoutSettlementSummary } from '@/lib/checkout-settlement';
 import { useCheckoutRequests } from '@/components/dashboard/CheckoutRequestsProvider';
 import { useWaiterBoardOptional } from '@/components/dashboard/WaiterBoardProvider';
@@ -331,17 +331,6 @@ export function CheckoutRequestDetailHost({
   /** One idempotency key per take-away / packaging modal visit (retries replay, never double-add). */
   const takeawayRequestId = useRef<string>('');
   const packagingRequestId = useRef<string>('');
-  const { printFiscalInvoiceAvailable } = useStaffPrintFiscalInvoice({
-    restaurantSlug,
-    billSplitId: request.id,
-    enabled: canPrintFiscalInvoice,
-    labels: {
-      printInvoiceSuccess: t.printInvoiceSuccess,
-      printInvoiceFailed: t.printInvoiceFailed,
-      printInvoiceDisabled: t.printInvoiceDisabled,
-    },
-  });
-
   /** Session orders for this bill; null when unavailable. */
   const readSessionOrders = useCallback(async (): Promise<Order[] | null> => {
     if (!restaurantId || !request.session_id) {
@@ -788,6 +777,7 @@ export function CheckoutRequestDetailHost({
               reason_required: t.discountReasonRequired,
               reason_detail_required: t.discountReasonDetailRequired,
               discount_locked_after_payment: t.discountLockedAfterPayment,
+              discount_must_leave_payable: t.discountMustLeavePayable,
             },
             '操作失败，请重试',
           );
@@ -808,6 +798,10 @@ export function CheckoutRequestDetailHost({
 
   const commitDiscountRate = useCallback(
     (row: BillSplit, rate: number) => {
+      if (!checkoutDiscountLeavesPayable(Number(row.total_amount) || 0, rate)) {
+        showToast(t.discountMustLeavePayable, 'error');
+        return;
+      }
       const decision = billDiscount.commitRate(
         row.id,
         rate,
@@ -826,7 +820,7 @@ export function CheckoutRequestDetailHost({
         row.discount_reason_detail ?? undefined,
       );
     },
-    [billDiscount, persistDiscount],
+    [billDiscount, persistDiscount, t],
   );
 
   const discountRate = getDiscountRate(request);
@@ -912,7 +906,11 @@ export function CheckoutRequestDetailHost({
         showToast(
           outcome.ok
             ? '操作失败，请重试'
-            : messageForCheckoutErrorOverrides(outcome.error, { already_paid: t.paid }, '操作失败，请重试'),
+            : messageForCheckoutErrorOverrides(
+                outcome.error,
+                { already_paid: t.paid, bill_changed: t.billChanged },
+                '操作失败，请重试',
+              ),
           'error',
         );
         return;
@@ -922,20 +920,17 @@ export function CheckoutRequestDetailHost({
         sessionId: row.session_id ?? '',
         tableId: row.table_id,
         discountRate: row.discount_rate ?? 0,
-        fiscal: printFiscalInvoiceAvailable,
+        fiscal: canPrintFiscalInvoice,
         wholeTable: pending.wholeTable,
         allPaid: outcome.all_paid,
-        personName: outcome.collection.person_name,
-        partyId,
         obligation: amount,
         paymentMethod: input.paymentMethod,
-        payment_lines: input.payment_lines,
         customerNif: input.customerNif,
         customerName: input.customerName,
         cashTendered: input.cashTendered,
         collection: outcome.collection,
         autoIssueFiscal: shouldAutoIssueFiscalAfterCollect({
-          fiscal: printFiscalInvoiceAvailable,
+          fiscal: canPrintFiscalInvoice,
           paymentMethod: input.paymentMethod,
           customerNif: input.customerNif,
         }),
@@ -1014,7 +1009,7 @@ export function CheckoutRequestDetailHost({
             ? '操作失败，请重试'
             : messageForCheckoutErrorOverrides(
                 outcome.error,
-                { already_paid: t.paid },
+                { already_paid: t.paid, bill_changed: t.billChanged },
                 '操作失败，请重试',
               ),
           'error',
@@ -1026,20 +1021,17 @@ export function CheckoutRequestDetailHost({
         sessionId: row.session_id ?? '',
         tableId: row.table_id,
         discountRate: row.discount_rate ?? 0,
-        fiscal: printFiscalInvoiceAvailable,
+        fiscal: canPrintFiscalInvoice,
         wholeTable: !pending.hasPriorCollected,
         allPaid: outcome.all_paid,
-        personName: '',
-        batchPartyIds: pending.hasPriorCollected ? outcome.collected_party_ids : undefined,
         obligation: outcome.collected_total,
         paymentMethod: input.paymentMethod,
-        payment_lines: input.payment_lines,
         customerNif: input.customerNif,
         customerName: input.customerName,
         cashTendered: input.cashTendered,
         collection: outcome.collection,
         autoIssueFiscal: shouldAutoIssueFiscalAfterCollect({
-          fiscal: printFiscalInvoiceAvailable,
+          fiscal: canPrintFiscalInvoice,
           paymentMethod: input.paymentMethod,
           customerNif: input.customerNif,
         }),
@@ -1334,7 +1326,7 @@ export function CheckoutRequestDetailHost({
           mixedNeedBothSides: t.mixedNeedBothSides,
         }}
         fiscalLabels={
-          printFiscalInvoiceAvailable
+          canPrintFiscalInvoice
             ? {
                 nif: t.printInvoiceNif,
                 nifOptional: t.printInvoiceOptional,

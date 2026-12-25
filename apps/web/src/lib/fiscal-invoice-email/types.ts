@@ -64,6 +64,9 @@ export type InvoiceEmailLine = {
   unit_price_gross: string;
   line_net: string;
   line_tax: string;
+  /** Menu price of the line; `line_gross` is what was paid after `discount_amount`. */
+  line_before_discount: string;
+  discount_amount: string;
   line_gross: string;
   vat_rate: string;
   tax_code: string;
@@ -186,6 +189,9 @@ export function parseInvoiceEmailRequest(raw: unknown): ParseInvoiceEmailResult 
       unit_price_gross: asTrimmed(l.unit_price_gross, 32) || '0.00',
       line_net: asTrimmed(l.line_net, 32) || '0.00',
       line_tax: asTrimmed(l.line_tax, 32) || '0.00',
+      line_before_discount:
+        asTrimmed(l.line_before_discount, 32) || asTrimmed(l.line_gross, 32) || '0.00',
+      discount_amount: asTrimmed(l.discount_amount, 32) || '0.00',
       line_gross: asTrimmed(l.line_gross, 32) || '0.00',
       vat_rate: asTrimmed(l.vat_rate, 16) || '0',
       tax_code: asTrimmed(l.tax_code, 16),

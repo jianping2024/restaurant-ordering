@@ -17,6 +17,7 @@ import type { BillSyncPaymentLine, BillSyncPaymentMethod } from './bill-sync-pay
 import { sumBillableSessionTotal } from './billable-session-lines';
 import {
   buildCheckoutInvoiceTicket,
+  fillInvoiceTicketLines,
   type CheckoutInvoiceTicket,
   type CheckoutTicketSplit,
 } from './checkout-invoice-ticket';
@@ -419,6 +420,25 @@ describe('buildCheckoutInvoiceTicket fixed cases', () => {
     const line = mustBuild(wholeSplit(orders), orders, [partyId(1)]).lines[0]!;
     assert.equal(line.item_code, null);
     assert.equal(line.vat_rate, null);
+  });
+
+  it('code and VAT rate added to the menu later fill the ticket; nothing else changes', () => {
+    const orders = ordersOf([
+      { ...dish(0, 1, 10), id: 'unknown', item_code: undefined },
+      dish(1, 2, 4),
+      buffet(1, 1, 15, 8),
+    ]);
+    const collected = mustBuild(wholeSplit(orders, 10), orders, [partyId(1)]).lines;
+    const filled = fillInvoiceTicketLines(collected, orders, {
+      itemCodeByMenuId: { unknown: '777' },
+      vatRates: { ...vatRates, byMenuId: { unknown: 23 } },
+    });
+    assert.deepEqual(
+      filled,
+      collected.map((line) =>
+        line.item_code ? line : { ...line, item_code: '777', vat_rate: '23.00' },
+      ),
+    );
   });
 
   it('mixed tender', () => {

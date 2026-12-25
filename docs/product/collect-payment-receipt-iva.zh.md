@@ -64,7 +64,7 @@
 - 禁止票面只打 `MIXED` / `Misto`。
 - 混合：按方式分行（Dinheiro + Multibanco + 各自金额；参照 Vendus 结构）。
 - 纯现金 / 纯 Multibanco：一行方式 + 金额（sole label）。
-- **farvoo-fatura：** bill_sync / auto_issue 消费 `payment_lines[]` → 多行 `sale.Payments` → 打印分行；`MIXED` 无 lines → fail-closed。撤销「整单 MIXED 够用」。
+- **farvoo-fatura：** 开票任务消费 `payment_lines[]` → 多行 `sale.Payments` → 打印分行；`MIXED` 无 lines → fail-closed。撤销「整单 MIXED 够用」。
 
 ---
 

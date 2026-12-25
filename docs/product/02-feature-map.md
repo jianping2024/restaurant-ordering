@@ -327,7 +327,7 @@
 - 账单类：`order_receipt`、`pre_bill` 入队（受 `bill_receipt_print` 门控）
 - 打印代理：配对码、claim JWT、轮询 `pending-jobs`、TCP/WinSpool 打印
 - Dashboard：打印助手、设备列表、吊销、档口映射、重试失败任务
-- 打印发票：`runStaffPrintFiscalInvoice`（auto_issue，**不关台**）；确认收款后询问打印账单/发票
+- 打印发票：`runStaffPrintFiscalInvoice`（按收款票据开票，**不关台**）；确认收款后询问打印账单/发票
 - 无代理时：`TablesManager` HTML 打印兜底
 
 ### 业务边界

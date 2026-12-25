@@ -1,7 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { markBillSplitStaffCheckout } from '@/lib/bill-split-staff-checkout';
 import { checkoutErrorStatus } from '@/lib/checkout-error-codes';
-import type { SplitPerson, SplitResult } from '@/types';
+import type { CheckoutInvoiceTicket } from '@/lib/checkout-invoice-ticket';
+import {
+  buildCollectionInvoiceTicket,
+  loadCheckoutCollectContext,
+  type CheckoutCollectContext,
+} from '@/lib/checkout-invoice-ticket-server';
+import type { SplitResult } from '@/types';
 import {
   SESSION_COLLECTED_PAYMENT_SELECT,
   parseSessionCollectedPayments,
@@ -11,13 +17,13 @@ import { AUDIT_EVENT, scheduleRecordAudit, type AuditActor } from '@/lib/audit';
 import { purgeTablePartyMembership } from '@/lib/table-party-groups-server';
 import { enqueueCashDrawerOpen } from '@/lib/cash-drawer-enqueue';
 import {
+  formatBillSyncMoney,
   parseBillSyncPaymentLines,
   parseBillSyncPaymentMethod,
   shouldOpenCashDrawerForTender,
   type BillSyncPaymentLine,
   type BillSyncPaymentMethod,
 } from '@/lib/bill-sync-payload';
-import { loadCustomerSessionOrders } from '@/lib/customer-session-context';
 import { deriveBillView } from '@/lib/customer-bill-sync';
 import {
   buildByItemAllocationsFromPersons,
@@ -51,7 +57,6 @@ export type ConfirmRemainingPaymentsResult =
       final_amount: number;
       collected_total: number;
       collected_count: number;
-      collected_party_ids: string[];
       collection: ConfirmPaymentCollectionRecord | null;
       collections: ConfirmPaymentCollectionRecord[];
     }
@@ -78,6 +83,7 @@ type ConfirmBillSplitRemainingPaymentsRpc = {
   collected_count?: number;
   collected_party_ids?: unknown;
   primary_collected_payment_id?: string | null;
+  invoice_ticket_id?: string | null;
   payment_method?: string | null;
   newly_paid?: boolean;
   should_close_session?: boolean;
@@ -98,6 +104,7 @@ type ConfirmBillSplitPaymentRpc = {
   row_amount?: number;
   row_gross_amount?: number;
   collected_payment_id?: string | null;
+  invoice_ticket_id?: string | null;
   confirmed_party_id?: string | null;
   confirmed_person_index?: number | null;
   payment_method?: string | null;
@@ -134,55 +141,66 @@ function parseCollectionRecord(
     payment_lines: parseBillSyncPaymentLines(
       (payload as { payment_lines?: unknown }).payment_lines,
     ),
+    invoice_ticket_id: payload.invoice_ticket_id ?? null,
   };
 }
 
 /**
  * By-item partial collect must not close the table and must stamp staff takeover.
  * Hold when other result rows (not the one being collected) are still unpaid, or the
- * pool still has unallocated dishes. Fail closed when the split cannot be read.
+ * pool still has unallocated dishes. Fail closed when the bill cannot be read.
  * Even / non-by_item return false.
  */
-export async function shouldHoldCheckoutSessionOpen(params: {
+function shouldHoldSessionOpen(context: CheckoutCollectContext | null, partyId: string): boolean {
+  if (!context) return true;
+  const { split, orders } = context;
+  if (split.split_mode !== 'by_item') return false;
+  const want = splitPartyKey(partyId, '');
+  const personIndex = split.result.findIndex(
+    (row) => splitPartyKey(row.party_id, row.name) === want || row.party_id === partyId,
+  );
+  if (split.result.some((row, index) => index !== personIndex && !row.paid)) return true;
+  const { lineSpecs } = deriveBillView(orders);
+  const allocations = buildByItemAllocationsFromPersons(split.persons ?? [], lineSpecs);
+  return lineSpecs.some(
+    (spec) => !isByItemLineComplete(getByItemLineStatusFromShares(spec, allocations[spec.key] ?? [])),
+  );
+}
+
+type CollectRpcAnswer<Payload> = { data: Payload | null; error: { message: string } | null };
+
+/**
+ * Read the bill → build the ticket → collect. The payment function refuses with `bill_changed` when
+ * the ticket is not for exactly what is owed; the bill is then read once more. Without a ticket it
+ * can only replay an attempt that already collected.
+ */
+async function collectWithInvoiceTicket<Payload extends { ok: boolean; code?: string }>(params: {
   admin: SupabaseClient;
   restaurantId: string;
   billSplitId: string;
-  /** Seat being collected (party_id preferred). */
-  partyId: string;
-}): Promise<boolean> {
-  const { admin, restaurantId, billSplitId, partyId } = params;
-  try {
-    const { data, error } = await admin
-      .from('bill_splits')
-      .select('split_mode, persons, result, session_id')
-      .eq('id', billSplitId)
-      .eq('restaurant_id', restaurantId)
-      .maybeSingle();
-    if (error || !data) return true;
-    if (data.split_mode !== 'by_item' || !data.session_id) return false;
-    const result = Array.isArray(data.result) ? (data.result as SplitResult[]) : [];
-    const want = splitPartyKey(partyId, '');
-    const personIndex = result.findIndex(
-      (row) => splitPartyKey(row.party_id, row.name) === want || row.party_id === partyId,
-    );
-    if (result.some((row, index) => index !== personIndex && !row.paid)) return true;
-    const orders = await loadCustomerSessionOrders({
-      admin,
-      restaurantId,
-      sessionId: data.session_id as string,
-      ascending: true,
-    });
-    const { lineSpecs } = deriveBillView(orders);
-    const persons = Array.isArray(data.persons) ? (data.persons as SplitPerson[]) : [];
-    const allocations = buildByItemAllocationsFromPersons(persons, lineSpecs);
-    for (const spec of lineSpecs) {
-      const status = getByItemLineStatusFromShares(spec, allocations[spec.key] ?? []);
-      if (!isByItemLineComplete(status)) return true;
+  /** Null = every seat that still owes. */
+  partyId: string | null;
+  collectedAmount: number;
+  paymentMethod: BillSyncPaymentMethod;
+  paymentLines: BillSyncPaymentLine[];
+  collect: (
+    ticket: CheckoutInvoiceTicket | null,
+    context: CheckoutCollectContext | null,
+  ) => PromiseLike<CollectRpcAnswer<Payload>>;
+}): Promise<CollectRpcAnswer<Payload>> {
+  const attempt = async () => {
+    let context: CheckoutCollectContext | null = null;
+    let ticket: CheckoutInvoiceTicket | null = null;
+    try {
+      context = await loadCheckoutCollectContext(params);
+      ticket = context && (await buildCollectionInvoiceTicket({ ...params, context }));
+    } catch (err) {
+      console.warn('[confirm-payment] bill could not be read', err instanceof Error ? err.message : err);
     }
-    return false;
-  } catch {
-    return true;
-  }
+    return params.collect(ticket, context);
+  };
+  const first = await attempt();
+  return first.data?.code === 'bill_changed' ? attempt() : first;
 }
 
 export async function confirmBillSplitPayment(params: {
@@ -192,13 +210,11 @@ export async function confirmBillSplitPayment(params: {
   partyId: string;
   paymentMethod: BillSyncPaymentMethod;
   paymentLines?: BillSyncPaymentLine[] | null;
-  collectedAmount?: number;
+  collectedAmount: number;
   /** One collect attempt; a retry with the same id replays the stored payment (never collects twice). */
   clientRequestId: string;
   createdByUserId?: string;
   actor?: AuditActor;
-  /** Server-computed. Partial by-item must not close the session. */
-  holdSessionOpen?: boolean;
 }): Promise<ConfirmPaymentResult> {
   const {
     admin,
@@ -211,20 +227,39 @@ export async function confirmBillSplitPayment(params: {
     clientRequestId,
     createdByUserId,
     actor,
-    holdSessionOpen = false,
   } = params;
 
-  const { data: rpcData, error: rpcErr } = await admin.rpc('confirm_bill_split_payment', {
-    p_restaurant_id: restaurantId,
-    p_bill_split_id: billSplitId,
-    p_party_id: partyId,
-    p_collected_amount: collectedAmount ?? null,
-    p_created_by_user_id: createdByUserId ?? null,
-    p_payment_method: paymentMethod,
-    p_hold_open: holdSessionOpen,
-    p_payment_lines: paymentLines ?? null,
-    p_client_request_id: clientRequestId,
-  });
+  // A single tender is one line, so every payment says how it was paid the same way.
+  const tenderLines =
+    paymentMethod === 'MIXED'
+      ? (paymentLines ?? [])
+      : [{ method: paymentMethod, amount: formatBillSyncMoney(collectedAmount) }];
+  let holdSessionOpen = true;
+  const { data: payload, error: rpcErr } =
+    await collectWithInvoiceTicket<ConfirmBillSplitPaymentRpc>({
+      admin,
+      restaurantId,
+      billSplitId,
+      partyId,
+      collectedAmount,
+      paymentMethod,
+      paymentLines: tenderLines,
+      collect: (ticket, context) => {
+        holdSessionOpen = shouldHoldSessionOpen(context, partyId);
+        return admin.rpc('confirm_bill_split_payment', {
+          p_restaurant_id: restaurantId,
+          p_bill_split_id: billSplitId,
+          p_party_id: partyId,
+          p_invoice_ticket: ticket,
+          p_collected_amount: collectedAmount,
+          p_created_by_user_id: createdByUserId ?? null,
+          p_payment_method: paymentMethod,
+          p_hold_open: holdSessionOpen,
+          p_payment_lines: tenderLines,
+          p_client_request_id: clientRequestId,
+        });
+      },
+    });
 
   if (rpcErr) {
     return {
@@ -235,7 +270,6 @@ export async function confirmBillSplitPayment(params: {
     };
   }
 
-  const payload = rpcData as ConfirmBillSplitPaymentRpc | null;
   if (!payload?.ok) {
     const code = payload?.code ?? 'bill_update_failed';
     return {
@@ -331,7 +365,7 @@ export async function confirmBillSplitRemainingPayments(params: {
   restaurantId: string;
   billSplitId: string;
   paymentMethod: BillSyncPaymentMethod;
-  collectedAmount?: number;
+  collectedAmount: number;
   clientRequestId: string;
   createdByUserId?: string;
   actor?: AuditActor;
@@ -355,17 +389,26 @@ export async function confirmBillSplitRemainingPayments(params: {
     };
   }
 
-  const { data: rpcData, error: rpcErr } = await admin.rpc(
-    'confirm_bill_split_remaining_payments',
-    {
-      p_restaurant_id: restaurantId,
-      p_bill_split_id: billSplitId,
-      p_collected_amount: collectedAmount ?? null,
-      p_created_by_user_id: createdByUserId ?? null,
-      p_payment_method: paymentMethod,
-      p_client_request_id: clientRequestId,
-    },
-  );
+  const { data: payload, error: rpcErr } =
+    await collectWithInvoiceTicket<ConfirmBillSplitRemainingPaymentsRpc>({
+      admin,
+      restaurantId,
+      billSplitId,
+      partyId: null,
+      collectedAmount,
+      paymentMethod,
+      paymentLines: [{ method: paymentMethod, amount: formatBillSyncMoney(collectedAmount) }],
+      collect: (ticket) =>
+        admin.rpc('confirm_bill_split_remaining_payments', {
+          p_restaurant_id: restaurantId,
+          p_bill_split_id: billSplitId,
+          p_invoice_ticket: ticket,
+          p_collected_amount: collectedAmount,
+          p_created_by_user_id: createdByUserId ?? null,
+          p_payment_method: paymentMethod,
+          p_client_request_id: clientRequestId,
+        }),
+    });
 
   if (rpcErr) {
     return {
@@ -376,7 +419,6 @@ export async function confirmBillSplitRemainingPayments(params: {
     };
   }
 
-  const payload = rpcData as ConfirmBillSplitRemainingPaymentsRpc | null;
   if (!payload?.ok) {
     const code = payload?.code ?? 'bill_update_failed';
     return {
@@ -416,6 +458,7 @@ export async function confirmBillSplitRemainingPayments(params: {
         created_at: new Date().toISOString(),
         payment_method: resolvedMethod,
         payment_lines: [{ method: lineMethod, amount: collectedTotal.toFixed(2) }],
+        invoice_ticket_id: payload.invoice_ticket_id ?? null,
       }
     : null;
 
@@ -486,7 +529,6 @@ export async function confirmBillSplitRemainingPayments(params: {
     final_amount: finalAmount,
     collected_total: collectedTotal,
     collected_count: collectedCount,
-    collected_party_ids: collectedPartyIds,
     collection,
     collections,
   };

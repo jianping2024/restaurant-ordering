@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildBillSyncJobPayload } from './bill-sync-build-payload';
-import { buildBillSyncLine, findBillSyncItemCodeConflict } from './bill-sync-payload';
 import { sumBillableSessionTotal } from './billable-session-lines';
 import { checkoutLinesFromOrders } from './checkout-session-lines';
 import {
-  TAKEAWAY_ITEM_CODE,
   TAKEAWAY_LINE_NAME,
   buildTakeawayChargeItem,
   parseTakeawayAmount,
@@ -198,127 +195,5 @@ describe('takeaway line classification', () => {
   it('VAT comes from the restaurant take-away rate', () => {
     assert.equal(vatPercentForOrderItem(line, { byMenuId: {}, byBuffetId: {}, takeaway: 13 }), 13);
     assert.equal(vatPercentForOrderItem(line, { byMenuId: {}, byBuffetId: {}, takeaway: null }), null);
-  });
-});
-
-describe('takeaway fiscal lines', () => {
-  const orders = [orderWith([beer, takeaway(0.1, 'a'), takeaway(0.2, 'b'), takeaway(0.3, 'c')])];
-  const base = {
-    requestId: '22222222-2222-4222-8222-222222222222',
-    billSplitId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
-    tableDisplayName: 'A-01',
-    orders,
-    itemCodeByMenuId: { [MENU_ID]: '006' },
-  };
-
-  it('whole_table: one TAKEAWAY line per charge, not merged, qty 1, open_price', () => {
-    const built = buildBillSyncJobPayload({
-      ...base,
-      splitMode: 'whole_table',
-      persons: [{ name: '__whole_table__' }],
-      vatRates: { byMenuId: { [MENU_ID]: 23 }, byBuffetId: {}, takeaway: 13 },
-    });
-    assert.equal(built.ok, true);
-    if (!built.ok) return;
-    const ta = (built.payload.lines ?? []).filter((l) => l.item_code === TAKEAWAY_ITEM_CODE);
-    assert.deepEqual(
-      ta.map((l) => [l.name, l.qty, l.unit_price_gross, l.vat_rate, l.open_price]),
-      [
-        [TAKEAWAY_LINE_NAME, '1.00', '0.10', '13.00', true],
-        [TAKEAWAY_LINE_NAME, '1.00', '0.20', '13.00', true],
-        [TAKEAWAY_LINE_NAME, '1.00', '0.30', '13.00', true],
-      ],
-    );
-    const beerLine = built.payload.lines?.find((l) => l.item_code === '006');
-    assert.equal(beerLine?.open_price, undefined);
-    assert.equal(built.payload.gross_total, '5.10');
-  });
-
-  it('whole_table: take-away qty>1 keeps unit price and multiplies line_gross', () => {
-    const built = buildBillSyncJobPayload({
-      ...base,
-      orders: [orderWith([takeaway(2.5, 'q3', 3)])],
-      splitMode: 'whole_table',
-      persons: [{ name: '__whole_table__' }],
-      vatRates: { byMenuId: {}, byBuffetId: {}, takeaway: 13 },
-    });
-    assert.equal(built.ok, true);
-    if (!built.ok) return;
-    const ta = (built.payload.lines ?? []).filter((l) => l.item_code === TAKEAWAY_ITEM_CODE);
-    assert.equal(ta.length, 1);
-    assert.deepEqual(
-      [ta[0]?.qty, ta[0]?.unit_price_gross, ta[0]?.line_gross, ta[0]?.open_price],
-      ['3.00', '2.50', '7.50', true],
-    );
-    assert.equal(built.payload.gross_total, '7.50');
-  });
-
-  it('by_item: each guest invoice carries only their take-away share (half = 0.50 qty)', () => {
-    const lines = [takeaway(5, 'p1'), takeaway(2, 'p2')];
-    const built = buildBillSyncJobPayload({
-      ...base,
-      orders: [orderWith(lines)],
-      splitMode: 'by_item',
-      persons: [
-        {
-          name: 'Ana',
-          item_shares: [
-            { key: 'takeaway:p1::5', qty_num: 1, qty_den: 1 },
-            { key: 'takeaway:p2::2', qty_num: 1, qty_den: 2 },
-          ],
-        },
-        { name: 'Bruno', item_shares: [{ key: 'takeaway:p2::2', qty_num: 1, qty_den: 2 }] },
-      ],
-      vatRates: { byMenuId: {}, byBuffetId: {}, takeaway: 13 },
-    });
-    assert.equal(built.ok, true);
-    if (!built.ok) return;
-    const byName = Object.fromEntries(
-      (built.payload.splits ?? []).map((s) => [
-        s.name,
-        s.lines.map((l) => [l.item_code, l.qty, l.unit_price_gross, l.line_gross, l.open_price]),
-      ]),
-    );
-    assert.deepEqual(byName.Ana, [
-      [TAKEAWAY_ITEM_CODE, '1.00', '5.00', '5.00', true],
-      [TAKEAWAY_ITEM_CODE, '0.50', '2.00', '1.00', true],
-    ]);
-    assert.deepEqual(byName.Bruno, [[TAKEAWAY_ITEM_CODE, '0.50', '2.00', '1.00', true]]);
-  });
-
-  it('fails closed without a take-away VAT rate', () => {
-    const built = buildBillSyncJobPayload({
-      ...base,
-      splitMode: 'whole_table',
-      persons: [{ name: '__whole_table__' }],
-      vatRates: { byMenuId: { [MENU_ID]: 23 }, byBuffetId: {}, takeaway: null },
-    });
-    assert.equal(built.ok, false);
-  });
-});
-
-describe('findBillSyncItemCodeConflict open_price', () => {
-  const line = (price: number, open: boolean) => {
-    const built = buildBillSyncLine({
-      item_code: TAKEAWAY_ITEM_CODE,
-      name: TAKEAWAY_LINE_NAME,
-      qty: 1,
-      unit_price_gross: price,
-      line_gross: price,
-      vat_rate_percent: 13,
-      open_price: open,
-    });
-    assert.ok(!('error' in built));
-    return built as Exclude<typeof built, { error: string }>;
-  };
-
-  it('allows different prices when both lines are open-price', () => {
-    assert.equal(findBillSyncItemCodeConflict([line(0.1, true), line(0.2, true)]), null);
-  });
-
-  it('still rejects different prices on catalog lines', () => {
-    assert.deepEqual(findBillSyncItemCodeConflict([line(0.1, false), line(0.2, false)]), {
-      item_code: TAKEAWAY_ITEM_CODE,
-    });
   });
 });

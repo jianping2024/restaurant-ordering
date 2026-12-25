@@ -4,27 +4,15 @@
  * Needs local Docker Supabase with migrations applied; everything is rolled back.
  */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import type { SessionCollectedPayment } from './checkout-session-payments';
 import { resolveCheckoutSeatDues } from './checkout-split-settlement';
+import { localPsql, sqlJson } from './local-psql.test-helper';
 import { allocateProportionalCents } from './money-allocation';
 
-const CONTAINER = 'supabase_db_restaurant-ordering';
 const RATES = [0, 5, 7.5, 10, 15, 33.33, 50, 99];
 const BILLS = 250;
-
-function psql(sql: string): string[] {
-  return execFileSync(
-    'docker',
-    ['exec', '-i', CONTAINER, 'psql', '-U', 'postgres', '-qAt', '-v', 'ON_ERROR_STOP=1'],
-    { input: sql, maxBuffer: 1 << 28 },
-  )
-    .toString()
-    .trim()
-    .split('\n');
-}
 
 /** Repeatable generator (mulberry32). Another run: PARITY_SEED=2. */
 let state = Number(process.env.PARITY_SEED ?? 1) * 7919;
@@ -44,7 +32,7 @@ test('allocateProportionalCents = allocate_proportional_cents', () => {
       random() < 0.15 ? 0 : random() < 0.3 ? 1000 : int(1, 20000),
     ),
   }));
-  const rows = psql(
+  const rows = localPsql(
     cases
       .map(
         ({ total, weights }) =>
@@ -62,7 +50,7 @@ test('allocateProportionalCents = allocate_proportional_cents', () => {
 });
 
 test('resolveCheckoutSeatDues = checkout_seat_dues through confirm_bill_split_payment', () => {
-  const [table] = psql('select restaurant_id, id from public.restaurant_tables limit 1;');
+  const [table] = localPsql('select restaurant_id, id from public.restaurant_tables limit 1;');
   const [restaurantId, tableId] = table!.split('|');
   const sql = ['begin;'];
   const checks: Array<(row: string) => void> = [];
@@ -122,9 +110,24 @@ test('resolveCheckoutSeatDues = checkout_seat_dues through confirm_bill_split_pa
       const index = open[int(0, open.length - 1)]!;
       const { due, unpaidGross } = dues[index]!;
       const partyId = seats[index]!.party_id;
+      const money = { before: unpaidGross.toFixed(2), paid: due.toFixed(2) };
+      const discount = (Math.round(unpaidGross * 100 - due * 100) / 100).toFixed(2);
+      const ticket = {
+        lines: [
+          { line_before_discount: money.before, discount_amount: discount, line_gross: money.paid },
+        ],
+        gross_before_discount: money.before,
+        discount_total: discount,
+        gross_total: money.paid,
+        payment_method: 'CASH',
+        payment_lines: [{ method: 'CASH', amount: money.paid }],
+      };
       const confirm = (amount: number) =>
-        `select r - 'result' from public.confirm_bill_split_payment('${restaurantId}',
-           '${splitId}', '${partyId}', ${amount}, null, 'CASH', true, null, '${randomUUID()}') as r;`;
+        `select r - 'result' from public.confirm_bill_split_payment(
+           p_restaurant_id => '${restaurantId}', p_bill_split_id => '${splitId}',
+           p_party_id => '${partyId}', p_invoice_ticket => ${sqlJson(ticket)},
+           p_collected_amount => ${amount}, p_payment_method => 'CASH', p_hold_open => true,
+           p_client_request_id => '${randomUUID()}') as r;`;
 
       if (due > 0.01) {
         query(confirm(Math.round(due * 100 - 1) / 100), (row) =>
@@ -148,7 +151,7 @@ test('resolveCheckoutSeatDues = checkout_seat_dues through confirm_bill_split_pa
     }
   }
 
-  const results = psql([...sql, 'rollback;'].join('\n'));
+  const results = localPsql([...sql, 'rollback;'].join('\n'));
   assert.equal(results.length, checks.length);
   checks.forEach((check, i) => check(results[i]!));
 });

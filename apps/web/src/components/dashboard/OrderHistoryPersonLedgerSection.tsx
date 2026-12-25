@@ -4,6 +4,7 @@ import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider
 import { CheckoutPersonShareExpandable } from '@/components/dashboard/checkout/CheckoutPersonShareExpandable';
 import { formatCollectedPaymentTime } from '@/lib/format-dashboard-date';
 import type { OrderHistoryPersonLedger } from '@/lib/order-history/build-bill-detail-view';
+import type { OrderHistoryInvoiceTicket } from '@/lib/order-history/invoice-tickets';
 import { resolveSplitReceiptPrintLabel } from '@/lib/order-history/order-history-print-labels';
 import type { SessionCollectedPayment } from '@/lib/checkout-session-payments';
 import type { UILanguage } from '@/lib/i18n';
@@ -21,13 +22,13 @@ type ShareLabels = {
 
 type PrintHandlers = {
   showSplitReceiptActions: boolean;
-  showPrintInvoiceActions?: boolean;
   onPrintReceipt?: (payment: SessionCollectedPayment) => void;
-  onPrintInvoice?: (payment: SessionCollectedPayment) => void;
+  /** Omitted when this store or staff member cannot issue invoices. */
+  onPrintInvoice?: (ticket: OrderHistoryInvoiceTicket) => void;
+  printInvoiceBusy?: boolean;
   isPrintReceiptBusy?: (payment: SessionCollectedPayment) => boolean;
   printReceiptCooldownSeconds?: (payment: SessionCollectedPayment) => number;
   isPrintReceiptOnCooldown?: (payment: SessionCollectedPayment) => boolean;
-  printInvoiceLabel?: string;
 };
 
 type Props = {
@@ -141,18 +142,20 @@ export function OrderHistoryPersonLedgerSection({
                       {printLabel}
                     </button>
                   ) : null}
-                  {printHandlers?.showPrintInvoiceActions &&
-                  printHandlers.onPrintInvoice &&
-                  printPayment &&
-                  printPayment.person_index != null ? (
-                    <button
-                      type="button"
-                      onClick={() => printHandlers.onPrintInvoice?.(printPayment)}
-                      className="text-[12px] font-semibold px-2.5 py-1 rounded-lg border border-brand-border text-brand-text hover:bg-brand-border/30 disabled:opacity-50 transition-colors whitespace-nowrap"
-                    >
-                      {printHandlers.printInvoiceLabel ?? checkoutT.printInvoice}
-                    </button>
-                  ) : null}
+                  {printHandlers?.onPrintInvoice
+                    ? row.invoiceTickets.map((ticket) => (
+                        <button
+                          key={ticket.id}
+                          type="button"
+                          onClick={() => printHandlers.onPrintInvoice?.(ticket)}
+                          disabled={printHandlers.printInvoiceBusy}
+                          className="text-[12px] font-semibold px-2.5 py-1 rounded-lg border border-brand-border text-brand-text hover:bg-brand-border/30 disabled:opacity-50 transition-colors whitespace-nowrap"
+                        >
+                          {checkoutT.printInvoice}
+                          {ticket.amount !== row.collectedAmount ? ` €${ticket.amount.toFixed(2)}` : ''}
+                        </button>
+                      ))
+                    : null}
                 </>
               }
             />

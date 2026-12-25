@@ -14,7 +14,7 @@
 
 云端 / Supabase **只**保存业务数据与同步副本，**不**分配 `InvoiceNo`、不生成 Hash/ATCUD/QR、不创建正式税务打印权威任务。
 
-Farvoo 收银端经 **Agent Local API** / **bill_sync auto_issue** 开票时：结账「打印发票」按付款与金额传 **`FT` 或 `FS`**（定稿见 restaurant-ordering `docs/product/collect-payment-receipt-iva.zh.md`）。NC、FR、ND 等须 **登录 Agent 本地 UI** 办理。另支持 Agent 本地 UI 手动开票。确认收款 / 整桌付清 / 预结单 / 普通小票 **均不自动开票**。数据进 Agent 后签发不依赖云；云只收状态副本（恢复时补传，禁止轮询）。
+Farvoo 收银端经 **开票任务（bill_sync_jobs）** 开票时：结账「打印发票」按付款与金额传 **`FT` 或 `FS`**（定稿见 restaurant-ordering `docs/product/collect-payment-receipt-iva.zh.md`）。NC、FR、ND 等须 **登录 Agent 本地 UI** 办理。另支持 Agent 本地 UI 手动开票。确认收款 / 整桌付清 / 预结单 / 普通小票 **均不自动开票**。数据进 Agent 后签发不依赖云；云只收状态副本（恢复时补传，禁止轮询）。
 
 ---
 
@@ -85,51 +85,19 @@ GET    /local/v1/print-jobs/{printJobId}
 | 类型 | 键 |
 |------|----|
 | 请求幂等 | `store_id + request_id` |
-| 业务幂等 | `store_id + source_system + source_sale_id + scope_type + scope_id + fiscal_purpose`；`source_system` 固定 `"farvoo"` |
+| 业务幂等 | 桌台开票按 `ticket_id`；`source_system` 固定 `"farvoo"` |
 
 - 相同 `request_id` + 相同 payload → 返回原结果  
 - 相同 `request_id` + 不同 payload → 冲突  
 - 不同 `request_id` 但业务范围相同 → 返回原税务文件，不得再签  
 
-#### 餐饮分单与开票 `scope_id`（定稿）
+#### 一次收款一张票（定稿，2026-12-25）
 
-**Farvoo 结账继续用 `person_index`**（`bill_splits.result` 下标、`session_collected_payments.person_index`、确认收款 RPC、业务小票幂等等）。**不**为开票去全量废除下标。
-
-**开票业务幂等的 `scope_id` 必须用稳定 ID，禁止用 `person_index`：**
-
-| 开票范围 | `scope_id`（示例） | 说明 |
-|----------|-------------------|------|
-| 整桌 / 整单 `bill_split` | `bill_splits.id` | 与按人互斥 |
-| 按人且已有收款台账行 | **`session_collected_payments.id`**（即 `payment_allocation_id`） | 现网已有 UUID，优先 |
-| 按人、对分单行开票（尚无收款行） | 分单 `result` 行上的稳定 **`party_id`（uuid）** | 行创建时生成；下标可变，`party_id` 不变 |
-
-- **整桌 FT 与按人 FT 互斥**（见下「开票范围」）；不是「关台就不能开票」。  
-- 历史已关台数据 **不迁移**；开票功能上线后新签的票才要求稳定键。进行中桌若尚无 `party_id`：开票前补写，或仅允许整桌 FT / 已有 `session_collected_payments.id` 的按人票。
-
-#### 开票范围：关台、部分已开、补票（定稿）
-
-| 规则 | 定法 |
-|------|------|
-| **关台** | **不影响**开票权。桌台/会话已关闭后，仍可对已落 Agent 的销售快照或仍可推入的账单范围补开正式票（鉴权与幂等照旧）。业务关台 ≠ 税务关闭。 |
-| **整桌 vs 按人（Farvoo 选型锁定）** | **互斥**：同一 `bill_split` 一旦开过 **整桌** FT → 禁止再开任何按人 FT；一旦开过 **任意一张按人** FT → 禁止再开整桌 FT。与「Farvoo 选了分单发票就不能再开整桌、反之亦然」一致。 |
-| **按人部分已开** | **允许补票**：张三已开、李四未开 → 可继续给李四（及其余未开 scope）开按人 FT；已开 scope 幂等返回原票，不得重签。 |
-| **改范围** | 已走按人后 **不能** 改回整桌；已走整桌后 **不能** 改按人。纠错用 NC（及必要时按正确范围重开），不靠换范围覆盖。 |
-| **已付款** | 付清/关台不替代 Agent「该 scope 是否已有正式票」；未开 scope 仍可补开。 |
-
-UI：已开的人显示已开/可重打；未开的人显示可开票；整桌按钮在已有按人票时禁用（说明须继续按人补票）。
-
-#### 分单（按人）发票之间有没有「联系」？（定稿）
-
-**有业务联系，无税务父子关系。**
-
-| 层面 | 关系 |
-|------|------|
-| **业务（Farvoo / 快照元数据）** | 同属一桌/`bill_split`（同一 `source_sale_id` + 各人不同 `scope_id`）。Farvoo 列表可按账单聚合展示「这些人的票」。 |
-| **税务（AT / Agent）** | **彼此独立**：各自 `InvoiceNo`、ATCUD、Hash、打印。Hash 链挂在 **FT 系列顺序**上，不是「张三票链到李四票」。一张按人 FT **不** References 另一张按人 FT。 |
-| **冲销** | 某人要退/改 → 对该人那张 FT 开 **NC**（NC 只引用 **那一张** 原 FT）。不能一张 NC 冲多张按人 FT；也不存在「冲整桌来带动所有分单票」。 |
-| **金额** | 各按人 FT 金额之和应对齐该账单按人义务（业务校验）；税务上仍是多张独立发票，不是一张票的拆行副本。 |
-
-简记：选分单开票 = 多张独立正式票 + 同账单业务归组；不是一张母票拆成子票。
+- 餐厅系统在收款的同一个事务里保存票据；开票的唯一键是 `ticket_id`，发票程序按它去重。
+- 整桌、均摊、按菜、一次收多人，规则相同：收几次款就有几份票据，每份最多一张发票。不再区分「整桌票 / 按人票」，也没有两者互斥。
+- 关台不影响补开；已开过的票据再点是重打。
+- 同一桌的几张发票在税务上彼此独立；退款对各自那张发票开 NC。
+- 没有票据的旧收款不能开发票。
 
 ### 3.2 开票数据怎么进 Agent、何谓「离线」（定稿）
 
@@ -140,7 +108,7 @@ UI：已开的人显示已开/可重打；未开的人显示可开票；整桌�
 | **API 开票（Farvoo 桌台）** | Farvoo 调 Local API，推入销售快照 | **仅 FT**（整桌或按人 scope） |
 | **Agent 本地 UI** | 登录 Agent 开票页后操作 | **FT**（手动）以及 **NC / FS / FR / ND**（及查票重打等） |
 
-**账单同步（非开票）：** 结账挂 `bill_sync_jobs`；Agent **复用打印同款** Realtime + `agentjwt` 拉取（另表另 pending），写入本地临时表后本机分单/打票。成功提示「同步完成」。契约见 [`farvoo-fiscal-bill-sync-api.zh.md`](./farvoo-fiscal-bill-sync-api.zh.md)。
+**桌台开票任务：** 结账挂 `bill_sync_jobs`；Agent **复用打印同款** Realtime + `agentjwt` 拉取（另表另 pending），核对后直接开票或重打，没有草稿和本机分单。契约见 [`farvoo-fiscal-bill-sync-api.zh.md`](./farvoo-fiscal-bill-sync-api.zh.md)。
 
 **定稿：** 对冲 **NC** 以及其他非 FT 类型（FS/FR/ND）→ **必须登录 Agent 本地办理**；Farvoo 结账/桌台 **不**提供开 NC/FR/ND 的入口，也 **不**调对应 API。
 
@@ -259,46 +227,17 @@ agent.tls_enabled            # 默认 false；见下
 |------|-------------------|------|
 | 外部账单 | `bill_splits.id` 等 | 映射为 `external_bill_id` / 业务幂等范围，防重复 FT |
 | 顾客 NIF | `bill_splits.customer_nif` 等 | 空则散客；有则 Agent 可用 **本地客户主档** 按 NIF 补全抬头（见 §6.1a） |
-| 分单范围 | `bill_splits` / `session_collected_payments` | 结账仍用 `person_index`；开票 `scope_id` 用收款行 id 或分单行 `party_id`（见 §3.1） |
-| 行项目 | orders + 折后金额、`vat_rate`、`item_code`、名称 | **传折后成交价**（见 §6.4 折扣）；合规名见 §6.2 |
+| 开票范围 | `checkout_invoice_tickets.id` | 一次收款一份票据（见 §3.1） |
+| 行项目 | 票据明细：原价、优惠、实付、`vat_rate`、`item_code`、名称 | 三个金额都传（见 §6.4 折扣）；合规名见 §6.2 |
 | 付款 | 收款台账 | 本地可记付款方式；MVP **不**导出 SAF-T Payments；总额须与票面 GrossTotal 一致 |
 | 桌台 | `display_name` | 票面禁止印 table UUID |
 | 来源系统 | 固定 `"farvoo"` | 请求里 `source_system` 不得写其它值 |
 
-请求体模板（金额用 decimal 字符串；`customer.nif` 空则散客）：
-
-```json
-{
-  "request_id": "8f3c1a2e-6b14-4d90-9c2a-1b7e0d4a9f21",
-  "document_type": "FS",
-  "source_system": "farvoo",
-  "source_sale_id": "<bill_splits.id>",
-  "scope_type": "whole_table",
-  "scope_id": "<bill_splits.id>",
-  "table_display_name": "018",
-  "customer": {
-    "nif": null,
-    "name": null,
-    "address": null
-  },
-  "lines": [
-    {
-      "item_code": "BF-LUNCH-ADULT",
-      "name": "BUFFET ADULTO ALMOCO",
-      "qty": "3",
-      "unit_price_gross": "14.95",
-      "line_gross": "44.85",
-      "vat_rate": "13.00"
-    }
-  ],
-  "gross_total": "44.85"
-}
-```
+请求体见 [`farvoo-fiscal-bill-sync-api.zh.md`](./farvoo-fiscal-bill-sync-api.zh.md) §3。
 
 - `document_type`：桌台「打印发票」由 Mesa **显式传入** `FT` 或 `FS`。定稿：`CASH` 且折后含税应付 ≤ €100 → `FS`；现金 > €100 或 `MULTIBANCO` / `MIXED` → `FT`（见 restaurant-ordering `docs/product/collect-payment-receipt-iva.zh.md`）。Agent 总额 > 门槛且入队 FS 时升 FT。NC / FR / ND 不走 Farvoo 桌台。
 - `payment_method` / `payment_lines`：结账侧仅 `CASH` / `MULTIBANCO` / `MIXED`；混合必带多行 `payment_lines`（禁止票面只打 MIXED）。
 - `customer.nif`：有则 9 位税号；`null` / `""` → 打票系统按散客 `999999990` / Consumidor Final。
-- 按人开票：`scope_type` 为 `"person"`，`scope_id` 为 `session_collected_payments.id` 或分单行 `party_id`。
 
 ### 6.1a 客户资料（定稿：以 Agent 本地为主）
 
@@ -386,20 +325,17 @@ compliance_name = trim(name_pt) 非空 ? name_pt : trim(name_en)
 Farvoo 订单状态、云端副本不单独充当「已开票」权威。  
 **不做**「断网前预先缓存 Farvoo 账单再开票」；Farvoo 路径以点击「打印发票」推入 Agent 为准。
 
-### 6.4 折扣进票（定稿）
+### 6.4 折扣进票（定稿，2026-12-25 改）
 
-**结论：Farvoo 结账已是折后价、开票不传折扣 —— 合规上没问题，且是推荐做法。**
+发票写明 **原价、优惠、实付**；税按实付算。
 
 | 项 | 定法 |
 |----|------|
-| 快照金额 | 只传 **折后成交** 的行含税价 / 行金额 / GrossTotal（与客人实付、收款台账一致） |
-| `discount_rate` 等 | **不进入**正式票冻结快照，也不进 SAF-T SettlementAmount |
-| SettlementAmount | **MVP 不生成** |
-| Hash / QR / 打印 | 一律用同一套折后 GrossTotal，三者一致即可 |
-
-**实际中常见做法：** 餐饮 POS 多数把优惠消化在「最终单价/最终应付」里再开 FT，票面不单独列折扣行；税务看的是票面与 Hash 的总额是否自洽，不是必须复述 Farvoo 的折扣率。
-
-**注意：** 按人开票时每人快照也必须是该人 **折后义务**；不要传未打折原价再在 Agent 里猜折扣。
+| 传什么 | 每行原价、优惠金额、实付，以及三项合计；不传折扣率 |
+| 谁算 | 餐厅系统算好并在收款时存入票据；发票程序只核对，不重算、不改数 |
+| SettlementAmount | 有优惠的行才写，按不含税金额（用户决定，会计待确认） |
+| Hash / QR / 打印 / 邮件 PDF | 总额都是实付，票面另列优惠 |
+| 100% 折扣 | 不允许，实付必须大于 0 |
 
 ---
 
@@ -454,7 +390,7 @@ Farvoo 订单状态、云端副本不单独充当「已开票」权威。
 | 文档 | 用途 |
 |------|------|
 | [需求 v0.17（Markdown）](../葡萄牙餐饮与小型零售_POS合规开票软件_需求文档_v0.17.md) | 合规与 Agent 完整需求（唯一正文） |
-| [`farvoo-fiscal-bill-sync-api.zh.md`](./farvoo-fiscal-bill-sync-api.zh.md) | 账单同步契约基线 **`bill-sync-contract-v1.0`**：挂单 + 复用 Agent Realtime/拉取；临时表 JSON；`bill_sync_to_fiscal` 默认关 |
+| [`farvoo-fiscal-bill-sync-api.zh.md`](./farvoo-fiscal-bill-sync-api.zh.md) | 开票任务契约第 2 版：票据载荷、幂等、回执；`bill_sync_to_fiscal` 默认关 |
 | [`samples/pt-fiscal-receipt-pirata-wok-ft-example.md`](./samples/pt-fiscal-receipt-pirata-wok-ft-example.md) | 真实 FT 小票版式参考（非本产品输出） |
 | [`04-printing.md`](./04-printing.md) | Farvoo 现有业务热敏打印（云端入队侧） |
 | [`../print-agent-flow.zh.md`](../print-agent-flow.zh.md) | 现有 print-agent 流程（改造基线） |

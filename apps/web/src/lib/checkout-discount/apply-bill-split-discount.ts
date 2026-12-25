@@ -6,7 +6,7 @@ import {
   type BillSplitDiscountSnapshot,
 } from '@/lib/checkout-discount/record-discount-audit';
 import { validateDiscountReason } from '@/lib/checkout-discount/validate-discount-reason';
-import { clampCheckoutDiscountRate } from '@/lib/checkout-split-math';
+import { checkoutDiscountLeavesPayable, clampCheckoutDiscountRate } from '@/lib/checkout-split-math';
 import { checkoutErrorStatus } from '@/lib/checkout-error-codes';
 
 export type ApplyBillSplitDiscountResult =
@@ -23,6 +23,7 @@ export type ApplyBillSplitDiscountResult =
         | 'bill_split_not_found'
         | 'bill_split_cancelled'
         | 'discount_locked_after_payment'
+        | 'discount_must_leave_payable'
         | 'reason_required'
         | 'invalid_reason'
         | 'reason_detail_required'
@@ -93,6 +94,10 @@ export async function applyBillSplitDiscount(params: {
   const sessionId = (splitRow.session_id as string | null) ?? null;
   if (await sessionHasCollectedLedger(params.admin, params.restaurantId, sessionId)) {
     return discountFailure('discount_locked_after_payment');
+  }
+
+  if (!checkoutDiscountLeavesPayable(Number(splitRow.total_amount) || 0, normalizedRate)) {
+    return discountFailure('discount_must_leave_payable');
   }
 
   const existingReason =

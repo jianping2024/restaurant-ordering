@@ -1,7 +1,7 @@
 /**
  * Checkout take-away charge — cashier enters unit price + qty (default 1), fixed name.
  * Sole line shape: `OrderItem` kind `takeaway` built by {@link buildTakeawayChargeItem}.
- * Fiscal: fixed item_code {@link TAKEAWAY_ITEM_CODE}, `open_price` (one product, many prices).
+ * Fiscal: fixed item_code {@link TAKEAWAY_ITEM_CODE} (one product, many prices).
  */
 import { applyOrderItemDecrement } from '@/lib/order-item-void/decrement-order-item';
 import { isTakeawayChargeItem } from '@/lib/order-items';

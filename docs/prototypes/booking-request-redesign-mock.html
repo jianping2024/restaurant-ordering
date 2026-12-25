@@ -1,0 +1,1744 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Pirata — Reserve a Table (Static Prototype)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    /* Brand tokens matching apps/web/src/app/globals.css */
+    :root,
+    [data-theme="light"] {
+      --stage-bg: #e1ddd3;
+      --bg: #edeae2;
+      --surface: #faf8f4;
+      --surface-recessed: #f1eee7;
+      --surface-hover: #e8e4da;
+      --border: rgba(138, 131, 119, 0.24);
+      --border-strong: rgba(138, 131, 119, 0.42);
+      --ink: #1a1612;
+      --ink-secondary: #5c564d;
+      --ink-muted: #787166;
+      --gold: #8b6530;
+      --gold-dark: #6e5024;
+      --gold-soft: rgba(139, 101, 48, 0.11);
+      --gold-ring: rgba(139, 101, 48, 0.28);
+      --on-gold: #faf8f4;
+      --cta-bg: #1a1612;
+      --cta-bg-hover: #2d2620;
+      --cta-ink: #faf8f4;
+      --danger: #b43c2f;
+      --danger-soft: rgba(180, 60, 47, 0.08);
+      --ok: #256f4d;
+      --ok-soft: rgba(37, 111, 77, 0.11);
+      --dock-bg: rgba(250, 248, 244, 0.88);
+      --sheet-backdrop: rgba(26, 22, 18, 0.42);
+      --shadow-card: 0 1px 2px rgba(26, 22, 18, 0.04), 0 8px 24px rgba(26, 22, 18, 0.04);
+      --shadow-cta: 0 8px 20px rgba(26, 22, 18, 0.18);
+      --shadow-phone: 0 28px 80px rgba(26, 22, 18, 0.16), 0 2px 10px rgba(26, 22, 18, 0.06);
+      --cover-gradient: linear-gradient(155deg, #2b241d 0%, #4b3925 48%, #221d17 100%);
+    }
+
+    [data-theme="dark"] {
+      --stage-bg: #11100d;
+      --bg: #1b1a16;
+      --surface: #25231e;
+      --surface-recessed: #1e1d18;
+      --surface-hover: #2f2c25;
+      --border: rgba(212, 206, 194, 0.12);
+      --border-strong: rgba(212, 206, 194, 0.24);
+      --ink: #f2efe7;
+      --ink-secondary: #d4cec2;
+      --ink-muted: #9e978b;
+      --gold: #d4b078;
+      --gold-dark: #e4c48c;
+      --gold-soft: rgba(212, 176, 120, 0.14);
+      --gold-ring: rgba(212, 176, 120, 0.34);
+      --on-gold: #1b1a16;
+      --cta-bg: #d4b078;
+      --cta-bg-hover: #e4c48c;
+      --cta-ink: #1b1a16;
+      --danger: #f08a7e;
+      --danger-soft: rgba(240, 138, 126, 0.14);
+      --ok: #6fd1a2;
+      --ok-soft: rgba(111, 209, 162, 0.14);
+      --dock-bg: rgba(31, 29, 24, 0.88);
+      --sheet-backdrop: rgba(0, 0, 0, 0.62);
+      --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03), 0 10px 28px rgba(0, 0, 0, 0.28);
+      --shadow-cta: 0 8px 24px rgba(212, 176, 120, 0.18);
+      --shadow-phone: 0 28px 90px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.06);
+      --cover-gradient: linear-gradient(155deg, #2d261d 0%, #543f26 52%, #181611 100%);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 16px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Desktop presentation stage */
+    .stage {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .preview-toolbar {
+      display: none;
+    }
+
+    .phone-shell {
+      width: 100%;
+      max-width: 440px;
+      min-height: 100dvh;
+      background: var(--bg);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    @media (min-width: 560px) {
+      .stage {
+        background: var(--stage-bg);
+        padding: 24px 16px 40px;
+        gap: 16px;
+      }
+
+      .preview-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        width: 100%;
+        max-width: 420px;
+        font-size: 13px;
+        color: var(--ink-secondary);
+      }
+
+      .toolbar-label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 500;
+      }
+
+      .toolbar-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: var(--gold);
+      }
+
+      .toolbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .toolbar-btn {
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 5px 12px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 140ms ease, border-color 140ms ease;
+      }
+
+      .toolbar-btn:hover {
+        background: var(--surface-hover);
+      }
+
+      .phone-shell {
+        max-width: 420px;
+        min-height: 812px;
+        border-radius: 36px;
+        box-shadow: var(--shadow-phone);
+        overflow: clip;
+      }
+    }
+
+    /* Storefront Hero Band */
+    .hero {
+      position: relative;
+      background: var(--cover-gradient);
+      color: #faf8f4;
+      padding: max(18px, env(safe-area-inset-top)) 20px 26px;
+      overflow: hidden;
+    }
+
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 84% 18%, rgba(212, 176, 120, 0.24), transparent 46%),
+        radial-gradient(circle at 12% 90%, rgba(139, 101, 48, 0.28), transparent 52%);
+      pointer-events: none;
+    }
+
+    .hero-top {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: rgba(250, 248, 244, 0.86);
+      letter-spacing: 0.01em;
+    }
+
+    .brand-monogram {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: rgba(250, 248, 244, 0.14);
+      border: 1px solid rgba(250, 248, 244, 0.2);
+      display: grid;
+      place-items: center;
+      font-family: "Fraunces", Georgia, serif;
+      font-weight: 600;
+      font-size: 15px;
+      color: #faf8f4;
+    }
+
+    .hero-theme-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 1px solid rgba(250, 248, 244, 0.2);
+      background: rgba(26, 22, 18, 0.34);
+      backdrop-filter: blur(10px);
+      color: #faf8f4;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: background 140ms ease;
+    }
+
+    .hero-theme-btn:hover {
+      background: rgba(26, 22, 18, 0.52);
+    }
+
+    .hero-body {
+      position: relative;
+    }
+
+    .hero-title {
+      margin: 0;
+      font-family: "Fraunces", Georgia, serif;
+      font-size: 30px;
+      font-weight: 600;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+    }
+
+    .hero-meta {
+      margin: 6px 0 0;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 14px;
+      color: rgba(250, 248, 244, 0.8);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(111, 209, 162, 0.16);
+      border: 1px solid rgba(111, 209, 162, 0.28);
+      color: #b7f0d3;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #6fd1a2;
+    }
+
+    /* Quick action bar overlapping hero bottom slightly */
+    .quick-actions {
+      position: relative;
+      z-index: 2;
+      margin: -14px 16px 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .quick-btn {
+      min-height: 44px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 14px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 120ms ease, background 140ms ease;
+    }
+
+    .quick-btn:hover {
+      background: var(--surface-hover);
+    }
+
+    .quick-btn:active {
+      transform: scale(0.98);
+    }
+
+    .quick-btn svg {
+      width: 15px;
+      height: 15px;
+      color: var(--gold);
+      flex-shrink: 0;
+    }
+
+    /* Main Content Flow */
+    .content {
+      flex: 1;
+      padding: 16px 16px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+    }
+
+    .section-sub {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-muted);
+    }
+
+    .field-group + .field-group {
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .group-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .group-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    .group-action {
+      border: 0;
+      background: transparent;
+      padding: 4px 6px;
+      margin: -4px -6px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--gold);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+
+    .group-action:hover {
+      background: var(--gold-soft);
+    }
+
+    /* Party size selector — zero truncation */
+    .party-row {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 7px;
+    }
+
+    .party-pill {
+      min-height: 46px;
+      border: 1px solid var(--border);
+      background: var(--surface-recessed);
+      border-radius: 13px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
+    }
+
+    .party-pill:hover {
+      background: var(--surface-hover);
+    }
+
+    .party-pill:active {
+      transform: scale(0.96);
+    }
+
+    .party-pill[aria-pressed="true"] {
+      background: var(--gold);
+      border-color: var(--gold);
+      color: var(--on-gold);
+      box-shadow: 0 4px 12px rgba(139, 101, 48, 0.24);
+    }
+
+    .hint-banner {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--gold-soft);
+      border: 1px solid rgba(139, 101, 48, 0.22);
+      font-size: 13px;
+      line-height: 1.4;
+      color: var(--ink);
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+
+    .hint-banner svg {
+      width: 16px;
+      height: 16px;
+      color: var(--gold);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    /* Horizontal Date Strip */
+    .date-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      margin: 0 -18px;
+      padding: 2px 18px 4px;
+      scroll-snap-type: x proximity;
+      scrollbar-width: none;
+    }
+
+    .date-strip::-webkit-scrollbar {
+      display: none;
+    }
+
+    .date-tile {
+      flex: 0 0 60px;
+      min-height: 68px;
+      scroll-snap-align: start;
+      border: 1px solid var(--border);
+      background: var(--surface-recessed);
+      border-radius: 15px;
+      padding: 8px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
+    }
+
+    .date-tile:hover:not(:disabled) {
+      background: var(--surface-hover);
+    }
+
+    .date-tile:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .date-tile:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .date-dow {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    .date-num {
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.15;
+      color: var(--ink);
+    }
+
+    .date-tag {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--gold);
+      min-height: 12px;
+      line-height: 12px;
+    }
+
+    .date-tile:disabled .date-num {
+      text-decoration: line-through;
+    }
+
+    .date-tile[aria-pressed="true"] {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--surface);
+      box-shadow: 0 6px 16px rgba(26, 22, 18, 0.16);
+    }
+
+    [data-theme="dark"] .date-tile[aria-pressed="true"] {
+      background: var(--gold);
+      border-color: var(--gold);
+      color: #1b1a16;
+    }
+
+    .date-tile[aria-pressed="true"] .date-dow,
+    .date-tile[aria-pressed="true"] .date-num,
+    .date-tile[aria-pressed="true"] .date-tag {
+      color: inherit;
+    }
+
+    .date-tile[aria-pressed="true"] .date-dow {
+      opacity: 0.78;
+    }
+
+    /* Service window toggle (Lunch / Dinner) */
+    .service-tabs {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--surface-recessed);
+      border: 1px solid var(--border);
+    }
+
+    .service-tab {
+      border: 0;
+      background: transparent;
+      border-radius: 7px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      cursor: pointer;
+      transition: background 140ms ease, color 140ms ease;
+    }
+
+    .service-tab[aria-selected="true"] {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 3px rgba(26, 22, 18, 0.08);
+    }
+
+    /* Time slot grid — NO clipped 20:3 pills, NO duplicate dropdown */
+    .time-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .time-pill {
+      min-height: 44px;
+      border: 1px solid var(--border);
+      background: var(--surface-recessed);
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
+    }
+
+    .time-pill:hover {
+      background: var(--surface-hover);
+    }
+
+    .time-pill:active {
+      transform: scale(0.96);
+    }
+
+    .time-pill[aria-pressed="true"] {
+      background: var(--gold);
+      border-color: var(--gold);
+      color: var(--on-gold);
+      box-shadow: 0 4px 12px rgba(139, 101, 48, 0.24);
+    }
+
+    .micro-note {
+      margin: 10px 0 0;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--ink-muted);
+    }
+
+    /* Contact Details Form */
+    .form-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    .req {
+      color: var(--danger);
+      margin-left: 2px;
+    }
+
+    .opt {
+      color: var(--ink-muted);
+      font-weight: 400;
+      margin-left: 4px;
+    }
+
+    .input,
+    .textarea {
+      width: 100%;
+      min-height: 48px;
+      border: 1px solid var(--border-strong);
+      border-radius: 13px;
+      background: var(--surface-recessed);
+      padding: 12px 14px;
+      font-size: 16px; /* Prevents iOS zoom on focus */
+      color: var(--ink);
+      transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+    }
+
+    .input::placeholder,
+    .textarea::placeholder {
+      color: var(--ink-muted);
+      opacity: 0.78;
+    }
+
+    .input:focus,
+    .textarea:focus {
+      outline: none;
+      background: var(--surface);
+      border-color: var(--gold);
+      box-shadow: 0 0 0 3px var(--gold-ring);
+    }
+
+    .input.is-invalid {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    .textarea {
+      min-height: 82px;
+      resize: vertical;
+      line-height: 1.45;
+    }
+
+    .phone-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .dial-wrap {
+      position: relative;
+      width: 92px;
+      flex-shrink: 0;
+    }
+
+    .dial-plus {
+      position: absolute;
+      left: 13px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--ink-muted);
+      font-weight: 600;
+      pointer-events: none;
+    }
+
+    .dial-input {
+      padding-left: 26px;
+      text-align: left;
+    }
+
+    .field-error {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--danger);
+      margin: 0;
+    }
+
+    .note-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 2px;
+    }
+
+    .note-chip {
+      min-height: 32px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .note-chip:hover {
+      background: var(--surface-hover);
+    }
+
+    .note-chip[aria-pressed="true"] {
+      background: var(--gold-soft);
+      border-color: var(--gold);
+      color: var(--gold-dark);
+    }
+
+    [data-theme="dark"] .note-chip[aria-pressed="true"] {
+      color: var(--gold);
+    }
+
+    .privacy-note {
+      margin: 2px 0 0;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+    }
+
+    /* Sticky Frosted Bottom CTA Dock */
+    .dock {
+      position: sticky;
+      bottom: 0;
+      z-index: 20;
+      padding: 12px 16px max(14px, env(safe-area-inset-bottom));
+      background: var(--dock-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-top: 1px solid var(--border);
+    }
+
+    .dock-summary {
+      margin: 0 auto 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 0;
+      background: transparent;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      cursor: pointer;
+    }
+
+    .dock-summary:hover {
+      color: var(--ink);
+    }
+
+    .dock-summary .sep {
+      opacity: 0.45;
+    }
+
+    .cta-btn {
+      width: 100%;
+      min-height: 52px;
+      border: 0;
+      border-radius: 15px;
+      background: var(--cta-bg);
+      color: var(--cta-ink);
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      box-shadow: var(--shadow-cta);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background 140ms ease, transform 100ms ease, opacity 140ms ease;
+    }
+
+    .cta-btn:hover:not(:disabled) {
+      background: var(--cta-bg-hover);
+    }
+
+    .cta-btn:active:not(:disabled) {
+      transform: scale(0.99);
+    }
+
+    .cta-btn:disabled {
+      opacity: 0.52;
+      cursor: not-allowed;
+    }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      animation: spin 680ms linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Confirmation View */
+    .done-card {
+      padding: 28px 20px 22px;
+      text-align: center;
+    }
+
+    .done-badge {
+      width: 58px;
+      height: 58px;
+      margin: 0 auto 14px;
+      border-radius: 999px;
+      background: var(--ok-soft);
+      color: var(--ok);
+      display: grid;
+      place-items: center;
+    }
+
+    .done-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--gold-soft);
+      color: var(--gold-dark);
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+
+    [data-theme="dark"] .done-status {
+      color: var(--gold);
+    }
+
+    .done-title {
+      margin: 0;
+      font-family: "Fraunces", Georgia, serif;
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .done-body {
+      margin: 8px auto 0;
+      max-width: 300px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--ink-secondary);
+    }
+
+    .done-facts {
+      margin: 22px 0 18px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      text-align: left;
+      font-size: 14px;
+    }
+
+    .fact-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .fact-k {
+      color: var(--ink-muted);
+    }
+
+    .fact-v {
+      font-weight: 600;
+      color: var(--ink);
+      text-align: right;
+    }
+
+    .secondary-btn {
+      width: 100%;
+      min-height: 48px;
+      border-radius: 14px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-recessed);
+      color: var(--ink);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 140ms ease;
+    }
+
+    .secondary-btn:hover {
+      background: var(--surface-hover);
+    }
+
+    /* Bottom Sheets */
+    .sheet-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: var(--sheet-backdrop);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease;
+    }
+
+    .sheet-overlay.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .sheet {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border-radius: 24px 24px 0 0;
+      padding: 10px 20px max(22px, env(safe-area-inset-bottom));
+      box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.2);
+      transform: translateY(24px);
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .sheet-overlay.is-open .sheet {
+      transform: translateY(0);
+    }
+
+    .sheet-handle {
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      margin: 0 auto 12px;
+    }
+
+    .sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .sheet-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .sheet-close {
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      border: 0;
+      background: var(--surface-recessed);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    .stepper-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      padding: 14px 0 18px;
+    }
+
+    .stepper-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-recessed);
+      font-size: 24px;
+      font-weight: 500;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    .stepper-btn:disabled {
+      opacity: 0.36;
+      cursor: not-allowed;
+    }
+
+    .stepper-val {
+      min-width: 72px;
+      text-align: center;
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .cal-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+      text-align: center;
+    }
+
+    .cal-dow {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      padding: 4px 0;
+    }
+
+    .cal-day {
+      aspect-ratio: 1;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      position: relative;
+    }
+
+    .cal-day:hover:not(:disabled) {
+      background: var(--surface-hover);
+    }
+
+    .cal-day:disabled {
+      color: var(--ink-muted);
+      opacity: 0.42;
+      text-decoration: line-through;
+      cursor: not-allowed;
+    }
+
+    .cal-day.is-today::after {
+      content: "";
+      position: absolute;
+      bottom: 6px;
+      width: 4px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--gold);
+    }
+
+    .cal-day[aria-pressed="true"] {
+      background: var(--gold);
+      color: var(--on-gold);
+      font-weight: 700;
+    }
+
+    .cal-day[aria-pressed="true"]::after {
+      background: var(--on-gold);
+    }
+
+    .hours-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 14px;
+    }
+
+    .hours-row {
+      display: flex;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hours-row:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <!-- Desktop-only quiet preview toolbar -->
+    <div class="preview-toolbar" aria-label="Prototype controls">
+      <div class="toolbar-label">
+        <span class="toolbar-dot" aria-hidden="true"></span>
+        <span>Pirata Booking · Static Redesign</span>
+      </div>
+      <div class="toolbar-actions">
+        <button type="button" class="toolbar-btn" id="toolbarStateBtn">Preview sent</button>
+        <button type="button" class="toolbar-btn" id="toolbarThemeBtn">Dark mode</button>
+      </div>
+    </div>
+
+    <main class="phone-shell">
+      <!-- Compact Storefront Hero -->
+      <header class="hero">
+        <div class="hero-top">
+          <div class="brand-mark">
+            <span class="brand-monogram" aria-hidden="true">P</span>
+            <span>pirata.oulin.eu</span>
+          </div>
+          <button
+            type="button"
+            class="hero-theme-btn"
+            id="heroThemeBtn"
+            aria-label="Toggle dark mode"
+            title="Toggle theme"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="themeIcon">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+        </div>
+        <div class="hero-body">
+          <h1 class="hero-title">Pirata</h1>
+          <p class="hero-meta">
+            <span>Coastal Kitchen · Lisboa</span>
+            <span class="status-pill"><span class="status-dot" aria-hidden="true"></span>Open today</span>
+          </p>
+        </div>
+      </header>
+
+      <!-- Clean 3-action strip -->
+      <nav class="quick-actions" aria-label="Restaurant quick actions">
+        <button type="button" class="quick-btn" id="openHoursBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+          <span>Hours</span>
+        </button>
+        <a class="quick-btn" href="#map-preview" onclick="event.preventDefault(); alert('Opens restaurant location in Maps.');">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+            <circle cx="12" cy="10" r="3" />
+          </svg>
+          <span>Map</span>
+        </a>
+        <a class="quick-btn" href="tel:+351210000000">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z" />
+          </svg>
+          <span>Call</span>
+        </a>
+      </nav>
+
+      <!-- Booking Form View -->
+      <div class="content" id="bookingView">
+        <!-- Section 1: When & how many -->
+        <section class="card" id="scheduleSection" aria-labelledby="scheduleTitle">
+          <div class="section-head">
+            <h2 class="section-title" id="scheduleTitle">Book a table</h2>
+            <span class="section-sub">Local time · WET</span>
+          </div>
+
+          <!-- Guests (no truncation!) -->
+          <div class="field-group">
+            <div class="group-label-row">
+              <span class="group-label">Guests</span>
+              <span class="section-sub tabular" id="guestsDisplay">2 guests</span>
+            </div>
+            <div class="party-row" role="group" aria-label="Number of guests" id="partyRow"></div>
+            <div class="hint-banner hidden" id="largePartyHint" role="status">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 8h.01" />
+                <path d="M11 12h1v4h1" />
+              </svg>
+              <span>For groups of 6 or more, our team will call to confirm table layout and availability.</span>
+            </div>
+          </div>
+
+          <!-- Date strip + Full Calendar trigger -->
+          <div class="field-group">
+            <div class="group-label-row">
+              <span class="group-label">Date</span>
+              <button type="button" class="group-action" id="openCalBtn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="18" rx="3" />
+                  <path d="M16 2v4M8 2v4M3 10h18" />
+                </svg>
+                <span>Calendar</span>
+              </button>
+            </div>
+            <div class="date-strip" role="group" aria-label="Select date" id="dateStrip"></div>
+          </div>
+
+          <!-- Time grid (single source of truth, no duplicate dropdown!) -->
+          <div class="field-group">
+            <div class="group-label-row">
+              <span class="group-label">Time</span>
+              <div class="service-tabs" role="tablist" aria-label="Meal service">
+                <button type="button" class="service-tab" role="tab" id="tabLunch" aria-selected="false" data-service="lunch">Lunch</button>
+                <button type="button" class="service-tab" role="tab" id="tabDinner" aria-selected="true" data-service="dinner">Dinner</button>
+              </div>
+            </div>
+            <div class="time-grid" role="group" aria-label="Select time" id="timeGrid"></div>
+            <p class="micro-note">Time not listed? Mention your preferred time in the note below.</p>
+          </div>
+        </section>
+
+        <!-- Section 2: Guest Details -->
+        <section class="card" id="detailsSection" aria-labelledby="detailsTitle">
+          <div class="section-head">
+            <h2 class="section-title" id="detailsTitle">Your details</h2>
+            <span class="section-sub">Request only</span>
+          </div>
+
+          <form class="form-stack" id="guestForm" novalidate>
+            <div class="field">
+              <label class="label" for="guestName">Name <span class="req">*</span></label>
+              <input class="input" id="guestName" type="text" autocomplete="name" placeholder="Full name" />
+              <p class="field-error hidden" id="errName">Please enter your name.</p>
+            </div>
+
+            <div class="field">
+              <label class="label" for="guestPhone">Phone <span class="req">*</span></label>
+              <div class="phone-row">
+                <div class="dial-wrap">
+                  <span class="dial-plus" aria-hidden="true">+</span>
+                  <input class="input dial-input tabular" id="guestDial" inputmode="numeric" aria-label="Country code" value="351" />
+                </div>
+                <input class="input tabular" id="guestPhone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="912 345 678" />
+              </div>
+              <p class="micro-note" style="margin-top:2px;">We’ll only contact you about this reservation.</p>
+              <p class="field-error hidden" id="errPhone">Please enter a valid phone number.</p>
+            </div>
+
+            <div class="field">
+              <label class="label" for="guestEmail">Email <span class="req">*</span></label>
+              <input class="input" id="guestEmail" type="email" autocomplete="email" placeholder="you@example.com" />
+              <p class="field-error hidden" id="errEmail">Please enter a valid email address.</p>
+            </div>
+
+            <div class="field">
+              <label class="label" for="guestNote">Note <span class="opt">optional</span></label>
+              <div class="note-chips" role="group" aria-label="Quick note tags" id="noteChips"></div>
+              <textarea class="textarea" id="guestNote" rows="2" maxlength="300" placeholder="Allergies, celebration, seating preference…"></textarea>
+            </div>
+
+            <p class="privacy-note">
+              This sends a booking request. Your table is confirmed once the restaurant replies.
+            </p>
+          </form>
+        </section>
+      </div>
+
+      <!-- Confirmation View -->
+      <div class="content hidden" id="doneView">
+        <section class="card done-card" aria-live="polite">
+          <div class="done-badge" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </div>
+          <div class="done-status">Awaiting restaurant confirmation</div>
+          <h2 class="done-title">Request received</h2>
+          <p class="done-body">
+            Thank you. The team at Pirata will confirm your table shortly by phone or email.
+          </p>
+          <div class="done-facts">
+            <div class="fact-row">
+              <span class="fact-k">Guests</span>
+              <span class="fact-v tabular" id="doneParty">2 guests</span>
+            </div>
+            <div class="fact-row">
+              <span class="fact-k">Date &amp; time</span>
+              <span class="fact-v tabular" id="doneDateTime">Fri, Dec 25 · 19:30</span>
+            </div>
+            <div class="fact-row">
+              <span class="fact-k">Contact</span>
+              <span class="fact-v tabular" id="donePhone">+351 912 345 678</span>
+            </div>
+          </div>
+          <button type="button" class="secondary-btn" id="makeAnotherBtn">Make another request</button>
+        </section>
+      </div>
+
+      <!-- Sticky Frosted Bottom CTA Dock -->
+      <footer class="dock" id="ctaDock">
+        <button type="button" class="dock-summary tabular" id="dockSummaryBtn" aria-label="Jump to date and time selection">
+          <span id="summaryParty">2 guests</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span id="summaryDate">Fri, Dec 25</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span id="summaryTime">19:30</span>
+        </button>
+        <button type="button" class="cta-btn" id="submitBtn">
+          <span id="submitLabel">Send booking request</span>
+        </button>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Large Party Stepper Sheet -->
+  <div class="sheet-overlay" id="partySheet" role="dialog" aria-modal="true" aria-labelledby="partySheetTitle">
+    <div class="sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h3 class="sheet-title" id="partySheetTitle">Party size</h3>
+        <button type="button" class="sheet-close" data-close-sheet aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="stepper-row">
+        <button type="button" class="stepper-btn" id="partyDec" aria-label="Decrease guests">−</button>
+        <div class="stepper-val tabular" id="partyModalVal">6</div>
+        <button type="button" class="stepper-btn" id="partyInc" aria-label="Increase guests">+</button>
+      </div>
+      <div class="hint-banner" style="margin-bottom:16px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 8h.01M11 12h1v4h1" />
+        </svg>
+        <span>Groups of 6+ are reviewed directly by the restaurant host to arrange the best table.</span>
+      </div>
+      <button type="button" class="cta-btn" id="partyDoneBtn">Apply</button>
+    </div>
+  </div>
+
+  <!-- Calendar Bottom Sheet -->
+  <div class="sheet-overlay" id="calSheet" role="dialog" aria-modal="true" aria-labelledby="calSheetTitle">
+    <div class="sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h3 class="sheet-title" id="calSheetTitle">Choose a date</h3>
+        <button type="button" class="sheet-close" data-close-sheet aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="cal-nav">
+        <span style="opacity:0.35;">‹</span>
+        <span>December 2026</span>
+        <span style="opacity:0.35;">›</span>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+      <p class="micro-note" style="margin-top:12px;">Crossed-out dates are closed or fully booked.</p>
+    </div>
+  </div>
+
+  <!-- Opening Hours Sheet -->
+  <div class="sheet-overlay" id="hoursSheet" role="dialog" aria-modal="true" aria-labelledby="hoursSheetTitle">
+    <div class="sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h3 class="sheet-title" id="hoursSheetTitle">Opening hours</h3>
+        <button type="button" class="sheet-close" data-close-sheet aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="hours-list tabular">
+        <div class="hours-row"><span>Monday</span><span style="color:var(--ink-muted);">Closed</span></div>
+        <div class="hours-row"><span>Tue – Thu</span><span>12:00–15:00 · 19:00–22:30</span></div>
+        <div class="hours-row"><strong>Fri – Sun</strong><strong>12:00–15:30 · 19:00–23:00</strong></div>
+      </div>
+      <button type="button" class="secondary-btn" style="margin-top:18px;" data-close-sheet>Close</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const DAYS = [
+        { key: "2026-12-25", dow: "Fri", num: 25, label: "Fri, Dec 25", tag: "Today", open: true },
+        { key: "2026-12-26", dow: "Sat", num: 26, label: "Sat, Dec 26", tag: "Tmrw", open: true },
+        { key: "2026-12-27", dow: "Sun", num: 27, label: "Sun, Dec 27", tag: "", open: true },
+        { key: "2026-12-28", dow: "Mon", num: 28, label: "Mon, Dec 28", tag: "Closed", open: false },
+        { key: "2026-12-29", dow: "Tue", num: 29, label: "Tue, Dec 29", tag: "", open: true },
+        { key: "2026-12-30", dow: "Wed", num: 30, label: "Wed, Dec 30", tag: "", open: true },
+        { key: "2026-12-31", dow: "Thu", num: 31, label: "Thu, Dec 31", tag: "NYE", open: true },
+      ];
+
+      const SLOTS = {
+        lunch: ["12:00", "12:30", "13:00", "13:30", "14:00", "14:30", "15:00"],
+        dinner: ["19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00", "22:30"],
+      };
+
+      const NOTE_TAGS = ["Window seat", "Birthday", "Allergies", "High chair", "Quiet table"];
+
+      const state = {
+        party: 2,
+        date: "2026-12-25",
+        service: "dinner",
+        time: "19:30",
+        selectedTags: new Set(),
+        submitting: false,
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      const partyLabel = (n) => (n === 1 ? "1 guest" : `${n} guests`);
+      const currentDay = () => DAYS.find((d) => d.key === state.date) || DAYS[0];
+
+      function renderParty() {
+        const row = $("partyRow");
+        row.innerHTML = "";
+        [1, 2, 3, 4, 5, 6].forEach((n) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "party-pill tabular";
+          const isMore = n === 6;
+          const active = isMore ? state.party >= 6 : state.party === n;
+          btn.setAttribute("aria-pressed", String(active));
+          btn.textContent = isMore ? (state.party > 6 ? `${state.party}` : "6+") : String(n);
+          btn.addEventListener("click", () => {
+            if (isMore) {
+              if (state.party < 6) state.party = 6;
+              syncAll();
+              openSheet("partySheet");
+            } else {
+              state.party = n;
+              syncAll();
+            }
+          });
+          row.appendChild(btn);
+        });
+        $("guestsDisplay").textContent = partyLabel(state.party);
+        $("largePartyHint").classList.toggle("hidden", state.party < 6);
+        $("partyModalVal").textContent = String(state.party);
+        $("partyDec").disabled = state.party <= 1;
+        $("partyInc").disabled = state.party >= 20;
+      }
+
+      function renderDates() {
+        const strip = $("dateStrip");
+        strip.innerHTML = "";
+        DAYS.forEach((d) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "date-tile";
+          btn.disabled = !d.open;
+          btn.setAttribute("aria-pressed", String(d.key === state.date));
+          btn.innerHTML = `
+            <span class="date-dow">${d.dow}</span>
+            <span class="date-num tabular">${d.num}</span>
+            <span class="date-tag">${d.tag || "&nbsp;"}</span>
+          `;
+          btn.addEventListener("click", () => {
+            state.date = d.key;
+            syncAll();
+          });
+          strip.appendChild(btn);
+        });
+      }
+
+      function renderTimes() {
+        $("tabLunch").setAttribute("aria-selected", String(state.service === "lunch"));
+        $("tabDinner").setAttribute("aria-selected", String(state.service === "dinner"));
+        const grid = $("timeGrid");
+        grid.innerHTML = "";
+        const list = SLOTS[state.service];
+        if (!list.includes(state.time)) {
+          state.time = list[0];
+        }
+        list.forEach((slot) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "time-pill tabular";
+          btn.setAttribute("aria-pressed", String(slot === state.time));
+          btn.textContent = slot;
+          btn.addEventListener("click", () => {
+            state.time = slot;
+            syncAll();
+          });
+          grid.appendChild(btn);
+        });
+      }
+
+      function renderNoteChips() {
+        const wrap = $("noteChips");
+        wrap.innerHTML = "";
+        NOTE_TAGS.forEach((tag) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "note-chip";
+          btn.setAttribute("aria-pressed", String(state.selectedTags.has(tag)));
+          btn.textContent = tag;
+          btn.addEventListener("click", () => {
+            const noteEl = $("guestNote");
+            if (state.selectedTags.has(tag)) {
+              state.selectedTags.delete(tag);
+              noteEl.value = noteEl.value
+                .split(/,\s*/)
+                .filter((p) => p && p !== tag)
+                .join(", ");
+            } else {
+              state.selectedTags.add(tag);
+              noteEl.value = noteEl.value.trim() ? `${noteEl.value.trim()}, ${tag}` : tag;
+            }
+            renderNoteChips();
+          });
+          wrap.appendChild(btn);
+        });
+      }
+
+      function renderCalendar() {
+        const grid = $("calGrid");
+        grid.innerHTML = "";
+        ["M", "T", "W", "T", "F", "S", "S"].forEach((lbl) => {
+          const el = document.createElement("span");
+          el.className = "cal-dow";
+          el.textContent = lbl;
+          grid.appendChild(el);
+        });
+        // Dec 2026 starts on Tuesday -> 1 leading blank
+        const blank = document.createElement("span");
+        grid.appendChild(blank);
+        for (let day = 1; day <= 31; day++) {
+          const key = `2026-12-${String(day).padStart(2, "0")}`;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "cal-day tabular";
+          btn.textContent = String(day);
+          const isPast = day < 25;
+          const isClosed = day === 28; // Monday
+          btn.disabled = isPast || isClosed;
+          if (day === 25) btn.classList.add("is-today");
+          btn.setAttribute("aria-pressed", String(key === state.date));
+          btn.addEventListener("click", () => {
+            state.date = key;
+            syncAll();
+            closeAllSheets();
+          });
+          grid.appendChild(btn);
+        }
+      }
+
+      function syncSummary() {
+        $("summaryParty").textContent = partyLabel(state.party);
+        $("summaryDate").textContent = currentDay().label;
+        $("summaryTime").textContent = state.time;
+      }
+
+      function syncAll() {
+        renderParty();
+        renderDates();
+        renderTimes();
+        renderCalendar();
+        syncSummary();
+      }
+
+      function openSheet(id) {
+        $(id).classList.add("is-open");
+      }
+
+      function closeAllSheets() {
+        document.querySelectorAll(".sheet-overlay").forEach((s) => s.classList.remove("is-open"));
+      }
+
+      function showDone(nameFallback) {
+        $("doneParty").textContent = partyLabel(state.party);
+        $("doneDateTime").textContent = `${currentDay().label} · ${state.time}`;
+        const dial = ($("guestDial").value || "351").replace(/\D/g, "");
+        const phone = ($("guestPhone").value || "912 345 678").trim();
+        $("donePhone").textContent = `+${dial} ${phone}`;
+        $("bookingView").classList.add("hidden");
+        $("ctaDock").classList.add("hidden");
+        $("doneView").classList.remove("hidden");
+        $("toolbarStateBtn").textContent = "Back to form";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      function showForm() {
+        $("doneView").classList.add("hidden");
+        $("bookingView").classList.remove("hidden");
+        $("ctaDock").classList.remove("hidden");
+        $("toolbarStateBtn").textContent = "Preview sent";
+      }
+
+      function toggleTheme() {
+        const root = document.documentElement;
+        const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        $("toolbarThemeBtn").textContent = next === "dark" ? "Light mode" : "Dark mode";
+        $("themeIcon").innerHTML =
+          next === "dark"
+            ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>'
+            : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+      }
+
+      function validateAndSubmit() {
+        if (state.submitting) return;
+        const nameEl = $("guestName");
+        const phoneEl = $("guestPhone");
+        const emailEl = $("guestEmail");
+        const checks = [
+          { el: nameEl, err: $("errName"), ok: nameEl.value.trim().length >= 2 },
+          { el: phoneEl, err: $("errPhone"), ok: phoneEl.value.replace(/\D/g, "").length >= 6 },
+          { el: emailEl, err: $("errEmail"), ok: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailEl.value.trim()) },
+        ];
+        let firstBad = null;
+        checks.forEach(({ el, err, ok }) => {
+          el.classList.toggle("is-invalid", !ok);
+          err.classList.toggle("hidden", ok);
+          if (!ok && !firstBad) firstBad = el;
+        });
+        if (firstBad) {
+          firstBad.focus();
+          firstBad.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
+        state.submitting = true;
+        $("submitBtn").disabled = true;
+        $("submitBtn").innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Sending request…</span>';
+        setTimeout(() => {
+          state.submitting = false;
+          $("submitBtn").disabled = false;
+          $("submitBtn").innerHTML = '<span id="submitLabel">Send booking request</span>';
+          showDone();
+        }, 650);
+      }
+
+      // Wire events
+      $("tabLunch").addEventListener("click", () => { state.service = "lunch"; renderTimes(); syncSummary(); });
+      $("tabDinner").addEventListener("click", () => { state.service = "dinner"; renderTimes(); syncSummary(); });
+      $("openCalBtn").addEventListener("click", () => openSheet("calSheet"));
+      $("openHoursBtn").addEventListener("click", () => openSheet("hoursSheet"));
+      $("partyDec").addEventListener("click", () => { if (state.party > 1) { state.party--; syncAll(); } });
+      $("partyInc").addEventListener("click", () => { if (state.party < 20) { state.party++; syncAll(); } });
+      $("partyDoneBtn").addEventListener("click", closeAllSheets);
+      $("submitBtn").addEventListener("click", validateAndSubmit);
+      $("makeAnotherBtn").addEventListener("click", showForm);
+      $("heroThemeBtn").addEventListener("click", toggleTheme);
+      $("toolbarThemeBtn").addEventListener("click", toggleTheme);
+      $("toolbarStateBtn").addEventListener("click", () => {
+        $("doneView").classList.contains("hidden") ? showDone() : showForm();
+      });
+      $("dockSummaryBtn").addEventListener("click", () => {
+        $("scheduleSection").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+
+      ["guestName", "guestPhone", "guestEmail"].forEach((id) => {
+        $(id).addEventListener("input", () => {
+          $(id).classList.remove("is-invalid");
+          $(id.replace("guest", "err")).classList.add("hidden");
+        });
+      });
+
+      document.querySelectorAll("[data-close-sheet]").forEach((btn) =>
+        btn.addEventListener("click", closeAllSheets),
+      );
+      document.querySelectorAll(".sheet-overlay").forEach((overlay) =>
+        overlay.addEventListener("click", (e) => {
+          if (e.target === overlay) closeAllSheets();
+        }),
+      );
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeAllSheets();
+      });
+
+      // Init
+      renderNoteChips();
+      syncAll();
+    })();
+  </script>
+</body>
+</html>

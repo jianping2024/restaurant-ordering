@@ -10,15 +10,20 @@ import {
 } from '@/components/reservations/ReservationPausedView';
 import {
   ReservationDateSheet,
+  ReservationDateStrip,
   ReservationLargePartyHint,
+  ReservationPartySelector,
   ReservationPartySheet,
-  ReservationSlotStrip,
-  ReservationTimeSheet,
+  ReservationTimeGrid,
 } from '@/components/reservations/ReservationPickers';
 import { mintBrowserUuid } from '@/lib/browser-uuid';
 import { formatCalendarDayWithWeekday } from '@/lib/format-dashboard-date';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getReservationMessages, type ReservationMessages } from '@/lib/i18n/reservation-messages';
+import {
+  mesaSelectionChipShellClass,
+  mesaSelectionChipSoftClass,
+} from '@/lib/mesa-selection-chip';
 import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
 import {
   closestReservationSlot,
@@ -34,15 +39,16 @@ import {
   type ReservationSettings,
   type ReservationSubmitField,
 } from '@/lib/reservations/reservation-rules';
-import { addCalendarDays } from '@/lib/zoned-time';
 
 const DEFAULT_PARTY = 2;
-const LABEL_CLASS = 'mb-1 mt-3 block text-sm text-brand-text-muted';
+const LABEL_CLASS = 'block text-[13px] font-semibold text-brand-text-muted';
+const GROUP_DIVIDER_CLASS = 'mt-4 border-t border-brand-border/60 pt-4';
 
-type Sheet = 'party' | 'date' | 'time' | null;
+type Sheet = 'party' | 'date' | null;
 type Picks = { party: number; date: string; time: string | null };
 type Contact = { name: string; dial: string; phone: string; email: string; note: string };
 type Sent = { party: number; date: string; time: string; phone: string };
+type InvalidField = 'name' | 'phone' | 'email' | null;
 
 type Props = {
   slug: string;
@@ -67,42 +73,16 @@ function fieldError(field: ReservationSubmitField): keyof ReservationMessages['g
   return 'generic';
 }
 
+function invalidFieldFrom(field: ReservationSubmitField): InvalidField {
+  return field === 'name' || field === 'phone' || field === 'email' ? field : null;
+}
+
 /** Nearest day with a bookable time, its slot closest to 19:30, 2 guests. */
 function firstPicks(p: Props, now: Date): Picks | null {
   const date = firstBookableReservationDate(p.hours, p.timeZone, p.settings, now);
   if (!date) return null;
   const time = closestReservationSlot(reservationSlots(p.hours, p.timeZone, p.settings, date, now));
   return { party: DEFAULT_PARTY, date, time };
-}
-
-function PickButton({
-  label,
-  value,
-  empty = false,
-  onClick,
-}: {
-  label: string;
-  value: string;
-  empty?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex min-h-14 min-w-0 flex-col gap-0.5 rounded-xl border px-3 py-2 text-left ${
-        empty ? 'border-brand-gold bg-brand-gold/10' : 'border-brand-border bg-brand-bg'
-      }`}
-    >
-      <span className="text-xs text-brand-text-muted">{label}</span>
-      <span className="flex items-center justify-between gap-1 text-base font-semibold text-brand-text">
-        <span className="truncate">{value}</span>
-        <span aria-hidden className="text-xs text-brand-text-muted">
-          ▾
-        </span>
-      </span>
-    </button>
-  );
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -114,10 +94,27 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+function noteHasTag(note: string, tag: string): boolean {
+  return note
+    .split(/,\s*/)
+    .map((part) => part.trim())
+    .includes(tag);
+}
+
+function toggleNoteTag(note: string, tag: string): string {
+  const parts = note
+    .split(/,\s*/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const next = parts.includes(tag) ? parts.filter((part) => part !== tag) : [...parts, tag];
+  return next.join(', ').slice(0, RESERVATION_GUEST_NOTE_MAX);
+}
+
 /**
  * Guest booking form, client-only (dates/times come from the guest's clock in the store zone):
- * party / date / time on one row, slot strip, contact form, sticky submit. A request, never a
- * confirmed booking. `client_request_id` is kept across retries of the same payload.
+ * inline party pills, horizontal date strip + calendar sheet, single time-slot grid, contact
+ * details with quick-note tags, sticky frosted submit dock. A request, never a confirmed booking.
+ * `client_request_id` is kept across retries of the same payload.
  */
 export function ReservationForm(props: Props) {
   const { slug, timeZone, hours, settings, source } = props;
@@ -135,12 +132,33 @@ export function ReservationForm(props: Props) {
     note: '',
   });
   const [error, setError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<InvalidField>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
   const attemptRef = useRef<{ key: string; id: string } | null>(null);
-  const editContact = (patch: Partial<Contact>) => {
+  const scheduleRef = useRef<HTMLElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+
+  const editContact = (patch: Partial<Contact>, field?: InvalidField) => {
     setContact((c) => ({ ...c, ...patch }));
     setError(null);
+    if (!field || invalidField === field) setInvalidField(null);
+  };
+
+  const focusField = (field: InvalidField) => {
+    const target =
+      field === 'name'
+        ? nameRef.current
+        : field === 'phone'
+          ? phoneRef.current
+          : field === 'email'
+            ? emailRef.current
+            : null;
+    if (!target) return;
+    target.focus();
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   const range = useMemo(() => reservationDateRange(timeZone, settings, now), [timeZone, settings, now]);
@@ -152,8 +170,6 @@ export function ReservationForm(props: Props) {
   if (!picks) return <ReservationPausedView t={t} />;
 
   const dayText = (ymd: string) => formatCalendarDayWithWeekday(lang, ymd);
-  const pickLabel = (ymd: string) =>
-    ymd === range.first ? t.today : ymd === addCalendarDays(range.first, 1) ? t.tomorrow : dayText(ymd);
   const partyText = fillTemplate(t.partyValue, { count: picks.party });
   const isOpenDay = (ymd: string) => reservationSlots(hours, timeZone, settings, ymd, now).length > 0;
 
@@ -175,13 +191,16 @@ export function ReservationForm(props: Props) {
       <section className={`${RESERVATION_SECTION_CLASS} py-7 text-center`} data-testid="reservation-done">
         <div
           aria-hidden
-          className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-2xl text-white"
+          className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600/15 text-2xl font-bold text-emerald-700 dark:text-emerald-400"
         >
           ✓
         </div>
-        <h2 className="mt-3 text-lg font-semibold text-brand-text">{t.doneTitle}</h2>
-        <p className="mt-1 text-sm leading-relaxed text-brand-text-muted">{t.doneBody}</p>
-        <div className="mt-4 space-y-1.5 border-t border-brand-border pt-3 text-left text-sm">
+        <div className="mt-3 inline-flex items-center rounded-full border border-brand-gold/30 bg-brand-gold/10 px-3 py-1 text-xs font-semibold text-brand-gold">
+          {t.doneStatus}
+        </div>
+        <h2 className="mt-2.5 text-lg font-semibold text-brand-text">{t.doneTitle}</h2>
+        <p className="mx-auto mt-1 max-w-xs text-sm leading-relaxed text-brand-text-muted">{t.doneBody}</p>
+        <div className="mt-5 space-y-2 border-y border-brand-border/70 py-3.5 text-left text-sm">
           <Fact label={t.doneParty}>{fillTemplate(t.partyValue, { count: sent.party })}</Fact>
           <Fact label={t.doneTime}>{`${dayText(sent.date)} ${sent.time}`}</Fact>
           <Fact label={t.donePhone}>{sent.phone}</Fact>
@@ -189,7 +208,8 @@ export function ReservationForm(props: Props) {
         <Button
           type="button"
           variant="outline"
-          className="mt-4 w-full"
+          size="action"
+          className="mt-5 w-full"
           onClick={() => {
             setSent(null);
             setContact((c) => ({ ...c, note: '' }));
@@ -219,12 +239,16 @@ export function ReservationForm(props: Props) {
     const body = { ...payload, client_request_id: attemptRef.current.id };
     const parsed = parseReservationSubmitBody(body);
     if (!parsed.ok) {
+      const bad = invalidFieldFrom(parsed.field);
+      setInvalidField(bad);
       setError(t.errors[fieldError(parsed.field)]);
+      focusField(bad);
       return;
     }
 
     setBusy(true);
     setError(null);
+    setInvalidField(null);
     try {
       const res = await fetch(`/api/restaurants/${encodeURIComponent(slug)}/customer/reservations`, {
         method: 'POST',
@@ -244,7 +268,11 @@ export function ReservationForm(props: Props) {
       }
       const code = json.error ?? '';
       if (code === 'invalid_reservation' && typeof json.field === 'string') {
-        setError(t.errors[fieldError(json.field as ReservationSubmitField)]);
+        const f = json.field as ReservationSubmitField;
+        const bad = invalidFieldFrom(f);
+        setInvalidField(bad);
+        setError(t.errors[fieldError(f)]);
+        focusField(bad);
       } else {
         setError(t.errors[ERROR_BY_API[code] ?? 'generic']);
       }
@@ -268,118 +296,214 @@ export function ReservationForm(props: Props) {
 
   return (
     <>
-      <section className={RESERVATION_SECTION_CLASS}>
-        <h2 className="mb-2.5 text-base font-semibold text-brand-text">{t.title}</h2>
-        <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-2">
-          <PickButton label={t.party} value={partyText} onClick={() => setSheet('party')} />
-          <PickButton
-            label={t.date}
-            value={pickLabel(picks.date)}
-            onClick={() => {
-              setView(`${picks.date.slice(0, 7)}-01`);
-              setSheet('date');
-            }}
-          />
-          <PickButton
-            label={t.time}
-            value={picks.time ?? t.pickTime}
-            empty={!picks.time}
-            onClick={() => setSheet('time')}
+      <section ref={scheduleRef} id="reservation-schedule" className={RESERVATION_SECTION_CLASS}>
+        <div className="mb-3.5 flex items-baseline justify-between gap-2">
+          <h2 className="text-[17px] font-bold tracking-tight text-brand-text">{t.title}</h2>
+          <span className="text-xs font-medium tabular-nums text-brand-text-muted">{partyText}</span>
+        </div>
+
+        <ReservationPartySelector
+          party={picks.party}
+          onParty={(party) => setPicks({ ...picks, party })}
+          onOpenMore={() => setSheet('party')}
+          label={t.party}
+        />
+        {picks.party >= settings.largePartyHintSize ? <ReservationLargePartyHint t={t} /> : null}
+
+        <div className={GROUP_DIVIDER_CLASS}>
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-brand-text-muted">{t.date}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setView(`${picks.date.slice(0, 7)}-01`);
+                setSheet('date');
+              }}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[13px] font-semibold text-brand-gold transition-colors hover:bg-brand-gold/10"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <rect x="3" y="4" width="18" height="18" rx="3" />
+                <path d="M16 2v4M8 2v4M3 10h18" />
+              </svg>
+              <span>{t.calendar}</span>
+            </button>
+          </div>
+          <ReservationDateStrip
+            today={range.first}
+            last={range.last}
+            selected={picks.date}
+            isOpen={isOpenDay}
+            onPick={pickDate}
+            lang={lang}
+            t={t}
           />
         </div>
-        {picks.party >= settings.largePartyHintSize ? <ReservationLargePartyHint t={t} /> : null}
-        <ReservationSlotStrip
-          groups={groups}
-          selected={picks.time}
-          onPick={(time) => setPicks({ ...picks, time })}
-        />
-        <p className="mt-1.5 text-xs text-brand-text-muted">{t.timeNote}</p>
+
+        <div className={GROUP_DIVIDER_CLASS}>
+          <ReservationTimeGrid
+            groups={groups}
+            selected={picks.time}
+            onPick={(time) => setPicks({ ...picks, time })}
+            label={t.time}
+          />
+          <p className="mt-2.5 text-xs leading-relaxed text-brand-text-muted">{t.timeNote}</p>
+        </div>
       </section>
 
       <section className={RESERVATION_SECTION_CLASS}>
-        <h2 className="text-base font-semibold text-brand-text">{t.contactTitle}</h2>
-        <label className={LABEL_CLASS} htmlFor="reservation-name">
-          {t.name} <span className="mesa-text-danger">*</span>
-        </label>
-        <Input
-          id="reservation-name"
-          autoComplete="name"
-          placeholder={t.namePlaceholder}
-          value={contact.name}
-          onChange={(event) => editContact({ name: event.target.value })}
-        />
-        <label className={LABEL_CLASS} htmlFor="reservation-phone">
-          {t.phone} <span className="mesa-text-danger">*</span>
-        </label>
-        <div className="flex gap-2">
-          <div className="relative w-24 shrink-0">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-muted">
-              +
-            </span>
+        <h2 className="mb-3.5 text-[17px] font-bold tracking-tight text-brand-text">{t.contactTitle}</h2>
+        <div className="space-y-3.5">
+          <div>
+            <label className={LABEL_CLASS} htmlFor="reservation-name">
+              {t.name} <span className="mesa-text-danger">*</span>
+            </label>
             <Input
-              aria-label={t.dialCode}
-              inputMode="numeric"
-              autoComplete="tel-country-code"
-              className="pl-6"
-              value={contact.dial}
-              onChange={(event) =>
-                editContact({ dial: event.target.value.replace(/\D/g, '').slice(0, 4) })
-              }
+              ref={nameRef}
+              id="reservation-name"
+              autoComplete="name"
+              placeholder={t.namePlaceholder}
+              value={contact.name}
+              aria-invalid={invalidField === 'name' || undefined}
+              className={`mt-1.5 min-h-12 ${invalidField === 'name' ? 'border-rose-500 ring-1 ring-rose-500/30' : ''}`}
+              onChange={(event) => editContact({ name: event.target.value }, 'name')}
+            />
+            {invalidField === 'name' && error ? (
+              <p role="alert" className="mt-1 text-xs font-medium mesa-text-danger">
+                {error}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <label className={LABEL_CLASS} htmlFor="reservation-phone">
+              {t.phone} <span className="mesa-text-danger">*</span>
+            </label>
+            <div className="mt-1.5 flex gap-2">
+              <div className="relative w-24 shrink-0">
+                <span className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-brand-text-muted">
+                  +
+                </span>
+                <Input
+                  aria-label={t.dialCode}
+                  inputMode="numeric"
+                  autoComplete="tel-country-code"
+                  className="min-h-12 pl-6 tabular-nums"
+                  value={contact.dial}
+                  onChange={(event) =>
+                    editContact({ dial: event.target.value.replace(/\D/g, '').slice(0, 4) }, 'phone')
+                  }
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <Input
+                  ref={phoneRef}
+                  id="reservation-phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel-national"
+                  aria-invalid={invalidField === 'phone' || undefined}
+                  className={`min-h-12 w-full tabular-nums ${invalidField === 'phone' ? 'border-rose-500 ring-1 ring-rose-500/30' : ''}`}
+                  placeholder={t.phonePlaceholder}
+                  value={contact.phone}
+                  onChange={(event) => editContact({ phone: event.target.value }, 'phone')}
+                />
+              </div>
+            </div>
+            <p className="mt-1.5 text-xs text-brand-text-muted">{t.phoneHint}</p>
+            {invalidField === 'phone' && error ? (
+              <p role="alert" className="mt-1 text-xs font-medium mesa-text-danger">
+                {error}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <label className={LABEL_CLASS} htmlFor="reservation-email">
+              {t.email} <span className="mesa-text-danger">*</span>
+            </label>
+            <Input
+              ref={emailRef}
+              id="reservation-email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={contact.email}
+              aria-invalid={invalidField === 'email' || undefined}
+              className={`mt-1.5 min-h-12 ${invalidField === 'email' ? 'border-rose-500 ring-1 ring-rose-500/30' : ''}`}
+              onChange={(event) => editContact({ email: event.target.value }, 'email')}
+            />
+            {invalidField === 'email' && error ? (
+              <p role="alert" className="mt-1 text-xs font-medium mesa-text-danger">
+                {error}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <label className={LABEL_CLASS} htmlFor="reservation-note">
+              {t.note}
+            </label>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {t.noteTags.map((tag) => {
+                const active = noteHasTag(contact.note, tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => editContact({ note: toggleNoteTag(contact.note, tag) })}
+                    className={`${mesaSelectionChipShellClass} ${mesaSelectionChipSoftClass(active)} px-3 py-1 text-xs font-medium`}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+            <textarea
+              id="reservation-note"
+              rows={3}
+              maxLength={RESERVATION_GUEST_NOTE_MAX}
+              className="mt-2 w-full rounded-xl border border-brand-border bg-brand-bg px-3 py-2.5 text-base text-brand-text placeholder:text-brand-text-muted/70 focus:border-brand-gold focus:outline-none focus:ring-2 focus:ring-brand-gold/25"
+              placeholder={t.notePlaceholder}
+              value={contact.note}
+              onChange={(event) => editContact({ note: event.target.value })}
             />
           </div>
-          <Input
-            id="reservation-phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel-national"
-            className="min-w-0 flex-1"
-            placeholder={t.phonePlaceholder}
-            value={contact.phone}
-            onChange={(event) => editContact({ phone: event.target.value })}
-          />
+
+          <p className="text-xs leading-relaxed text-brand-text-muted">{t.privacy}</p>
         </div>
-        <p className="mt-1.5 text-xs text-brand-text-muted">{t.phoneHint}</p>
-        <label className={LABEL_CLASS} htmlFor="reservation-email">
-          {t.email} <span className="mesa-text-danger">*</span>
-        </label>
-        <Input
-          id="reservation-email"
-          type="email"
-          required
-          autoComplete="email"
-          placeholder="you@example.com"
-          value={contact.email}
-          onChange={(event) => editContact({ email: event.target.value })}
-        />
-        <label className={LABEL_CLASS} htmlFor="reservation-note">
-          {t.note}
-        </label>
-        <textarea
-          id="reservation-note"
-          rows={3}
-          maxLength={RESERVATION_GUEST_NOTE_MAX}
-          className="w-full rounded-lg border border-brand-border bg-brand-bg px-3 py-2.5 text-base text-brand-text placeholder:text-brand-text-muted/70 focus:border-brand-gold focus:outline-none"
-          placeholder={t.notePlaceholder}
-          value={contact.note}
-          onChange={(event) => editContact({ note: event.target.value })}
-        />
-        <p className="mt-3 text-xs leading-relaxed text-brand-text-muted">{t.privacy}</p>
       </section>
 
-      <div className="sticky bottom-0 z-10 mt-3.5 border-t border-brand-border bg-brand-bg px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
-        <p className="mb-2 text-center text-sm text-brand-text-muted" data-testid="reservation-summary">
+      <div className="sticky bottom-0 z-10 mt-4 border-t border-brand-border/80 bg-brand-bg/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur-md">
+        <button
+          type="button"
+          onClick={() => scheduleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          className="mx-auto mb-2 block rounded-full px-3 py-0.5 text-center text-sm font-semibold tabular-nums text-brand-text-muted transition-colors hover:text-brand-text"
+          data-testid="reservation-summary"
+        >
           {picks.time
             ? fillTemplate(t.summary, { party: partyText, date: dayText(picks.date), time: picks.time })
             : t.summaryEmpty}
-        </p>
-        {error ? (
+        </button>
+        {error && !invalidField ? (
           <p role="alert" className="mb-2 text-center text-sm mesa-text-danger">
             {error}
           </p>
         ) : null}
         <Button
           type="button"
-          size="lg"
+          size="action"
           className="w-full"
           disabled={!picks.time || busy}
           loading={busy}
@@ -408,18 +532,6 @@ export function ReservationForm(props: Props) {
         view={view || `${picks.date.slice(0, 7)}-01`}
         onView={setView}
         lang={lang}
-        t={t}
-      />
-      <ReservationTimeSheet
-        open={sheet === 'time'}
-        onClose={() => setSheet(null)}
-        title={`${t.pickTimeTitle} · ${dayText(picks.date)}`}
-        groups={groups}
-        selected={picks.time}
-        onPick={(time) => {
-          setPicks({ ...picks, time });
-          setSheet(null);
-        }}
         t={t}
       />
     </>

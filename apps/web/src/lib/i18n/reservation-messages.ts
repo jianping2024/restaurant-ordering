@@ -16,7 +16,7 @@ export type ReservationMessages = {
     partyValue: string;
     date: string;
     time: string;
-    pickTime: string;
+    calendar: string;
     today: string;
     tomorrow: string;
     thisSaturday: string;
@@ -24,7 +24,6 @@ export type ReservationMessages = {
     largePartyHint: string;
     timeNote: string;
     pickDate: string;
-    pickTimeTitle: string;
     prevMonth: string;
     nextMonth: string;
     calendarLegend: string;
@@ -41,12 +40,14 @@ export type ReservationMessages = {
     email: string;
     note: string;
     notePlaceholder: string;
+    noteTags: readonly string[];
     privacy: string;
     /** `{party}` `{date}` `{time}` */
     summary: string;
     summaryEmpty: string;
     submit: string;
     submitting: string;
+    doneStatus: string;
     doneTitle: string;
     doneBody: string;
     doneParty: string;
@@ -150,7 +151,7 @@ const ZH: ReservationMessages = {
     partyValue: '{count} 位',
     date: '日期',
     time: '时间',
-    pickTime: '选择',
+    calendar: '日历',
     today: '今天',
     tomorrow: '明天',
     thisSaturday: '本周六',
@@ -158,7 +159,6 @@ const ZH: ReservationMessages = {
     largePartyHint: '大桌请求同样可以提交，餐厅会联系您确认座位安排。',
     timeNote: '按餐厅当地时间。想订的时间不在列表里，请写在备注里。',
     pickDate: '选择日期',
-    pickTimeTitle: '选择时间',
     prevMonth: '上个月',
     nextMonth: '下个月',
     calendarLegend: '划线的日期为休息日或已无可订时段',
@@ -175,11 +175,13 @@ const ZH: ReservationMessages = {
     email: '邮箱',
     note: '备注（选填）',
     notePlaceholder: '如：有小孩、过敏、想坐包间、希望 20:15 到',
+    noteTags: ['靠窗', '生日', '过敏', '儿童椅', '安静位置'],
     privacy: '您留下的姓名、电话和邮箱只用于餐厅联系您确认订座，90 天后自动删除。',
     summary: '{party} · {date} {time}',
     summaryEmpty: '请选择时间',
     submit: '提交订座请求',
     submitting: '提交中…',
+    doneStatus: '等待餐厅确认',
     doneTitle: '已收到您的订座请求',
     doneBody: '餐厅会通过电话或 WhatsApp 联系您确认座位。',
     doneParty: '人数',
@@ -285,7 +287,7 @@ const EN: ReservationMessages = {
     partyValue: '{count} guests',
     date: 'Date',
     time: 'Time',
-    pickTime: 'Pick',
+    calendar: 'Calendar',
     today: 'Today',
     tomorrow: 'Tomorrow',
     thisSaturday: 'Saturday',
@@ -293,7 +295,6 @@ const EN: ReservationMessages = {
     largePartyHint: 'Large groups can still send a request; the restaurant will contact you about seating.',
     timeNote: 'Restaurant local time. Time not listed? Write it in the note.',
     pickDate: 'Pick a date',
-    pickTimeTitle: 'Pick a time',
     prevMonth: 'Previous month',
     nextMonth: 'Next month',
     calendarLegend: 'Crossed-out days are closed or have no times left',
@@ -310,12 +311,14 @@ const EN: ReservationMessages = {
     email: 'Email',
     note: 'Note (optional)',
     notePlaceholder: 'e.g. kids, allergies, private room, arriving 20:15',
+    noteTags: ['Window seat', 'Birthday', 'Allergies', 'High chair', 'Quiet table'],
     privacy:
       'Your name, phone and email are only used by the restaurant to confirm your table and are deleted after 90 days.',
     summary: '{party} · {date} {time}',
     summaryEmpty: 'Pick a time',
     submit: 'Send booking request',
     submitting: 'Sending…',
+    doneStatus: 'Awaiting confirmation',
     doneTitle: 'Booking request received',
     doneBody: 'The restaurant will call or WhatsApp you to confirm your table.',
     doneParty: 'Guests',
@@ -421,7 +424,7 @@ const PT: ReservationMessages = {
     partyValue: '{count} pessoas',
     date: 'Data',
     time: 'Hora',
-    pickTime: 'Escolher',
+    calendar: 'Calendário',
     today: 'Hoje',
     tomorrow: 'Amanhã',
     thisSaturday: 'Sábado',
@@ -429,7 +432,6 @@ const PT: ReservationMessages = {
     largePartyHint: 'Grupos grandes também podem enviar o pedido; o restaurante contacta-o para combinar os lugares.',
     timeNote: 'Hora local do restaurante. A hora que quer não aparece? Escreva-a na nota.',
     pickDate: 'Escolher data',
-    pickTimeTitle: 'Escolher hora',
     prevMonth: 'Mês anterior',
     nextMonth: 'Mês seguinte',
     calendarLegend: 'Os dias riscados estão fechados ou já sem horários',
@@ -446,12 +448,14 @@ const PT: ReservationMessages = {
     email: 'Email',
     note: 'Nota (opcional)',
     notePlaceholder: 'ex.: crianças, alergias, sala privada, chegada às 20:15',
+    noteTags: ['Junto à janela', 'Aniversário', 'Alergias', 'Cadeira de bebé', 'Mesa tranquila'],
     privacy:
       'O seu nome, telefone e email só servem para o restaurante confirmar a reserva e são apagados após 90 dias.',
     summary: '{party} · {date} {time}',
     summaryEmpty: 'Escolha uma hora',
     submit: 'Enviar pedido de reserva',
     submitting: 'A enviar…',
+    doneStatus: 'A aguardar confirmação',
     doneTitle: 'Pedido de reserva recebido',
     doneBody: 'O restaurante vai ligar-lhe ou enviar WhatsApp para confirmar a mesa.',
     doneParty: 'Pessoas',

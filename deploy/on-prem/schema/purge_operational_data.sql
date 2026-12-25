@@ -23,11 +23,17 @@
 --   table_session_events        转台等会话事件
 --   orders                      订单（含 items jsonb）
 --   order_append_idempotency    加菜幂等键
+--   table_order_rounds / table_order_round_lines / table_order_round_clients   同桌一起点餐的轮次
 --   bill_splits                 分单 / 呼叫结账 / 已付拆分
+--   bill_split_ticket_calls     客人按单呼叫结账的记录
+--   table_checkout_signals      结账界面刷新信号
 --   session_collected_payments  结账过程中已收金额
+--   checkout_invoice_tickets    每次收款的开票票据
+--   bill_sync_jobs              发给开票程序的任务
 --
 -- 打印队列（任务，不是设备）
 --   print_jobs                  出品联 / 预结单 / 账单打印任务
+--   cash_drawer_jobs            开钱箱任务
 --
 -- 同行组（运行时标记，不是后台「桌位分组」）
 --   table_party_group_members   同行组成员
@@ -40,6 +46,7 @@
 --   operation_logs              操作审计日志
 --   analytics_daily_restaurant_stats  按营业日汇总的营收人数等
 --   analytics_daily_menu_item_stats   按营业日 Top10 菜品
+--   analytics_daily_menu_item_consumption  按营业日全部菜品销量
 --
 -- 打印助手临时凭证
 --   print_agent_support_tokens  远程支持一次性 token（设备配对保留）
@@ -54,6 +61,7 @@
 --   buffets / buffet_time_slots / buffet_price_rules / buffet_calendar_overrides
 --   print_stations
 --   print_agent_devices / print_agent_pairings   已配对打印助手与配对码记录
+--   reservations / online_takeaway_orders        预订与线上外卖单
 --   platform_admin_*                            平台运维账号（若本机有）
 --
 -- 注意
@@ -69,12 +77,20 @@ TRUNCATE TABLE
   public.dish_feedback,
   public.feedback_sessions,
   -- 结账收付款与分单
+  public.bill_sync_jobs,
+  public.checkout_invoice_tickets,
+  public.bill_split_ticket_calls,
+  public.table_checkout_signals,
   public.session_collected_payments,
   public.bill_splits,
-  -- 加菜幂等 + 订单
+  -- 加菜幂等 + 订单 + 点餐轮次
   public.order_append_idempotency,
   public.orders,
-  -- 打印任务
+  public.table_order_round_lines,
+  public.table_order_round_clients,
+  public.table_order_rounds,
+  -- 打印与开钱箱任务
+  public.cash_drawer_jobs,
   public.print_jobs,
   -- 异常 / 审计（abnormal 可引用 operation_logs / orders / sessions）
   public.abnormal_operations,
@@ -86,6 +102,7 @@ TRUNCATE TABLE
   public.table_party_group_members,
   public.table_party_groups,
   -- 经营日汇总
+  public.analytics_daily_menu_item_consumption,
   public.analytics_daily_menu_item_stats,
   public.analytics_daily_restaurant_stats,
   -- 打印助手临时支持 token

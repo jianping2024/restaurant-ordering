@@ -23,6 +23,11 @@ export function discountedObligationAmount(
   return centsToEuros(preCents < 0 ? -cents : cents);
 }
 
+/** No free bills: a discount is below 100% and leaves something to pay. */
+export function checkoutDiscountLeavesPayable(totalAmount: number, discountRate: number): boolean {
+  return discountRate <= 0 || discountedObligationAmount(totalAmount, discountRate) > 0;
+}
+
 /** Summary bar「应收」: the whole bill after discount. */
 export function checkoutPayableAmount(split: BillSplit, discountRate: number): number {
   return discountedObligationAmount(Number(split.total_amount), discountRate);

@@ -24,7 +24,7 @@ function main() {
     'apps/web/src/components/dashboard/print-assistant/PrintAssistantUpperSection.tsx',
   );
   const queue = read('apps/web/src/components/dashboard/PrintJobsQueuePanel.tsx');
-  const recentApi = read('apps/web/src/app/api/print-agent/print-jobs/recent/route.ts');
+  const recentApi = read('apps/web/src/app/api/restaurants/[slug]/print-agent/print-jobs/recent/route.ts');
   const recentLib = read('apps/web/src/lib/print-jobs-recent.ts');
   const devices = read('apps/web/src/components/dashboard/PrintAgentDevicesPanel.tsx');
   const features = read('apps/web/src/components/dashboard/FeatureFlagsManager.tsx');

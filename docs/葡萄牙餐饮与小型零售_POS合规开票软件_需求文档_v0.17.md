@@ -990,7 +990,7 @@ TaxExemptionReason 和 TaxExemptionCode 必须成对出现，不能只填一个�
 - 普通含税餐饮销售：使用 UnitPrice + DebitAmount/CreditAmount + TaxPercentage。
 免税行：必须配置 TaxExemptionCode 和 TaxExemptionReason，否则禁止开票。
 
-折扣：优先通过 SettlementAmount 或折后金额策略处理，但必须保证 DocumentTotals、QR、打印金额一致。
+折扣：行金额按实付，优惠写入 SettlementAmount；必须保证 DocumentTotals、QR、打印金额一致。
 
 #### 2.8.7 NC 在 SAF-T 中的要求
 
@@ -1487,7 +1487,7 @@ Agent SQLite 是税务状态最终裁决者；云端只保存同步副本。
 - 必含：payload_version、payload_hash、document_id、document_type、print_purpose、invoice_no、issued_at。
 - 商家：法律名称、商业名称、NIF、地址、软件认证编号。
 - 客户：名称、NIF、国家及依法需要的地址信息。
-- 明细：冻结描述、数量、**折后**含税单价、VAT 税率、净额、税额、含税金额（MVP 无独立折扣字段）。
+- 明细：冻结描述、数量、含税单价（原价）、优惠前金额、优惠金额、VAT 税率、净额、税额、含税金额（实付）。
 - 汇总：按税率汇总、NetTotal、TaxPayable、GrossTotal、付款方式。
 - 合规：ATCUD、QR 原始字符串、NC 原 FT 引用及更正原因。
 - payload_hash 用于检测 Farvoo 或 Agent 侧的内容篡改；发现不一致时禁止打印并记录错误。
@@ -1761,9 +1761,9 @@ NC 自己拥有独立 InvoiceNo、ATCUD、Hash、HashControl 和 NC 系列。
 
 **折扣规则（定稿，与对接说明 §6.4 一致）：**
 
-- MVP **不**生成 SettlementAmount；**不**要求把 Farvoo `discount_rate` 传入正式票。  
-- 开票快照只含 **折后成交价**（与结账实付一致）；发票不保存原价/折扣率/折扣原因。  
-- 这是餐饮常见合规做法：优惠在开票前消化进成交价，保证 GrossTotal = 实付 = Hash/QR/打印一致。
+- 开票快照含每行 **原价、优惠、实付**；税按实付算，GrossTotal = 实付 = Hash/QR/打印。  
+- 有优惠的行生成 SettlementAmount（不含税；会计待确认）；折扣率和折扣原因不进发票。  
+- 实付必须大于 0，没有 100% 折扣的发票。
 
 ### 6.5 系列管理
 

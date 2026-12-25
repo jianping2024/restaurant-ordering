@@ -4,6 +4,12 @@ import { verifyActiveAgentBearer } from '@/lib/print-agent-auth';
 
 export const runtime = 'nodejs';
 
+const JOB_SELECT =
+  'id, restaurant_id, request_id, source_sale_id, table_display_name, payload, status, created_at';
+
+/** Claimed but never acked: the agent stopped halfway. Safe to hand out again — one ticket, one invoice. */
+const CLAIM_TIMEOUT_MS = 2 * 60_000;
+
 /** Agent: claim pending bill-sync jobs (same agentjwt as print pending-jobs). */
 export async function GET(req: Request) {
   let admin;
@@ -18,13 +24,14 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 
+  const claimable = `status.eq.pending,and(status.eq.processing,updated_at.lt.${new Date(
+    Date.now() - CLAIM_TIMEOUT_MS,
+  ).toISOString()})`;
   const { data: rows, error } = await admin
     .from('bill_sync_jobs')
-    .select(
-      'id, restaurant_id, request_id, source_sale_id, table_display_name, scope_type, payload, status, created_at',
-    )
+    .select(JOB_SELECT)
     .eq('restaurant_id', ctx.restaurant_id)
-    .eq('status', 'pending')
+    .or(claimable)
     .order('created_at', { ascending: true })
     .limit(25);
 
@@ -42,10 +49,8 @@ export async function GET(req: Request) {
       })
       .eq('id', job.id)
       .eq('restaurant_id', ctx.restaurant_id)
-      .eq('status', 'pending')
-      .select(
-        'id, restaurant_id, request_id, source_sale_id, table_display_name, scope_type, payload, status, created_at',
-      )
+      .or(claimable)
+      .select(JOB_SELECT)
       .maybeSingle();
 
     if (claimErr || !updated) continue;

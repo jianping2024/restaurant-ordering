@@ -87,7 +87,7 @@ Record: `session_id`, split ids/statuses, order ids/statuses, response JSON, and
 
 ### Phase 1 status — completed 2026-05-29
 
-**Verification script:** `node scripts/phase1-table-session-close-guards.mjs [slug]` (default slug `restaurant-mo9y14xc`; requires `.env.local` Supabase service role). Mirrors `closeActiveTableSessionWithOperationalCleanup` and UI guard logic; creates disposable `P1*` test tables.
+**Verification script (removed 2026-12-25, superseded by the Phase 3 script):** `node scripts/phase1-table-session-close-guards.mjs [slug]` (default slug `restaurant-mo9y14xc`; requires `.env.local` Supabase service role). Mirrors `closeActiveTableSessionWithOperationalCleanup` and UI guard logic; creates disposable `P1*` test tables.
 
 **Static code review (UI vs server)**
 
@@ -216,11 +216,11 @@ Body field: `confirm_checkout_close: true` (not `force` / `force_reason` — sup
 | `src/app/api/dashboard/close-table-session/route.ts` | Same for owner |
 | `src/lib/table-session-close-guards.ts` | `closeTableSessionWithCheckoutGuard` |
 | `src/lib/auto-close-active-sessions.ts` | Comment: bypass guard (no code path change) |
-| `scripts/phase3-table-session-close-guards.mjs` | Integration verification |
+| `scripts/phase3-table-session-close-guards.mts` | Integration verification |
 
 ### Phase 3 status — completed 2026-05-29
 
-**Verification:** `node scripts/phase3-table-session-close-guards.mjs [slug]`
+**Verification (current rules, since 2026-12-25):** `cd apps/web && node --import tsx ../../scripts/phase3-table-session-close-guards.mts [slug]` — runs the real close functions on throw-away tables, local database only. Every manual close needs `confirm_close`; an unpaid one also needs a reason. The table below is the 2026-05-29 record.
 
 | # | Scenario | Expected | Result |
 |---|----------|----------|--------|

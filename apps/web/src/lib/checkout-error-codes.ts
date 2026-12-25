@@ -34,6 +34,7 @@ export const CHECKOUT_ERROR_STATUS = {
   invalid_person_index: 400,
   invalid_party_id: 400,
   invalid_collected_amount: 400,
+  discount_must_leave_payable: 400,
   table_not_available: 400,
   guest_count_required: 400,
   party_merge_required: 400,
@@ -73,6 +74,7 @@ export const CHECKOUT_ERROR_STATUS = {
   whole_table_paid: 409,
   discount_locked_after_payment: 409,
   even_split_locked: 409,
+  bill_changed: 409,
   // 500 — server fault
   session_lookup_failed: 500,
   party_lookup_failed: 500,

@@ -5,9 +5,8 @@ import { verifyActiveAgentBearer } from '@/lib/print-agent-auth';
 export const runtime = 'nodejs';
 
 /**
- * Agent ack after local temp-table + catalog upsert (bill-sync-contract-v1.0).
- * Must only be called after durable local persist succeeded.
- * On success, optional document_id / invoice_no are the sole cloud copy of the fiscal issue.
+ * Agent ack for one invoice job, sent after the invoice is durably stored (or refused).
+ * On success document_id / invoice_no are the sole cloud copy of the issued invoice.
  */
 export async function POST(
   req: Request,

@@ -28,10 +28,12 @@ export type SessionCollectedPayment = {
   payment_method: import('@/lib/bill-sync-payload').BillSyncPaymentMethod | null;
   /** Sole multi-tender split; required for MIXED when present. */
   payment_lines?: BillSyncPaymentLine[] | null;
+  /** Ticket this payment is invoiced from; null = collected before tickets existed. */
+  invoice_ticket_id: string | null;
 };
 
 export const SESSION_COLLECTED_PAYMENT_SELECT =
-  'id, session_id, party_id, person_index, person_name, amount, gross_amount, created_at, payment_method, payment_lines' as const;
+  'id, session_id, party_id, person_index, person_name, amount, gross_amount, created_at, payment_method, payment_lines, invoice_ticket_id' as const;
 
 function parseLedgerPartyId(raw: unknown): string | null {
   return parseOptionalPartyId(raw) ?? null;
@@ -48,6 +50,7 @@ type SessionCollectedPaymentRow = {
   created_at: unknown;
   payment_method?: unknown;
   payment_lines?: unknown;
+  invoice_ticket_id?: unknown;
 };
 
 function parseSessionCollectedPayment(row: SessionCollectedPaymentRow): SessionCollectedPayment {
@@ -66,6 +69,7 @@ function parseSessionCollectedPayment(row: SessionCollectedPaymentRow): SessionC
       typeof row.payment_method === 'string' ? row.payment_method : null,
     ),
     payment_lines: parseBillSyncPaymentLines(row.payment_lines),
+    invoice_ticket_id: typeof row.invoice_ticket_id === 'string' ? row.invoice_ticket_id : null,
   };
 }
 

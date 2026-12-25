@@ -18,17 +18,17 @@ function main() {
   const pass = [];
   // Dashboard nav was refactored; feature registry is the stable source for nav paths.
   const nav = read('apps/web/src/lib/dashboard-feature-registry.ts');
-  const page = read('apps/web/src/app/dashboard/abnormal-operations/page.tsx');
+  const page = read('apps/web/src/app/dashboard/r/[slug]/abnormal-operations/page.tsx');
   const mgr = read('apps/web/src/components/dashboard/AbnormalOperationsManager.tsx');
   const messages = read('apps/web/src/lib/i18n/messages.ts');
-  const getRoute = read('apps/web/src/app/api/dashboard/abnormal-operations/route.ts');
-  const patchRoute = read('apps/web/src/app/api/dashboard/abnormal-operations/[id]/route.ts');
+  const getRoute = read('apps/web/src/app/api/restaurants/[slug]/abnormal-operations/route.ts');
+  const patchRoute = read('apps/web/src/app/api/restaurants/[slug]/abnormal-operations/[id]/route.ts');
 
-  assertContains('owner nav abnormal-operations', nav, /\/dashboard\/abnormal-operations/, pass);
+  assertContains('owner nav abnormal-operations', nav, /'\/abnormal-operations'/, pass);
   assertContains('owner nav key abnormalOps', nav, /abnormalOps/, pass);
-  assertContains('page owner only redirects', page, /redirect\('\/dashboard'\)|redirect\('\/auth\/login'\)/, pass);
+  assertContains('page checks access', page, /loadOwnerAbnormalOperationsContext[\s\S]*redirectForLoaderError/, pass);
   assertContains('manager fetch list', mgr, /fetchAbnormalOperationsList|client-api/, pass);
-  assertContains('manager filters debounce', mgr, /500|debounc/i, pass);
+  assertContains('manager uses the shared list query', mgr, /useDashboardListQuery/, pass);
   assertContains('manager refresh cooldown', mgr, /60|cooldown/i, pass);
   assertContains('manager detail modal', mgr, /ConfirmModal|modal|detail/i, pass);
   assertContains('manager confirm ignore', mgr, /CONFIRMED|IGNORED/, pass);

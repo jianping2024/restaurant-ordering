@@ -138,9 +138,10 @@ checkout_dues_changed() {
         apps/web/src/lib/checkout-split-math.ts | \
         apps/web/src/lib/checkout-session-payments.ts | \
         apps/web/src/lib/checkout-split-settlement.ts | \
+        apps/web/src/lib/checkout-invoice-ticket*.ts | \
         apps/web/src/lib/checkout-seat-dues.sql-parity.test.ts) return 0 ;;
       supabase/migrations/*.sql)
-        [[ -f "$file" ]] && grep -qE 'allocate_proportional_cents|checkout_seat_dues|session_seat_payments|checkout_round_discount_amount|confirm_bill_split' "$file" && return 0
+        [[ -f "$file" ]] && grep -qE 'allocate_proportional_cents|checkout_seat_dues|session_seat_payments|checkout_round_discount_amount|confirm_bill_split|checkout_invoice_ticket' "$file" && return 0
         ;;
     esac
   done <<<"$1"

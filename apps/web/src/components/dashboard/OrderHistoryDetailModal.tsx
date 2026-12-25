@@ -31,7 +31,7 @@ import { getMessages } from '@/lib/i18n/messages';
 import { mayFiscalBillQueue } from '@/lib/bill-sync-permission';
 import { useStaffPrintFiscalInvoice } from '@/lib/use-staff-print-fiscal-invoice';
 import { PrintFiscalInvoiceModal } from '@/components/dashboard/checkout/PrintFiscalInvoiceModal';
-import { billSyncByItemScopeId } from '@/lib/bill-sync-scope-id';
+import type { OrderHistoryInvoiceTicket } from '@/lib/order-history/invoice-tickets';
 import { fromCapabilitiesPayload, type CapabilitiesPayload } from '@/lib/permissions/can';
 interface Props {
   entry: OrderHistoryEntry | null;
@@ -60,25 +60,19 @@ export function OrderHistoryDetailModal({
   const checkoutT = getMessages(lang).checkout;
   const billT = getMessages(lang).bill;
   const capabilities = fromCapabilitiesPayload(capabilitiesPayload ?? ([] as CapabilitiesPayload));
-  const canPrintInvoice =
-    billSyncToFiscal && mayFiscalBillQueue(capabilities) && Boolean(entry?.billSplit?.id);
-  const [invoiceOpen, setInvoiceOpen] = useState(false);
-  const [invoiceScopeId, setInvoiceScopeId] = useState<string | undefined>();
+  const canPrintInvoice = billSyncToFiscal && mayFiscalBillQueue(capabilities);
+  /** Ticket waiting for the buyer's NIF / name. */
+  const [invoiceTicket, setInvoiceTicket] = useState<OrderHistoryInvoiceTicket | null>(null);
   const {
-    printFiscalInvoiceAvailable,
-    printFiscalInvoiceBusy,
+    busy: invoiceBusy,
     printFiscalInvoice,
-    requestPrintFiscalInvoice,
-  } = useStaffPrintFiscalInvoice({
-    restaurantSlug,
-    billSplitId: entry?.billSplit?.id ?? '',
-    enabled: canPrintInvoice,
-    labels: {
-      printInvoiceSuccess: checkoutT.printInvoiceSuccess,
-      printInvoiceFailed: checkoutT.printInvoiceFailed,
-      printInvoiceDisabled: checkoutT.printInvoiceDisabled,
-    },
-  });
+    reprintOrNeedsBuyer,
+  } = useStaffPrintFiscalInvoice(restaurantSlug);
+  const onPrintInvoice = (ticket: OrderHistoryInvoiceTicket) => {
+    void reprintOrNeedsBuyer(ticket.id).then((needsBuyer) => {
+      if (needsBuyer) setInvoiceTicket(ticket);
+    });
+  };
   const {
     printCheckoutBill,
     printSessionCheckoutBill,
@@ -160,28 +154,15 @@ export function OrderHistoryDetailModal({
   const billOnCooldown = isOnCooldown(billCooldownKey);
   const billCooldownSeconds = billOnCooldown ? cooldownSecondsLeft(billCooldownKey) : 0;
 
+  const tableTickets = canPrintInvoice ? detail.actions.invoiceTickets : [];
+
   const printHandlers = {
     showSplitReceiptActions: detail.actions.canPrintSplitReceipts,
-    showPrintInvoiceActions: printFiscalInvoiceAvailable,
-    printInvoiceLabel: checkoutT.printInvoice,
+    onPrintInvoice: canPrintInvoice ? onPrintInvoice : undefined,
+    printInvoiceBusy: invoiceBusy,
     onPrintReceipt: (payment: SessionCollectedPayment) => {
       if (!billSplit) return;
       void printSplitReceipt(billSplit, payment);
-    },
-    onPrintInvoice: (payment: SessionCollectedPayment) => {
-      if (!billSplitId) return;
-      const name = payment.person_name?.trim();
-      if (!name) return;
-      const rosterRow =
-        payment.person_index != null && payment.person_index >= 0
-          ? billSplit?.result?.[payment.person_index]
-          : undefined;
-      const scopeId = billSyncByItemScopeId(billSplitId, name, rosterRow?.party_id);
-      void requestPrintFiscalInvoice({ issueScopeId: scopeId }).then((result) => {
-        if (result !== 'need_issue') return;
-        setInvoiceScopeId(scopeId);
-        setInvoiceOpen(true);
-      });
     },
     isPrintReceiptBusy: (payment: SessionCollectedPayment) =>
       billSplitId && payment.person_index != null
@@ -223,8 +204,9 @@ export function OrderHistoryDetailModal({
           printHandlers={printHandlers}
         />
 
-        {detail.actions.canPrintBill ? (
+        {detail.actions.canPrintBill || tableTickets.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-brand-border/50 pt-4">
+            {detail.actions.canPrintBill ? (
             <button
               type="button"
               onClick={() => {
@@ -243,35 +225,24 @@ export function OrderHistoryDetailModal({
                 billCooldownSeconds,
               )}
             </button>
-            {printFiscalInvoiceAvailable && billSplit?.split_mode === 'whole_table' ? (
+            ) : null}
+            {tableTickets.map((ticket) => (
               <button
+                key={ticket.id}
                 type="button"
-                onClick={() => {
-                  void requestPrintFiscalInvoice().then((result) => {
-                    if (result !== 'need_issue') return;
-                    setInvoiceScopeId(undefined);
-                    setInvoiceOpen(true);
-                  });
-                }}
-                disabled={printFiscalInvoiceBusy}
+                onClick={() => onPrintInvoice(ticket)}
+                disabled={invoiceBusy}
                 className="text-sm font-semibold px-4 py-2 rounded-lg border border-brand-border text-brand-text hover:bg-brand-border/30 disabled:opacity-50 transition-colors"
               >
-                {printFiscalInvoiceBusy
-                  ? checkoutT.printInvoiceOperating
-                  : checkoutT.printInvoice}
+                {invoiceBusy ? checkoutT.printInvoiceOperating : checkoutT.printInvoice}
+                {tableTickets.length > 1 ? ` €${ticket.amount.toFixed(2)}` : ''}
               </button>
-            ) : null}
+            ))}
           </div>
         ) : null}
         <PrintFiscalInvoiceModal
-          open={invoiceOpen}
-          busy={printFiscalInvoiceBusy}
-          amount={
-            billSplit?.total_amount ??
-            entry.settlement.summary?.payable ??
-            entry.settlement.listAmount ??
-            0
-          }
+          ticket={invoiceTicket}
+          busy={invoiceBusy}
           labels={{
             title: checkoutT.printInvoiceModalTitle,
             nif: checkoutT.printInvoiceNif,
@@ -279,16 +250,9 @@ export function OrderHistoryDetailModal({
             nifInvalid: billT.nifInvalid,
             name: checkoutT.printInvoiceName,
             nameOptional: checkoutT.printInvoiceOptional,
-            paymentMethod: checkoutT.printInvoicePaymentMethod,
             documentTypeHint: checkoutT.printInvoiceDocumentTypeHint,
             confirm: checkoutT.printInvoice,
             cancel: checkoutT.printInvoiceCancel,
-            cashReceived: checkoutT.cashReceived,
-            changeDue: checkoutT.changeDue,
-            cashShort: checkoutT.cashShort,
-            multibancoAmount: checkoutT.multibancoAmount,
-            cashRemainder: checkoutT.cashRemainder,
-            mixedNeedBothSides: checkoutT.mixedNeedBothSides,
           }}
           paymentLabels={{
             CASH: checkoutT.paymentMethodCash,
@@ -296,22 +260,13 @@ export function OrderHistoryDetailModal({
             MIXED: checkoutT.paymentMethodMixed,
           }}
           onClose={() => {
-            if (printFiscalInvoiceBusy) return;
-            setInvoiceOpen(false);
+            if (!invoiceBusy) setInvoiceTicket(null);
           }}
-          onConfirm={(input) => {
-            void printFiscalInvoice({
-              paymentMethod: input.paymentMethod,
-              paymentLines: input.payment_lines,
-              amount:
-                billSplit?.total_amount ??
-                entry.settlement.summary?.payable ??
-                entry.settlement.listAmount ??
-                0,
-              customerNif: input.customerNif,
-              customerName: input.customerName,
-              issueScopeId: invoiceScopeId,
-            }).finally(() => setInvoiceOpen(false));
+          onConfirm={(buyer) => {
+            if (!invoiceTicket) return;
+            void printFiscalInvoice({ ticketId: invoiceTicket.id, ...buyer }).finally(() =>
+              setInvoiceTicket(null),
+            );
           }}
         />
       </div>

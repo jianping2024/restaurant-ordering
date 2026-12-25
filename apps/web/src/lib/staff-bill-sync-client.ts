@@ -1,195 +1,64 @@
-import { mintBrowserUuid } from '@/lib/browser-uuid';
+import type { InvoiceTicketJob, MissingInvoiceField } from '@/lib/bill-sync-enqueue';
 
-export type StaffBillSyncJob = {
-  id: string;
-  status: string;
-  request_id?: string;
-  error_code?: string | null;
-  error_message?: string | null;
-  content_fingerprint?: string | null;
-  invoice_no?: string | null;
-  document_id?: string | null;
+export type StaffInvoiceStatus = {
+  issued: { document_id: string; invoice_no: string | null } | null;
+  job: InvoiceTicketJob | null;
 };
 
-export type StaffBillSyncIssued = {
-  document_id: string;
-  invoice_no: string | null;
-};
-
-export type StaffBillSyncStatus = {
-  job: StaffBillSyncJob | null;
-  available: boolean;
-  status: number;
-  error?: string;
+export type StaffInvoiceError = {
+  ok: false;
+  error: string;
   message?: string;
-  /** Sole cloud copy of issued fiscal doc for sale + optional person scope. */
-  issued?: StaffBillSyncIssued | null;
+  missing?: MissingInvoiceField[];
 };
 
-/** Sole GET for bill-sync latest job + issued document. */
-export async function fetchStaffBillSyncStatus(input: {
-  restaurantSlug: string;
-  billSplitId: string;
-  issueScopeId?: string;
-}): Promise<StaffBillSyncStatus> {
-  const qs = new URLSearchParams({
-    source_sale_id: input.billSplitId,
-  });
-  if (input.issueScopeId?.trim()) qs.set('issue_scope_id', input.issueScopeId.trim());
-  const res = await fetch(
-    `/api/restaurants/${encodeURIComponent(input.restaurantSlug)}/bill-syncs?${qs}`,
-    { credentials: 'include' },
-  );
-  if (res.status === 403) {
-    return { job: null, available: false, status: 403, issued: null };
-  }
-  if (!res.ok) {
-    const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-    return {
-      job: null,
-      available: true,
-      status: res.status,
-      error: data.error,
-      message: data.message,
-      issued: null,
-    };
-  }
-  const data = (await res.json()) as {
-    job?: StaffBillSyncJob | null;
-    issued?: StaffBillSyncIssued | null;
-  };
+function invoicesUrl(restaurantSlug: string): string {
+  return `/api/restaurants/${encodeURIComponent(restaurantSlug)}/bill-syncs`;
+}
+
+async function readInvoiceResponse<Data extends object>(
+  res: Response,
+): Promise<({ ok: true } & Data) | StaffInvoiceError> {
+  const data = (await res.json().catch(() => ({}))) as Data & Omit<StaffInvoiceError, 'ok'>;
+  if (res.ok) return { ...data, ok: true };
   return {
-    job: data.job ?? null,
-    available: true,
-    status: res.status,
-    issued: data.issued ?? null,
+    ok: false,
+    error: data.error ?? 'invoice_failed',
+    message: data.message,
+    missing: data.missing,
   };
 }
 
-export type EnqueueStaffBillSyncResult =
-  | {
-      ok: true;
-      job: StaffBillSyncJob;
-      billSplitId: string;
-      tableId: string;
-      reused?: string | null;
-    }
-  | {
-      ok: false;
-      status: number;
-      error: string;
-      message?: string;
-      job?: StaffBillSyncJob | null;
-      available?: boolean;
-    };
-
-/** Sole POST for fiscal bill-sync enqueue (issue or reprint on same pipe). */
-export async function enqueueStaffBillSync(input: {
+/** The ticket's invoice (if issued) and its latest job. */
+export async function fetchStaffInvoiceStatus(input: {
   restaurantSlug: string;
-  billSplitId?: string;
-  tableId?: string;
-  requestId?: string;
-  autoIssue?: {
-    auto_issue: true;
-    customer_nif?: string;
-    customer_name?: string;
-    payment_method: string;
-    payment_lines?: Array<{ method: string; amount: string }>;
-    document_type?: 'FT' | 'FS';
-    issue_mode?: 'whole_table' | 'person';
-    issue_scope_id?: string;
-  } | null;
-  /** When set, Agent only reprints (existing ReprintDocument). */
-  reprintDocumentId?: string;
-  issueScopeId?: string;
-}): Promise<EnqueueStaffBillSyncResult> {
-  const requestId = input.requestId?.trim() || mintBrowserUuid();
-  const body: Record<string, unknown> = { request_id: requestId };
-  if (input.billSplitId?.trim()) body.bill_split_id = input.billSplitId.trim();
-  if (input.tableId?.trim()) body.table_id = input.tableId.trim();
-  if (input.reprintDocumentId?.trim()) {
-    body.reprint_document_id = input.reprintDocumentId.trim();
-    if (input.issueScopeId?.trim()) body.issue_scope_id = input.issueScopeId.trim();
-  } else if (input.autoIssue?.auto_issue) {
-    body.auto_issue = true;
-    body.payment_method = input.autoIssue.payment_method;
-    if (input.autoIssue.payment_lines?.length) {
-      body.payment_lines = input.autoIssue.payment_lines;
-    }
-    if (input.autoIssue.document_type) body.document_type = input.autoIssue.document_type;
-    if (input.autoIssue.customer_nif) body.customer_nif = input.autoIssue.customer_nif;
-    if (input.autoIssue.customer_name) body.customer_name = input.autoIssue.customer_name;
-    if (input.autoIssue.issue_mode) body.issue_mode = input.autoIssue.issue_mode;
-    if (input.autoIssue.issue_scope_id) body.issue_scope_id = input.autoIssue.issue_scope_id;
-  }
+  ticketId: string;
+}): Promise<({ ok: true } & StaffInvoiceStatus) | StaffInvoiceError> {
+  const query = new URLSearchParams({ ticket_id: input.ticketId });
+  return readInvoiceResponse<StaffInvoiceStatus>(
+    await fetch(`${invoicesUrl(input.restaurantSlug)}?${query}`, { credentials: 'include' }),
+  );
+}
 
-  const res = await fetch(
-    `/api/restaurants/${encodeURIComponent(input.restaurantSlug)}/bill-syncs`,
-    {
+/** Ask for the ticket's invoice on paper; the server decides between issuing and reprinting. */
+export async function enqueueStaffInvoice(input: {
+  restaurantSlug: string;
+  ticketId: string;
+  requestId: string;
+  customerNif?: string;
+  customerName?: string;
+}): Promise<{ ok: true; job: InvoiceTicketJob } | StaffInvoiceError> {
+  return readInvoiceResponse<{ job: InvoiceTicketJob }>(
+    await fetch(invoicesUrl(input.restaurantSlug), {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    },
+      body: JSON.stringify({
+        ticket_id: input.ticketId,
+        request_id: input.requestId,
+        customer_nif: input.customerNif ?? '',
+        customer_name: input.customerName ?? '',
+      }),
+    }),
   );
-  const data = (await res.json().catch(() => ({}))) as {
-    error?: string;
-    message?: string;
-    job?: StaffBillSyncJob;
-    bill_split_id?: string;
-    table_id?: string;
-    reused?: string | null;
-  };
-
-  if (res.status === 403) {
-    return {
-      ok: false,
-      status: 403,
-      error: data.error ?? 'forbidden',
-      message: data.message,
-      available: false,
-    };
-  }
-  if (!res.ok || !data.job) {
-    return {
-      ok: false,
-      status: res.status,
-      error: data.error ?? 'sync_failed',
-      message: data.message,
-      job: data.job ?? null,
-    };
-  }
-  return {
-    ok: true,
-    job: data.job,
-    billSplitId: data.bill_split_id ?? input.billSplitId?.trim() ?? '',
-    tableId: data.table_id ?? input.tableId?.trim() ?? '',
-    reused: data.reused ?? null,
-  };
-}
-
-/** Wait until job for requestId is succeeded/failed (lifecycle one-shots, not product polling). */
-export async function waitUntilStaffBillSyncSettled(input: {
-  restaurantSlug: string;
-  billSplitId: string;
-  requestId: string;
-  refresh?: () => Promise<StaffBillSyncStatus>;
-}): Promise<StaffBillSyncJob | null> {
-  const refresh =
-    input.refresh ??
-    (() =>
-      fetchStaffBillSyncStatus({
-        restaurantSlug: input.restaurantSlug,
-        billSplitId: input.billSplitId,
-      }));
-
-  for (let i = 0; i < 12; i++) {
-    await new Promise((r) => setTimeout(r, 400 + i * 150));
-    const latest = await refresh();
-    const job = latest.job;
-    if (!job) continue;
-    if (job.request_id && job.request_id !== input.requestId) continue;
-    if (job.status === 'succeeded' || job.status === 'failed') return job;
-  }
-  return null;
 }

@@ -122,6 +122,10 @@ export type BuildCheckoutInvoiceTicketInput = {
   collectedAmount: number;
   paymentMethod: BillSyncPaymentMethod;
   paymentLines: BillSyncPaymentLine[];
+} & InvoiceItemCatalog;
+
+/** Where item codes and VAT rates come from. */
+export type InvoiceItemCatalog = {
   itemCodeByMenuId: Record<string, string>;
   vatRates: OrderLineVatRates;
 };
@@ -135,7 +139,7 @@ export type BuildCheckoutInvoiceTicketResult =
  * Buffet: stable `BF` + first 8 hex of buffet uuid + `A`|`C` (adult|child).
  * Never mint a bare BF######## — adult/child must not share one code.
  */
-export function resolveBillSyncItemCode(
+function resolveBillSyncItemCode(
   item: OrderItem,
   itemCodeByMenuId: Record<string, string>,
   buffetGuest?: BuffetGuestType | null,
@@ -215,7 +219,7 @@ function menuUnitPrice(catalogLine: BillSplitOrderLine): number {
 }
 
 /** By-item: the shares these seats claimed. Unclaimed portions belong to nobody. */
-export function buildByItemGrossLines(
+function buildByItemGrossLines(
   persons: SplitPerson[],
   orders: Order[],
   seats: ReadonlyArray<Pick<SplitResult, 'name' | 'party_id'>>,
@@ -330,6 +334,43 @@ function subtractPriorTickets(
   return prior.size > 0 ? null : fresh.filter((line) => line.cents > 0);
 }
 
+function invoiceFieldsOf(
+  line: Pick<CheckoutGrossLine, 'catalogLine' | 'guestType'>,
+  catalog: InvoiceItemCatalog,
+): Pick<CheckoutInvoiceTicketLine, 'item_code' | 'vat_rate'> {
+  const vat = vatPercentForOrderItem(line.catalogLine, catalog.vatRates);
+  return {
+    item_code:
+      resolveBillSyncItemCode(line.catalogLine, catalog.itemCodeByMenuId, line.guestType) || null,
+    vat_rate: vat == null ? null : formatBillSyncVatRate(vat),
+  };
+}
+
+/** Lines that had no code or VAT rate when collected, completed from today's menu. Money is untouched. */
+export function fillInvoiceTicketLines(
+  lines: readonly CheckoutInvoiceTicketLine[],
+  orders: Order[],
+  catalog: InvoiceItemCatalog,
+): CheckoutInvoiceTicketLine[] {
+  const billLines = new Map(buildBillGrossLines(orders).map((line) => [line.lineKey, line]));
+  return lines.map((line) => {
+    const billLine = billLines.get(line.line_key);
+    if (!billLine || !isInvoiceLineIncomplete(line)) return line;
+    const fields = invoiceFieldsOf(billLine, catalog);
+    return {
+      ...line,
+      item_code: line.item_code ?? fields.item_code,
+      vat_rate: line.vat_rate ?? fields.vat_rate,
+    };
+  });
+}
+
+export function isInvoiceLineIncomplete(
+  line: Pick<CheckoutInvoiceTicketLine, 'item_code' | 'vat_rate'>,
+): boolean {
+  return line.item_code == null || line.vat_rate == null;
+}
+
 function paymentLinesMatch(
   method: BillSyncPaymentMethod,
   lines: BillSyncPaymentLine[],
@@ -413,14 +454,12 @@ export function buildCheckoutInvoiceTicket(
     ticket: {
       party_id: split.split_mode !== 'whole_table' && seats.length === 1 ? partyIds[0]! : null,
       lines: ticketLines.map((line, index) => {
-        const vat = vatPercentForOrderItem(line.catalogLine, input.vatRates);
+        const { item_code, vat_rate } = invoiceFieldsOf(line, input);
         return {
           line_key: line.lineKey,
-          item_code:
-            resolveBillSyncItemCode(line.catalogLine, input.itemCodeByMenuId, line.guestType) ||
-            null,
+          item_code,
           name: resolveMenuItemLocalizedName(line.catalogLine, 'pt'),
-          vat_rate: vat == null ? null : formatBillSyncVatRate(vat),
+          vat_rate,
           qty: formatScaledQty(line.scaledQty),
           unit_price_gross: formatCents(eurosToCents(line.unitPrice)),
           line_before_discount: formatCents(line.cents),

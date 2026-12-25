@@ -1,35 +1,16 @@
 /**
- * Sole Farvoo→fiscal bill-sync snapshot builders / validators (bill-sync-contract-v1.0).
- * Do not add a parallel payload shape beside this module.
+ * Sole Farvoo→fiscal job payload (contract version 2) and the tender / document-type rules around it.
+ * All money comes from the saved invoice ticket; nothing is calculated here.
  *
  * Collect / invoice / ledger payment: sole codes CASH | MULTIBANCO | MIXED
  * (see docs/product/collect-payment-receipt-iva.zh.md).
  */
+import type {
+  CheckoutInvoiceTicket,
+  CheckoutInvoiceTicketLine,
+} from '@/lib/checkout-invoice-ticket';
 
-export type BillSyncScopeType = 'whole_table' | 'split';
-
-export type BillSyncLine = {
-  item_code: string;
-  name: string;
-  qty: string;
-  unit_price_gross: string;
-  line_gross: string;
-  vat_rate: string;
-  /**
-   * Open-price line (checkout take-away): one fixed item_code, a different price per line.
-   * Same-code conflict check then compares vat_rate only. Omitted for catalog lines.
-   */
-  open_price?: true;
-};
-
-export type BillSyncSplit = {
-  scope_id: string;
-  name: string;
-  lines: BillSyncLine[];
-  gross_total: string;
-};
-
-/** Sole tender codes for checkout collect + auto_issue (no CARD/MBWAY/OTHER). */
+/** Sole tender codes for checkout collect + invoices (no CARD/MBWAY/OTHER). */
 export type BillSyncPaymentMethod = 'CASH' | 'MULTIBANCO' | 'MIXED';
 
 /** Sole ordered list for collect + invoice payment pickers. */
@@ -58,23 +39,6 @@ export function parseBillSyncPaymentMethod(
     : null;
 }
 
-/** Sole thermal/fiscal tender label from a line method (never hardcode Cash elsewhere). */
-export function receiptPaymentMethodLabel(
-  method: string | null | undefined,
-): string {
-  const m = (method ?? '').trim().toUpperCase();
-  switch (m) {
-    case 'CASH':
-      return 'Dinheiro';
-    case 'MULTIBANCO':
-      return 'Multibanco';
-    case 'MIXED':
-      return 'Multibanco'; // should not print alone; prefer payment_lines
-    default:
-      return 'Dinheiro';
-  }
-}
-
 export type BillSyncDocumentType = 'FT' | 'FS';
 
 /** CIVA art.40 services threshold (gross IVA-included euro). */
@@ -97,7 +61,6 @@ export function billSyncDocumentTypeForPayment(
   return gross > BILL_SYNC_FS_GROSS_THRESHOLD ? 'FT' : 'FS';
 }
 
-const VAT_RATE_RE = /^\d+\.\d{2}$/;
 const MONEY_RE = /^\d+\.\d{2}$/;
 
 /** Percent points with two decimals, e.g. 13 → "13.00". Never "0.13". */
@@ -115,58 +78,8 @@ export function formatBillSyncMoney(amount: number): string {
   return (Math.round(amount * 100) / 100).toFixed(2);
 }
 
-export function isValidBillSyncVatRateString(value: string): boolean {
-  if (!VAT_RATE_RE.test(value)) return false;
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0 || n > 100) return false;
-  if (n > 0 && n < 1) return false;
-  return true;
-}
-
 export function isValidBillSyncMoneyString(value: string): boolean {
   return MONEY_RE.test(value);
-}
-
-export type BillSyncLineInput = {
-  item_code: string;
-  name: string;
-  qty: number;
-  unit_price_gross: number;
-  line_gross: number;
-  vat_rate_percent: number;
-  open_price?: boolean;
-};
-
-export function buildBillSyncLine(input: BillSyncLineInput): BillSyncLine | { error: string } {
-  const item_code = input.item_code.trim();
-  if (!item_code) return { error: 'empty_item_code' };
-  const name = input.name.trim();
-  if (!name) return { error: 'empty_name' };
-  if (!(input.qty > 0) || !Number.isFinite(input.qty)) return { error: 'invalid_qty' };
-
-  let vat_rate: string;
-  let unit_price_gross: string;
-  let line_gross: string;
-  let qty: string;
-  try {
-    vat_rate = formatBillSyncVatRate(input.vat_rate_percent);
-    unit_price_gross = formatBillSyncMoney(input.unit_price_gross);
-    line_gross = formatBillSyncMoney(input.line_gross);
-    qty = formatBillSyncMoney(input.qty);
-  } catch {
-    return { error: 'invalid_number' };
-  }
-  if (!isValidBillSyncVatRateString(vat_rate)) return { error: 'invalid_vat_rate' };
-
-  return {
-    item_code,
-    name,
-    qty,
-    unit_price_gross,
-    line_gross,
-    vat_rate,
-    ...(input.open_price ? { open_price: true as const } : {}),
-  };
 }
 
 /**
@@ -299,124 +212,79 @@ export function shouldOpenCashDrawerForTender(
   );
 }
 
-export type BillSyncPayload = {
+type InvoiceJobIdentity = {
+  contract_version: 2;
   request_id: string;
+  ticket_id: string;
   source_system: 'farvoo';
   source_sale_id: string;
   table_display_name: string;
-  scope_type: BillSyncScopeType;
-  lines?: BillSyncLine[];
-  gross_total?: string;
-  splits?: BillSyncSplit[];
-  auto_issue?: boolean;
-  customer_nif?: string;
-  customer_name?: string;
-  payment_method?: BillSyncPaymentMethod | string;
-  /** Sole multi-tender rows; required when payment_method is MIXED. */
-  payment_lines?: BillSyncPaymentLine[];
-  document_type?: BillSyncDocumentType;
-  issue_mode?: 'whole_table' | 'person';
-  issue_scope_id?: string;
-  scope_id?: string;
-  reprint_document_id?: string;
 };
 
-/**
- * Detect conflicting catalog fields for the same item_code within one payload.
- * Open-price lines (both flagged) may differ in unit price only.
- */
-export function findBillSyncItemCodeConflict(
-  lines: BillSyncLine[],
-): { item_code: string } | null {
-  const seen = new Map<string, BillSyncLine>();
-  for (const line of lines) {
-    const prev = seen.get(line.item_code);
-    if (!prev) {
-      seen.set(line.item_code, line);
-      continue;
-    }
-    const openPrice = prev.open_price === true && line.open_price === true;
-    if (
-      prev.name !== line.name ||
-      (!openPrice && prev.unit_price_gross !== line.unit_price_gross) ||
-      prev.vat_rate !== line.vat_rate
-    ) {
-      return { item_code: line.item_code };
-    }
-  }
-  return null;
+/** Issue one invoice for one ticket. */
+export type InvoiceIssuePayload = InvoiceJobIdentity &
+  Pick<
+    CheckoutInvoiceTicket,
+    'gross_before_discount' | 'discount_total' | 'gross_total' | 'payment_method' | 'payment_lines'
+  > & {
+    document_type: BillSyncDocumentType;
+    customer_nif: string;
+    customer_name: string;
+    lines: Array<Omit<CheckoutInvoiceTicketLine, 'line_key'>>;
+  };
+
+/** Print an invoice that already exists. */
+export type InvoiceReprintPayload = InvoiceJobIdentity & { reprint_document_id: string };
+
+type InvoiceJobInput = {
+  requestId: string;
+  ticket: Omit<CheckoutInvoiceTicket, 'party_id'> & {
+    id: string;
+    bill_split_id: string;
+    table_display_name: string;
+  };
+};
+
+function invoiceJobIdentity({ requestId, ticket }: InvoiceJobInput): InvoiceJobIdentity {
+  return {
+    contract_version: 2,
+    request_id: requestId,
+    ticket_id: ticket.id,
+    source_system: 'farvoo',
+    source_sale_id: ticket.bill_split_id,
+    table_display_name: ticket.table_display_name,
+  };
 }
 
-export function collectBillSyncLines(payload: BillSyncPayload): BillSyncLine[] {
-  if (payload.scope_type === 'whole_table') return payload.lines ?? [];
-  return (payload.splits ?? []).flatMap((s) => s.lines);
+export function buildInvoiceIssuePayload(
+  input: InvoiceJobInput & { customerNif: string; customerName: string },
+): InvoiceIssuePayload {
+  const { ticket } = input;
+  return {
+    ...invoiceJobIdentity(input),
+    document_type: billSyncDocumentTypeForPayment(ticket.payment_method, Number(ticket.gross_total)),
+    customer_nif: input.customerNif,
+    customer_name: input.customerName,
+    lines: ticket.lines.map((line) => ({
+      item_code: line.item_code,
+      name: line.name,
+      vat_rate: line.vat_rate,
+      qty: line.qty,
+      unit_price_gross: line.unit_price_gross,
+      line_before_discount: line.line_before_discount,
+      discount_amount: line.discount_amount,
+      line_gross: line.line_gross,
+    })),
+    gross_before_discount: ticket.gross_before_discount,
+    discount_total: ticket.discount_total,
+    gross_total: ticket.gross_total,
+    payment_method: ticket.payment_method,
+    payment_lines: ticket.payment_lines,
+  };
 }
 
-const SCOPE_ID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-export function isValidBillSyncScopeId(value: string | undefined | null): boolean {
-  return typeof value === 'string' && SCOPE_ID_RE.test(value.trim());
-}
-
-export function validateBillSyncPayload(payload: BillSyncPayload): string | null {
-  if (payload.source_system !== 'farvoo') return 'invalid_source_system';
-  if (!payload.request_id?.trim()) return 'missing_request_id';
-  if (!payload.source_sale_id?.trim()) return 'missing_source_sale_id';
-  if (!payload.table_display_name?.trim()) return 'missing_table_display_name';
-
-  const lines = collectBillSyncLines(payload);
-  if (lines.length === 0) return 'empty_lines';
-  for (const line of lines) {
-    if (!line.item_code.trim()) return 'empty_item_code';
-    if (!isValidBillSyncVatRateString(line.vat_rate)) return 'invalid_vat_rate';
-    if (!isValidBillSyncMoneyString(line.unit_price_gross)) return 'invalid_money';
-    if (!isValidBillSyncMoneyString(line.line_gross)) return 'invalid_money';
-    if (!isValidBillSyncMoneyString(line.qty) && !/^\d+(\.\d{1,2})?$/.test(line.qty)) {
-      return 'invalid_qty';
-    }
-  }
-  if (findBillSyncItemCodeConflict(lines)) return 'item_code_conflict';
-
-  if (payload.scope_type === 'whole_table') {
-    if (!payload.gross_total || !isValidBillSyncMoneyString(payload.gross_total)) {
-      return 'invalid_gross_total';
-    }
-    if (payload.splits?.length) return 'scope_payload_mismatch';
-  } else if (payload.scope_type === 'split') {
-    if (!payload.splits?.length) return 'missing_splits';
-    if (payload.lines?.length) return 'scope_payload_mismatch';
-    if (payload.gross_total != null && String(payload.gross_total).trim() !== '') {
-      return 'scope_payload_mismatch';
-    }
-    for (const split of payload.splits) {
-      if (!isValidBillSyncScopeId(split.scope_id)) return 'invalid_scope_id';
-      if (!split.name?.trim()) return 'empty_person_name';
-      if (!split.lines?.length) return 'empty_lines';
-      if (!split.gross_total || !isValidBillSyncMoneyString(split.gross_total)) {
-        return 'invalid_gross_total';
-      }
-    }
-  } else {
-    return 'invalid_scope_type';
-  }
-
-  if (payload.auto_issue) {
-    const pm = parseBillSyncPaymentMethod(
-      typeof payload.payment_method === 'string' ? payload.payment_method : null,
-    );
-    if (!pm) return 'invalid_payment_method';
-    const gross =
-      payload.scope_type === 'whole_table'
-        ? Number(payload.gross_total)
-        : Number(payload.splits?.[0]?.gross_total ?? NaN);
-    const linesErr = validatePaymentLinesForMethod(
-      pm,
-      payload.payment_lines,
-      Number.isFinite(gross) ? gross : 0,
-    );
-    if (linesErr) return linesErr;
-  }
-
-  return null;
+export function buildInvoiceReprintPayload(
+  input: InvoiceJobInput & { documentId: string },
+): InvoiceReprintPayload {
+  return { ...invoiceJobIdentity(input), reprint_document_id: input.documentId };
 }

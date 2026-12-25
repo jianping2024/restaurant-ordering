@@ -7,6 +7,8 @@ begin;
 delete from public.dish_feedback;
 delete from public.feedback_sessions;
 delete from public.print_jobs;
+-- Tickets point at the bill; their invoice jobs go with them.
+delete from public.checkout_invoice_tickets;
 delete from public.bill_splits;
 delete from public.orders;
 

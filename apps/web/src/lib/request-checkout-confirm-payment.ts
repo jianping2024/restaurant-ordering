@@ -11,7 +11,7 @@ export async function requestCheckoutConfirmPayment(params: {
   partyId: string;
   paymentMethod: BillSyncPaymentMethod;
   paymentLines?: BillSyncPaymentLine[] | null;
-  collectedAmount?: number;
+  collectedAmount: number;
   /** Stable across retries of one collect attempt (see `collect-attempt-ids`). */
   clientRequestId: string;
   receiptPrinterId?: string;
@@ -48,7 +48,7 @@ export async function requestCheckoutConfirmPayment(params: {
           client_request_id: clientRequestId,
           payment_method: paymentMethod,
           ...(paymentLines ? { payment_lines: paymentLines } : {}),
-          ...(collectedAmount != null ? { collected_amount: collectedAmount } : {}),
+          collected_amount: collectedAmount,
           ...(receiptPrinterId ? { receipt_printer_id: receiptPrinterId } : {}),
         }),
       },
@@ -90,7 +90,6 @@ export async function requestCheckoutConfirmRemainingPayments(params: {
       final_amount: number;
       collected_total: number;
       collected_count: number;
-      collected_party_ids: string[];
       collection: SessionCollectedPayment | null;
       collections: SessionCollectedPayment[];
     }
@@ -121,7 +120,6 @@ export async function requestCheckoutConfirmRemainingPayments(params: {
       final_amount?: number;
       collected_total?: number;
       collected_count?: number;
-      collected_party_ids?: string[];
       collection?: SessionCollectedPayment | null;
       collections?: SessionCollectedPayment[];
     };
@@ -135,9 +133,6 @@ export async function requestCheckoutConfirmRemainingPayments(params: {
       final_amount: Number(data.final_amount) || 0,
       collected_total: Number(data.collected_total) || 0,
       collected_count: Number(data.collected_count) || 0,
-      collected_party_ids: Array.isArray(data.collected_party_ids)
-        ? data.collected_party_ids
-        : [],
       collection: data.collection ?? null,
       collections: Array.isArray(data.collections) ? data.collections : [],
     };

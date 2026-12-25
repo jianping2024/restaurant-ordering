@@ -1,262 +1,113 @@
-import { randomUUID } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { billSyncContentFingerprint } from '@/lib/bill-sync-content-fingerprint';
-import {
-  buildBillSyncJobPayload,
-  type BillSyncAutoIssueFields,
-} from '@/lib/bill-sync-build-payload';
-import type { BillSyncPayload } from '@/lib/bill-sync-payload';
-import { parseSplitMode } from '@/lib/checkout-split-intent';
-import type { OrderLineVatRates } from '@/lib/order-line-vat';
-import type { Order, SplitPerson } from '@/types';
+import { isInvoiceLineIncomplete } from '@/lib/checkout-invoice-ticket';
+import { loadInvoiceTicketForIssue } from '@/lib/checkout-invoice-ticket-server';
+import { buildInvoiceIssuePayload, buildInvoiceReprintPayload } from '@/lib/bill-sync-payload';
 
-export type EnqueueBillSyncInput = {
-  admin: SupabaseClient;
-  restaurantId: string;
-  billSplitId: string;
-  tableDisplayName: string;
-  /** Persisted bill_splits.split_mode; drives whole_table vs split payload. */
-  splitMode: string | null | undefined;
-  persons: SplitPerson[] | null | undefined;
-  orders: Order[];
-  itemCodeByMenuId: Record<string, string>;
-  vatRates: OrderLineVatRates;
-  createdBy: string | null;
-  requestId?: string;
-  /** Print-invoice fields; every enqueued job asks the Agent to issue (reprint uses its own enqueue). */
-  autoIssue: BillSyncAutoIssueFields;
-};
-
-export type BillSyncJobRef = {
+export type InvoiceTicketJob = {
   id: string;
   status: string;
-  request_id: string;
-  content_fingerprint: string;
+  error_code: string | null;
+  error_message: string | null;
+  document_id: string | null;
+  invoice_no: string | null;
 };
 
-export type EnqueueBillSyncResult =
-  | { ok: true; job: BillSyncJobRef; reused?: 'request_id' | 'in_flight' }
-  | {
-      ok: false;
-      error: string;
-      status: number;
-      message?: string;
-      job?: BillSyncJobRef;
-    };
+/** A dish that cannot be invoiced yet, and which of the two fields it lacks. */
+export type MissingInvoiceField = { name: string; item_code: boolean; vat_rate: boolean };
 
-type JobRow = {
-  id: string;
-  status: string;
-  request_id: string;
-  payload: BillSyncPayload | null;
-};
+export type EnqueueInvoiceTicketResult =
+  | { ok: true; job: InvoiceTicketJob }
+  | { ok: false; error: string; status: number; message?: string; missing?: MissingInvoiceField[] };
 
-function jobRef(row: JobRow, fingerprint?: string): BillSyncJobRef {
-  const content_fingerprint =
-    fingerprint ??
-    (row.payload ? billSyncContentFingerprint(row.payload) : '');
-  return {
-    id: row.id,
-    status: row.status,
-    request_id: row.request_id,
-    content_fingerprint,
-  };
-}
+type TicketScope = { admin: SupabaseClient; restaurantId: string; ticketId: string };
 
-/**
- * Sole server enqueue for fiscal bill-sync jobs.
- * Payload shape from {@link buildBillSyncJobPayload} only.
- */
-export async function enqueueBillSyncJob(
-  input: EnqueueBillSyncInput,
-): Promise<EnqueueBillSyncResult> {
-  const requestId = input.requestId?.trim() || randomUUID();
-  const splitMode = parseSplitMode(input.splitMode) ?? 'whole_table';
-  const built = buildBillSyncJobPayload({
-    requestId,
-    billSplitId: input.billSplitId,
-    tableDisplayName: input.tableDisplayName,
-    splitMode,
-    persons: Array.isArray(input.persons) ? input.persons : [],
-    orders: input.orders,
-    itemCodeByMenuId: input.itemCodeByMenuId,
-    vatRates: input.vatRates,
-    autoIssue: input.autoIssue,
-  });
-  if (!built.ok) {
-    return { ok: false, error: built.error, status: 400 };
-  }
-  const payload = built.payload;
-  const contentFp = billSyncContentFingerprint(payload);
+const JOB_SELECT = 'id, status, error_code, error_message, document_id, invoice_no';
 
-  const { data: existingByRequest } = await input.admin
+/** The ticket's invoice, once the fiscal agent has issued it. */
+export async function loadIssuedInvoice(
+  scope: TicketScope,
+): Promise<{ document_id: string; invoice_no: string | null } | null> {
+  const { data, error } = await scope.admin
     .from('bill_sync_jobs')
-    .select('id, status, request_id, payload')
-    .eq('restaurant_id', input.restaurantId)
-    .eq('request_id', requestId)
-    .maybeSingle();
-
-  if (existingByRequest) {
-    return {
-      ok: true,
-      reused: 'request_id',
-      job: jobRef(existingByRequest as JobRow, contentFp),
-    };
-  }
-
-  const { data: recentRows, error: recentErr } = await input.admin
-    .from('bill_sync_jobs')
-    .select('id, status, request_id, payload')
-    .eq('restaurant_id', input.restaurantId)
-    .eq('source_sale_id', input.billSplitId)
-    .order('created_at', { ascending: false })
-    .limit(20);
-
-  if (recentErr) {
-    return {
-      ok: false,
-      error: 'lookup_failed',
-      status: 500,
-      message: recentErr.message,
-    };
-  }
-
-  const recent = (recentRows ?? []) as JobRow[];
-  const inFlight = recent.find((row) => row.status === 'pending' || row.status === 'processing');
-  if (inFlight) {
-    return {
-      ok: true,
-      reused: 'in_flight',
-      job: jobRef(inFlight),
-    };
-  }
-
-  const { data: inserted, error } = await input.admin
-    .from('bill_sync_jobs')
-    .insert({
-      restaurant_id: input.restaurantId,
-      request_id: requestId,
-      source_system: 'farvoo',
-      source_sale_id: input.billSplitId,
-      table_display_name: payload.table_display_name,
-      scope_type: payload.scope_type,
-      payload,
-      status: 'pending',
-      created_by: input.createdBy,
-    })
-    .select('id, status, request_id')
-    .single();
-
-  if (error || !inserted) {
-    return {
-      ok: false,
-      error: 'insert_failed',
-      status: 500,
-      message: error?.message,
-    };
-  }
-
-  return {
-    ok: true,
-    job: {
-      id: inserted.id as string,
-      status: inserted.status as string,
-      request_id: inserted.request_id as string,
-      content_fingerprint: contentFp,
-    },
-  };
-}
-
-/**
- * Sole server enqueue for fiscal reprint (reuses bill_sync_jobs + Agent ReprintDocument).
- * Payload carries reprint_document_id only — no second hang-queue table.
- */
-export async function enqueueBillSyncReprintJob(input: {
-  admin: SupabaseClient;
-  restaurantId: string;
-  billSplitId: string;
-  tableDisplayName: string;
-  documentId: string;
-  /** Echo scope so loadIssuedFiscalDocument keeps matching after reprint jobs. */
-  issueScopeId?: string | null;
-  createdBy: string | null;
-  requestId?: string;
-}): Promise<EnqueueBillSyncResult> {
-  const documentId = input.documentId.trim();
-  if (!documentId) {
-    return { ok: false, error: 'missing_document_id', status: 400 };
-  }
-  const requestId = input.requestId?.trim() || randomUUID();
-  const issueScopeId = input.issueScopeId?.trim() || undefined;
-  const payload: BillSyncPayload = {
-    request_id: requestId,
-    source_system: 'farvoo',
-    source_sale_id: input.billSplitId,
-    table_display_name: input.tableDisplayName.trim() || '—',
-    scope_type: issueScopeId ? 'split' : 'whole_table',
-    reprint_document_id: documentId,
-    ...(issueScopeId
-      ? { issue_mode: 'person' as const, issue_scope_id: issueScopeId }
-      : { issue_mode: 'whole_table' as const }),
-  };
-
-  const { data: existingByRequest } = await input.admin
-    .from('bill_sync_jobs')
-    .select('id, status, request_id, payload')
-    .eq('restaurant_id', input.restaurantId)
-    .eq('request_id', requestId)
-    .maybeSingle();
-  if (existingByRequest) {
-    return { ok: true, reused: 'request_id', job: jobRef(existingByRequest as JobRow) };
-  }
-
-  const { data: inFlight } = await input.admin
-    .from('bill_sync_jobs')
-    .select('id, status, request_id, payload')
-    .eq('restaurant_id', input.restaurantId)
-    .eq('source_sale_id', input.billSplitId)
-    .in('status', ['pending', 'processing'])
-    .order('created_at', { ascending: false })
+    .select('document_id, invoice_no')
+    .eq('restaurant_id', scope.restaurantId)
+    .eq('ticket_id', scope.ticketId)
+    .eq('status', 'succeeded')
+    .not('document_id', 'is', null)
+    .order('created_at', { ascending: true })
     .limit(1)
     .maybeSingle();
-  if (inFlight) {
-    return { ok: true, reused: 'in_flight', job: jobRef(inFlight as JobRow) };
+  if (error) throw new Error(error.message);
+  return data as { document_id: string; invoice_no: string | null } | null;
+}
+
+/**
+ * Sole enqueue for fiscal jobs: issue the ticket's invoice, or print it again when it exists.
+ * One unfinished job per ticket (unique index), so two devices share the same job.
+ */
+export async function enqueueInvoiceTicketJob(
+  input: TicketScope & {
+    requestId: string;
+    customerNif: string;
+    customerName: string;
+    createdBy: string | null;
+  },
+): Promise<EnqueueInvoiceTicketResult> {
+  const { admin, restaurantId, ticketId, requestId } = input;
+  const existingJob = () =>
+    admin
+      .from('bill_sync_jobs')
+      .select(JOB_SELECT)
+      .eq('restaurant_id', restaurantId)
+      .eq('ticket_id', ticketId);
+
+  const { data: sameRequest } = await existingJob().eq('request_id', requestId).maybeSingle();
+  if (sameRequest) return { ok: true, job: sameRequest as InvoiceTicketJob };
+
+  const ticket = await loadInvoiceTicketForIssue(input);
+  if (!ticket) return { ok: false, error: 'ticket_not_found', status: 404 };
+
+  const issued = await loadIssuedInvoice(input);
+  if (!issued) {
+    const missing = ticket.lines.filter(isInvoiceLineIncomplete).map((line) => ({
+      name: line.name,
+      item_code: line.item_code == null,
+      vat_rate: line.vat_rate == null,
+    }));
+    if (missing.length > 0) {
+      return { ok: false, error: 'invoice_fields_missing', status: 409, missing };
+    }
   }
 
-  const { data: inserted, error } = await input.admin
+  const { data: inserted, error } = await admin
     .from('bill_sync_jobs')
     .insert({
-      restaurant_id: input.restaurantId,
+      restaurant_id: restaurantId,
       request_id: requestId,
+      ticket_id: ticketId,
       source_system: 'farvoo',
-      source_sale_id: input.billSplitId,
-      table_display_name: payload.table_display_name,
-      scope_type: payload.scope_type,
-      payload,
+      source_sale_id: ticket.bill_split_id,
+      table_display_name: ticket.table_display_name,
+      payload: issued
+        ? buildInvoiceReprintPayload({ requestId, ticket, documentId: issued.document_id })
+        : buildInvoiceIssuePayload({
+            requestId,
+            ticket,
+            customerNif: input.customerNif,
+            customerName: input.customerName,
+          }),
       status: 'pending',
       created_by: input.createdBy,
-      // Carry forward so UI still sees issued copy even before ack.
-      document_id: documentId,
     })
-    .select('id, status, request_id')
+    .select(JOB_SELECT)
     .single();
+  if (inserted) return { ok: true, job: inserted as InvoiceTicketJob };
 
-  if (error || !inserted) {
-    return {
-      ok: false,
-      error: 'insert_failed',
-      status: 500,
-      message: error?.message,
-    };
+  if (error?.code === '23505') {
+    const { data: unfinished } = await existingJob()
+      .in('status', ['pending', 'processing'])
+      .maybeSingle();
+    if (unfinished) return { ok: true, job: unfinished as InvoiceTicketJob };
   }
-
-  return {
-    ok: true,
-    job: {
-      id: inserted.id as string,
-      status: inserted.status as string,
-      request_id: inserted.request_id as string,
-      content_fingerprint: '',
-    },
-  };
+  return { ok: false, error: 'insert_failed', status: 500, message: error?.message };
 }

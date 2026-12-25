@@ -3,37 +3,13 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { ModalConfirmActions } from '@/components/ui/ModalConfirmActions';
-import {
-  CheckoutPaymentTenderFields,
-  cashTenderDefaultRaw,
-  checkoutPaymentTenderBlocked,
-  parseCheckoutTenderMoney,
-  type CheckoutPaymentTenderLabels,
-} from '@/components/dashboard/checkout/CheckoutPaymentTenderFields';
-import {
-  billSyncDocumentTypeForPayment,
-  resolveCollectPaymentTender,
-  type BillSyncPaymentLine,
-  type BillSyncPaymentMethod,
-} from '@/lib/bill-sync-payload';
+import { billSyncDocumentTypeForPayment, type BillSyncPaymentMethod } from '@/lib/bill-sync-payload';
+import type { OrderHistoryInvoiceTicket } from '@/lib/order-history/invoice-tickets';
 import {
   formatPortugueseNif,
   normalizePortugueseNif,
   validatePortugueseNif,
 } from '@/lib/pt-nif';
-
-export type PrintFiscalInvoiceModalLabels = {
-  title: string;
-  nif: string;
-  nifOptional: string;
-  /** Same copy as bill.nifInvalid — Portuguese NIF mod-11 failure. */
-  nifInvalid: string;
-  name: string;
-  nameOptional: string;
-  documentTypeHint: string;
-  confirm: string;
-  cancel: string;
-} & CheckoutPaymentTenderLabels;
 
 export type FiscalBuyerFieldLabels = {
   nif: string;
@@ -100,103 +76,54 @@ export function FiscalBuyerFields(props: {
   );
 }
 
-export type PrintFiscalInvoiceConfirmInput = {
-  paymentMethod: BillSyncPaymentMethod;
-  payment_lines: BillSyncPaymentLine[];
-  customerNif: string;
-  customerName: string;
-};
-
 type Props = {
-  open: boolean;
+  /** Null = closed. */
+  ticket: OrderHistoryInvoiceTicket | null;
   busy: boolean;
-  /** Discounted gross for FS/FT threshold + mixed split. */
-  amount: number;
-  labels: PrintFiscalInvoiceModalLabels;
+  labels: FiscalBuyerFieldLabels & { title: string; confirm: string; cancel: string };
   paymentLabels: Record<BillSyncPaymentMethod, string>;
-  /** Prefill from ledger tender when printing after collect. */
-  initialPaymentMethod?: BillSyncPaymentMethod | null;
   onClose: () => void;
-  onConfirm: (input: PrintFiscalInvoiceConfirmInput) => void;
+  onConfirm: (buyer: { customerNif: string; customerName: string }) => void;
 };
 
-/** Sole checkout/history modal for fiscal invoice buyer + same tender UI as collect. */
+/** Order history: who the invoice is for. Amount and tender are fixed by the ticket. */
 export function PrintFiscalInvoiceModal({
-  open,
+  ticket,
   busy,
-  amount,
   labels,
   paymentLabels,
-  initialPaymentMethod = null,
   onClose,
   onConfirm,
 }: Props) {
   const [nif, setNif] = useState('');
   const [name, setName] = useState('');
-  const [payment, setPayment] = useState<BillSyncPaymentMethod>('CASH');
-  const [tenderRaw, setTenderRaw] = useState('');
-  const [multibancoRaw, setMultibancoRaw] = useState('');
-
-  const due = Math.round(amount * 100) / 100;
 
   useEffect(() => {
-    if (!open) return;
-    setPayment(initialPaymentMethod ?? 'CASH');
-    setTenderRaw(cashTenderDefaultRaw(amount));
-    setMultibancoRaw(cashTenderDefaultRaw(amount));
     setNif('');
     setName('');
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional open-edge reset
-  }, [open, initialPaymentMethod]);
+  }, [ticket?.id]);
 
-  const tenderBlocked = checkoutPaymentTenderBlocked({
-    payment,
-    due,
-    tenderRaw,
-    multibancoRaw,
-  });
   const nifInvalid = nif.trim().length > 0 && !validatePortugueseNif(nif);
-
-  const mbPreview = parseCheckoutTenderMoney(multibancoRaw);
-  const resolvedPreview =
-    payment === 'MIXED'
-      ? resolveCollectPaymentTender({
-          uiMethod: 'MIXED',
-          dueAmount: due,
-          multibancoAmount: mbPreview,
-        })
-      : resolveCollectPaymentTender({ uiMethod: payment, dueAmount: due });
-  const previewMethod =
-    resolvedPreview.ok ? resolvedPreview.paymentMethod : payment;
-  const docType = billSyncDocumentTypeForPayment(previewMethod, due);
 
   return (
     <Modal
-      open={open}
+      open={ticket != null}
       onClose={onClose}
       title={labels.title}
       size="sm"
       dismissOnBackdrop={!busy}
     >
       <div className="space-y-4">
-        <CheckoutPaymentTenderFields
-          due={due}
-          payment={payment}
-          tenderRaw={tenderRaw}
-          multibancoRaw={multibancoRaw}
-          busy={busy}
-          paymentLabels={paymentLabels}
-          labels={labels}
-          onPaymentChange={setPayment}
-          onTenderRawChange={setTenderRaw}
-          onMultibancoRawChange={setMultibancoRaw}
-        />
+        <p className="flex items-center justify-between text-sm text-brand-text">
+          <span>{ticket?.paymentMethod ? paymentLabels[ticket.paymentMethod] : ''}</span>
+          <span className="font-semibold tabular-nums">€{(ticket?.amount ?? 0).toFixed(2)}</span>
+        </p>
         <FiscalBuyerFields
           nif={nif}
           name={name}
           disabled={busy}
           labels={labels}
-          documentType={docType}
+          documentType={billSyncDocumentTypeForPayment(ticket?.paymentMethod, ticket?.amount)}
           onNifChange={setNif}
           onNameChange={setName}
         />
@@ -205,23 +132,11 @@ export function PrintFiscalInvoiceModal({
           confirmLabel={labels.confirm}
           onCancel={onClose}
           onConfirm={() => {
-            if (tenderBlocked || nifInvalid) return;
-            const mb = parseCheckoutTenderMoney(multibancoRaw);
-            const resolved = resolveCollectPaymentTender({
-              uiMethod: payment,
-              dueAmount: due,
-              multibancoAmount: payment === 'MIXED' ? mb : null,
-            });
-            if (!resolved.ok) return;
-            onConfirm({
-              paymentMethod: resolved.paymentMethod,
-              payment_lines: resolved.payment_lines,
-              customerNif: normalizePortugueseNif(nif),
-              customerName: name.trim(),
-            });
+            if (nifInvalid) return;
+            onConfirm({ customerNif: normalizePortugueseNif(nif), customerName: name.trim() });
           }}
           busy={busy}
-          confirmDisabled={tenderBlocked || nifInvalid}
+          confirmDisabled={nifInvalid}
         />
       </div>
     </Modal>

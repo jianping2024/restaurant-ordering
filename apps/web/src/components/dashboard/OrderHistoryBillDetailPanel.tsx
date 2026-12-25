@@ -13,19 +13,19 @@ import {
 } from '@/lib/order-history/build-lifecycle-presentation';
 import { formatForcedUnpaidCloseAnnotation } from '@/lib/order-history/resolve-close-annotation-label';
 import type { SessionCollectedPayment } from '@/lib/checkout-session-payments';
+import type { OrderHistoryInvoiceTicket } from '@/lib/order-history/invoice-tickets';
 import type { OrderHistoryEntry } from '@/lib/order-history/types';
 import type { UILanguage } from '@/lib/i18n';
 import { getMessages } from '@/lib/i18n/messages';
 
 type PrintHandlers = {
   showSplitReceiptActions: boolean;
-  showPrintInvoiceActions?: boolean;
   onPrintReceipt: (payment: SessionCollectedPayment) => void;
-  onPrintInvoice?: (payment: SessionCollectedPayment) => void;
+  onPrintInvoice?: (ticket: OrderHistoryInvoiceTicket) => void;
+  printInvoiceBusy?: boolean;
   isPrintReceiptBusy: (payment: SessionCollectedPayment) => boolean;
   printReceiptCooldownSeconds: (payment: SessionCollectedPayment) => number;
   isPrintReceiptOnCooldown: (payment: SessionCollectedPayment) => boolean;
-  printInvoiceLabel?: string;
 };
 
 type Props = {

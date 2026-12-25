@@ -15,7 +15,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { showToast } from '@/components/ui/Toast';
 import { WaiterBoardBackControl } from '@/components/waiter/waiter-table-detail-ui';
-import { WAITER_TEXT } from '@/components/waiter/waiter-messages';
+import { WAITER_TEXT, mergeRefusedMessage } from '@/components/waiter/waiter-messages';
 import type { UILanguage } from '@/lib/i18n';
 import { tableIdsEqual, type RestaurantTableRow } from '@/lib/restaurant-tables';
 import {
@@ -377,15 +377,12 @@ export const WaiterBoardPartySections = forwardRef<WaiterBoardPartySectionHandle
             displayNameById.get(sourceTableId) ?? sourceTableId.slice(0, 8);
           if (apiErr.code === 'session_billing') {
             showToast(t.checkoutLockedHint, 'error');
-          } else if (apiErr.code === 'buffet_mismatch') {
-            showToast(t.mergeBuffetMismatch, 'error');
-          } else if (apiErr.code === 'merge_after_payment') {
-            showToast(t.mergeAfterPayment, 'error');
           } else {
             showToast(
-              t.partyMergePartialFailed
-                .replace('{source}', sourceLabel)
-                .replace('{target}', plan.targetDisplayName),
+              mergeRefusedMessage(t, apiErr.code) ??
+                t.partyMergePartialFailed
+                  .replace('{source}', sourceLabel)
+                  .replace('{target}', plan.targetDisplayName),
               'error',
             );
           }

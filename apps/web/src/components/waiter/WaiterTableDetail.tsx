@@ -37,7 +37,7 @@ import { useStaffAssistedMenuEntryPrefetch } from '@/components/waiter/useStaffA
 import { WaiterStaffOrderingPanel } from '@/components/waiter/WaiterStaffOrderingPanel';
 import { useWaiterTableBuffetForm } from '@/components/waiter/useWaiterTableBuffetForm';
 import { useWaiterBuffetOpenMutation } from '@/components/waiter/useWaiterBuffetOpenMutation';
-import { WAITER_TEXT } from '@/components/waiter/waiter-messages';
+import { WAITER_TEXT, mergeRefusedMessage } from '@/components/waiter/waiter-messages';
 import { formatWaiterTableDetailHeading, formatWaiterOrderedItemsSessionTotal } from '@/lib/waiter-table-detail-display';
 import { formatChargeableShareHint } from '@/lib/format-chargeable-share-hint';
 import { buildWaiterTableCard } from '@/components/waiter/waiter-table-card';
@@ -802,12 +802,8 @@ function WaiterTableDetailInner({
           const apiErr = err as Error & { code?: string };
           if (apiErr.code === 'session_billing') {
             notifyCheckoutLocked();
-          } else if (apiErr.code === 'buffet_mismatch') {
-            showToast(t.mergeBuffetMismatch, 'error');
-          } else if (apiErr.code === 'merge_after_payment') {
-            showToast(t.mergeAfterPayment, 'error');
           } else {
-            showToast(t.actionFailed, 'error');
+            showToast(mergeRefusedMessage(t, apiErr.code) ?? t.actionFailed, 'error');
           }
         }
         return;

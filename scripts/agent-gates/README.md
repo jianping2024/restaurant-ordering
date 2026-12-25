@@ -16,6 +16,7 @@ Cursor 的 `.cursor/rules/lint-build-before-commit.mdc` / `push-verification.mdc
 ### 作用面（按 diff）
 
 - Web / `packages/*` → `npm run lint -w @mesa/web` + `npm run typecheck -w @mesa/web`（`tsconfig.typecheck.json`，排除 `*.test.ts`；与 `next build` 产品面一致，不拿测试夹具当 commit 硬门）
+- 改到应付算法（网页 `money-allocation` / `checkout-split-*` / `checkout-session-payments`，或含相关函数的迁移）→ 另跑 `npm run test:checkout-parity`：同一批随机账单，网页与本地数据库逐分比对（需本地 Docker，数据全部回滚）
 - Ops / `packages/*` → `npm run lint -w @mesa/ops` + `npm run typecheck -w @mesa/ops`（同上）
 - Print-agent：**commit** → Docker `go vet`；pack/tag 前再按 `AGENTS.md` 做 `go test` / 交叉编译（不挡日常 `git push`）
 

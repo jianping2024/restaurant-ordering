@@ -11,7 +11,8 @@
 # fingerprint and invalidates every marker.
 #
 #   gate.sh scan     validate scan.md, record scan marker
-#   gate.sh check    scoped lint + typecheck (+ web store-id source check) → commit gate
+#   gate.sh check    scoped lint + typecheck (+ web store-id source check; + checkout TS/SQL
+#                    parity on local Docker when either side changed) → commit gate
 #   gate.sh build    scoped production build → optional helper (pack/on-prem; not push)
 #   gate.sh uat           validate uat.md (## 测试项 + ## 证据), record UAT marker
 #   gate.sh uat-evidence  run a command, append exit=N line under ## 证据
@@ -128,6 +129,24 @@ cmd_scan() {
   echo "清冗余标记已记录（指纹 $(cat "$GATE_DIR/scan.sha" | cut -c1-12)）"
 }
 
+# "How much does each seat owe" exists in TS and SQL; both must stay identical to the cent.
+checkout_dues_changed() {
+  local file
+  while IFS= read -r file; do
+    case "$file" in
+      apps/web/src/lib/money-allocation.ts | \
+        apps/web/src/lib/checkout-split-math.ts | \
+        apps/web/src/lib/checkout-session-payments.ts | \
+        apps/web/src/lib/checkout-split-settlement.ts | \
+        apps/web/src/lib/checkout-seat-dues.sql-parity.test.ts) return 0 ;;
+      supabase/migrations/*.sql)
+        [[ -f "$file" ]] && grep -qE 'allocate_proportional_cents|checkout_seat_dues|session_seat_payments|checkout_round_discount_amount|confirm_bill_split' "$file" && return 0
+        ;;
+    esac
+  done <<<"$1"
+  return 1
+}
+
 cmd_check() {
   local files fp web=0 ops=0
   fp="$(fingerprint)"
@@ -144,6 +163,9 @@ cmd_check() {
   if ((ops)); then
     npm run lint -w @mesa/ops
     npm run typecheck -w @mesa/ops
+  fi
+  if checkout_dues_changed "$files"; then
+    npm run test:checkout-parity
   fi
   [[ "$(fingerprint)" == "$fp" ]] || die "lint/typecheck 期间代码有变动，检查标记不记录。"
   record check "$fp"

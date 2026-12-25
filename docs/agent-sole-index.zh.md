@@ -182,7 +182,7 @@ sole money view `resolveCheckoutDiscountMoneyView` + labels `formatCheckoutDisco
 
 ### Checkout split settlement obligation
 
-sole dues `resolveCheckoutSeatDues` (SQL twin `checkout_seat_dues`): every payment stores `gross_amount` (menu price it covered, written only by the confirm RPCs); what is left of the discounted bill (`round(bill × rate) − collected`) is spread only over dishes no payment covers yet, unclaimed dishes hold their own share, a seat with nothing unpaid owes 0; sole rounding `allocateProportionalCents` (SQL twin `allocate_proportional_cents`, exact ties by cross-multiplication — change both together); a collection must equal the due exactly; settlement rows sole `buildSplitSettlementRows(rows, payments, discountRate, billTotalAmount)`; guest pages show menu price via `buildGuestSplitDisplayRows` — Host / `settledByItemPersonKeys` / `resolveByItemCollectTarget` / guest display / order-history; persist `result[].amount` stays pre-discount — never independent per-row `discountedObligationAmount` as multi-person settle truth, never compare discounted money with menu-price amounts to decide who has paid, never spread the whole bill over claimed seats only, never a second settled/partial calculator beside it.
+sole dues `resolveCheckoutSeatDues` (SQL twin `checkout_seat_dues`): every payment stores `gross_amount` (menu price it covered, written only by the confirm RPCs); what is left of the discounted bill (`round(bill × rate) − collected`) is spread only over dishes no payment covers yet, unclaimed dishes hold their own share, a seat with nothing unpaid owes 0; sole rounding `allocateProportionalCents` (SQL twin `allocate_proportional_cents`, exact ties by cross-multiplication — change both together; `npm run test:checkout-parity` compares them and runs in `gate.sh check` when either side changes); a collection must equal the due exactly; settlement rows sole `buildSplitSettlementRows(rows, payments, discountRate, billTotalAmount)`; guest pages show menu price via `buildGuestSplitDisplayRows` — Host / `settledByItemPersonKeys` / `resolveByItemCollectTarget` / guest display / order-history; persist `result[].amount` stays pre-discount — never independent per-row `discountedObligationAmount` as multi-person settle truth, never compare discounted money with menu-price amounts to decide who has paid, never spread the whole bill over claimed seats only, never a second settled/partial calculator beside it.
 
 ### Checkout ticket money (dish lines per collection)
 
@@ -216,7 +216,7 @@ sole rule module `lib/by-item-fraction-unit` — a fractional share stores the u
 
 ### By-item ticket match/lock
 
-sole key `splitPartyKey`/`splitResultTicketKey` (party_id first); ledger lock/floor via sole `ledgerPaymentTicketKey` (party_id first — never stale `person_index` when id set) into `allocationLockedTicketKeys`/`collectedTotalsByPersonKey`; SQL+TS `merge_by_item_split_result_with_ledger` must not name-collide distinct tickets; resume never treats `by_item` as `whole_table_paid` via row-count.
+sole key `splitPartyKey`/`splitResultTicketKey` (party_id first); ledger lock/floor via sole `ledgerPaymentTicketKey` (party_id first — never stale `person_index` when id set) into `allocationLockedTicketKeys`; claim floors compare menu price with `gross_amount`, never discounted money; SQL+TS `merge_by_item_split_result_with_ledger` must not name-collide distinct tickets; resume never treats `by_item` as `whole_table_paid` via row-count.
 
 ### By-item atomic ticket
 
@@ -224,7 +224,7 @@ sole id `mintSplitPartyId`/`splitPartyKey`; wire parse sole `parseOptionalPartyI
 
 ### By-item obligation
 
-sole `allocateByItemShareAmounts` (qty×unit weights + cent remainder; never per-share `round(unit×qty)`); `calcByItemSplitResults` + staff share-row amounts both call it; collect = obligation−prior only (no bill-pending clamp); paid shares are `paidLocked` rows (read-only, no merge) — new same dish = new row.
+sole `allocateByItemShareAmounts` (portion weights + cent remainder, paid shares keep their amount; never per-share `round(unit×qty)`); `calcByItemSplitResults` + staff share-row amounts both call it; collect = `resolveCheckoutSeatDues` only; paid shares are `paidLocked` rows (read-only, no merge) — new same dish = new row.
 
 ### By-item UI layers
 
@@ -453,7 +453,7 @@ sole SQL `buffet_openable_ids`（当前时段 = 全店当天离现在最近的�
 
 ### 套餐固定 + 菜价按套餐 + 并发核对
 
-开台确认后禁止换套餐（楼面 `packageLocked` + pipeline 409 `buffet_switch_locked`）；人数 −/+ 不改 `buffet_id`。`switchTableBuffet` / RPC `switch_table_buffet` 已删除（`20261119120000`，无换套餐改价路径）。sole「是否进入结账」`hasEnteredCheckout` 仍供结账门禁（signals sole `loadCheckoutEntrySignals`）；line predicate sole SQL `order_item_is_buffet_priced`（`append_order_items` 用，无 TS twin）; every priced dish write declares `pricedBuffetId` (`writeAppendBatch` → `append_order_items` checks under lock, 409 `buffet_changed`) — never a version number; sushi round submit re-checks `isSushiRoundFreeMenuPrice` on resolved lines; merge rejects different buffets (`buffet_mismatch`); open carts follow prices via `repriceCartLines`.
+开台确认后禁止换套餐（楼面 `packageLocked` + pipeline 409 `buffet_switch_locked`）；人数 −/+ 不改 `buffet_id`。`switchTableBuffet` / RPC `switch_table_buffet` 已删除（`20261119120000`，无换套餐改价路径）。sole「是否进入结账」`hasEnteredCheckout` 仍供结账门禁（signals sole `loadCheckoutEntrySignals`）；line predicate sole SQL `order_item_is_buffet_priced`（`append_order_items` 用，无 TS twin）; every priced dish write declares `pricedBuffetId` (`writeAppendBatch` → `append_order_items` checks under lock, 409 `buffet_changed`) — never a version number; sushi round submit re-checks `isSushiRoundFreeMenuPrice` on resolved lines; merge rejects different buffets (`buffet_mismatch`) and any table that has collected money (`merge_after_payment`, decided only inside RPC `merge_table_sessions` under the confirm-payment lock; staff copy sole `mergeRefusedMessage`); open carts follow prices via `repriceCartLines`.
 
 ### 楼面 lane 条 + 同行组入口
 

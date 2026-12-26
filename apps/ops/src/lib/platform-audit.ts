@@ -42,6 +42,10 @@ export const PLATFORM_AUDIT_ACTION_LABELS: Record<string, string> = {
   'fleet_upgrade.upgrade': '下发店机升级',
   'fleet_upgrade.rollback': '下发店机回滚',
   'fleet_release.register': '登记店机签名版本',
+  'fleet_rollout.create': '创建店机分批发布',
+  'fleet_rollout.pause': '暂停店机分批发布',
+  'fleet_rollout.resume': '继续店机分批发布',
+  'fleet_rollout.abort': '中止店机分批发布',
 };
 
 export function platformAuditActionLabel(action: string): string {

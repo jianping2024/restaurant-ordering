@@ -10,6 +10,31 @@ export type ActiveTaskStatus = (typeof ACTIVE_TASK_STATUSES)[number];
 export type TerminalTaskStatus = 'committed' | 'rolled_back' | 'failed' | 'cancelled';
 export type UpgradeTaskStatus = ActiveTaskStatus | TerminalTaskStatus;
 export type UpgradeTaskKind = 'upgrade' | 'rollback' | 'restore_backup';
+export type FleetRolloutStatus = 'active' | 'paused' | 'completed' | 'aborted';
+
+export type FleetRolloutRing = {
+  ring: number;
+  label: string;
+  restaurantIds: string[];
+};
+
+export type FleetRolloutRingProgress = FleetRolloutRing & {
+  total: number;
+  committed: number;
+  failed: number;
+  active: number;
+};
+
+export type FleetRolloutDto = {
+  id: string;
+  targetReleaseId: string;
+  status: FleetRolloutStatus;
+  currentRing: number;
+  rings: FleetRolloutRingProgress[];
+  pauseReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
 
 const TERMINAL_STATUS_SET = new Set<string>(['committed', 'rolled_back', 'failed', 'cancelled']);
 
@@ -144,6 +169,7 @@ export type FleetUpgradesOverview = {
   summary: FleetOverviewSummary;
   stores: FleetStoreRow[];
   releases: FleetReleaseDto[];
+  rollouts: FleetRolloutDto[];
   offlineThresholdMinutes: number;
 };
 
@@ -197,7 +223,7 @@ export async function loadFleetUpgradesOverview(
 ): Promise<FleetUpgradesOverview> {
   const nowMs = Date.now();
 
-  const [restaurantsRes, releasesRes, tasksRes] = await Promise.all([
+  const [restaurantsRes, releasesRes, tasksRes, rolloutsRes] = await Promise.all([
     admin
       .from('restaurants')
       .select('id, name, slug, deployment_mode')
@@ -213,10 +239,15 @@ export async function loadFleetUpgradesOverview(
     admin
       .from('store_upgrade_tasks')
       .select(
-        'id, restaurant_id, kind, target_release_id, from_release_id, status, phase, progress_pct, attempt_id, seq, elapsed_seconds, migrations_applied, error_code, error_detail, last_report_at, updated_at, created_at',
+        'id, restaurant_id, rollout_id, ring, kind, target_release_id, from_release_id, status, phase, progress_pct, attempt_id, seq, elapsed_seconds, migrations_applied, error_code, error_detail, last_report_at, updated_at, created_at',
       )
       .order('created_at', { ascending: false })
       .limit(300),
+    admin
+      .from('fleet_rollouts')
+      .select('id, target_release_id, status, current_ring, rings, pause_reason, created_at, updated_at')
+      .order('created_at', { ascending: false })
+      .limit(20),
   ]);
 
   const restaurants = (restaurantsRes.data || []) as Array<{
@@ -394,10 +425,205 @@ export async function loadFleetUpgradesOverview(
     ).length,
   };
 
+  const tasksByRolloutRing = new Map<string, Array<{ status: string }>>();
+  for (const row of (tasksRes.data || []) as Array<{ rollout_id?: string | null; ring?: number | null; status: string }>) {
+    if (!row.rollout_id || typeof row.ring !== 'number') continue;
+    const key = `${row.rollout_id}:${row.ring}`;
+    const list = tasksByRolloutRing.get(key) ?? [];
+    list.push({ status: row.status });
+    tasksByRolloutRing.set(key, list);
+  }
+
+  const rollouts: FleetRolloutDto[] = (rolloutsRes.data || []).map((r) => {
+    const rawRings = Array.isArray(r.rings) ? (r.rings as FleetRolloutRing[]) : [];
+    const rings: FleetRolloutRingProgress[] = rawRings.map((ring) => {
+      const tlist = tasksByRolloutRing.get(`${r.id}:${ring.ring}`) ?? [];
+      return {
+        ...ring,
+        total: ring.restaurantIds.length,
+        committed: tlist.filter((t) => t.status === 'committed').length,
+        failed: tlist.filter((t) => t.status === 'failed' || t.status === 'rolled_back').length,
+        active: tlist.filter((t) => !isTerminalTaskStatus(t.status)).length,
+      };
+    });
+    return {
+      id: r.id as string,
+      targetReleaseId: r.target_release_id as string,
+      status: r.status as FleetRolloutStatus,
+      currentRing: (r.current_ring as number) ?? 0,
+      rings,
+      pauseReason: (r.pause_reason as string | null) ?? null,
+      createdAt: r.created_at as string,
+      updatedAt: r.updated_at as string,
+    };
+  });
+
   return {
     summary,
     stores,
     releases,
+    rollouts,
     offlineThresholdMinutes: FLEET_OFFLINE_THRESHOLD_MS / 60_000,
   };
+}
+
+/**
+ * Enqueue upgrade tasks for one canary ring, respecting L1 (single active task)
+ * and R14 (Fiscal Agent minimum version gate). Skips already-active or blocked stores.
+ */
+export async function enqueueRingTasks(
+  admin: SupabaseClient,
+  input: {
+    rolloutId: string;
+    ringIndex: number;
+    restaurantIds: string[];
+    targetReleaseId: string;
+    actorUserId: string | null;
+  },
+): Promise<{ enqueued: number; skipped: number }> {
+  const { data: release } = await admin
+    .from('fleet_releases')
+    .select('print_agent_min_version, signed')
+    .eq('release_id', input.targetReleaseId)
+    .maybeSingle();
+  if (!release || !release.signed) return { enqueued: 0, skipped: input.restaurantIds.length };
+
+  let enqueued = 0;
+  let skipped = 0;
+
+  for (const restaurantId of input.restaurantIds) {
+    const [{ data: inst }, { data: active }] = await Promise.all([
+      admin
+        .from('restaurant_installations')
+        .select('id, current_release_id, fiscal_agent_min_version')
+        .eq('restaurant_id', restaurantId)
+        .eq('status', 'claimed')
+        .maybeSingle(),
+      admin
+        .from('store_upgrade_tasks')
+        .select('id')
+        .eq('restaurant_id', restaurantId)
+        .in('status', [...ACTIVE_TASK_STATUSES])
+        .maybeSingle(),
+    ]);
+
+    if (!inst || active) {
+      skipped += 1;
+      continue;
+    }
+
+    if (release.print_agent_min_version) {
+      const { data: flag } = await admin
+        .from('restaurant_feature_flags')
+        .select('enabled')
+        .eq('restaurant_id', restaurantId)
+        .eq('feature_key', 'bill_sync_to_fiscal')
+        .maybeSingle();
+      if (flag?.enabled) {
+        const actual = (inst.fiscal_agent_min_version as string | null) ?? '';
+        if (!actual || compareSemver(actual, release.print_agent_min_version) < 0) {
+          skipped += 1;
+          continue;
+        }
+      }
+    }
+
+    const reqId = `rollout:${input.rolloutId}:r${input.ringIndex}:${restaurantId}`;
+    const { error: insErr } = await admin.from('store_upgrade_tasks').insert({
+      restaurant_id: restaurantId,
+      installation_id: inst.id,
+      rollout_id: input.rolloutId,
+      ring: input.ringIndex,
+      kind: 'upgrade',
+      target_release_id: input.targetReleaseId,
+      from_release_id: inst.current_release_id ?? null,
+      status: 'queued',
+      phase: 'queued',
+      progress_pct: 0,
+      seq: 0,
+      request_id: reqId,
+      created_by: input.actorUserId,
+    });
+
+    if (insErr) {
+      skipped += 1;
+      continue;
+    }
+    await admin
+      .from('restaurant_installations')
+      .update({ desired_release_id: input.targetReleaseId })
+      .eq('id', inst.id);
+    enqueued += 1;
+  }
+
+  return { enqueued, skipped };
+}
+
+/**
+ * Called after a rollout task reaches a terminal status.
+ * Any failure/rollback pauses the rollout automatically; all committed advances to next ring.
+ */
+export async function reconcileRolloutAfterTaskTerminal(
+  admin: SupabaseClient,
+  task: { rollout_id: string | null; ring: number | null; status: string; target_release_id: string },
+): Promise<void> {
+  if (!task.rollout_id || typeof task.ring !== 'number') return;
+
+  const { data: rollout } = await admin
+    .from('fleet_rollouts')
+    .select('id, status, current_ring, rings, target_release_id, created_by')
+    .eq('id', task.rollout_id)
+    .maybeSingle();
+
+  if (!rollout || rollout.status !== 'active' || rollout.current_ring !== task.ring) return;
+
+  const nowIso = new Date().toISOString();
+  if (task.status === 'failed' || task.status === 'rolled_back') {
+    await admin
+      .from('fleet_rollouts')
+      .update({
+        status: 'paused',
+        pause_reason: `Ring ${task.ring} 有门店${task.status === 'rolled_back' ? '已自动回滚' : '升级失败'}，已自动暂停后续环`,
+        updated_at: nowIso,
+      })
+      .eq('id', rollout.id);
+    return;
+  }
+
+  if (task.status !== 'committed') return;
+
+  const rings = Array.isArray(rollout.rings) ? (rollout.rings as FleetRolloutRing[]) : [];
+  const currentRingDef = rings.find((r) => r.ring === rollout.current_ring);
+  if (!currentRingDef) return;
+
+  const { data: ringTasks } = await admin
+    .from('store_upgrade_tasks')
+    .select('status')
+    .eq('rollout_id', rollout.id)
+    .eq('ring', rollout.current_ring);
+
+  const committedCount = (ringTasks || []).filter((t) => t.status === 'committed').length;
+  if (committedCount < currentRingDef.restaurantIds.length) return;
+
+  const nextRingDef = rings.find((r) => r.ring === rollout.current_ring + 1);
+  if (!nextRingDef) {
+    await admin
+      .from('fleet_rollouts')
+      .update({ status: 'completed', pause_reason: null, updated_at: nowIso })
+      .eq('id', rollout.id);
+    return;
+  }
+
+  await admin
+    .from('fleet_rollouts')
+    .update({ current_ring: nextRingDef.ring, updated_at: nowIso })
+    .eq('id', rollout.id);
+
+  await enqueueRingTasks(admin, {
+    rolloutId: rollout.id,
+    ringIndex: nextRingDef.ring,
+    restaurantIds: nextRingDef.restaurantIds,
+    targetReleaseId: rollout.target_release_id,
+    actorUserId: (rollout.created_by as string | null) ?? null,
+  });
 }

@@ -11,7 +11,7 @@ import { Modal } from '@/components/ui/Modal';
 import { showToast } from '@/components/ui/Toast';
 
 type FilterMode = 'all' | 'applying' | 'online' | 'offline' | 'attention';
-type TabMode = 'stores' | 'releases';
+type TabMode = 'stores' | 'releases' | 'rollouts';
 
 function formatRelative(iso: string | null): string {
   if (!iso) return '从未上报';
@@ -111,6 +111,8 @@ export function OpsUpgradesDashboard({
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [releaseModalOpen, setReleaseModalOpen] = useState(false);
+  const [rolloutModalOpen, setRolloutModalOpen] = useState(false);
+  const [rolloutPilotIds, setRolloutPilotIds] = useState<Set<string>>(new Set());
   const [releaseForm, setReleaseForm] = useState({
     releaseId: '',
     webDigest: '',
@@ -288,6 +290,62 @@ export function OpsUpgradesDashboard({
     }
   };
 
+  const createRollout = async () => {
+    if (!targetReleaseId) {
+      showToast('请先登记至少一个签名版本', 'error');
+      return;
+    }
+    const pilotRestaurantIds = Array.from(rolloutPilotIds);
+    if (pilotRestaurantIds.length === 0) {
+      showToast('请至少选择 1 家 Ring 0 样板店', 'error');
+      return;
+    }
+    const restRestaurantIds = overview.stores
+      .filter((s) => s.installStatus === 'claimed' && !rolloutPilotIds.has(s.restaurantId))
+      .map((s) => s.restaurantId);
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/ops/upgrades/rollouts', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetReleaseId, pilotRestaurantIds, restRestaurantIds }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
+      if (!res.ok) {
+        showToast(data.detail || data.error || '创建发布失败', 'error');
+        return;
+      }
+      showToast(`已启动分批发布 → ${targetReleaseId}`, 'success');
+      setRolloutModalOpen(false);
+      setRolloutPilotIds(new Set());
+      setTab('rollouts');
+      await refresh();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const patchRollout = async (rolloutId: string, action: 'pause' | 'resume' | 'abort') => {
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/ops/upgrades/rollouts', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rolloutId, action }),
+      });
+      if (!res.ok) {
+        showToast('操作失败', 'error');
+        return;
+      }
+      showToast(action === 'pause' ? '已暂停发布' : action === 'resume' ? '已继续发布' : '已中止发布', 'success');
+      await refresh();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const toggleOne = (id: string, checked: boolean) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -427,10 +485,26 @@ export function OpsUpgradesDashboard({
           >
             签名版本库 ({overview.releases.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('rollouts')}
+            className={`border-b-2 pb-2.5 ${
+              tab === 'rollouts'
+                ? 'border-amber-400 font-medium text-white'
+                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            分批发布 ({overview.rollouts.length})
+          </button>
         </div>
-        <Button type="button" variant="outline" size="xs" onClick={() => setReleaseModalOpen(true)}>
-          + 登记版本
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button type="button" variant="outline" size="xs" onClick={() => setRolloutModalOpen(true)}>
+            创建分批发布
+          </Button>
+          <Button type="button" variant="outline" size="xs" onClick={() => setReleaseModalOpen(true)}>
+            + 登记版本
+          </Button>
+        </div>
       </div>
 
       {/* Tab 1: Stores */}
@@ -737,7 +811,7 @@ export function OpsUpgradesDashboard({
             </div>
           </div>
         </section>
-      ) : (
+      ) : tab === 'releases' ? (
         <section className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] text-left text-xs">
@@ -783,7 +857,166 @@ export function OpsUpgradesDashboard({
             </table>
           </div>
         </section>
+      ) : (
+        <section className="space-y-4">
+          {overview.rollouts.length === 0 ? (
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-10 text-center text-xs text-zinc-500">
+              暂无分批发布记录，点击右上角「创建分批发布」发起 Ring 0 → Ring 1 灰度放量。
+            </div>
+          ) : (
+            overview.rollouts.map((ro) => (
+              <div key={ro.id} className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900 p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-semibold text-white">
+                      分批发布：<span className="font-mono text-amber-300">{ro.targetReleaseId}</span>
+                    </div>
+                    <div className="mt-0.5 text-xs text-zinc-500">
+                      当前环：Ring {ro.currentRing} · {formatRelative(ro.createdAt)}创建
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-xs ${
+                        ro.status === 'completed'
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                          : ro.status === 'paused'
+                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                            : ro.status === 'aborted'
+                              ? 'border-zinc-700 bg-zinc-800 text-zinc-400'
+                              : 'border-sky-500/30 bg-sky-500/10 text-sky-300'
+                      }`}
+                    >
+                      {ro.status === 'completed'
+                        ? '已完成'
+                        : ro.status === 'paused'
+                          ? '已暂停'
+                          : ro.status === 'aborted'
+                            ? '已中止'
+                            : '进行中'}
+                    </span>
+                    {ro.status === 'active' ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        disabled={submitting}
+                        onClick={() => void patchRollout(ro.id, 'pause')}
+                      >
+                        暂停
+                      </Button>
+                    ) : ro.status === 'paused' ? (
+                      <Button
+                        type="button"
+                        size="xs"
+                        disabled={submitting}
+                        onClick={() => void patchRollout(ro.id, 'resume')}
+                      >
+                        继续
+                      </Button>
+                    ) : null}
+                    {ro.status === 'active' || ro.status === 'paused' ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        disabled={submitting}
+                        onClick={() => void patchRollout(ro.id, 'abort')}
+                      >
+                        中止
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+                {ro.pauseReason ? (
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                    {ro.pauseReason}
+                  </div>
+                ) : null}
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {ro.rings.map((ring) => {
+                    const pct = ring.total > 0 ? Math.round((ring.committed / ring.total) * 100) : 0;
+                    return (
+                      <div key={ring.ring} className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium text-white">{ring.label}</span>
+                          <span className="font-mono text-zinc-400">
+                            {ring.committed}/{ring.total} 成功
+                            {ring.failed > 0 ? ` · ${ring.failed} 异常` : ''}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                          <div
+                            className={`h-full transition-all ${ring.failed > 0 ? 'bg-rose-400' : 'bg-emerald-400'}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          )}
+        </section>
       )}
+
+      {/* Create Rollout Modal */}
+      <Modal
+        open={rolloutModalOpen}
+        onClose={() => setRolloutModalOpen(false)}
+        title="创建分批发布（Ring 0 → Ring 1）"
+        size="md"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="text-zinc-400">
+            目标版本：<code className="font-mono text-amber-300">{targetReleaseId || '请先登记版本'}</code>
+          </div>
+          <div className="space-y-2">
+            <div className="font-medium text-zinc-200">选择 Ring 0 样板店（其余已认领店自动归入 Ring 1）：</div>
+            <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3">
+              {overview.stores.filter((s) => s.installStatus === 'claimed').length === 0 ? (
+                <div className="text-zinc-500">暂无已认领的本地店机</div>
+              ) : (
+                overview.stores
+                  .filter((s) => s.installStatus === 'claimed')
+                  .map((s) => (
+                    <label key={s.restaurantId} className="flex cursor-pointer items-center gap-2 py-1 text-zinc-200">
+                      <input
+                        type="checkbox"
+                        checked={rolloutPilotIds.has(s.restaurantId)}
+                        onChange={(e) => {
+                          setRolloutPilotIds((prev) => {
+                            const next = new Set(prev);
+                            if (e.target.checked) next.add(s.restaurantId);
+                            else next.delete(s.restaurantId);
+                            return next;
+                          });
+                        }}
+                        className="accent-amber-400"
+                      />
+                      <span>{s.name}</span>
+                      <span className="font-mono text-zinc-500">({s.online ? '在线' : '离线'})</span>
+                    </label>
+                  ))
+              )}
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="xs" onClick={() => setRolloutModalOpen(false)}>
+              取消
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              disabled={submitting || !targetReleaseId || rolloutPilotIds.size === 0}
+              onClick={() => void createRollout()}
+            >
+              {submitting ? '创建中…' : '启动发布'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Action Confirm Modal */}
       <Modal

@@ -5,6 +5,7 @@ import {
   ACTIVE_TASK_STATUSES,
   isTerminalTaskStatus,
   isUpgradeTransitionAllowed,
+  reconcileRolloutAfterTaskTerminal,
   type UpgradeTaskStatus,
 } from '@/lib/fleet-upgrades';
 
@@ -94,7 +95,7 @@ export async function POST(req: Request) {
   if (tr && tr.taskId && typeof tr.seq === 'number' && tr.status) {
     const { data: task } = await admin
       .from('store_upgrade_tasks')
-      .select('id, restaurant_id, status, seq, attempt_id, target_release_id')
+      .select('id, restaurant_id, rollout_id, ring, status, seq, attempt_id, target_release_id')
       .eq('id', tr.taskId)
       .eq('restaurant_id', authRes.restaurantId)
       .maybeSingle();
@@ -147,6 +148,15 @@ export async function POST(req: Request) {
             .eq('id', authRes.installationId);
         }
 
+        if (isTerminalTaskStatus(tr.status)) {
+          await reconcileRolloutAfterTaskTerminal(admin, {
+            rollout_id: (task.rollout_id as string | null) ?? null,
+            ring: (task.ring as number | null) ?? null,
+            status: tr.status,
+            target_release_id: task.target_release_id,
+          });
+        }
+
         taskUpdateAccepted = true;
       } else {
         taskUpdateAccepted = false;
@@ -157,22 +167,38 @@ export async function POST(req: Request) {
   const [{ data: inst }, { data: activeTask }] = await Promise.all([
     admin
       .from('restaurant_installations')
-      .select('desired_release_id')
+      .select('desired_release_id, current_release_id')
       .eq('id', authRes.installationId)
       .maybeSingle(),
     admin
       .from('store_upgrade_tasks')
-      .select('id, kind, target_release_id, status, attempt_id, seq')
+      .select('id, kind, target_release_id, from_release_id, status, attempt_id, seq')
       .eq('restaurant_id', authRes.restaurantId)
       .in('status', [...ACTIVE_TASK_STATUSES])
       .maybeSingle(),
   ]);
+
+  let rollbackReleaseId: string | null = null;
+  if (activeTask?.target_release_id && activeTask.from_release_id) {
+    const { data: targetRel } = await admin
+      .from('fleet_releases')
+      .select('rollback_compatible_to')
+      .eq('release_id', activeTask.target_release_id)
+      .maybeSingle();
+    if (
+      targetRel?.rollback_compatible_to &&
+      targetRel.rollback_compatible_to === activeTask.from_release_id
+    ) {
+      rollbackReleaseId = activeTask.from_release_id;
+    }
+  }
 
   return NextResponse.json({
     ok: true,
     serverUtc: nowIso,
     desiredReleaseId: inst?.desired_release_id ?? null,
     activeTask: activeTask ?? null,
+    rollbackReleaseId,
     taskUpdateAccepted,
   });
 }

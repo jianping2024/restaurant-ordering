@@ -8,6 +8,9 @@ import {
 } from '@/lib/supabase/middleware-session-policy';
 import { PWA_GUEST_TABLE_MANIFEST_PATH } from '@/lib/pwa/guest-table-pwa-manifest';
 import { PWA_SHELL_SW_PATH } from '@/lib/pwa/shell-sw';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 describe('shouldBypassMiddlewareSession', () => {
   it('bypasses print-agent, cron, health, downloads, and PWA shell SW', () => {
@@ -62,6 +65,19 @@ describe('buildMiddlewareMatcher', () => {
     assert.doesNotMatch(matcher, /api\/print-agent/);
     assert.doesNotMatch(matcher, /api\/health/);
     assert.doesNotMatch(matcher, /api\/restaurants\/\[\^\/\]\+\/\(\?:customer\|staff\)/);
+  });
+
+  it('matches the static literal matcher in src/middleware.ts (no CallExpression)', () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const codeOnly = readFileSync(resolve(here, '../../middleware.ts'), 'utf8')
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('//'))
+      .join('\n');
+    assert.doesNotMatch(codeOnly, /buildMiddlewareMatcher\s*\(/);
+    const literalMatch = codeOnly.match(/matcher:\s*\[\s*'([^']+)'\s*,?\s*\]/);
+    assert.ok(literalMatch, 'src/middleware.ts must declare a static single-quoted matcher literal');
+    const unescaped = literalMatch[1].replace(/\\\\/g, '\\');
+    assert.deepEqual([unescaped], buildMiddlewareMatcher());
   });
 });
 

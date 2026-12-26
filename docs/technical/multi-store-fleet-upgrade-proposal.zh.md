@@ -228,12 +228,12 @@
    - 迁移 SQL、`deploy/on-prem` 脚本、manifest 用 **ORAS** 打成 OCI artifact，同推 GHCR。  
    - **cosign** 签名两个制品；`actions/attest-build-provenance` 生成 SLSA provenance。验签公钥装机时写入店机（或 keyless + 离线 bundle，评审二选一，见 §9）。  
    - **迁移 lint 门禁（Squawk）**：对本版新增迁移检查破坏性变更与锁风险；CI 据此计算 `rollback_compatible_to`。遵循 **expand/contract**：第 N 版只扩展（加列/表、可空约束），收缩（删列、改类型、加 NOT NULL）放到之后的版本，且只在旧应用已无引用时进行。  
-   - manifest 字段最少：`release_id`、`git_sha`、`web_digest`、`release_digest`、`migrations_head`、`rollback_compatible_to`、`print_agent_min_version`。
+   - manifest 字段最少：`release_id`、`git_sha`、`web_digest`、`release_digest`、`migrations_head`、`rollback_compatible_to`。
 
 2. **平台控制面（Ops `/ops/upgrades`）**  
    - 位置：现有 Ops 控制台（`apps/ops`，`ops.oulin.eu`）顶部导航栏 `授权` 旁边新增 **`升级`**（`/ops/upgrades`）；单店视角复用 `/ops/restaurants/[id]`。  
    - 顶部汇总卡：在线 X / 离线 X / 待升级 X / 升级失败 X（**在线/离线状态是最基本第一优先级**）。  
-   - 门店列表：在线绿点 / 离线灰点 + 最后心跳时间、当前版本、期望版本、`migrations_head`、任务状态、上次耗时（`elapsedSeconds`）、vendor 版本、已配对 Fiscal Agent 最低版本。  
+   - 门店列表：在线绿点 / 离线灰点 + 最后心跳时间、当前版本、期望版本、`migrations_head`、任务状态、上次耗时（`elapsedSeconds`）、vendor 版本。  
    - 动作：「设为期望版本」「创建分环发布」「暂停/继续发布」「请求回滚 / 恢复备份」。  
    - **移动端适配（必做）：** 桌面端（≥768px）用紧凑表格；手机端自动切换为**堆叠卡片列表**（顶部店名 + 在线绿/灰点，中间版本/进度条/耗时/磁盘，底部三个等宽 ≥40px 大按钮：`升级` / `回滚` / `详情`），避免手机横向滚宽表。  
    - **不**在平台 SSH 进店；**不**提供任何下发命令的接口——只写期望版本。
@@ -331,7 +331,7 @@
 |---|---|---|---|
 | R12 | **在线判定模糊 / 误报** | 没客人点餐时误判离线，或店机真死机却显示在线 | 心跳独立于业务流量（systemd 定时主动报平安），明确阈值（如 2–5 分钟心跳，≥15 分钟无心跳判离线），并记录 `last_seen_at` + 离线告警 |
 | R13 | **Agent 自身升级死锁** | 升级 Agent 自己出错后全店失联，无法再靠平台修复 | Agent 二进制与 Web 镜像分开版本化；自更新前保留上一版并做启动健康检查，失败自动回退上一版 Agent |
-| R14 | **Fiscal Agent 跨仓契约不兼容** | 例：Web 升到 v2 开票格式，店里启用了 `bill_sync_to_fiscal` 但 Windows Fiscal Agent 仍是旧版 → 开票失败 | manifest 必填 `print_agent_min_version`；若本店开启了 `bill_sync_to_fiscal` 且已配对 Agent 最低版本低于要求，**Ops 标黄拦截、Agent 拒绝自动 Apply** |
+| R14 | **Fiscal Agent 跨仓契约不兼容** | 例：Web 升到 v2 开票格式，店里启用了 `bill_sync_to_fiscal` 但 Windows Fiscal Agent 仍是旧版 → 开票失败 | **暂未实现**（2026-12-26 去掉只做了一半的拦截：店机从不上报版本，填了会误拦所有开票店）。真要做不兼容改动时一次做完整：最低版本由改接口的提交写在仓库一处 → 打包自动带入 → 店机上报实际版本 → Ops 拦截；在此之前先升级店里的 Fiscal Agent 再升级系统 |
 | R15 | **GHCR 只读拉取凭证过期 / 吊销** | 到半夜升级时全店拉不动镜像 | 统一规划只读拉取凭证的轮换周期与过期前告警（至少提前 30 天）；拉取失败保持当前版本继续营业并上报错误码 |
 | R16 | **切换中途断电 / 重启卡死** | 状态永远停在 `applying`，后续升级被锁死 | 写入带 PID/时间戳的原子锁；Agent 启动时检测到残留 `applying` → 先核对 `docker ps`、健康检查和 `mesa_schema_migrations` 再回填真实状态，绝不盲目重跑 |
 | R17 | **店机系统时钟漂移** | 误判营业窗口、cosign 验签/TLS 失败、在线时间错乱 | 装机/升级检查启用 NTP（`systemd-timesyncd`）；心跳附带店机 UTC 时间，与服务器偏差 >2 分钟时告警 |

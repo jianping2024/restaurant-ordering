@@ -83,26 +83,12 @@ export function isTaskStaleApplying(
   return nowMs - ms >= FLEET_OFFLINE_THRESHOLD_MS;
 }
 
-/** Simple numeric semver compare (e.g. "0.5.82" vs "0.5.79"). Returns <0 / 0 / >0. */
-export function compareSemver(a: string, b: string): number {
-  const pa = a.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = b.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
-  const len = Math.max(pa.length, pb.length, 3);
-  for (let i = 0; i < len; i += 1) {
-    const da = pa[i] ?? 0;
-    const db = pb[i] ?? 0;
-    if (da !== db) return da - db;
-  }
-  return 0;
-}
-
 export type FleetReleaseDto = {
   releaseId: string;
   webDigest: string | null;
   releaseDigest: string | null;
   migrationsHead: string | null;
   rollbackCompatibleTo: string | null;
-  printAgentMinVersion: string | null;
   signed: boolean;
   notes: string | null;
   createdAt: string;
@@ -143,7 +129,6 @@ export type FleetStoreRow = {
   desiredReleaseId: string | null;
   migrationsHead: string | null;
   supabaseVendorCommit: string | null;
-  fiscalAgentMinVersion: string | null;
   lastUpgradeElapsedSeconds: number | null;
   diskFreeMb: number | null;
   clockSkewSeconds: number | null;
@@ -151,8 +136,6 @@ export type FleetStoreRow = {
   backupOk: boolean | null;
   activeTask: FleetTaskDto | null;
   latestTask: FleetTaskDto | null;
-  fiscalGateBlocked: boolean;
-  fiscalGateReason: string | null;
   rollbackCompatible: boolean;
   rollbackTargetReleaseId: string | null;
 };
@@ -163,7 +146,7 @@ export type FleetOverviewSummary = {
   offline: number;
   applying: number;
   staged: number;
-  blockedOrFailed: number;
+  failed: number;
 };
 
 export type FleetUpgradesOverview = {
@@ -252,7 +235,7 @@ export async function loadFleetUpgradesOverview(
     admin
       .from('fleet_releases')
       .select(
-        'release_id, web_digest, release_digest, migrations_head, rollback_compatible_to, print_agent_min_version, signed, notes, created_at',
+        'release_id, web_digest, release_digest, migrations_head, rollback_compatible_to, signed, notes, created_at',
       )
       .order('created_at', { ascending: false })
       .limit(50),
@@ -289,7 +272,6 @@ export async function loadFleetUpgradesOverview(
       desired_release_id: string | null;
       migrations_head: string | null;
       supabase_vendor_commit: string | null;
-      fiscal_agent_min_version: string | null;
       last_upgrade_elapsed_seconds: number | null;
       disk_free_mb: number | null;
       clock_skew_seconds: number | null;
@@ -298,25 +280,15 @@ export async function loadFleetUpgradesOverview(
     }
   >();
 
-  const fiscalEnabledSet = new Set<string>();
-
   if (restaurantIds.length > 0) {
-    const [instRes, featuresRes] = await Promise.all([
-      admin
-        .from('restaurant_installations')
-        .select(
-          'id, restaurant_id, status, last_seen_at, last_checkin_at, host_label, current_release_id, desired_release_id, migrations_head, supabase_vendor_commit, fiscal_agent_min_version, last_upgrade_elapsed_seconds, disk_free_mb, clock_skew_seconds, backup_verified_at, backup_ok',
-        )
-        .in('restaurant_id', restaurantIds)
-        .in('status', ['claimed', 'pending'])
-        .order('created_at', { ascending: false }),
-      admin
-        .from('restaurant_feature_flags')
-        .select('restaurant_id, feature_key, enabled')
-        .in('restaurant_id', restaurantIds)
-        .eq('feature_key', 'bill_sync_to_fiscal')
-        .eq('enabled', true),
-    ]);
+    const instRes = await admin
+      .from('restaurant_installations')
+      .select(
+        'id, restaurant_id, status, last_seen_at, last_checkin_at, host_label, current_release_id, desired_release_id, migrations_head, supabase_vendor_commit, last_upgrade_elapsed_seconds, disk_free_mb, clock_skew_seconds, backup_verified_at, backup_ok',
+      )
+      .in('restaurant_id', restaurantIds)
+      .in('status', ['claimed', 'pending'])
+      .order('created_at', { ascending: false });
 
     for (const row of (instRes.data || []) as Array<
       Record<string, unknown> & { restaurant_id: string; status: string }
@@ -333,7 +305,6 @@ export async function loadFleetUpgradesOverview(
           desired_release_id: (row.desired_release_id as string | null) ?? null,
           migrations_head: (row.migrations_head as string | null) ?? null,
           supabase_vendor_commit: (row.supabase_vendor_commit as string | null) ?? null,
-          fiscal_agent_min_version: (row.fiscal_agent_min_version as string | null) ?? null,
           last_upgrade_elapsed_seconds: (row.last_upgrade_elapsed_seconds as number | null) ?? null,
           disk_free_mb: (row.disk_free_mb as number | null) ?? null,
           clock_skew_seconds: (row.clock_skew_seconds as number | null) ?? null,
@@ -341,10 +312,6 @@ export async function loadFleetUpgradesOverview(
           backup_ok: (row.backup_ok as boolean | null) ?? null,
         });
       }
-    }
-
-    for (const row of (featuresRes.data || []) as Array<{ restaurant_id: string }>) {
-      fiscalEnabledSet.add(row.restaurant_id);
     }
   }
 
@@ -354,7 +321,6 @@ export async function loadFleetUpgradesOverview(
     releaseDigest: (r.release_digest as string | null) ?? null,
     migrationsHead: (r.migrations_head as string | null) ?? null,
     rollbackCompatibleTo: (r.rollback_compatible_to as string | null) ?? null,
-    printAgentMinVersion: (r.print_agent_min_version as string | null) ?? null,
     signed: Boolean(r.signed),
     notes: (r.notes as string | null) ?? null,
     createdAt: r.created_at as string,
@@ -392,18 +358,6 @@ export async function loadFleetUpgradesOverview(
         releaseById.has(rollbackTarget),
     );
 
-    const fiscalRequired = latestRelease?.printAgentMinVersion ?? null;
-    const fiscalActual = inst?.fiscal_agent_min_version ?? null;
-    const fiscalEnabled = fiscalEnabledSet.has(r.id);
-    const fiscalGateBlocked = Boolean(
-      fiscalEnabled &&
-        fiscalRequired &&
-        (!fiscalActual || compareSemver(fiscalActual, fiscalRequired) < 0),
-    );
-    const fiscalGateReason = fiscalGateBlocked
-      ? `已启用发票，但 Fiscal Agent 版本 ${fiscalActual || '未知'} 低于要求 ${fiscalRequired}`
-      : null;
-
     return {
       restaurantId: r.id,
       name: r.name,
@@ -417,7 +371,6 @@ export async function loadFleetUpgradesOverview(
       desiredReleaseId: inst?.desired_release_id ?? null,
       migrationsHead: inst?.migrations_head ?? null,
       supabaseVendorCommit: inst?.supabase_vendor_commit ?? null,
-      fiscalAgentMinVersion: inst?.fiscal_agent_min_version ?? null,
       lastUpgradeElapsedSeconds: inst?.last_upgrade_elapsed_seconds ?? null,
       diskFreeMb: inst?.disk_free_mb ?? null,
       clockSkewSeconds: inst?.clock_skew_seconds ?? null,
@@ -425,8 +378,6 @@ export async function loadFleetUpgradesOverview(
       backupOk: inst?.backup_ok ?? null,
       activeTask,
       latestTask,
-      fiscalGateBlocked,
-      fiscalGateReason,
       rollbackCompatible,
       rollbackTargetReleaseId: rollbackCompatible ? rollbackTarget : null,
     };
@@ -440,8 +391,8 @@ export async function loadFleetUpgradesOverview(
     staged: stores.filter(
       (s) => s.activeTask?.status === 'staged' || s.activeTask?.status === 'downloading' || s.activeTask?.status === 'queued',
     ).length,
-    blockedOrFailed: stores.filter(
-      (s) => s.fiscalGateBlocked || s.latestTask?.status === 'failed' || s.activeTask?.staleApplying,
+    failed: stores.filter(
+      (s) => s.latestTask?.status === 'failed' || s.activeTask?.staleApplying,
     ).length,
   };
 
@@ -488,8 +439,8 @@ export async function loadFleetUpgradesOverview(
 }
 
 /**
- * Enqueue upgrade tasks for one canary ring, respecting L1 (single active task)
- * and R14 (Fiscal Agent minimum version gate). Skips already-active or blocked stores.
+ * Enqueue upgrade tasks for one canary ring, respecting L1 (single active task).
+ * Skips stores that already have one.
  */
 export async function enqueueRingTasks(
   admin: SupabaseClient,
@@ -503,7 +454,7 @@ export async function enqueueRingTasks(
 ): Promise<{ enqueued: number; skipped: number }> {
   const { data: release } = await admin
     .from('fleet_releases')
-    .select('print_agent_min_version, signed')
+    .select('signed')
     .eq('release_id', input.targetReleaseId)
     .maybeSingle();
   if (!release || !release.signed) return { enqueued: 0, skipped: input.restaurantIds.length };
@@ -515,7 +466,7 @@ export async function enqueueRingTasks(
     const [{ data: inst }, { data: active }] = await Promise.all([
       admin
         .from('restaurant_installations')
-        .select('id, current_release_id, fiscal_agent_min_version')
+        .select('id, current_release_id')
         .eq('restaurant_id', restaurantId)
         .eq('status', 'claimed')
         .maybeSingle(),
@@ -530,22 +481,6 @@ export async function enqueueRingTasks(
     if (!inst || active) {
       skipped += 1;
       continue;
-    }
-
-    if (release.print_agent_min_version) {
-      const { data: flag } = await admin
-        .from('restaurant_feature_flags')
-        .select('enabled')
-        .eq('restaurant_id', restaurantId)
-        .eq('feature_key', 'bill_sync_to_fiscal')
-        .maybeSingle();
-      if (flag?.enabled) {
-        const actual = (inst.fiscal_agent_min_version as string | null) ?? '';
-        if (!actual || compareSemver(actual, release.print_agent_min_version) < 0) {
-          skipped += 1;
-          continue;
-        }
-      }
     }
 
     const reqId = `rollout:${input.rolloutId}:r${input.ringIndex}:${restaurantId}`;

@@ -4,7 +4,6 @@ import { writePlatformAudit } from '@/lib/platform-audit';
 import {
   ACTIVE_TASK_STATUSES,
   bumpFleetUpgradeSignal,
-  compareSemver,
 } from '@/lib/fleet-upgrades';
 
 type ActionBody = {
@@ -17,8 +16,8 @@ type ActionBody = {
 };
 
 /**
- * Create an upgrade or rollback task with L1 (single active task per store),
- * L2 (CAS expectedDesiredReleaseId + idempotent requestId), and R14 (Fiscal Agent gate).
+ * Create an upgrade or rollback task with L1 (single active task per store)
+ * and L2 (CAS expectedDesiredReleaseId + idempotent requestId).
  */
 export async function POST(req: Request) {
   const { ctx, error, admin } = await requirePlatformAdmin();
@@ -56,13 +55,13 @@ export async function POST(req: Request) {
   const [{ data: inst }, { data: release }, { data: activeTask }] = await Promise.all([
     admin
       .from('restaurant_installations')
-      .select('id, status, current_release_id, desired_release_id, fiscal_agent_min_version')
+      .select('id, status, current_release_id, desired_release_id')
       .eq('restaurant_id', restaurantId)
       .eq('status', 'claimed')
       .maybeSingle(),
     admin
       .from('fleet_releases')
-      .select('release_id, rollback_compatible_to, print_agent_min_version, signed')
+      .select('release_id, rollback_compatible_to, signed')
       .eq('release_id', targetReleaseId)
       .maybeSingle(),
     admin
@@ -142,28 +141,6 @@ export async function POST(req: Request) {
         },
         { status: 409 },
       );
-    }
-  }
-
-  // R14: Fiscal Agent minimum version gate when bill_sync_to_fiscal is enabled.
-  if (release.print_agent_min_version) {
-    const { data: flag } = await admin
-      .from('restaurant_feature_flags')
-      .select('enabled')
-      .eq('restaurant_id', restaurantId)
-      .eq('feature_key', 'bill_sync_to_fiscal')
-      .maybeSingle();
-    if (flag?.enabled) {
-      const actual = (inst.fiscal_agent_min_version as string | null) ?? '';
-      if (!actual || compareSemver(actual, release.print_agent_min_version) < 0) {
-        return NextResponse.json(
-          {
-            error: 'fiscal_agent_outdated',
-            detail: `本店已启用发票，需先将 Fiscal Agent 升级至 ≥${release.print_agent_min_version}（当前 ${actual || '未知'}）`,
-          },
-          { status: 409 },
-        );
-      }
     }
   }
 

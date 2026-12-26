@@ -11,7 +11,6 @@ type ReleaseBody = {
   releaseDigest?: string | null;
   migrationsHead?: string | null;
   rollbackCompatibleTo?: string | null;
-  printAgentMinVersion?: string | null;
   signed?: boolean;
   notes?: string | null;
 };
@@ -64,7 +63,6 @@ export async function POST(req: Request) {
         release_digest: body.releaseDigest?.trim() || null,
         migrations_head: body.migrationsHead?.trim() || null,
         rollback_compatible_to: body.rollbackCompatibleTo?.trim() || null,
-        print_agent_min_version: body.printAgentMinVersion?.trim() || null,
         signed: body.signed !== false,
         notes: body.notes?.trim() || null,
         created_by: actorUserId,

@@ -15,7 +15,6 @@ type HeartbeatBody = {
   currentReleaseId?: string | null;
   migrationsHead?: string | null;
   supabaseVendorCommit?: string | null;
-  fiscalAgentMinVersion?: string | null;
   lastUpgradeElapsedSeconds?: number | null;
   diskFreeMb?: number | null;
   agentUtc?: string | null;
@@ -75,7 +74,6 @@ export async function POST(req: Request) {
   if (body.currentReleaseId !== undefined) instPatch.current_release_id = body.currentReleaseId?.trim() || null;
   if (body.migrationsHead !== undefined) instPatch.migrations_head = body.migrationsHead?.trim() || null;
   if (body.supabaseVendorCommit !== undefined) instPatch.supabase_vendor_commit = body.supabaseVendorCommit?.trim() || null;
-  if (body.fiscalAgentMinVersion !== undefined) instPatch.fiscal_agent_min_version = body.fiscalAgentMinVersion?.trim() || null;
   if (typeof body.lastUpgradeElapsedSeconds === 'number' && Number.isFinite(body.lastUpgradeElapsedSeconds)) {
     instPatch.last_upgrade_elapsed_seconds = Math.max(0, Math.round(body.lastUpgradeElapsedSeconds));
   }

@@ -75,9 +75,6 @@ function TaskStatusCell({ store }: { store: FleetStoreRow }) {
           ? '◐ 店机下载中'
           : '◐ 等待店机领取';
     detail = active.forceApply ? '不等打烊' : '等打烊';
-  } else if (store.fiscalGateBlocked) {
-    tone = 'text-rose-400';
-    label = '▲ 门禁拦截';
   } else if (store.latestTask?.status === 'failed') {
     tone = 'text-rose-400';
     label = '✕ 上次失败';
@@ -173,10 +170,10 @@ function StoreActions({
           type="button"
           size="xs"
           className={primaryClassName}
-          disabled={!claimed || Boolean(active) || store.fiscalGateBlocked || !targetReleaseId}
+          disabled={!claimed || Boolean(active) || !targetReleaseId}
           onClick={() => onConfirm({ store, kind: 'upgrade', target: targetReleaseId })}
         >
-          {active ? '执行中' : store.fiscalGateBlocked ? '拦截' : '升级'}
+          {active ? '执行中' : '升级'}
         </Button>
       )}
       <Button
@@ -233,7 +230,6 @@ export function OpsUpgradesDashboard({
     webDigest: '',
     migrationsHead: '',
     rollbackCompatibleTo: '',
-    printAgentMinVersion: '',
     notes: '',
   });
 
@@ -307,7 +303,6 @@ export function OpsUpgradesDashboard({
       if (filter === 'offline' && s.online) return false;
       if (
         filter === 'attention' &&
-        !s.fiscalGateBlocked &&
         !s.activeTask &&
         s.latestTask?.status !== 'failed'
       ) {
@@ -395,11 +390,10 @@ export function OpsUpgradesDashboard({
       (s) =>
         selectedIds.has(s.restaurantId) &&
         s.installStatus === 'claimed' &&
-        !s.activeTask &&
-        !s.fiscalGateBlocked,
+        !s.activeTask,
     );
     if (targets.length === 0) {
-      showToast('没有可下发的门店（请勾选已认领、无活跃任务且未拦截的店）', 'error');
+      showToast('没有可下发的门店（请勾选已认领、无活跃任务的店）', 'error');
       return;
     }
     setBusyKey('batch');
@@ -442,7 +436,6 @@ export function OpsUpgradesDashboard({
         webDigest: releaseForm.webDigest || null,
         migrationsHead: releaseForm.migrationsHead || null,
         rollbackCompatibleTo: releaseForm.rollbackCompatibleTo || null,
-        printAgentMinVersion: releaseForm.printAgentMinVersion || null,
         notes: releaseForm.notes || null,
         signed: true,
       },
@@ -455,7 +448,6 @@ export function OpsUpgradesDashboard({
           webDigest: '',
           migrationsHead: '',
           rollbackCompatibleTo: '',
-          printAgentMinVersion: '',
           notes: '',
         });
         setReleaseModalOpen(false);
@@ -628,11 +620,11 @@ export function OpsUpgradesDashboard({
 
         <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
           <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span>门禁拦截 / 失败</span>
+            <span>失败 / 失联</span>
             <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
           </div>
           <div className="mt-2 text-2xl font-bold tabular-nums text-rose-400">
-            {overview.summary.blockedOrFailed}
+            {overview.summary.failed}
           </div>
         </div>
       </section>
@@ -707,7 +699,7 @@ export function OpsUpgradesDashboard({
                   ['applying', '升级中'],
                   ['online', '在线'],
                   ['offline', '离线'],
-                  ['attention', '待处理/拦截'],
+                  ['attention', '待处理'],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -745,7 +737,7 @@ export function OpsUpgradesDashboard({
                   <col className="w-[172px]" />
                   <col className="w-[136px]" />
                   <col className="w-[88px]" />
-                  <col className="w-[124px]" />
+                  <col className="w-[96px]" />
                   <col className="w-[208px]" />
                 </colgroup>
                 <thead className="whitespace-nowrap border-b border-zinc-800 text-sm text-zinc-400">
@@ -763,7 +755,7 @@ export function OpsUpgradesDashboard({
                     <th className="px-3 py-3 font-medium">当前 / 期望版本</th>
                     <th className="px-3 py-3 font-medium">状态</th>
                     <th className="px-3 py-3 text-right font-medium">耗时</th>
-                    <th className="px-3 py-3 text-right font-medium">磁盘 / 发票程序</th>
+                    <th className="px-3 py-3 text-right font-medium">剩余磁盘</th>
                     <th className="px-3 py-3 text-right font-medium">操作</th>
                   </tr>
                 </thead>
@@ -807,11 +799,8 @@ export function OpsUpgradesDashboard({
                         <td className="whitespace-nowrap px-3 text-right font-mono tabular-nums text-zinc-400">
                           {formatElapsed(s.activeTask?.elapsedSeconds ?? s.lastUpgradeElapsedSeconds)}
                         </td>
-                        <td className="whitespace-nowrap px-3 text-right tabular-nums">
-                          <div className="text-zinc-200">{formatDisk(s.diskFreeMb)}</div>
-                          <div className={`mt-0.5 ${s.fiscalGateBlocked ? 'text-rose-400' : 'text-zinc-500'}`}>
-                            {s.fiscalAgentMinVersion || '—'}
-                          </div>
+                        <td className="whitespace-nowrap px-3 text-right tabular-nums text-zinc-200">
+                          {formatDisk(s.diskFreeMb)}
                         </td>
                         <td className="px-3">
                           <div className="flex items-center justify-end gap-1.5">
@@ -897,7 +886,6 @@ export function OpsUpgradesDashboard({
                 <col className="w-[100px]" />
                 <col className="w-[310px]" />
                 <col className="w-[190px]" />
-                <col className="w-[180px]" />
               </colgroup>
               <thead className="whitespace-nowrap border-b border-zinc-800 text-sm text-zinc-400">
                 <tr>
@@ -905,13 +893,12 @@ export function OpsUpgradesDashboard({
                   <th className="px-4 py-3 font-medium">签名</th>
                   <th className="px-4 py-3 font-medium">数据库进度</th>
                   <th className="px-4 py-3 font-medium">可秒回滚至</th>
-                  <th className="px-4 py-3 font-medium">Fiscal Agent 最低版</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/80">
                 {overview.releases.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-zinc-500">
+                    <td colSpan={4} className="px-4 py-8 text-center text-zinc-500">
                       暂未登记任何签名版本，点击右上角「+ 登记版本」添加
                     </td>
                   </tr>
@@ -939,9 +926,6 @@ export function OpsUpgradesDashboard({
                         title={r.rollbackCompatibleTo ?? undefined}
                       >
                         {r.rollbackCompatibleTo || '不兼容'}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-zinc-300">
-                        {r.printAgentMinVersion || '—'}
                       </td>
                     </tr>
                   ))
@@ -1210,7 +1194,6 @@ export function OpsUpgradesDashboard({
                 ['剩余磁盘', formatDisk(detailStore.diskFreeMb)],
                 ['时钟偏差', detailStore.clockSkewSeconds !== null ? `${detailStore.clockSkewSeconds}s` : '—'],
                 ['备份校验', detailStore.backupOk === null ? '—' : detailStore.backupOk ? '通过' : '异常'],
-                ['Fiscal Agent', detailStore.fiscalAgentMinVersion || '—'],
               ].map(([k, v]) => (
                 <div key={k} className="rounded-lg border border-zinc-800 bg-zinc-950 p-2.5">
                   <div className="text-zinc-500">{k}</div>
@@ -1218,11 +1201,6 @@ export function OpsUpgradesDashboard({
                 </div>
               ))}
             </div>
-            {detailStore.fiscalGateReason ? (
-              <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-rose-200">
-                {detailStore.fiscalGateReason}
-              </div>
-            ) : null}
             {detailStore.activeTask?.staleApplying ? (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-amber-200">
                 L4 保护：店机在 {detailStore.activeTask.phase || 'applying'} 阶段失联，已保持任务锁；恢复心跳后先对账再解锁。
@@ -1281,17 +1259,6 @@ export function OpsUpgradesDashboard({
               />
             </label>
           </div>
-          <label className="block space-y-1">
-            <span className="text-zinc-400">Fiscal Agent 最低版本</span>
-            <input
-              value={releaseForm.printAgentMinVersion}
-              onChange={(e) =>
-                setReleaseForm((f) => ({ ...f, printAgentMinVersion: e.target.value }))
-              }
-              placeholder="例如 0.5.82"
-              className={OPS_FIELD_CLASS}
-            />
-          </label>
           <div className="flex justify-end gap-2 pt-2">
             <Button
               type="button"

@@ -207,26 +207,22 @@ if [[ "$TASK_STATUS" == "applying" ]]; then
   exit 0
 fi
 
-# Resolve prebuilt GHCR image reference when configured on the store.
+# A release is the web image plus its migrations & deploy scripts; never apply one without the other.
 REGISTRY_IMAGE="${MESA_WEB_IMAGE_REPO:-}"
 RELEASE_REPO="${MESA_RELEASE_REPO:-}"
 COSIGN_PUB="${MESA_COSIGN_PUBLIC_KEY:-}"
-IMAGE_REF=""
-if [[ -n "$REGISTRY_IMAGE" ]]; then
-  IMAGE_REF="${REGISTRY_IMAGE}:${TARGET_VER}"
+MISSING_CONFIG=()
+[[ -n "$REGISTRY_IMAGE" ]] || MISSING_CONFIG+=(MESA_WEB_IMAGE_REPO)
+[[ -n "$RELEASE_REPO" ]] || MISSING_CONFIG+=(MESA_RELEASE_REPO)
+if ((${#MISSING_CONFIG[@]})); then
+  report_task "failed" "preflight" "0" "null" "false" "config_missing" "set on mesa-fleet-agent.service: ${MISSING_CONFIG[*]}"
+  exit 0
 fi
-
-STAGE_DIR="${MESA_HOME}/current"
-if [[ -n "$RELEASE_REPO" ]]; then
-  STAGE_DIR="${MESA_HOME}/releases/${TARGET_VER}"
-fi
+IMAGE_REF="${REGISTRY_IMAGE}:${TARGET_VER}"
+STAGE_DIR="${MESA_HOME}/releases/${TARGET_VER}"
 
 # Stage (background download + verify) — safe during open service.
 if [[ "$TASK_STATUS" == "queued" || "$TASK_STATUS" == "downloading" ]]; then
-  if [[ -z "$IMAGE_REF" ]]; then
-    report_task "staged" "awaiting_window" "50"
-    exit 0
-  fi
   report_task "downloading" "pulling_image" "25"
   if ! docker pull "$IMAGE_REF" >/dev/null 2>&1; then
     report_task "failed" "download" "25" "null" "false" "image_pull_failed" "failed to pull ${IMAGE_REF}"
@@ -243,18 +239,16 @@ if [[ "$TASK_STATUS" == "queued" || "$TASK_STATUS" == "downloading" ]]; then
       exit 0
     fi
   fi
-  # Pull matching SQL migrations & deploy scripts OCI artifact when configured.
-  if [[ -n "$RELEASE_REPO" ]]; then
-    if ! command -v oras >/dev/null 2>&1; then
-      report_task "failed" "download" "40" "null" "false" "oras_missing" "oras binary required when MESA_RELEASE_REPO is set"
-      exit 0
-    fi
-    rm -rf "$STAGE_DIR"
-    mkdir -p "$STAGE_DIR"
-    if ! oras pull "${RELEASE_REPO}:${TARGET_VER}" -o "$STAGE_DIR" >/dev/null 2>&1; then
-      report_task "failed" "download" "40" "null" "false" "release_pull_failed" "failed to pull ${RELEASE_REPO}:${TARGET_VER}"
-      exit 0
-    fi
+  # Pull matching SQL migrations & deploy scripts OCI artifact.
+  if ! command -v oras >/dev/null 2>&1; then
+    report_task "failed" "download" "40" "null" "false" "oras_missing" "oras binary required to pull ${RELEASE_REPO}"
+    exit 0
+  fi
+  rm -rf "$STAGE_DIR"
+  mkdir -p "$STAGE_DIR"
+  if ! oras pull "${RELEASE_REPO}:${TARGET_VER}" -o "$STAGE_DIR" >/dev/null 2>&1; then
+    report_task "failed" "download" "40" "null" "false" "release_pull_failed" "failed to pull ${RELEASE_REPO}:${TARGET_VER}"
+    exit 0
   fi
   report_task "staged" "awaiting_window" "50"
 fi
@@ -266,25 +260,23 @@ if [[ "$FORCE_APPLY" != "true" ]] && has_active_sessions; then
   exit 0
 fi
 
-if [[ -n "$IMAGE_REF" ]]; then
-  START_S=$SECONDS
-  report_task "applying" "switching_image" "75"
-  if MESA_HOME="$MESA_HOME" "${ONPREM_DIR}/scripts/upgrade.sh" --image "$IMAGE_REF" "$TARGET_VER" "$STAGE_DIR"; then
-    ELAPSED_S=$((SECONDS - START_S))
-    report_task "committed" "done" "100" "$ELAPSED_S" "true"
-  else
-    # Compatible-window auto-rollback (P2): if the previous version is safe for this
-    # schema, immediately switch back to the previous image and report rolled_back.
-    if [[ -n "$ROLLBACK_VER" && -n "$REGISTRY_IMAGE" ]]; then
-      ROLLBACK_REF="${REGISTRY_IMAGE}:${ROLLBACK_VER}"
-      echo "mesa-fleet-agent: upgrade failed; auto-rolling back to ${ROLLBACK_REF}..." >&2
-      if MESA_HOME="$MESA_HOME" "${ONPREM_DIR}/scripts/upgrade.sh" --SkipBackup --image "$ROLLBACK_REF" "$ROLLBACK_VER" "${MESA_HOME}/current"; then
-        ELAPSED_S=$((SECONDS - START_S))
-        report_task "rolled_back" "auto_rollback_done" "100" "$ELAPSED_S" "true" "upgrade_failed_auto_rolled_back" "auto-rolled back to ${ROLLBACK_VER}"
-        exit 0
-      fi
+START_S=$SECONDS
+report_task "applying" "switching_image" "75"
+if MESA_HOME="$MESA_HOME" "${ONPREM_DIR}/scripts/upgrade.sh" --image "$IMAGE_REF" "$TARGET_VER" "$STAGE_DIR"; then
+  ELAPSED_S=$((SECONDS - START_S))
+  report_task "committed" "done" "100" "$ELAPSED_S" "true"
+else
+  # Compatible-window auto-rollback (P2): if the previous version is safe for this
+  # schema, immediately switch back to the previous image and report rolled_back.
+  if [[ -n "$ROLLBACK_VER" ]]; then
+    ROLLBACK_REF="${REGISTRY_IMAGE}:${ROLLBACK_VER}"
+    echo "mesa-fleet-agent: upgrade failed; auto-rolling back to ${ROLLBACK_REF}..." >&2
+    if MESA_HOME="$MESA_HOME" "${ONPREM_DIR}/scripts/upgrade.sh" --SkipBackup --image "$ROLLBACK_REF" "$ROLLBACK_VER" "${MESA_HOME}/current"; then
+      ELAPSED_S=$((SECONDS - START_S))
+      report_task "rolled_back" "auto_rollback_done" "100" "$ELAPSED_S" "true" "upgrade_failed_auto_rolled_back" "auto-rolled back to ${ROLLBACK_VER}"
+      exit 0
     fi
-    ELAPSED_S=$((SECONDS - START_S))
-    report_task "failed" "apply" "75" "$ELAPSED_S" "true" "upgrade_script_failed" "upgrade.sh exited non-zero"
   fi
+  ELAPSED_S=$((SECONDS - START_S))
+  report_task "failed" "apply" "75" "$ELAPSED_S" "true" "upgrade_script_failed" "upgrade.sh exited non-zero"
 fi

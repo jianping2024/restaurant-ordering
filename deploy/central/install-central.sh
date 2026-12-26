@@ -201,6 +201,23 @@ cat >/etc/cron.d/mesa-central-backup <<EOF
 EOF
 chmod 644 /etc/cron.d/mesa-central-backup
 
+# Clean old unpacked mesa-central-* packs & zips beside this pack dir (keep newest 3).
+KEEP_PACKS="${MESA_CENTRAL_KEEP_PACKS:-3}"
+PACK_PARENT="$(dirname "$SRC_DIR")"
+if [[ -d "$PACK_PARENT" && "$PACK_PARENT" != "/" && "$PACK_PARENT" != "$MESA_CENTRAL_HOME" ]]; then
+  echo "==> 清理历史中央升级包（保留最近 ${KEEP_PACKS} 份）"
+  # Unpacked dirs (never remove current running SRC_DIR)
+  old_dirs="$(ls -1dt "${PACK_PARENT}"/mesa-central-*/ 2>/dev/null | sed 's:/*$::' | tail -n +$((KEEP_PACKS + 1)) || true)"
+  while IFS= read -r d; do
+    [[ -n "$d" && -d "$d" && "$d" != "$SRC_DIR" ]] && rm -rf "$d"
+  done <<< "$old_dirs"
+  # Zip archives
+  old_zips="$(ls -1t "${PACK_PARENT}"/mesa-central-*.zip 2>/dev/null | tail -n +$((KEEP_PACKS + 1)) || true)"
+  while IFS= read -r z; do
+    [[ -n "$z" && -f "$z" ]] && rm -f "$z"
+  done <<< "$old_zips"
+fi
+
 echo ""
 echo "============================================================"
 echo "安装完成！中央服务器已运行："

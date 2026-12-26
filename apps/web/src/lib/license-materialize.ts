@@ -20,6 +20,7 @@ import {
   type PlatformLicenseConfig,
 } from '@/lib/license-platform-config';
 import { accountPasswordPolicyError } from '@/lib/auth/account-password-policy';
+import { checkInOnce } from '@/lib/license-check-in-once';
 
 type LicenseRestaurantRow = {
   id: string;
@@ -106,7 +107,7 @@ export type ReconcileRestaurantLicenseResult = {
 
 /**
  * Sole public orchestrator before isRestaurantSuspended gates (login / order / dashboard).
- * on_prem + checkIn (default true): syncOnPremLicenseFromPlatform then read back.
+ * on_prem + checkIn (default true): platform check-in first (one answer is shared for 30 s).
  * cloud, or checkIn:false (hot guest paths): applyLicenseMaterialize only — no platform round-trip.
  * Lifecycle one-shot per request boundary — not interval polling.
  */
@@ -124,10 +125,9 @@ export async function reconcileRestaurantLicense(
     .maybeSingle();
 
   if (wantCheckIn && modeRow?.deployment_mode === 'on_prem') {
-    await syncOnPremLicenseFromPlatform(admin, restaurantId);
-  } else {
-    await applyLicenseMaterialize(admin, restaurantId);
+    await checkInOnce(restaurantId, () => syncOnPremLicenseFromPlatform(admin, restaurantId));
   }
+  await applyLicenseMaterialize(admin, restaurantId);
 
   const { data } = await admin
     .from('restaurants')
@@ -145,19 +145,15 @@ export async function reconcileRestaurantLicense(
 }
 
 /**
- * Optional platform check-in for on-prem, then materialize.
+ * Platform check-in for on-prem: store its answer locally; on failure local values stay.
  * Config: sole loader `loadPlatformLicenseConfig` (file then env).
- * Call via reconcileRestaurantLicense at gates — not a second public gate entry.
  */
-export async function syncOnPremLicenseFromPlatform(
+async function syncOnPremLicenseFromPlatform(
   admin: SupabaseClient,
   restaurantId: string,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<void> {
   const config = loadPlatformLicenseConfig();
-  if (!config) {
-    await applyLicenseMaterialize(admin, restaurantId);
-    return { ok: true };
-  }
+  if (!config) return;
 
   try {
     const res = await fetch(`${config.platformUrl}/api/platform/license/check-in`, {
@@ -181,8 +177,7 @@ export async function syncOnPremLicenseFromPlatform(
       featureKeys?: PremiumKey[];
     };
     if (!res.ok || !json.leaseToken || !json.lease) {
-      await applyLicenseMaterialize(admin, restaurantId);
-      return { ok: false, error: json.error || 'checkin_failed' };
+      throw new Error(json.error || 'checkin_failed');
     }
 
     const fiscalProfile = normalizeFiscalProfileInput(json.fiscalProfile);
@@ -203,24 +198,10 @@ export async function syncOnPremLicenseFromPlatform(
       })
       .eq('id', restaurantId);
 
-    // Only replace when platform sent an array — old platforms omit the field; keep local grants.
-    if (Array.isArray(json.featureKeys)) {
-      const replaced = await replaceRestaurantProFeatureGrants(
-        admin,
-        restaurantId,
-        json.featureKeys,
-      );
-      if (!replaced.ok) {
-        await applyLicenseMaterialize(admin, restaurantId);
-        return { ok: false, error: replaced.error || 'grants_sync_failed' };
-      }
-    }
-
-    await applyLicenseMaterialize(admin, restaurantId);
-    return { ok: true };
+    const grants = await applyPlatformFeatureKeysIfPresent(admin, restaurantId, json.featureKeys);
+    if (!grants.ok) throw new Error(grants.detail || grants.error);
   } catch (e) {
-    await applyLicenseMaterialize(admin, restaurantId);
-    return { ok: false, error: e instanceof Error ? e.message : 'checkin_network_error' };
+    console.error('[license] platform check-in failed:', e instanceof Error ? e.message : e);
   }
 }
 
@@ -253,7 +234,7 @@ export type ApplyOnPremClaimResult =
   | { ok: true; restaurantId: string; ownerEmail: string; slug: string }
   | { ok: false; error: string; status: number; detail?: string };
 
-/** Apply platform featureKeys when present; omit/non-array → leave local grants. */
+/** Apply platform featureKeys when present; old platforms omit them → leave local grants. */
 async function applyPlatformFeatureKeysIfPresent(
   admin: SupabaseClient,
   restaurantId: string,

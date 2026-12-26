@@ -4,7 +4,7 @@ import { aggregateMenuItemsFromOrders, rankMenuItemAggs } from '@/lib/analytics/
 import { buildRevenueTrend } from '@/lib/analytics/build-overview';
 import { resolveAnalyticsDateWindow, resolveTodayZonedWindow } from '@/lib/analytics/date-window';
 import { getValueOverview } from '@/lib/analytics/analytics.service';
-import { buildGrainTrends } from '@/lib/analytics/daily-stats';
+import { buildGrainTrends, fetchDailyRestaurantStats } from '@/lib/analytics/daily-stats';
 import {
   aggregateDailyPointsByGrain,
   formatPeriodLabel,
@@ -87,12 +87,15 @@ describe('resolveAnalyticsDateWindow', () => {
     assert.equal(window.range, 'day');
   });
 
-  it('starts week/month/quarter windows at Lisbon year start', () => {
+  it('starts week/month/quarter windows at Lisbon year start and year grain across 5 years', () => {
     const week = resolveAnalyticsDateWindow('week', 'Europe/Lisbon', FIXED_NOW);
     assert.equal(week.startDate, '2026-01-01');
     assert.equal(week.endDate, '2026-07-26');
     const month = resolveAnalyticsDateWindow('month', 'Europe/Lisbon', FIXED_NOW);
     assert.equal(month.startDate, '2026-01-01');
+    const year = resolveAnalyticsDateWindow('year', 'Europe/Lisbon', FIXED_NOW);
+    assert.equal(year.startDate, '2022-01-01');
+    assert.equal(year.endDate, '2026-07-26');
   });
 });
 
@@ -171,7 +174,7 @@ describe('period aggregate', () => {
 
 describe('buildGrainTrends', () => {
   it('fills missing day keys with zero for day grain', () => {
-    const { revenueTrend } = buildGrainTrends(
+    const overview = buildGrainTrends(
       'day',
       ['2026-07-24', '2026-07-25', '2026-07-26'],
       [
@@ -190,6 +193,8 @@ describe('buildGrainTrends', () => {
       {
         businessDate: '2026-07-26',
         revenue: 3,
+        dineInRevenue: 3,
+        takeawayRevenue: 0,
         adultCount: 1,
         childCount: 0,
         customerCount: 1,
@@ -197,11 +202,49 @@ describe('buildGrainTrends', () => {
       },
       '2026-07-26',
     );
-    assert.deepEqual(revenueTrend, [
+    assert.equal(overview.startDate, '2026-07-24');
+    assert.equal(overview.endDate, '2026-07-26');
+    assert.equal(overview.dayCount, 3);
+    assert.deepEqual(overview.revenueTrend, [
       { date: '2026-07-24', revenue: 0 },
       { date: '2026-07-25', revenue: 10 },
       { date: '2026-07-26', revenue: 3 },
     ]);
+  });
+
+  it('computes active dayCount from first active day through today on non-day grains', () => {
+    const overview = buildGrainTrends(
+      'month',
+      ['2026-01-01', '2026-01-02', '2026-02-01', '2026-02-02'],
+      [
+        {
+          restaurant_id: 'r',
+          business_date: '2026-02-01',
+          revenue: 100,
+          adult_count: 4,
+          child_count: 1,
+          customer_count: 5,
+          qualifying_session_count: 2,
+          sealed_at: '',
+          computed_at: '',
+        },
+      ],
+      {
+        businessDate: '2026-02-02',
+        revenue: 50,
+        dineInRevenue: 50,
+        takeawayRevenue: 0,
+        adultCount: 2,
+        childCount: 0,
+        customerCount: 2,
+        qualifyingSessionCount: 1,
+      },
+      '2026-02-02',
+    );
+    assert.equal(overview.startDate, '2026-02-01');
+    assert.equal(overview.endDate, '2026-02-02');
+    assert.equal(overview.dayCount, 2);
+    assert.deepEqual(overview.revenueTrend, [{ date: '2026-02', revenue: 150 }]);
   });
 });
 
@@ -350,6 +393,27 @@ describe('getValueOverview with mock admin', () => {
     if (!result.ok) return;
     assert.equal(result.data.schemaVersion, ANALYTICS_DAILY_SCHEMA_VERSION);
     assert.equal(result.data.range, 'day');
+  });
+});
+
+describe('fetchDailyRestaurantStats', () => {
+  it('reads every page when the window holds more rows than one response allows', async () => {
+    const stored = Array.from({ length: 1455 }, (_, i) => ({ business_date: `day-${i}` }));
+    const builder: Record<string, unknown> = {};
+    for (const key of ['select', 'eq', 'gte', 'lte', 'order']) builder[key] = () => builder;
+    builder.range = (from: number, to: number) =>
+      Promise.resolve({ data: stored.slice(from, Math.min(to + 1, from + 1000)), error: null });
+
+    const result = await fetchDailyRestaurantStats(
+      { from: () => builder } as never,
+      'restaurant-1',
+      '2022-01-01',
+      '2026-12-25',
+    );
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.rows.length, 1455);
+    assert.equal(result.rows.at(-1)?.business_date, 'day-1454');
   });
 });
 

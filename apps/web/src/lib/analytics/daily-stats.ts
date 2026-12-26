@@ -7,9 +7,11 @@ import type {
 } from '@/lib/analytics/analytics.types';
 import type { AnalyticsQueryError } from '@/lib/analytics/analytics.repository';
 import {
+  ANALYTICS_FETCH_PAGE_SIZE,
   fetchClosedBusinessDays,
   fetchItemOrdersBySessionIds,
   groupOrdersBySession,
+  withAnalyticsQueryTimeout,
   type AnalyticsItemOrder,
 } from '@/lib/analytics/analytics.repository';
 import {
@@ -258,21 +260,43 @@ export async function fetchDailyRestaurantStats(
   startDate: string,
   endDateInclusive: string,
 ): Promise<{ ok: true; rows: AnalyticsDailyRestaurantStatRow[] } | AnalyticsQueryError> {
-  const { data, error } = await admin
-    .from('analytics_daily_restaurant_stats')
-    .select(
-      'restaurant_id, business_date, revenue, adult_count, child_count, customer_count, qualifying_session_count, sealed_at, computed_at',
-    )
-    .eq('restaurant_id', restaurantId)
-    .gte('business_date', startDate)
-    .lte('business_date', endDateInclusive)
-    .order('business_date', { ascending: true });
+  try {
+    const rows: AnalyticsDailyRestaurantStatRow[] = [];
+    let from = 0;
+    for (;;) {
+      const to = from + ANALYTICS_FETCH_PAGE_SIZE - 1;
+      const { data, error } = (await withAnalyticsQueryTimeout(
+        admin
+          .from('analytics_daily_restaurant_stats')
+          .select(
+            'restaurant_id, business_date, revenue, adult_count, child_count, customer_count, qualifying_session_count, sealed_at, computed_at',
+          )
+          .eq('restaurant_id', restaurantId)
+          .gte('business_date', startDate)
+          .lte('business_date', endDateInclusive)
+          .order('business_date', { ascending: true })
+          .range(from, to),
+      )) as {
+        data: AnalyticsDailyRestaurantStatRow[] | null;
+        error: { message: string } | null;
+      };
 
-  if (error) {
-    return { ok: false, code: 'query_failed', message: error.message };
+      if (error) {
+        return { ok: false, code: 'query_failed', message: error.message };
+      }
+      const page = data || [];
+      rows.push(...page);
+      if (page.length < ANALYTICS_FETCH_PAGE_SIZE) break;
+      from += ANALYTICS_FETCH_PAGE_SIZE;
+    }
+    return { ok: true, rows };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'query_failed';
+    if (message === 'analytics_query_timeout') {
+      return { ok: false, code: 'query_limit_exceeded' };
+    }
+    return { ok: false, code: 'query_failed', message };
   }
-
-  return { ok: true, rows: (data || []) as AnalyticsDailyRestaurantStatRow[] };
 }
 
 /**
@@ -430,15 +454,36 @@ export function dailyPointsFromRows(
   return points;
 }
 
+type GrainTrendOverview = {
+  startDate: string;
+  endDate: string;
+  dayCount: number;
+  revenueTrend: RevenueTrendPoint[];
+  customerTrend: CustomerTrendPoint[];
+};
+
 export function buildGrainTrends(
   grain: AnalyticsRange,
   dateKeys: string[],
   rows: AnalyticsDailyRestaurantStatRow[],
   todayLive: DailyStatMetrics | null,
   today: string,
-): { revenueTrend: RevenueTrendPoint[]; customerTrend: CustomerTrendPoint[] } {
+): GrainTrendOverview {
   const daily = dailyPointsFromRows(dateKeys, rows, todayLive, today);
+  const fallbackStart = dateKeys[0] ?? today;
+  const endDate = dateKeys[dateKeys.length - 1] ?? today;
+  const firstActiveIdx = grain === 'day' ? 0 : daily.findIndex((point) => hasBusinessActivity(point));
+  const activeDailySpan =
+    firstActiveIdx >= 0 ? daily.slice(firstActiveIdx) : daily;
+  const startDate = activeDailySpan[0]?.date ?? fallbackStart;
+  const dayCount = Math.max(activeDailySpan.length, 1);
+
   const aggregated = aggregateDailyPointsByGrain(daily, grain);
   const trimmed = trimLeadingEmptyPeriods(aggregated, grain);
-  return toTrendSeries(trimmed);
+  return {
+    startDate,
+    endDate,
+    dayCount,
+    ...toTrendSeries(trimmed),
+  };
 }

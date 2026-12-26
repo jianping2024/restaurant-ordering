@@ -4,7 +4,7 @@ import type {
 } from '@/lib/analytics/menu-item-consumption-period';
 
 /** Bump when sealed daily metrics shape, seal rules, consumption ranking DTO, or grain change. */
-export const ANALYTICS_DAILY_SCHEMA_VERSION = 6;
+export const ANALYTICS_DAILY_SCHEMA_VERSION = 7;
 
 export type AnalyticsRange = 'day' | 'week' | 'month' | 'quarter' | 'year';
 
@@ -63,6 +63,11 @@ export type CustomerTrendPoint = {
 export type ValueOverviewResponse = {
   range: AnalyticsRange;
   schemaVersion: number;
+  /** Inclusive restaurant-zone calendar window covered by the overview (YYYY-MM-DD). */
+  startDate: string;
+  endDate: string;
+  /** Exact calendar days in [startDate, endDate] (>= 1 when non-empty) for true daily averages. */
+  dayCount: number;
   revenueTrend: RevenueTrendPoint[];
   customerTrend: CustomerTrendPoint[];
 };

@@ -35,17 +35,6 @@ function quantityBarCell(row: DashboardTopSellingRow, maxCount: number) {
 }
 
 export function DashboardTopSellingPanel({ items, i18n }: Props) {
-  if (items.length === 0) {
-    return (
-      <div className="bg-brand-card border border-brand-border rounded-2xl overflow-hidden shadow-sm h-full flex flex-col">
-        <div className="px-5 sm:px-6 py-4 border-b border-brand-border">
-          <h2 className="font-heading text-lg text-brand-gold">{i18n.topSellingTitle}</h2>
-        </div>
-        <p className="px-5 sm:px-6 py-6 text-brand-text-muted text-sm">{i18n.topSellingEmpty}</p>
-      </div>
-    );
-  }
-
   const summary = summarizeTopSellingItems(items);
   const rows = buildTopSellingRows(items);
   const maxCount = rows[0]?.count ?? 1;
@@ -57,8 +46,13 @@ export function DashboardTopSellingPanel({ items, i18n }: Props) {
     <ValueAnalyticsTopTable
       title={i18n.topSellingTitle}
       rows={rows}
+      emptyText={i18n.topSellingEmpty}
       dense
-      footer={<p className="text-[13px] text-brand-text-muted tabular-nums">{listedSummary}</p>}
+      footer={
+        rows.length > 0 ? (
+          <p className="text-[13px] text-brand-text-muted tabular-nums">{listedSummary}</p>
+        ) : null
+      }
       columns={[
         { key: 'rank', header: i18n.colRank },
         { key: 'name', header: i18n.colDish },

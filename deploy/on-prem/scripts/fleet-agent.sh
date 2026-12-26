@@ -164,6 +164,7 @@ TASK_SEQ="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("activeTa
 TASK_STATUS="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("activeTask"); print(t.get("status","") if t else "")' "$RESP")"
 TARGET_VER="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("activeTask"); print(t.get("target_release_id","") if t else "")' "$RESP")"
 ROLLBACK_VER="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("rollbackReleaseId") or "")' "$RESP")"
+FORCE_APPLY="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("activeTask"); print("true" if (t and t.get("force_apply")) else "false")' "$RESP")"
 
 report_task() {
   local status="$1" phase="$2" pct="$3" elapsed="${4:-null}" mig="${5:-false}" err_code="${6:-}" err_detail="${7:-}"
@@ -258,8 +259,9 @@ if [[ "$TASK_STATUS" == "queued" || "$TASK_STATUS" == "downloading" ]]; then
   report_task "staged" "awaiting_window" "50"
 fi
 
-# Apply only when no open/billing table sessions exist.
-if has_active_sessions; then
+# Apply only when no open/billing table sessions exist — unless Ops explicitly
+# marked this task force_apply=true (immediate upgrade, bypass dining window).
+if [[ "$FORCE_APPLY" != "true" ]] && has_active_sessions; then
   echo "mesa-fleet-agent: active dining sessions exist; staying staged."
   exit 0
 fi

@@ -173,7 +173,7 @@ export async function POST(req: Request) {
       .maybeSingle(),
     admin
       .from('store_upgrade_tasks')
-      .select('id, kind, target_release_id, from_release_id, status, attempt_id, seq')
+      .select('id, kind, target_release_id, from_release_id, status, force_apply, attempt_id, seq')
       .eq('restaurant_id', authRes.restaurantId)
       .in('status', [...ACTIVE_TASK_STATUSES])
       .maybeSingle(),

@@ -72,6 +72,7 @@ function TaskStatusCell({ store }: { store: FleetStoreRow }) {
     return (
       <span className="text-amber-300">
         ◐ {active.status === 'staged' ? '已预拉，等打烊' : active.status === 'downloading' ? '下载镜像中' : '排队中'}
+        {active.forceApply ? <span className="ml-1 text-orange-300">（立即）</span> : null}
       </span>
     );
   }
@@ -207,6 +208,7 @@ export function OpsUpgradesDashboard({
     store: FleetStoreRow,
     kind: 'upgrade' | 'rollback',
     target: string,
+    forceApply = false,
   ) => {
     setSubmitting(true);
     try {
@@ -220,6 +222,7 @@ export function OpsUpgradesDashboard({
           targetReleaseId: target,
           requestId: crypto.randomUUID(),
           expectedDesiredReleaseId: store.desiredReleaseId,
+          forceApply,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
@@ -230,10 +233,36 @@ export function OpsUpgradesDashboard({
       showToast(
         kind === 'rollback'
           ? `已下发回滚：${store.name} → ${target}`
-          : `已下发升级：${store.name} → ${target}`,
+          : forceApply
+            ? `已下发立即升级（不等打烊）：${store.name} → ${target}`
+            : `已下发升级：${store.name} → ${target}`,
         'success',
       );
       setPendingAction(null);
+      await refresh();
+    } catch {
+      showToast('网络错误，操作未确认', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const promoteForceApply = async (store: FleetStoreRow) => {
+    if (!store.activeTask) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/ops/upgrades/actions', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ taskId: store.activeTask.id, forceApply: true }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
+      if (!res.ok) {
+        showToast(data.detail || data.error || '切换失败', 'error');
+        return;
+      }
+      showToast(`已切换为立即升级（不等打烊）：${store.name}`, 'success');
       await refresh();
     } catch {
       showToast('网络错误，操作未确认', 'error');
@@ -678,20 +707,33 @@ export function OpsUpgradesDashboard({
                           </td>
                           <td className="px-4 py-3.5 text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-1.5">
-                              <Button
-                                type="button"
-                                size="xs"
-                                disabled={!canUpgrade}
-                                onClick={() =>
-                                  setPendingAction({
-                                    store: s,
-                                    kind: 'upgrade',
-                                    target: targetReleaseId,
-                                  })
-                                }
-                              >
-                                {locked ? '执行中' : s.fiscalGateBlocked ? '拦截' : '升级'}
-                              </Button>
+                              {s.activeTask &&
+                              ['queued', 'downloading', 'staged'].includes(s.activeTask.status) &&
+                              !s.activeTask.forceApply ? (
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  disabled={submitting}
+                                  onClick={() => void promoteForceApply(s)}
+                                >
+                                  立即升级
+                                </Button>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  disabled={!canUpgrade}
+                                  onClick={() =>
+                                    setPendingAction({
+                                      store: s,
+                                      kind: 'upgrade',
+                                      target: targetReleaseId,
+                                    })
+                                  }
+                                >
+                                  {locked ? '执行中' : s.fiscalGateBlocked ? '拦截' : '升级'}
+                                </Button>
+                              )}
                               <Button
                                 type="button"
                                 variant="outline"
@@ -802,21 +844,35 @@ export function OpsUpgradesDashboard({
                       </div>
 
                       <div className="grid grid-cols-3 gap-2">
-                        <Button
-                          type="button"
-                          className="min-h-[40px] w-full"
-                          size="xs"
-                          disabled={!canUpgrade}
-                          onClick={() =>
-                            setPendingAction({
-                              store: s,
-                              kind: 'upgrade',
-                              target: targetReleaseId,
-                            })
-                          }
-                        >
-                          {locked ? '执行中' : s.fiscalGateBlocked ? '拦截' : '升级'}
-                        </Button>
+                        {s.activeTask &&
+                        ['queued', 'downloading', 'staged'].includes(s.activeTask.status) &&
+                        !s.activeTask.forceApply ? (
+                          <Button
+                            type="button"
+                            className="min-h-[40px] w-full"
+                            size="xs"
+                            disabled={submitting}
+                            onClick={() => void promoteForceApply(s)}
+                          >
+                            立即升级
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            className="min-h-[40px] w-full"
+                            size="xs"
+                            disabled={!canUpgrade}
+                            onClick={() =>
+                              setPendingAction({
+                                store: s,
+                                kind: 'upgrade',
+                                target: targetReleaseId,
+                              })
+                            }
+                          >
+                            {locked ? '执行中' : s.fiscalGateBlocked ? '拦截' : '升级'}
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           variant="outline"
@@ -1078,26 +1134,63 @@ export function OpsUpgradesDashboard({
             <p className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-xs text-zinc-400">
               {pendingAction.kind === 'rollback'
                 ? '目标版本在数据库兼容窗口内：数据库不动，仅切回旧镜像，不丢营业订单。'
-                : '下发后写入唯一活跃任务锁，防止重复操作；店机将在安全窗口执行并上报进度与耗时。'}
+                : '下发后写入唯一活跃任务锁，防止重复操作。「安全升级」会等打烊且无开台后切换；「立即升级」会跳过开台检查直接切换（可能短暂中断收银约 10–30 秒）。'}
             </p>
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" size="xs" onClick={() => setPendingAction(null)}>
                 取消
               </Button>
-              <Button
-                type="button"
-                size="xs"
-                disabled={submitting}
-                onClick={() =>
-                  void dispatchAction(
-                    pendingAction.store,
-                    pendingAction.kind,
-                    pendingAction.target,
-                  )
-                }
-              >
-                {submitting ? '提交中…' : '确认执行'}
-              </Button>
+              {pendingAction.kind === 'upgrade' ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    disabled={submitting}
+                    onClick={() =>
+                      void dispatchAction(
+                        pendingAction.store,
+                        pendingAction.kind,
+                        pendingAction.target,
+                        false,
+                      )
+                    }
+                  >
+                    {submitting ? '提交中…' : '安全升级（等打烊）'}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    disabled={submitting}
+                    onClick={() =>
+                      void dispatchAction(
+                        pendingAction.store,
+                        pendingAction.kind,
+                        pendingAction.target,
+                        true,
+                      )
+                    }
+                  >
+                    {submitting ? '提交中…' : '立即升级（不等打烊）'}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  size="xs"
+                  disabled={submitting}
+                  onClick={() =>
+                    void dispatchAction(
+                      pendingAction.store,
+                      pendingAction.kind,
+                      pendingAction.target,
+                      false,
+                    )
+                  }
+                >
+                  {submitting ? '提交中…' : '确认回滚'}
+                </Button>
+              )}
             </div>
           </div>
         ) : null}

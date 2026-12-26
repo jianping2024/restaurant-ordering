@@ -139,3 +139,18 @@ jobs:
             manifest.json:application/json \
             supabase/migrations:application/vnd.mesa.migrations.v1 \
             deploy/on-prem:application/vnd.mesa.onprem.v1
+
+      - name: Register release in Ops (when OPS_PLATFORM_URL and OPS_RELEASE_TOKEN are set)
+        env:
+          OPS_PLATFORM_URL: ${{ secrets.OPS_PLATFORM_URL }}
+          OPS_RELEASE_TOKEN: ${{ secrets.OPS_RELEASE_TOKEN }}
+        run: |
+          if [ -n "$OPS_PLATFORM_URL" ] && [ -n "$OPS_RELEASE_TOKEN" ]; then
+            curl -fsS -X POST "${OPS_PLATFORM_URL%/}/api/ops/upgrades/releases" \
+              -H "Authorization: Bearer ${OPS_RELEASE_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data-binary @release-manifest.json
+            echo "Registered release in Ops."
+          else
+            echo "OPS_PLATFORM_URL / OPS_RELEASE_TOKEN not set; skipping auto-registration."
+          fi

@@ -1,4 +1,6 @@
+import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { requirePlatformAdmin } from '@/lib/platform-auth';
 import { writePlatformAudit } from '@/lib/platform-audit';
 import { bumpFleetUpgradeSignal } from '@/lib/fleet-upgrades';
@@ -14,9 +16,32 @@ type ReleaseBody = {
   notes?: string | null;
 };
 
+function matchesCiReleaseToken(req: Request): boolean {
+  const expected = process.env.OPS_RELEASE_TOKEN?.trim();
+  if (!expected) return false;
+  const auth = req.headers.get('authorization') || '';
+  if (!auth.toLowerCase().startsWith('bearer ')) return false;
+  const provided = auth.slice(7).trim();
+  if (!provided) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
 export async function POST(req: Request) {
-  const { ctx, error, admin } = await requirePlatformAdmin();
-  if (error || !ctx || !admin) return error!;
+  const isCiToken = matchesCiReleaseToken(req);
+  let actorUserId: string | null = null;
+  let admin;
+
+  if (isCiToken) {
+    admin = createAdminClient();
+  } else {
+    const auth = await requirePlatformAdmin();
+    if (auth.error || !auth.ctx || !auth.admin) return auth.error!;
+    actorUserId = auth.ctx.userId;
+    admin = auth.admin;
+  }
 
   let body: ReleaseBody;
   try {
@@ -42,7 +67,7 @@ export async function POST(req: Request) {
         print_agent_min_version: body.printAgentMinVersion?.trim() || null,
         signed: body.signed !== false,
         notes: body.notes?.trim() || null,
-        created_by: ctx.userId,
+        created_by: actorUserId,
       },
       { onConflict: 'release_id' },
     )
@@ -56,13 +81,15 @@ export async function POST(req: Request) {
     );
   }
 
-  await writePlatformAudit(admin, {
-    actorUserId: ctx.userId,
-    action: 'fleet_release.register',
-    targetType: 'fleet_release',
-    targetId: releaseId,
-    metadata: { releaseId, signed: release.signed },
-  });
+  if (actorUserId) {
+    await writePlatformAudit(admin, {
+      actorUserId,
+      action: 'fleet_release.register',
+      targetType: 'fleet_release',
+      targetId: releaseId,
+      metadata: { releaseId, signed: release.signed, source: 'ops_ui' },
+    });
+  }
 
   await bumpFleetUpgradeSignal(admin);
 

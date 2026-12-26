@@ -58,7 +58,8 @@ type SyncedSessionRow = {
   childCount: number;
   payableAmount: number;
   discountAmount: number;
-  paymentMethod: 'MULTIBANCO' | 'CASH' | 'MIXED';
+  /** null = the store recorded no tender. */
+  paymentMethod: 'MULTIBANCO' | 'CASH' | 'MIXED' | null;
   paymentBreakdown: { method: 'MULTIBANCO' | 'CASH'; amount: number }[];
   operatorName: string | null;
   items: SessionLine[];
@@ -1678,7 +1679,7 @@ export function ChainBossClient() {
                                 {formatShortDate(session.businessDate)} {formatHm(session.openedAt)}–
                                 {formatHm(session.closedAt)}
                               </span>
-                              <span>{PAYMENT_LABEL[session.paymentMethod]}</span>
+                              <span>{session.paymentMethod ? PAYMENT_LABEL[session.paymentMethod] : '付款方式未记录'}</span>
                             </div>
                           </div>
                           <div className="shrink-0 text-right">

@@ -597,6 +597,8 @@ sole hero product proof is `LandingHeroStage` (value-analytics dashboard + guest
 
 **连锁看板 / 欧邻小程序取数：** 可看门店与同步时间唯一 `loadChainOwnerStores`（只读 `last_chain_sync_at`，不读 `last_checkin_at`）；每日统计唯一 `loadChainDailyStats`（分页取完）；菜品排行唯一 RPC `chain_dish_ranking`（库内加总，不取明细行回来加）；日期换算唯一 `resolveChainDateRange`（每店自己的时区）；过期判断唯一 `isChainStoreStale`（30 分钟）；小程序概览唯一 `buildChainSummary`；绑定码唯一 `chain-link-code` + RPC `claim_chain_owner_link`；`/api/partner/*` 只由 `rejectUnlessChainPartner` 放行。不要在 `/chain` 和 partner 接口各写一套统计或日期。
 
+**店机 → 中央机同步：** 单位是一整个营业日（按开台时间）。店机唯一入口 `runChainSync`，补哪些天唯一 `pendingChainSyncDays`（中央没有，或店里改动晚于 `source_at`），当天数据唯一 `loadChainSyncDay`，营业额、人数、菜品只取 `sealRestaurantBusinessDay` / `computeRestaurantBusinessDayMetrics` 的结果；中央唯一写入 RPC `replace_chain_synced_day`（整天替换 + 对账，不符即回滚）；店由凭证对应的 `restaurantId` 决定。不要在同步里另算营业额、加天数窗口或 `--backfill` 参数、逐行 upsert、取「第一家店」，也不要把没记录的付款方式写成刷卡。
+
 ## 打印 / on-prem / agent
 
 ### On-prem 店主影子

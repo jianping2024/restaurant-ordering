@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # On-prem store -> Central HQ scheduled chain sync wrapper.
-# - Default (15-min timer): syncs last 3 days (fast, idempotent).
-# - First-time historical backfill: ./scripts/chain-sync.sh --backfill-months 6
-#   (slices history into 15-day batches so half-year stores like Pirata never timeout).
+# - Every 15 min: sends each business day that changed since central last stored it.
+# - A new store, or one that was offline, catches up on its whole history the same way.
 # Non-fatal to local store operations; uses flock to prevent overlapping runs.
 set -euo pipefail
 
@@ -50,31 +49,16 @@ if [[ -z "$CRON_SECRET" ]]; then
   exit 1
 fi
 
-run_chunk() {
-  local query="$1"
-  local url="${BASE_URL}/api/cron/chain-sync?${query}"
-  local out
-  out=$(curl -fsS --max-time 25 -X POST \
-    -H "Authorization: Bearer ${CRON_SECRET}" \
-    "$url")
-  echo "[$(date -Iseconds)] ${query} -> ${out}"
-}
-
-if [[ "${1:-}" == "--backfill-months" ]]; then
-  MONTHS="${2:-6}"
-  TOTAL_DAYS=$(( MONTHS * 31 ))
-  CHUNK_DAYS=15
-  echo "Starting historical backfill: last ${MONTHS} months (~${TOTAL_DAYS} days) in ${CHUNK_DAYS}-day chunks..."
-  offset="$TOTAL_DAYS"
-  while (( offset > 0 )); do
-    end_offset=$(( offset - CHUNK_DAYS + 1 ))
-    if (( end_offset < 0 )); then end_offset=0; fi
-    from_date="$(date -u -d "${offset} days ago" +%Y-%m-%d)"
-    to_date="$(date -u -d "${end_offset} days ago" +%Y-%m-%d)"
-    run_chunk "from=${from_date}&to=${to_date}"
-    offset=$(( offset - CHUNK_DAYS ))
-  done
-  echo "Backfill complete."
-else
-  run_chunk "days=3"
-fi
+# One request sends as many changed days as fit its time budget; repeat until central has them all.
+for _ in $(seq 1 40); do
+  if ! OUT=$(curl -sS --fail-with-body --max-time 90 -X POST \
+    -H "Authorization: Bearer ${CRON_SECRET}" "${BASE_URL}/api/cron/chain-sync"); then
+    echo "chain-sync failed: ${OUT}" >&2
+    exit 1
+  fi
+  echo "[$(date -Iseconds)] ${OUT}"
+  if [[ "$OUT" != *'"upToDate":false'* ]]; then
+    exit 0
+  fi
+done
+echo "chain-sync: days still pending, continuing on the next run"

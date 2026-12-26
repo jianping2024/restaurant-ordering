@@ -176,7 +176,7 @@ export async function loadClosedSessionRevenueBundle(
   }
 
   const sessionIds = sessions.map((session) => session.id);
-  const [ordersResult, splitsResult, unpaidForcedIds] = await Promise.all([
+  const [ordersResult, splitsResult, unpaidForced] = await Promise.all([
     fetchRevenueOrdersBySessionIds(admin, restaurantId, sessionIds),
     fetchBillSplitsBySessionIds(admin, restaurantId, sessionIds),
     fetchUnpaidForcedCloseSessionIds(admin, restaurantId, sessionIds),
@@ -188,6 +188,9 @@ export async function loadClosedSessionRevenueBundle(
   if (!splitsResult.ok) {
     return splitsResult;
   }
+  if (!unpaidForced.ok) {
+    return unpaidForced;
+  }
 
   return {
     ok: true,
@@ -195,7 +198,7 @@ export async function loadClosedSessionRevenueBundle(
       sessions,
       ordersResult.rows,
       splitsResult.rows,
-      unpaidForcedIds,
+      unpaidForced.ids,
     ),
   };
 }

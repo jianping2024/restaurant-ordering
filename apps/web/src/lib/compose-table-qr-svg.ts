@@ -1,51 +1,17 @@
 import {
   estimateTableQrCardHeight,
-  fitSingleLineFontSize,
   TABLE_QR_CARD_LAYOUT,
   TABLE_QR_PLATE_MM,
   tableQrHeaderBandHeight,
   type TableQrCardContent,
 } from '@/lib/table-qr-card-layout';
+import { outlineTableQrText, type TableQrOutlineFonts } from '@/lib/table-qr-text-outline';
 import { TABLE_QR_ERROR_CORRECTION_LEVEL } from '@/lib/table-menu-qr';
 
 const LASER_FILL = '#000000';
 
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
 function fmt(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/\.?0+$/, '');
-}
-
-/**
- * Deterministic text width estimator used for SVG sizing in both browser and Node tests.
- * Uses Canvas 2D when available in the browser for exact glyph metrics, falling back to
- * a conservative wide/narrow character width ratio in headless runtimes.
- */
-function createTextMeasurer(fontWeight: number, fontFamily: string): (value: string, fontSize: number) => number {
-  if (typeof document !== 'undefined') {
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      return (value, fontSize) => {
-        ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
-        return ctx.measureText(value).width;
-      };
-    }
-  }
-  return (value, fontSize) => {
-    let units = 0;
-    for (const ch of value) {
-      units += ch.charCodeAt(0) > 0x2e7f ? 1.0 : 0.62;
-    }
-    return units * fontSize;
-  };
 }
 
 /**
@@ -107,10 +73,13 @@ function buildCornerBracketsPath(
 }
 
 /**
- * Sole sticker face composer: pure-vector 60×60mm SVG (transparent background, solid `#000000`
- * fills) shared across preview, browser print, and ZIP export for direct laser engraving.
+ * Sole sticker face composer: 60×60mm SVG made only of solid `#000000` paths (transparent
+ * background, no `<text>`), so preview, browser print and laser software draw the same shapes.
  */
-export async function composeTableQrSvg(content: TableQrCardContent): Promise<string> {
+export async function composeTableQrSvg(
+  content: TableQrCardContent,
+  fonts: TableQrOutlineFonts,
+): Promise<string> {
   const { default: QRCode } = await import('qrcode');
   const qr = QRCode.create(content.qrUrl, {
     errorCorrectionLevel: TABLE_QR_ERROR_CORRECTION_LEVEL,
@@ -118,27 +87,33 @@ export async function composeTableQrSvg(content: TableQrCardContent): Promise<st
 
   const layout = TABLE_QR_CARD_LAYOUT;
   const height = estimateTableQrCardHeight(layout);
-  const headerBand = tableQrHeaderBandHeight(layout);
-  const qrY = layout.paddingTop + headerBand;
+  const qrY = layout.paddingTop + tableQrHeaderBandHeight(layout);
   const qrX = (layout.width - layout.qrSize) / 2;
-  const maxTextWidth = layout.width - layout.textSafeMargin * 2;
-  const centerX = layout.width / 2;
-
-  const displayName = content.displayName.trim();
-  const displayFontSize = fitSingleLineFontSize(
-    displayName,
-    maxTextWidth,
-    layout.displayNameFontSize,
-    layout.displayNameFontSizeMin,
-    createTextMeasurer(layout.displayNameFontWeight, layout.displayNameFontFamily),
-  );
-
   const bracketsTop = qrY - layout.bracketInset;
   const bracketsBottom = qrY + layout.qrSize + layout.bracketInset;
-  // Slightly below geometric midpoint to visually balance top safe margin against the viewfinder brackets.
-  const nameCenterY = bracketsTop / 2 + layout.displayNameOpticalOffsetY;
+  const line = {
+    fonts,
+    maxWidth: layout.width - layout.textSafeMargin * 2,
+    centerX: layout.width / 2,
+  };
 
-  const qrPath = buildQrModulesPath(qr.modules, qrX, qrY, layout.qrSize);
+  const displayNamePath = outlineTableQrText(content.displayName, {
+    ...line,
+    face: 'bold',
+    letterSpacing: layout.displayNameLetterSpacing,
+    fontSize: layout.displayNameFontSize,
+    fontSizeMin: layout.displayNameFontSizeMin,
+    // Slightly below geometric midpoint to visually balance top safe margin against the viewfinder brackets.
+    centerY: bracketsTop / 2 + layout.displayNameOpticalOffsetY,
+  });
+  const restaurantNamePath = outlineTableQrText(content.restaurantName, {
+    ...line,
+    face: 'semiBold',
+    letterSpacing: layout.restaurantNameLetterSpacing,
+    fontSize: layout.restaurantNameFontSize,
+    fontSizeMin: layout.restaurantNameFontSizeMin,
+    centerY: (bracketsBottom + height) / 2,
+  });
   const bracketsPath = buildCornerBracketsPath(
     qrX,
     qrY,
@@ -147,31 +122,16 @@ export async function composeTableQrSvg(content: TableQrCardContent): Promise<st
     layout.bracketArm,
     layout.bracketThickness,
   );
-
-  const restaurant = content.restaurantName.trim();
-  let footerMarkup = '';
-  if (restaurant) {
-    const restaurantFontSize = fitSingleLineFontSize(
-      restaurant,
-      maxTextWidth,
-      layout.restaurantNameFontSize,
-      layout.restaurantNameFontSizeMin,
-      createTextMeasurer(layout.restaurantNameFontWeight, layout.restaurantNameFontFamily),
-    );
-    const footerCenterY = (bracketsBottom + height) / 2;
-    footerMarkup = `<text x="${fmt(centerX)}" y="${fmt(footerCenterY)}" text-anchor="middle" dominant-baseline="central" font-family="${escapeXml(layout.restaurantNameFontFamily)}" font-size="${fmt(restaurantFontSize)}" font-weight="${layout.restaurantNameFontWeight}" letter-spacing="${fmt(layout.restaurantNameLetterSpacing)}" fill="${LASER_FILL}">${escapeXml(restaurant)}</text>`;
-  }
+  const qrPath = buildQrModulesPath(qr.modules, qrX, qrY, layout.qrSize);
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${TABLE_QR_PLATE_MM.widthMm}mm" height="${TABLE_QR_PLATE_MM.heightMm}mm" viewBox="0 0 ${layout.width} ${height}">`,
-    `<text x="${fmt(centerX)}" y="${fmt(nameCenterY)}" text-anchor="middle" dominant-baseline="central" font-family="${escapeXml(layout.displayNameFontFamily)}" font-size="${fmt(displayFontSize)}" font-weight="${layout.displayNameFontWeight}" letter-spacing="${fmt(layout.displayNameLetterSpacing)}" fill="${LASER_FILL}">${escapeXml(displayName)}</text>`,
+    displayNamePath && `<path d="${displayNamePath}" fill="${LASER_FILL}"/>`,
     `<path d="${bracketsPath}" fill="${LASER_FILL}"/>`,
     `<path d="${qrPath}" fill="${LASER_FILL}" shape-rendering="crispEdges"/>`,
-    footerMarkup,
+    restaurantNamePath && `<path d="${restaurantNamePath}" fill="${LASER_FILL}"/>`,
     '</svg>',
-  ]
-    .filter(Boolean)
-    .join('');
+  ].join('');
 }
 
 export function tableQrSvgToDataUrl(svg: string): string {

@@ -664,6 +664,7 @@ export const MESSAGES_DE = {
     "batchDownloadSuccess": "ZIP mit {count} QR-Code(s) heruntergeladen",
     "batchDownloadEmpty": "Keine QR-Codes zum Herunterladen",
     "batchDownloadFailed": "ZIP-Download fehlgeschlagen, bitte erneut versuchen",
+    "stickerBuildFailed": "QR-Code konnte nicht erstellt werden. Tisch- und Restaurantnamen auf Sonderzeichen prüfen und erneut versuchen",
     "table": "Tisch",
     "download": "QR herunterladen",
     "staffTitle": "QR-Code für die Personalanmeldung",

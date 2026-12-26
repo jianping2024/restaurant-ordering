@@ -260,11 +260,7 @@ apply_pending_sql_files() {
     }
     base=$(basename "$f")
     echo "Applying incremental migration: ${base}"
-    sql_exec_file_tx "$f"
-    sql_exec <<SQL
-INSERT INTO public.mesa_schema_migrations (filename) VALUES ('$(sql_escape "$base")')
-ON CONFLICT DO NOTHING;
-SQL
+    sql_exec_migration_tx "$f" "$(sql_escape "$base")"
     applied=$((applied + 1))
   done
   echo "Applied ${applied} incremental migration(s)."

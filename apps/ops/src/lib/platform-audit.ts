@@ -39,6 +39,9 @@ export const PLATFORM_AUDIT_ACTION_LABELS: Record<string, string> = {
   'staff.enable': '启用员工账号',
   'staff.link': '关联员工账号到本店',
   'staff.unlink': '解除员工账号本店关联',
+  'fleet_upgrade.upgrade': '下发店机升级',
+  'fleet_upgrade.rollback': '下发店机回滚',
+  'fleet_release.register': '登记店机签名版本',
 };
 
 export function platformAuditActionLabel(action: string): string {

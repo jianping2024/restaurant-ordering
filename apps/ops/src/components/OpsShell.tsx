@@ -10,6 +10,7 @@ const NAV = [
   { href: '/ops', label: '餐厅', match: 'restaurants' as const },
   { href: '/ops/staff-links', label: '多店关联', match: 'prefix' as const },
   { href: '/ops/licenses', label: '授权', match: 'prefix' as const },
+  { href: '/ops/upgrades', label: '升级', match: 'prefix' as const },
   { href: '/ops/audit', label: '审计', match: 'prefix' as const },
 ];
 

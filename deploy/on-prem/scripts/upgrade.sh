@@ -17,14 +17,17 @@ format_elapsed() {
 ONPREM_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SKIP_BACKUP=0
 SKIP_BUILD=0
+IMAGE_REF=""
+IMAGE_VERSION=""
 SOURCE=""
 
 usage() {
   cat <<EOF
-Usage: $0 [--SkipBackup] [--SkipBuild] <source-pack-dir>
+Usage: $0 [--SkipBackup] [--SkipBuild] [--image <ref> <version>] <source-pack-dir>
 
-  source-pack-dir  Unpacked mesa-on-prem-<ver>/ (has manifest.json + deploy/on-prem/)
-                   or a deploy/on-prem tree itself.
+  --image <ref> <ver>  Switch web to a prebuilt image/digest (skips local next build).
+  source-pack-dir      Unpacked mesa-on-prem-<ver>/ (has manifest.json + deploy/on-prem/)
+                       or a deploy/on-prem tree itself.
 
 Env:
   MESA_HOME     If set, stage under \$MESA_HOME/releases/<ver> and sync to current/
@@ -36,6 +39,11 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --SkipBackup) SKIP_BACKUP=1; shift ;;
     --SkipBuild) SKIP_BUILD=1; shift ;;
+    --image)
+      IMAGE_REF="${2:?--image requires image ref}"
+      IMAGE_VERSION="${3:?--image requires version}"
+      shift 3
+      ;;
     -h|--help) usage; exit 0 ;;
     *)
       if [[ -z "$SOURCE" ]]; then SOURCE=$1; shift
@@ -129,7 +137,11 @@ if [[ -f "$CURRENT_JSON" ]]; then
     PREV_RELEASE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("releaseDir") or "")' "$CURRENT_JSON" 2>/dev/null || true)
   fi
 fi
-TO_VERSION=$(read_version_from_manifest "$MANIFEST")
+if [[ -n "$IMAGE_VERSION" ]]; then
+  TO_VERSION="$IMAGE_VERSION"
+else
+  TO_VERSION=$(read_version_from_manifest "$MANIFEST")
+fi
 if [[ -z "$TO_VERSION" ]]; then
   TO_VERSION="$(date -u +%Y%m%dT%H%M%SZ)"
 fi
@@ -254,8 +266,22 @@ else
   export MESA_REPO_ROOT="$(cd "${TARGET_ONPREM}/../.." && pwd)"
 fi
 
+read_ledger_count() {
+  local env_file="${TARGET_ONPREM}/.env"
+  [[ -f "$env_file" ]] || return 1
+  local pg_pass pg_db
+  pg_pass=$(grep -E '^POSTGRES_PASSWORD=' "$env_file" | head -1 | cut -d= -f2- || true)
+  pg_db=$(grep -E '^POSTGRES_DB=' "$env_file" | head -1 | cut -d= -f2- || true)
+  pg_db=${pg_db:-postgres}
+  [[ -n "$pg_pass" ]] || return 1
+  docker exec -e PGPASSWORD="$pg_pass" "${MESA_DB_CONTAINER:-supabase-db}" \
+    psql -U postgres -d "$pg_db" -v ON_ERROR_STOP=1 -q -tAc \
+    "SELECT count(*) FROM public.mesa_schema_migrations;" 2>/dev/null | tr -d '[:space:]'
+}
+
 write_upgrade "running" "migrate" "applying incremental migrations" "false"
 echo "== migrate =="
+LEDGER_BEFORE="$(read_ledger_count || true)"
 migrate_rc=0
 MESA_MIGRATE_INCREMENTAL_ONLY=1 ./scripts/apply-migrations.sh || migrate_rc=$?
 if [[ "$migrate_rc" == "3" ]]; then
@@ -265,7 +291,16 @@ if [[ "$migrate_rc" == "3" ]]; then
   echo "Upgrade aborted at migrate precheck (DB unchanged). See violations above." >&2
   exit 3
 elif [[ "$migrate_rc" != "0" ]]; then
-  write_upgrade "failed" "migrate" "apply-migrations exited ${migrate_rc}" "false"
+  # D1 fix: check actual ledger count instead of blindly writing false.
+  # If any earlier file committed (or ledger cannot be read), mark true so
+  # rollback.sh refuses unsafe file rollback.
+  LEDGER_AFTER="$(read_ledger_count || true)"
+  if [[ -n "$LEDGER_BEFORE" && -n "$LEDGER_AFTER" && "$LEDGER_AFTER" == "$LEDGER_BEFORE" ]]; then
+    MIGRATIONS_APPLIED=false
+  else
+    MIGRATIONS_APPLIED=true
+  fi
+  write_upgrade "failed" "migrate" "apply-migrations exited ${migrate_rc}" "${MIGRATIONS_APPLIED}"
   exit "$migrate_rc"
 fi
 MIGRATIONS_APPLIED=true
@@ -289,7 +324,24 @@ if [[ -f "$ENV_FILE" ]]; then
   fi
 fi
 ./scripts/stack.sh up
-if [[ "$SKIP_BUILD" != "1" ]]; then
+if [[ -n "$IMAGE_REF" ]]; then
+  echo "== switch prebuilt web image → ${IMAGE_REF} =="
+  export MESA_WEB_IMAGE="$IMAGE_REF"
+  if [[ -f "$ENV_FILE" ]]; then
+    if grep -q '^MESA_WEB_IMAGE=' "$ENV_FILE"; then
+      if [[ "$(uname)" == "Darwin" ]]; then
+        sed -i.bak -e "s|^MESA_WEB_IMAGE=.*|MESA_WEB_IMAGE=${IMAGE_REF}|" "$ENV_FILE"
+        rm -f "${ENV_FILE}.bak"
+      else
+        sed -i -e "s|^MESA_WEB_IMAGE=.*|MESA_WEB_IMAGE=${IMAGE_REF}|" "$ENV_FILE"
+      fi
+    else
+      printf 'MESA_WEB_IMAGE=%s\n' "$IMAGE_REF" >>"$ENV_FILE"
+    fi
+  fi
+  ./scripts/stack.sh pull web || true
+  ./scripts/stack.sh up -d --no-build web
+elif [[ "$SKIP_BUILD" != "1" ]]; then
   ./scripts/stack.sh up --build web
 else
   ./scripts/stack.sh up web

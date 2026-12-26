@@ -1,0 +1,14 @@
+[Unit]
+Description=Mesa on-prem fleet upgrade heartbeat & reconciler agent
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=MESA_HOME=__MESA_HOME__
+WorkingDirectory=__ONPREM_DIR__
+ExecStart=__ONPREM_DIR__/scripts/fleet-agent.sh
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

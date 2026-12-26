@@ -214,3 +214,5 @@
 20261226170000_chain_day_sync.sql
 20261226180000_fleet_upgrades_p2.sql
 20261226190000_chain_ledger_queries.sql
+20261226200000_fleet_upgrade_signals.sql
+20261226210000_store_upgrade_force_apply.sql

@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict venfDItMEYtZhQYt0l9UaquZjnVmNCMIRpE8IMpctKw9WT0ZKmis7JH197EREad
+\restrict IQp538dE3FMnMvNmP2oTnZbQfo8Nem3fsR3yDpOtme9dN0AmuTaQfcd9GxznFui
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -7778,6 +7778,18 @@ CREATE TABLE public.fleet_rollouts (
 
 
 --
+-- Name: fleet_upgrade_signals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_upgrade_signals (
+    id integer NOT NULL,
+    version bigint DEFAULT 0 NOT NULL,
+    bumped_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT fleet_upgrade_signals_id_check CHECK ((id = 1))
+);
+
+
+--
 -- Name: kitchen_screen_stations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8892,6 +8904,7 @@ CREATE TABLE public.store_upgrade_tasks (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     rollout_id uuid,
     ring integer,
+    force_apply boolean DEFAULT false NOT NULL,
     CONSTRAINT store_upgrade_tasks_kind_check CHECK ((kind = ANY (ARRAY['upgrade'::text, 'rollback'::text, 'restore_backup'::text]))),
     CONSTRAINT store_upgrade_tasks_progress_pct_check CHECK (((progress_pct >= 0) AND (progress_pct <= 100))),
     CONSTRAINT store_upgrade_tasks_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'downloading'::text, 'staged'::text, 'applying'::text, 'committed'::text, 'rolled_back'::text, 'failed'::text, 'cancelled'::text])))
@@ -9323,6 +9336,14 @@ ALTER TABLE ONLY public.fleet_releases
 
 ALTER TABLE ONLY public.fleet_rollouts
     ADD CONSTRAINT fleet_rollouts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fleet_upgrade_signals fleet_upgrade_signals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_upgrade_signals
+    ADD CONSTRAINT fleet_upgrade_signals_pkey PRIMARY KEY (id);
 
 
 --
@@ -12568,6 +12589,19 @@ ALTER TABLE public.fleet_releases ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fleet_rollouts ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: fleet_upgrade_signals; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.fleet_upgrade_signals ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: fleet_upgrade_signals fleet_upgrade_signals_authenticated_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY fleet_upgrade_signals_authenticated_select ON public.fleet_upgrade_signals FOR SELECT TO authenticated USING (true);
+
+
+--
 -- Name: kitchen_screen_stations; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -13534,7 +13568,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict venfDItMEYtZhQYt0l9UaquZjnVmNCMIRpE8IMpctKw9WT0ZKmis7JH197EREad
+\unrestrict IQp538dE3FMnMvNmP2oTnZbQfo8Nem3fsR3yDpOtme9dN0AmuTaQfcd9GxznFui
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

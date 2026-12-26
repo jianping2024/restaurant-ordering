@@ -41,20 +41,8 @@ services:
         max-file: "5"
 
   web:
-    # P1: prebuilt signed OCI image when MESA_WEB_IMAGE is set; falls back to local build otherwise.
-    image: ${MESA_WEB_IMAGE:-mesa-web:local}
-    build:
-      # Must be an absolute path the Docker engine understands (starts with /).
-      # On Docker Desktop Windows use /mnt/c/... — NOT C:/... (C:/ is treated as
-      # relative and gets joined onto the compose project dir).
-      context: ${MESA_REPO_ROOT:?set MESA_REPO_ROOT via scripts/stack.sh}
-      dockerfile: apps/web/Dockerfile
-      args:
-        # Browser ignores this when NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN=1 (uses page origin).
-        NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_PUBLIC_URL:-http://127.0.0.1}
-        NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN: "1"
-        # Same string as pack manifest / current.json version (getWebAppBuildInfo).
-        MESA_WEB_VERSION: ${MESA_WEB_VERSION:-}
+    # Built and published by CI; never built on the store. Set by lib/release.sh select_web_image.
+    image: ${MESA_WEB_IMAGE:?set by install-mesa.sh / upgrade.sh}
     ports:
       - "${MESA_WEB_PORT:-3000}:3000"
     depends_on:

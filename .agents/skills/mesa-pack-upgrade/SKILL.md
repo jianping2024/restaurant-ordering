@@ -1,38 +1,47 @@
 ---
 name: mesa-pack-upgrade
-description: Build and hand off Mesa central server (deploy/central) or on-prem store (deploy/on-prem) upgrade zip packages. Always use when the user asks to pack/build a central upgrade package (打中央升级包) or store upgrade package (打门店升级包 / pack-release).
+description: Release and upgrade Mesa stores (from Ops, prebuilt images) and the central server (zip). Always use when the user asks to pack, build, release, upgrade, install or roll back a store or central (打包 / 构建新版本 / 发版 / 升级门店 / 新店装机 / 回滚 / 打中央升级包).
 ---
 
-# Mesa Upgrade Pack & One-Line Handoff
+# 发版与升级
 
-## Hard Rules
+三种目标，流程不同。用户没说清楚是哪一种，先问。
 
-1. **Always check the exact pack target first:**
-   - **中央升级包（Central / Ops / HQ）**：使用 `deploy/central/scripts/pack-central.sh`，**不要**误跑 `pack-release.sh`。
-     - 主机：`beifen@100.125.77.98`（`beifen-thinkcentre-m715q`）
-     - 产物：`dist/mesa-central-<stamp>.zip`
-   - **门店升级包（On-prem store）**：使用 `deploy/on-prem/scripts/pack-release.sh`。
-     - 产物：`dist/mesa-on-prem-<ver>.zip`
-     - 主机信息查 `docs/technical/on-prem-store-hosts.zh.md`。
-2. **Build gate before handoff:** 若本次发布改动了 `apps/web` 或 `packages/*`，交付升级包前必须确保当前提交的 `npm run build -w @mesa/web` 通过（exit 0）。
-3. **Output format (hard):** 每次交付升级包时，**必须只给一条可直接拷贝回车执行完的一行命令**（用 `&&` 和 `ssh -t` 串联上传、解压、升级），**禁止**拆成多行让用户分次粘贴执行。
+| 目标 | 做法 | 说明书 |
+|------|------|--------|
+| **门店**（Pirata、Grande Fortuna、Yummy、Han…） | 推标签 → GitHub 构建 → 在 Ops 点升级 | `docs/technical/on-prem-pack-install-upgrade.zh.md` |
+| **中央机**（`app.oulin.eu`、`ops.oulin.eu`） | 本机打 zip → 上传 → 一行命令安装 | `deploy/central/README.md` |
+| **云端**（`capp.oulin.eu`、`cops.oulin.eu`，仍有店在用） | 推 `main` 后 Vercel 自动更新网页；数据库另外推 | `docs/db-migration-runbook.zh.md` |
 
-## Exact One-Line Command Templates
+门店**没有 zip**，也不在店里编译。不要重新写打包脚本。
 
-### 中央升级包（`beifen@100.125.77.98`）
+## 门店发版
+
+1. 提交已在 `main` 且已推送（推送要用户明确同意）。
+2. 先在本机跑 `bash scripts/check-on-prem-release.sh`，不通过就先修。
+3. 看上一个标签，定新版本号：`git tag -l 'mesa-web-v*' --sort=-creatordate | head -3`
+4. `git tag mesa-web-v<日期>-<后缀> <commit> && git push origin mesa-web-v<日期>-<后缀>`
+5. 等**两条**流程都成功才说可以下发：发布流程（`On-Prem Web Image Release`）和同一提交的 `CI`。
+   `gh run list --commit <sha>`
+6. 请用户在 `https://ops.oulin.eu/ops/upgrades` 点升级。agent 不代点，也不在店机上跑 `sudo`。
+7. 用户升级后只读核对：`current.json`、`LAST_UPGRADE.json`、`/api/health/live`，再确认**有人真正登录成功**。健康检查通过不等于店能用。
+
+升级由店机**当前已装**的脚本执行：对 `upgrade.sh` 的修改要到再下一次升级才生效。
+
+## 新店、回滚
+
+照说明书 §2（初始化裸机 → 安装 → 公网 → 认领）和 §3.2（回滚）。命令里的主机查 `docs/technical/on-prem-store-hosts.zh.md`。
+
+## 中央机
+
+`bash deploy/central/scripts/pack-central.sh` → `dist/mesa-central-<stamp>.zip`。agent 先 `scp` 上去，再给**一行**可复制的命令：
 
 ```bash
-scp "<ABS_ZIP_PATH>" beifen@100.125.77.98:~/ && ssh -t beifen@100.125.77.98 'unzip -o ~/<ZIP_NAME> -d ~ && cd ~/<PKG_DIR_NAME> && sudo ./install-central.sh'
+ssh -t beifen@100.125.77.98 'unzip -o ~/<ZIP_NAME> -d ~ && cd ~/<PKG_DIR_NAME> && sudo ./install-central.sh'
 ```
 
-### 门店升级包（按 `docs/technical/on-prem-store-hosts.zh.md` 替换 `<ssh_user>` 与 `<host>`）
+连不上时把 `scp` 也给出，本地路径写绝对路径。
 
-```bash
-scp "<ABS_ZIP_PATH>" <ssh_user>@<host>:~/ && ssh -t <ssh_user>@<host> 'unzip -o ~/<ZIP_NAME> -d ~ && export MESA_HOME=/opt/mesa && cd /opt/mesa/current/deploy/on-prem && sudo -E ./scripts/upgrade.sh /home/<ssh_user>/<PKG_DIR_NAME>'
-```
+## 数据库有改动时
 
-## Verification Checklist Before Replying
-
-- [ ] 确认 zip 文件存在且体积正常（源包量级，不含 `.next*` / `node_modules`）
-- [ ] `npm run build -w @mesa/web` 在当前提交通过（涉及 web/packages 改动时）
-- [ ] 回复中给出 zip 路径、体积、基于的 commit，以及**一行直接复制即跑完**的命令
+门店和中央机在升级时自己跑迁移。云端不会：告诉用户有哪些迁移还没上云端，**问过再推**。

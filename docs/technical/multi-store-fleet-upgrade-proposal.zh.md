@@ -1,6 +1,6 @@
 # 多店一键升级 / 版本回滚 — 方案评审稿
 
-- **状态：** 草案 v3 · 已纳入第一轮评审意见 + 查漏补缺（未批准、未编码）
+- **状态：** 已实施（2026-12）。本文只留作设计依据；**现在怎么操作看** [`on-prem-pack-install-upgrade.zh.md`](./on-prem-pack-install-upgrade.zh.md)
 - **日期：** 2026-12-26
 - **范围：** Mode B / local-perm 门店（店内 Docker + 本机 Postgres 为营业权威）
 - **相关：** [`on-prem-pack-install-upgrade.zh.md`](./on-prem-pack-install-upgrade.zh.md)、[`ADR-004-on-prem-entitlement.md`](../decisions/ADR-004-on-prem-entitlement.md)、[`on-prem-store-hosts.zh.md`](./on-prem-store-hosts.zh.md)

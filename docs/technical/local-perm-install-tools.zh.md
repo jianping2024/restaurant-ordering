@@ -26,7 +26,7 @@
 | **Docker Compose v2**（`docker compose`） | `stack.sh` / systemd 启停 |
 | **curl** | 健康检查 `/api/health/*` |
 | **openssl** | bootstrap 生成密钥 |
-| **unzip** | 解压 `mesa-on-prem-*.zip` |
+| **unzip** | 解压中央机升级包 |
 | **systemd** | `mesa-on-prem.service` 开机拉栈 |
 | **sudo** + 可写磁盘 | 默认 `MESA_HOME=/opt/mesa` |
 
@@ -72,9 +72,9 @@ Ubuntu 自带的简单主机防火墙：决定「谁可以连进这台机的哪�
 
 | 组件 | 说明 |
 |------|------|
-| **mesa-on-prem stamped zip** | 初装/升级同一包；`install-ubuntu.sh` |
+| **发布版本**（`mesa-release` + `mesa-web` 镜像） | 安装、升级、回滚共用；店机匿名下载 |
 | **Caddy edge**（容器） | 正式入口 `:80` |
-| **mesa web**（容器，Node 20 镜像构建） | Next 生产 |
+| **mesa web**（容器，CI 预构建镜像） | Next 生产 |
 | **自托管 Supabase 钉死镜像** | Postgres / Kong / GoTrue / PostgREST / Realtime / Storage / …（见 `deploy/on-prem/images.lock`） |
 | **备份/升级脚本** | `backup-local.sh`、`upgrade.sh`、`mesa-stack` 等 |
 
@@ -97,7 +97,7 @@ Ubuntu 自带的简单主机防火墙：决定「谁可以连进这台机的哪�
 - [ ] Ubuntu LTS + Docker Engine + Compose v2  
 - [ ] curl / openssl / unzip；建议 rsync、ca-certificates  
 - [ ] Tailscale + openssh-server（+ ufw）  
-- [ ] stamped zip → `install-ubuntu.sh`  
+- [ ] 以上由 `init-store-machine.sh` 装好（`--check` 全部 ok）→ `install-mesa.sh`  
 - [ ] 公网扫码 → 本店 Tunnel + `setup-cloudflared-tunnel.sh`（token/origin）+ Auth 白名单  
 - [ ] 日备上云 → restic + `backup.env`  
 - [ ] 另机 Print Agent + 打印机；Agent 填局域网 IP  
@@ -107,5 +107,4 @@ Ubuntu 自带的简单主机防火墙：决定「谁可以连进这台机的哪�
 ## 相关
 
 - 装机/升级步骤：[`on-prem-pack-install-upgrade.zh.md`](./on-prem-pack-install-upgrade.zh.md)  
-- 包内说明：`deploy/on-prem/linux/README-INSTALL.zh.txt`  
 - 镜像钉死：`deploy/on-prem/images.lock`

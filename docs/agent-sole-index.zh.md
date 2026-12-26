@@ -653,17 +653,17 @@ sole ISO `earliestOrderItemAddedAtIso` (auto batch via `stationTicketOrderTimeIs
 
 one collection = one `checkout_invoice_tickets` row = at most one invoice: sole write = `collectWithInvoiceTicket` → confirm payment RPC in the same transaction (`bill_changed` → re-read once); sole issue path `runStaffPrintFiscalInvoice` sends only `ticket_id` + buyer → `enqueueInvoiceTicketJob` (server decides issue vs reprint, fills empty item code / VAT, never money; NO table close); sole outcome copy `fiscalInvoiceOutcomeMessage`; history buttons from `lib/order-history/invoice-tickets`; never recompute invoice lines, scope ids or document type in the browser; UI label sole `checkout.printInvoice`（打印发票）; gate sole `mayFiscalBillQueue` = `checkout.sync_bill`∧`tables.checkout_close` (+ feature `bill_sync_to_fiscal`); buyer NIF sole `@/lib/pt-nif` + copy `bill.nifInvalid` (modal + `POST …/bill-syncs` `parsePortugueseNif`); do not keep `maySyncAndCheckoutClose` / sync-and-close / `checkout.syncBill` compound close beside it, never a parallel NIF regex beside `pt-nif`.
 
-### On-prem scp / 升级命令交付（Will）
+### 门店发版与升级（唯一流程）
 
-Give `scp` + one-line `ssh -t` together without waiting to be asked (agent runs `scp` directly when network allows); **`scp` local source path must always be absolute** (e.g. `/Users/chenjianping/Documents/restaurant-ordering/dist/mesa-on-prem-<ver>.zip`), never relative `dist/...`.
+门店不收 zip、不编译：推标签 → CI 发布 → Ops 升级；新店用 `init-store-machine.sh` + `install-mesa.sh`；回滚用 `rollback.sh`。读写版本信息只经 `deploy/on-prem/scripts/lib/release.sh`；发布前检查只在 `scripts/check-on-prem-release.sh`（写进文档不算数）。说明书 `docs/technical/on-prem-pack-install-upgrade.zh.md`。需要 `sudo` 的命令由用户执行，agent 给一行 `ssh -t`；`scp` 本地路径写绝对路径。
 
-### On-prem pack after web/lib/font change
+### 字体与 CI 构建
 
-`pack-release` only zips; **lint+typecheck gate is the pack-machine** `npm run build -w @mesa/web` on that commit — never treat store Docker `next build` as the typecheck. Store Docker (`DOCKER_BUILD=1`) must skip eslint/tsc (`ignoreDuringBuilds` / `ignoreBuildErrors` in `next.config.mjs`) and only compile standalone; Yummy 2026-12-02 SIGSEGV during "Linting and checking validity of types" with free RAM was this trap. Product `--font-jost` is sole `next/font/local` + vendored `apps/web/src/app/fonts/jost/` (not `next/font/google` — CI build must not fetch Google). `next/font/local` `adjustFontFallback` is `false|'Arial'|'Times New Roman'`, never `true` (Google-font boolean).
+`--font-jost` 只用 `next/font/local` + `apps/web/src/app/fonts/jost/`（CI 构建不得去 Google 下载）。`adjustFontFallback` 只能是 `false|'Arial'|'Times New Roman'`。
 
-### Docs-only on-prem build advice is a mistake
+### Mode B 同源与登录 Cookie
 
-agreed Dockerfile/migrate gates must land in code + `pack-release` fail-closed before the next zip (see `.cursor/rules/on-prem-pack.mdc`). **Mode B same-origin URL without matching auth cookie name** (`getSupabaseAuthCookieOptions` ↔ `kong` host) leaves Realtime anon and drops CDC — do not ship same-origin alone.
+同源地址必须配合 `getSupabaseAuthCookieOptions`（Cookie 名按 `kong` 主机），否则 Realtime 是匿名身份、收不到推送。
 
 ### Tunnel `X-Forwarded-Proto=http` / Mode B
 
@@ -685,21 +685,13 @@ pack ships URL only; store `leaseSecret`/`checkinCredential` come from Ops claim
 
 可打点宽 **576**（Font A 48 列 × **12** dots）；Han/GS v 0 画布必须 576。**禁止**把 `384=48×8` 当满纸——那会让 Qty 永远停在纸宽约 3/4 处（见 `docs/technical/print-agent-station-slip-han-canvas.zh.md`）。
 
-### 部署到 prem
-
-Will 口令仅要求 pack → scp → 店机解压到 `/home/remoteadmin/mesa-on-prem-<ver>/`；**不要**代跑 `sudo upgrade.sh`（店机无免密 sudo）；交还 stamped 路径与升级命令给 Will。
-
-### On-prem pack zip bloat
-
-rsync must exclude `.next` **and** `.next-*` (`.next-uat` / `.next-typecheck`); after pack assert zip ~few MB and no `.next*` in stage — never scp a hundreds-of-MB “source” zip (see `pack-release.sh` fail-closed gate).
-
 ### Central / On-prem Docker 构建与发布防坑
 
-- **浏览器构建参数**：`apps/ops` 与 `apps/web` 新增 `NEXT_PUBLIC_*` 时，必须同步写入对应 `Dockerfile` 的 `ARG/ENV` 与 `compose.yaml` 的 `build.args`；浏览器客户端缺失 env 时返回 `null` 降级，不得抛异常崩整页。
+- **浏览器构建参数**：`apps/ops` 与 `apps/web` 新增 `NEXT_PUBLIC_*` 时，必须同步写入对应 `Dockerfile` 的 `ARG/ENV`，以及中央 `compose.yaml` 的 `build.args` 和门店 `on-prem-release.yml` 的 `build-args`；浏览器客户端缺失 env 时返回 `null` 降级，不得抛异常崩整页。
 - **单文件 bind-mount**：`rsync` 覆盖 `Caddyfile` 会更换 inode；`install-central.sh` 必须在同步后执行 `stack.sh up --force-recreate edge`，否则运行中的 Caddy 继续挂载旧文件。店机 `edge/` 已改为目录挂载 + `stack.sh reload-edge`。
 - **店机换 web 不断请求**：edge 对 web 设 `lb_try_duration`，容器替换期间留住请求（只重发没送达的）；`upgrade.sh` 只 `up` 一次；`MESA_WEB_VERSION` 只烤进镜像，`compose.yaml` 不得在运行时再设（2026-12-26：旧镜像挂新版本号，已打开的页面停在旧代码）。客人购物车有菜时 `holdWebAppReload`。
 - **店机数据库权限**：唯一来源是迁移 → `baseline_public.sql`（导出必须带权限）；安装脚本不得再 `GRANT … TO anon`。新函数写 `REVOKE ALL … FROM PUBLIC, anon, authenticated` 再按需授权——只写 `FROM PUBLIC` 时登录用户仍能调用。
-- **平台升级前置**：检查任务、仓库地址、`oras` 只由 `fleet-agent.sh install-timer` 备齐（unit 模板 + `install_oras`），不在店机手工加 systemd override。
+- **平台升级前置**：`oras` 由 `init-store-machine.sh` 装；检查任务和发布仓库地址由 `fleet-agent.sh install-timer`（unit 模板）设好，不在店机手工加 systemd override。
 - **历史包清理与 CI**：`install-central.sh` 成功后自动清理旧 `mesa-central-*`（保留最近 3 份）；GitHub Actions 步骤禁止在 `if:` 里直接读 `secrets.*`（一律经 `env:` 传进 shell 判断）；新增店机侧任务开关（如 `force_apply`）时须同步升级店机 `fleet-agent.sh`。
 
 ## 平台 / Realtime / PWA / 其它

@@ -32,11 +32,8 @@ COVERED_FILE="${ONPREM_DIR}/schema/baseline_covered_migrations.txt"
 REALTIME_ENSURE="${ONPREM_DIR}/schema/ensure_realtime_publication.sql"
 ENV_FILE="${ONPREM_DIR}/.env"
 # Multi-store step 1 (docs/technical/multi-store-access-plan.zh.md §5.3): violation listing.
-# Sole source is repo scripts/db/multi-store-precheck.sql; pack-release copies it into
-# schema/ because a store's installed upgrade.sh only syncs deploy/on-prem (+ web/migrations).
 MULTI_STORE_MIGRATION="20261120120000_staff_identities_multi_store_step1.sql"
 MULTI_STORE_PRECHECK="${ONPREM_DIR}/schema/multi-store-precheck.sql"
-[[ -f "$MULTI_STORE_PRECHECK" ]] || MULTI_STORE_PRECHECK="${ROOT}/scripts/db/multi-store-precheck.sql"
 PRECHECK_EXIT=3
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
@@ -137,15 +134,17 @@ SQL
   # Live upgrades must never call this (would skip real SQL).
   sync_covered_from_file
 
-  if [[ "$(sql_scalar "SELECT CASE WHEN to_regclass('storage.buckets') IS NULL THEN 0 ELSE 1 END")" == "1" ]]; then
-    sql_exec <<'SQL'
+  # The storage service creates its tables when it first starts.
+  local _
+  for _ in $(seq 1 60); do
+    [[ "$(sql_scalar "SELECT to_regclass('storage.buckets') IS NOT NULL")" == "t" ]] && break
+    sleep 2
+  done
+  sql_exec <<'SQL'
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('menu-images', 'menu-images', true)
 ON CONFLICT (id) DO NOTHING;
 SQL
-  else
-    echo "WARN: storage.buckets not ready yet — skip bucket seed."
-  fi
 }
 
 # --- step 3 (fresh baseline only) ---
@@ -275,8 +274,7 @@ if [[ "${MESA_MIGRATE_INCREMENTAL_ONLY:-}" == "1" ]]; then
   fi
   apply_pending_sql_files
   ensure_realtime_publication
-  echo "Next: ./scripts/stack.sh up --build web"
-  exit 0
+    exit 0
 fi
 
 # Fresh path: apply_baseline_if_needed stamps covered only when it just loaded the dump.
@@ -285,4 +283,3 @@ fi
 apply_baseline_if_needed
 apply_pending_sql_files
 ensure_realtime_publication
-echo "Next: ./scripts/stack.sh up --build web"

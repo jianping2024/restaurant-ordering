@@ -13,39 +13,11 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ONPREM_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-MESA_HOME="${MESA_HOME:-/opt/mesa}"
+# shellcheck source=lib/release.sh
+source "$SCRIPT_DIR/lib/release.sh"
 CONFIG_JSON="${ONPREM_DIR}/license-state/platform.json"
-CURRENT_JSON="${MESA_HOME}/config/current.json"
-LAST_UPGRADE_JSON="${MESA_HOME}/logs/LAST_UPGRADE.json"
 LOCK_FILE="${MESA_FLEET_LOCK:-/run/mesa-fleet-agent.lock}"
 MIN_DISK_FREE_MB="${MESA_MIN_DISK_FREE_MB:-10240}"
-
-# Downloads a release's migrations and scripts from the registry.
-ORAS_VERSION="1.3.0"
-ORAS_SHA256_AMD64="6cdc692f929100feb08aa8de584d02f7bcc30ec7d88bc2adc2054d782db57c64"
-
-install_oras() {
-  command -v oras >/dev/null 2>&1 && return 0
-  if [[ "$(uname -m)" != "x86_64" ]]; then
-    echo "ERROR: install oras by hand on $(uname -m)." >&2
-    return 1
-  fi
-  local tmp tgz
-  tmp="$(mktemp -d)"
-  tgz="${tmp}/oras.tar.gz"
-  if curl -fsSL --retry 3 --max-time 300 -o "$tgz" \
-      "https://github.com/oras-project/oras/releases/download/v${ORAS_VERSION}/oras_${ORAS_VERSION}_linux_amd64.tar.gz" \
-    && echo "${ORAS_SHA256_AMD64}  ${tgz}" | sha256sum -c --quiet - \
-    && tar -xzf "$tgz" -C "$tmp" oras \
-    && install -m 0755 "${tmp}/oras" /usr/local/bin/oras; then
-    rm -rf "$tmp"
-    echo "Installed oras ${ORAS_VERSION}."
-  else
-    rm -rf "$tmp"
-    echo "ERROR: oras not installed; platform upgrades will not run. Retry: sudo MESA_HOME=${MESA_HOME} $0 install-timer" >&2
-    return 1
-  fi
-}
 
 install_timer() {
   if [[ "$(id -u)" -ne 0 ]]; then
@@ -63,7 +35,6 @@ install_timer() {
   systemctl daemon-reload
   systemctl enable --now mesa-fleet-agent.timer
   echo "Enabled mesa-fleet-agent.timer (every 3 min)."
-  install_oras
 }
 
 if [[ "${1:-}" == "install-timer" ]]; then
@@ -91,24 +62,11 @@ if ! command -v python3 >/dev/null 2>&1; then
   exit 1
 fi
 
-read_cfg_field() {
-  python3 -c '
-import json, sys
-p, key = sys.argv[1], sys.argv[2]
-try:
-    d = json.load(open(p))
-    v = d.get(key)
-    print("" if v is None else v)
-except Exception:
-    print("")
-' "$1" "$2"
-}
-
-PLATFORM_URL="$(read_cfg_field "$CONFIG_JSON" "platformUrl")"
+PLATFORM_URL="$(json_field "$CONFIG_JSON" "platformUrl")"
 if [[ -z "$PLATFORM_URL" ]]; then
-  PLATFORM_URL="$(read_cfg_field "$CONFIG_JSON" "licenseUrl")"
+  PLATFORM_URL="$(json_field "$CONFIG_JSON" "licenseUrl")"
 fi
-CREDENTIAL="$(read_cfg_field "$CONFIG_JSON" "checkinCredential")"
+CREDENTIAL="$(json_field "$CONFIG_JSON" "checkinCredential")"
 if [[ -z "$PLATFORM_URL" || -z "$CREDENTIAL" ]]; then
   echo "mesa-fleet-agent: platformUrl/checkinCredential missing in ${CONFIG_JSON}; skipping."
   exit 0
@@ -120,14 +78,14 @@ CURRENT_VER=""
 MIG_HEAD=""
 VENDOR_COMMIT=""
 if [[ -f "$CURRENT_JSON" ]]; then
-  CURRENT_VER="$(read_cfg_field "$CURRENT_JSON" "version")"
-  MIG_HEAD="$(read_cfg_field "$CURRENT_JSON" "migrationsHead")"
-  VENDOR_COMMIT="$(read_cfg_field "$CURRENT_JSON" "supabaseVendorCommit")"
+  CURRENT_VER="$(json_field "$CURRENT_JSON" "version")"
+  MIG_HEAD="$(json_field "$CURRENT_JSON" "migrationsHead")"
+  VENDOR_COMMIT="$(json_field "$CURRENT_JSON" "supabaseVendorCommit")"
 fi
 
 LAST_ELAPSED=""
-if [[ -f "$LAST_UPGRADE_JSON" ]]; then
-  LAST_ELAPSED="$(read_cfg_field "$LAST_UPGRADE_JSON" "elapsedSeconds")"
+if [[ -f "$LAST_UPGRADE" ]]; then
+  LAST_ELAPSED="$(json_field "$LAST_UPGRADE" "elapsedSeconds")"
 fi
 
 DISK_FREE_MB="$(df -Pm "$MESA_HOME" 2>/dev/null | awk 'NR==2 {print $4}' || true)"
@@ -235,48 +193,50 @@ if [[ "$TASK_STATUS" == "applying" ]]; then
   exit 0
 fi
 
-# A release is the web image plus its migrations & deploy scripts; never apply one without the other.
-REGISTRY_IMAGE="${MESA_WEB_IMAGE_REPO:-}"
+# A release names its own web image by digest, so one download decides everything that is installed.
 RELEASE_REPO="${MESA_RELEASE_REPO:-}"
 COSIGN_PUB="${MESA_COSIGN_PUBLIC_KEY:-}"
-MISSING_CONFIG=()
-[[ -n "$REGISTRY_IMAGE" ]] || MISSING_CONFIG+=(MESA_WEB_IMAGE_REPO)
-[[ -n "$RELEASE_REPO" ]] || MISSING_CONFIG+=(MESA_RELEASE_REPO)
-if ((${#MISSING_CONFIG[@]})); then
-  report_task "failed" "preflight" "0" "null" "false" "config_missing" "set on mesa-fleet-agent.service: ${MISSING_CONFIG[*]}"
+if [[ -z "$RELEASE_REPO" ]]; then
+  report_task "failed" "preflight" "0" "null" "false" "config_missing" "set MESA_RELEASE_REPO on mesa-fleet-agent.service"
   exit 0
 fi
-IMAGE_REF="${REGISTRY_IMAGE}:${TARGET_VER}"
-STAGE_DIR="${MESA_HOME}/releases/${TARGET_VER}"
+STAGE_DIR="${RELEASES_DIR}/${TARGET_VER}"
 
 # Stage (background download + verify) — safe during open service.
 if [[ "$TASK_STATUS" == "queued" || "$TASK_STATUS" == "downloading" ]]; then
-  report_task "downloading" "pulling_image" "25"
-  if ! docker pull "$IMAGE_REF" >/dev/null 2>&1; then
-    report_task "failed" "download" "25" "null" "false" "image_pull_failed" "failed to pull ${IMAGE_REF}"
+  report_task "downloading" "pulling_release" "25"
+  if ! command -v oras >/dev/null 2>&1; then
+    report_task "failed" "download" "25" "null" "false" "oras_missing" "run linux/init-store-machine.sh on the store"
+    exit 0
+  fi
+  # Into a side directory: STAGE_DIR may be the release rollback.sh needs, so replace it only when complete.
+  rm -rf "${STAGE_DIR}.part"
+  mkdir -p "${STAGE_DIR}.part"
+  if ! oras pull "${RELEASE_REPO}:${TARGET_VER}" -o "${STAGE_DIR}.part" >/dev/null 2>&1; then
+    report_task "failed" "download" "25" "null" "false" "release_pull_failed" "failed to pull ${RELEASE_REPO}:${TARGET_VER}"
+    exit 0
+  fi
+  if ! load_release "${STAGE_DIR}.part" || [[ "$RELEASE_ID" != "$TARGET_VER" ]]; then
+    report_task "failed" "verify" "30" "null" "false" "release_invalid" "${RELEASE_REPO}:${TARGET_VER} is not release ${TARGET_VER}"
+    exit 0
+  fi
+  rm -rf "$STAGE_DIR"
+  mv "${STAGE_DIR}.part" "$STAGE_DIR"
+  report_task "downloading" "pulling_image" "35"
+  if ! docker pull "$RELEASE_IMAGE" >/dev/null 2>&1; then
+    report_task "failed" "download" "35" "null" "false" "image_pull_failed" "failed to pull ${RELEASE_IMAGE}"
     exit 0
   fi
   # Enforce cosign signature verification when store public key is provisioned.
   if [[ -n "$COSIGN_PUB" ]]; then
     if ! command -v cosign >/dev/null 2>&1; then
-      report_task "failed" "verify" "35" "null" "false" "cosign_missing" "cosign binary required when MESA_COSIGN_PUBLIC_KEY is set"
+      report_task "failed" "verify" "45" "null" "false" "cosign_missing" "cosign binary required when MESA_COSIGN_PUBLIC_KEY is set"
       exit 0
     fi
-    if ! cosign verify --key "$COSIGN_PUB" "$IMAGE_REF" >/dev/null 2>&1; then
-      report_task "failed" "verify" "35" "null" "false" "signature_invalid" "cosign verification failed for ${IMAGE_REF}"
+    if ! cosign verify --key "$COSIGN_PUB" "$RELEASE_IMAGE" >/dev/null 2>&1; then
+      report_task "failed" "verify" "45" "null" "false" "signature_invalid" "cosign verification failed for ${RELEASE_IMAGE}"
       exit 0
     fi
-  fi
-  # Pull matching SQL migrations & deploy scripts OCI artifact.
-  if ! command -v oras >/dev/null 2>&1; then
-    report_task "failed" "download" "40" "null" "false" "oras_missing" "oras binary required to pull ${RELEASE_REPO}"
-    exit 0
-  fi
-  rm -rf "$STAGE_DIR"
-  mkdir -p "$STAGE_DIR"
-  if ! oras pull "${RELEASE_REPO}:${TARGET_VER}" -o "$STAGE_DIR" >/dev/null 2>&1; then
-    report_task "failed" "download" "40" "null" "false" "release_pull_failed" "failed to pull ${RELEASE_REPO}:${TARGET_VER}"
-    exit 0
   fi
   report_task "staged" "awaiting_window" "50"
 fi
@@ -288,23 +248,23 @@ if [[ "$FORCE_APPLY" != "true" ]] && has_active_sessions; then
   exit 0
 fi
 
+if ! load_release "$STAGE_DIR"; then
+  report_task "failed" "verify" "50" "null" "false" "release_invalid" "${STAGE_DIR} is incomplete"
+  exit 0
+fi
 START_S=$SECONDS
 report_task "applying" "switching_image" "75"
-if MESA_HOME="$MESA_HOME" "${ONPREM_DIR}/scripts/upgrade.sh" --image "$IMAGE_REF" "$TARGET_VER" "$STAGE_DIR"; then
-  ELAPSED_S=$((SECONDS - START_S))
-  report_task "committed" "done" "100" "$ELAPSED_S" "true"
-else
-  # Compatible-window auto-rollback (P2): if the previous version is safe for this
-  # schema, immediately switch back to the previous image and report rolled_back.
-  if [[ -n "$ROLLBACK_VER" ]]; then
-    ROLLBACK_REF="${REGISTRY_IMAGE}:${ROLLBACK_VER}"
-    echo "mesa-fleet-agent: upgrade failed; auto-rolling back to ${ROLLBACK_REF}..." >&2
-    if MESA_HOME="$MESA_HOME" "${ONPREM_DIR}/scripts/upgrade.sh" --SkipBackup --image "$ROLLBACK_REF" "$ROLLBACK_VER" "${MESA_HOME}/current"; then
-      ELAPSED_S=$((SECONDS - START_S))
-      report_task "rolled_back" "auto_rollback_done" "100" "$ELAPSED_S" "true" "upgrade_failed_auto_rolled_back" "auto-rolled back to ${ROLLBACK_VER}"
-      exit 0
-    fi
-  fi
-  ELAPSED_S=$((SECONDS - START_S))
-  report_task "failed" "apply" "75" "$ELAPSED_S" "true" "upgrade_script_failed" "upgrade.sh exited non-zero"
+if MESA_HOME="$MESA_HOME" "${ONPREM_DIR}/scripts/upgrade.sh" "$STAGE_DIR"; then
+  report_task "committed" "done" "100" "$((SECONDS - START_S))" "$(json_field "$LAST_UPGRADE" migrationsApplied)"
+  exit 0
 fi
+MIGRATIONS_APPLIED="$(json_field "$LAST_UPGRADE" migrationsApplied)"
+# Ops names a rollback version only when that release is declared to run on the new schema.
+if [[ -n "$ROLLBACK_VER" ]]; then
+  echo "mesa-fleet-agent: upgrade failed; rolling back to ${ROLLBACK_VER}..." >&2
+  if MESA_HOME="$MESA_HOME" "${ONPREM_DIR}/scripts/rollback.sh" --Force; then
+    report_task "rolled_back" "auto_rollback_done" "100" "$((SECONDS - START_S))" "$MIGRATIONS_APPLIED" "upgrade_failed_auto_rolled_back" "auto-rolled back to ${ROLLBACK_VER}"
+    exit 0
+  fi
+fi
+report_task "failed" "apply" "75" "$((SECONDS - START_S))" "$MIGRATIONS_APPLIED" "upgrade_script_failed" "upgrade.sh exited non-zero"

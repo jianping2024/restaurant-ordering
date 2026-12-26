@@ -193,32 +193,9 @@
 
 ---
 
-## 4. 当前包与命令（本机）
+## 4. 打包与命令
 
-> **打包 / 初装 / 升级正确流程（唯一操作说明）：** [`docs/technical/on-prem-pack-install-upgrade.zh.md`](./technical/on-prem-pack-install-upgrade.zh.md)  
-> **local-perm 安装技术工具清单：** [`docs/technical/local-perm-install-tools.zh.md`](./technical/local-perm-install-tools.zh.md)  
-> 包名每次打包唯一；**不要只拷 `mesa-on-prem-latest.zip`**。以 `dist/mesa-on-prem-LATEST-NAME.txt` 或解压后 `PACK-ID.txt` 为准。  
-> 店内解压目录约定：`/home/remoteadmin/mesa-on-prem-<ver>/`。
-
-| 项 | 值（交接日快照，可能已更新） |
-|----|------------------------------|
-| 最新 stamped zip | 以 `dist/mesa-on-prem-LATEST-NAME.txt` 为准 |
-| 内含目录 | 与 stamped zip 同名 |
-| 验证 / 客户入口 | `sudo ./install-ubuntu.sh`（详见包内 `README-UBUNTU.zh.txt`） |
-| 重新打包 | `./deploy/on-prem/scripts/pack-release.sh`（仓库根） |
-| 店内升级 | `MESA_HOME=/opt/mesa` + `sudo -E ./scripts/upgrade.sh /home/remoteadmin/mesa-on-prem-<ver>` |
-| 重导 baseline | `DB_CONTAINER=supabase_db_restaurant-ordering ./deploy/on-prem/scripts/export-schema-baseline.sh` |
-| 本地授权 UAT | `node scripts/uat-on-prem-license.mjs`（先对齐 `MESA_LICENSE_LEASE_SECRET`） |
-| Print Agent | 另装 Windows 发行包；服务器地址 `http://<店内IP>` |
-
-成功 migrate 期望：
-
-```text
-Pack ID: mesa-on-prem-<sha>-<stamp>
-...
-Marked baseline-covered migrations (rows excluding baseline marker: 67).
-No pending incremental migrations (baseline covers current tree).
-```
+已由统一流程取代，见 [`docs/technical/on-prem-pack-install-upgrade.zh.md`](./technical/on-prem-pack-install-upgrade.zh.md)。本文其余部分是 2026-08 的交接快照，其中的 zip、`install-ubuntu.sh`、`pack-release.sh` 都已取消。
 
 ---
 

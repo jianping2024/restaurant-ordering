@@ -53,7 +53,7 @@
 | 项 | 状态 | 何时必须定 |
 |----|------|------------|
 | 备份上 cloud、一天一次 | **已废弃上报** | 店内日切只做清台 + 本机 `backup-local`；不上报经营指标 |
-| 店机 OS / 运行时 | **已定** | **Ubuntu 22.04/24.04 + Docker Engine**（原生）；安装器 `install-ubuntu.sh` |
+| 店机 OS / 运行时 | **已定** | **Ubuntu 22.04/24.04 + Docker Engine**（原生）；安装器 `install-mesa.sh` |
 | 现有云店迁本地 | 未定 | **仅当有存量 SaaS 店要迁**；无则跳过 |
 | 顾客公网扫码：店内 DNS vs 隧道 | 未定 | 试点前；**POC 可用局域网 IP/书签** |
 | 单店是否装 `apps/ops` | 默认不装 | 有平台代运需求再加 |
@@ -217,7 +217,7 @@ Ubuntu 22.04 / 24.04 LTS（店机）
 
 **干什么**
 
-- 安装：`install-ubuntu.sh`（Docker / 磁盘 / 端口 → 目录与密钥 → 起栈 → 迁移 → `/setup` 认领）。  
+- 安装：`install-mesa.sh`（Docker / 磁盘 / 端口 → 目录与密钥 → 起栈 → 迁移 → `/setup` 认领）。  
 - 开机自启：`mesa-on-prem.service` 拉 Docker 栈；print-agent 在 **Windows 另机** 自启（托盘/登录，见 agent 文档）。  
 - 健康检查：首页、登录、DB、Realtime、agent 心跳/最近打印、磁盘。
 
@@ -330,7 +330,7 @@ Ubuntu 22.04 / 24.04 LTS（店机）
 
 工程状态先看 [`on-prem-handoff.zh.md`](./on-prem-handoff.zh.md) §5。产品步骤仍可按：
 
-1. **P0：** 用最新 stamped zip 在 **Ubuntu** 店机/验证机跑绿 `install-ubuntu.sh` → `/setup`。  
+1. **P0：** 用最新发布版本在 **Ubuntu** 店机/验证机跑绿 `install-mesa.sh` → `/setup`。  
 2. **步骤 ①** 一页支持矩阵（Ubuntu 硬件 / Docker Engine / 打印机；扫码方式可写「POC 用局域网」）。  
 3. **步骤 ②+③ 内部 POC**：本机生产栈 + **另机** agent 连本机，拔外网开台结账打票。  
 4. 控制面连云 UAT（push / Ops 密钥）→ 再 ⑤ → ⑥ → ⑦ → ⑧ 试点。

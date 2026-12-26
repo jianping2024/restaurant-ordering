@@ -5,7 +5,7 @@
 # Order enforced per code state (tree fingerprint):
 #   implement → 清冗余 (scan) → UAT → check (lint+typecheck) → commit
 #   push → no production-build marker (paused — too slow); commit gate already covers lint+typecheck
-#   pack / on-prem zip → still run gate.sh build when web inputs change (on-prem-pack.mdc)
+#   central zip → still run gate.sh build when web/ops inputs change
 #
 # Markers live in .mesa-agent-gates/<branch>/ (gitignored). Any edit changes the
 # fingerprint and invalidates every marker.

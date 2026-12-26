@@ -99,7 +99,7 @@ PRINT_AGENT_JWT_SECRET=${JWT_APP}
 STAFF_SESSION_SECRET=${JWT_APP}
 ORDER_ENQUEUE_SECRET=${JWT_APP}
 CRON_SECRET=${CRON_SECRET}
-MESA_PLATFORM_LICENSE_URL=${MESA_PLATFORM_LICENSE_URL:-https://restaurant-ordering-ops.vercel.app}
+MESA_PLATFORM_LICENSE_URL=${MESA_PLATFORM_LICENSE_URL:-https://ops.oulin.eu}
 EOF
 else
   patch_env MESA_EDGE_PORT "$MESA_EDGE_PORT"
@@ -108,7 +108,7 @@ else
   patch_env NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN "1"
   if ! grep -q '^MESA_PLATFORM_LICENSE_URL=' "$OUT"; then
     printf 'MESA_PLATFORM_LICENSE_URL=%s\n' \
-      "${MESA_PLATFORM_LICENSE_URL:-https://restaurant-ordering-ops.vercel.app}" >>"$OUT"
+      "${MESA_PLATFORM_LICENSE_URL:-https://ops.oulin.eu}" >>"$OUT"
   fi
 fi
 
@@ -128,4 +128,3 @@ echo "  DB host port: ${POSTGRES_PORT}"
 if [[ -n "${MESA_TUNNEL_ORIGIN:-}" ]]; then
   echo "  Tunnel origin allowlisted: ${MESA_TUNNEL_ORIGIN}"
 fi
-echo "Next: cd ${ONPREM_DIR} && ./scripts/stack.sh up && ./scripts/apply-migrations.sh"

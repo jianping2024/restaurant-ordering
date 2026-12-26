@@ -32,7 +32,8 @@ Do not broaden the task unless the user asks.
 | Typecheck | `npm run typecheck`（或 `typecheck:web` / `typecheck:ops`） |
 | Build web / ops | `npm run build` / `npm run build:ops`（**push** 门禁，不是 commit） |
 | Agent gates | `bash scripts/agent-gates/gate.sh scan\|uat\|check\|build\|status` |
-| Migrations | `supabase db push` (after `supabase link`) |
+| Migrations | [`docs/db-migration-runbook.zh.md`](./docs/db-migration-runbook.zh.md) — per environment; ask before each cloud push |
+| Release / upgrade / install a store or central | skill `mesa-pack-upgrade` |
 
 Print / Fiscal Agent：源码与发布在 **farvoo-fatura**（`fiscal-agent-v*`），不在本仓。
 
@@ -57,7 +58,7 @@ Print / Fiscal Agent：源码与发布在 **farvoo-fatura**（`fiscal-agent-v*`�
 ## Database
 
 - Schema: read `docs/ai-schema.md` first. Open migrations only for exact SQL/RLS/indexes/defaults. Update `ai-schema.md` when schema changes.
-- **Local before push:** before `git push` that includes `supabase/migrations/**`, or before staging/cloud `supabase db push`, apply pending migrations on local Docker first (`db push --local --include-all` / `migration up --local --include-all`). Never leave local tip behind cloud/files — `.cursor/rules/local-db-before-push.mdc` + `docs/db-migration-runbook.zh.md`.
+- **Local before push:** before `git push` that includes `supabase/migrations/**`, or before cloud `supabase db push`, apply pending migrations on local Docker first (`db push --local --include-all` / `migration up --local --include-all`). Never leave local tip behind cloud/files — `.cursor/rules/local-db-before-push.mdc` + `docs/db-migration-runbook.zh.md`.
 
 ## Checks
 
@@ -65,7 +66,7 @@ Print / Fiscal Agent：源码与发布在 **farvoo-fatura**（`fiscal-agent-v*`�
 
 - **Commit gate (hard):** before any product `git commit`: scoped **lint + typecheck** must **pass** — `npm run lint -w @mesa/web|@mesa/ops` + `npm run typecheck -w @mesa/web|@mesa/ops` (or `gate.sh check`). Do **not** require `npm run build` at commit time. `next dev` / UAT ≠ lint/typecheck.
 - **Push gate:** production **build paused** before `git push`（太慢）— do **not** require `gate.sh build` / `next build` to push. Commit gate already covers lint+typecheck.
-- **On-prem zip/upgrade:** if that commit changes web build inputs, `npm run build -w @mesa/web` must pass **before** `pack-release.sh` (pack machine is the lint/typecheck gate; store Docker skips eslint/tsc under `DOCKER_BUILD=1` — see `.cursor/rules/on-prem-pack.mdc`).
+- **Store release:** CI builds the image; `bash scripts/check-on-prem-release.sh` must pass on that commit first — see `.cursor/rules/on-prem-pack.mdc`.
 - Fiscal Agent：变更与 tag 在 farvoo-fatura 仓；本仓不跑 Go agent 门禁。
 - Migration/RLS: verify tenant isolation; not only happy paths. No broad web unit suite — add targeted tests when justified. Fix narrow failures; do not loop full-project builds on every commit.
 - **清冗余 before UAT (hard):** after implement, **before** starting product UAT: scan this task’s surface for dead exports / parallel live forms / forward-only wrappers and remove confirmed finds — see `.cursor/rules/redundancy-cleanup-before-uat.mdc`. Do not start UAT with known redundancy left “以后再清”.

@@ -11,7 +11,7 @@ Regenerate after schema-changing migrations land on a green DB **before packing*
 ```
 
 That rewrite sets `baseline_covered_migrations.txt` to **every** `supabase/migrations/*.sql` so fresh install **pending=0**.  
-`pack-release.sh` **fail-closed** if any migration file is missing from covered (forces tip re-export; do not ship old baseline + long pending).
+`scripts/check-on-prem-release.sh` stops the release if any migration file is missing from covered.
 
 `apply-migrations.sh`:
 
@@ -20,8 +20,8 @@ That rewrite sets `baseline_covered_migrations.txt` to **every** `supabase/migra
 
 **Privileges come from the dump** (`GRANT` / `REVOKE` / default privileges). The installers grant nothing on top:
 a blanket `GRANT … TO anon` undoes every `REVOKE` in the covered migrations (found on Han, 2026-12-26: 89 functions,
-including `clear_restaurant_business_data`, were callable with the public anon key). `pack-release.sh` checks for it.
+including `clear_restaurant_business_data`, were callable with the public anon key). `scripts/check-on-prem-release.sh` checks for it.
 
 Publication membership is **not** in the public dump; covered migrations skip the initial
-`ALTER PUBLICATION`. Do not remove the ensure step or the `pack-release.sh` gate.
+`ALTER PUBLICATION`. Do not remove the ensure step or its check in `scripts/check-on-prem-release.sh`.
 Ops: `docs/technical/on-prem-pack-install-upgrade.zh.md` §2.3.

@@ -8,7 +8,7 @@
 ## 1. 现行结论（替换旧「专用 Windows 主机跑全栈」）
 
 - 每家餐厅一台 **Ubuntu** 店机，Docker Engine + Compose 跑 Web + 自托管 Supabase + edge。
-- 固定版本、固定镜像摘要的 stamped zip 交付（`pack-release.sh`）。
+- 固定版本、固定镜像摘要的发布版本交付（`on-prem-release.yml`）。
 - **打印：** 现有 Windows `MesaPrintAgent` 装在收银/打印机，指向店内 Ubuntu 的 Farvoo origin（edge `:80`）；**不**进 Compose。
 - 客户端只需浏览器；断公网时局域网营业与打印仍可用。
 

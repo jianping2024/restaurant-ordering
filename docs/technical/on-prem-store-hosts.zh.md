@@ -3,23 +3,14 @@
 > **唯一**店机连接与 scp/升级目标表。新开店只在本文件加一行，勿在聊天规则里平行抄一份。  
 > **禁止**把 Linux/SSH/网页密码写进本仓库（含本文件、规则、示例 env）。凭据见本机 Agent 个人 store：`on-prem-store-credentials.md`（不入库）。
 
-相关：打包升级 [`on-prem-pack-install-upgrade.zh.md`](./on-prem-pack-install-upgrade.zh.md) · 工具 [`local-perm-install-tools.zh.md`](./local-perm-install-tools.zh.md) · 安全 [`on-prem-security-baseline.zh.md`](./on-prem-security-baseline.zh.md)
+相关：发布 / 装机 / 升级 [`on-prem-pack-install-upgrade.zh.md`](./on-prem-pack-install-upgrade.zh.md) · 工具 [`local-perm-install-tools.zh.md`](./local-perm-install-tools.zh.md) · 安全 [`on-prem-security-baseline.zh.md`](./on-prem-security-baseline.zh.md)
 
 ## 使用约定（agent / 人）
 
 1. **先读本表再 scp / SSH**，按店名选行；**禁止**默认某一店（例如一律 Pirata）。
 2. 用户只说「scp 上去 / 升店机」而未点名 → **先问是哪一家**（或对照本表列出让用户选）。
-3. 解压目录约定：`/home/<ssh_user>/mesa-on-prem-<ver>/`（含 `manifest.json`）。
-4. **默认交付模式（Will 约定）**：打包完成后，agent **直接帮 `scp` 到对应主机 `~/`**，再按主机逐条给出**一行可直接复制的 `ssh -t` 升级命令**，让用户挨个执行一次即可（agent 仍**不代跑** `sudo upgrade.sh` / `sudo ./install-central.sh`）；若当前环境无法直连店机，则**一次性**把 `scp` 和 `ssh -t` 两条都给齐，且 **`scp` 本地源文件一律写绝对路径**（例如 `/Users/chenjianping/Documents/restaurant-ordering/dist/mesa-on-prem-<ver>.zip`），**禁止**写相对路径 `dist/...`：
-
-   - **店机一行命令模板**：
-     ```bash
-     ssh -t <ssh_user>@<Tailscale主机名> 'unzip -o ~/mesa-on-prem-<ver>.zip -d ~ && export MESA_HOME=/opt/mesa && cd /opt/mesa/current/deploy/on-prem && sudo -E ./scripts/upgrade.sh /home/<ssh_user>/mesa-on-prem-<ver>'
-     ```
-   - **中央/Ops 主机一行命令模板**：
-     ```bash
-     ssh -t beifen@100.125.77.98 'unzip -o ~/mesa-central-<stamp>.zip && cd ~/mesa-central-<stamp> && sudo ./install-central.sh'
-     ```
+3. 升级门店走 Ops，不用传文件；装新店和回滚的命令见[说明书](./on-prem-pack-install-upgrade.zh.md)。
+4. 要在店机或中央机上跑 `sudo` 时，agent **不代跑**，给用户一行可复制的 `ssh -t` 命令。
 
 5. Tailscale 主机名以 `tailscale status` 为准；变了就改本表。
 
@@ -52,10 +43,10 @@ hanpontadelgada@hanpontadelgada-thinkcentre-m715q
 
 ### 新店怎么加
 
-1. 在新裸机按 [`on-prem-pack-install-upgrade.zh.md`](./on-prem-pack-install-upgrade.zh.md) **§2.0** 装好 SSH / Tailscale / 基础工具 / Docker，记下 **主机名、IPv4、SSH 用户、公网域名**。  
+1. 在新裸机运行 `init-store-machine.sh`（[说明书](./on-prem-pack-install-upgrade.zh.md) **§2.0**），它会打印主机名、IP 和 SSH 用户。  
 2. 在上表加一行。  
 3. 密码只写入本机 Agent 个人 store 的 `on-prem-store-credentials.md`（或 Will 当面告知），**永不 commit**。  
-4. 用 `scp` 试通后再写交付笔记。
+4. 从开发机用 `ssh <ssh_user>@<Tailscale主机名> 'echo ok'` 试通。
 
 ## 与 Cursor 站立规则
 

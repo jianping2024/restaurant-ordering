@@ -33,6 +33,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check the commit can be released
+        run: bash scripts/check-on-prem-release.sh
+
       - name: Resolve release metadata
         id: meta
         run: |

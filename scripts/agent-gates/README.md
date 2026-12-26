@@ -11,7 +11,7 @@ Cursor 的 `.cursor/rules/lint-build-before-commit.mdc` / `push-verification.mdc
 | **commit 前** | scoped **lint + typecheck**（不要 `next build`） | `gate.sh check` |
 | **push 前** | **不**强制 production build（已暂停，太慢） | — |
 | 产品改动交付 | 清冗余 → UAT（含机器证据）→ 再 check → commit | `gate.sh scan` → `uat-evidence`… → `uat` → `check` |
-| **pack / on-prem zip**（web 输入有变） | production build | `gate.sh build`（见 `on-prem-pack.mdc`） |
+| **中央机打包**（web/ops 输入有变） | production build | `gate.sh build` |
 
 ### 作用面（按 diff）
 
@@ -26,7 +26,7 @@ Cursor 的 `.cursor/rules/lint-build-before-commit.mdc` / `push-verification.mdc
 - commit 跳过 lint+typecheck 指望 CI 拦
 - 用 `next dev` / UAT 代替 lint、typecheck
 - **只写叙述式 pass、无 `## 证据` / 无 `exit=0`**（`gate.sh uat` 会拒）
-- 店机 pack/升级前跳过已要求的 web `build`（那是 pack 门，不是 push 门）
+- 中央机打包前跳过 `gate.sh build`（那是打包门，不是 push 门）
 
 ## 命令
 

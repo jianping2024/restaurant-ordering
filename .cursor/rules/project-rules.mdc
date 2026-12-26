@@ -24,14 +24,14 @@ alwaysApply: true
 
 - `mesa-analyze-before-code` — analyze-first, end-state, reuse, one-representation gate
 - `mesa-local-product-test` — localhost product verification (`mesa-local-uat` + Browser MCP + dual-tab Realtime)
-- `mesa-pack-upgrade` — central (`deploy/central`) or store (`deploy/on-prem`) upgrade zip + one-line handoff
+- `mesa-pack-upgrade` — release and upgrade stores (Ops, prebuilt images) or central (zip)
 - `impeccable` — frontend UX/UI design, polish, critique, and hardening
 - `buffet-promo-video` — Remotion marketing short workflow (`marketing/mesago-ad`)
 
 **On-demand rules** (not alwaysApply — read when task matches):
 - `business-scenario-testing.mdc` — **mandatory read** before UAT / functional delivery: Chinese scenario report + `docs/test-scenarios/`
 - `local-product-testing.mdc` — UAT no-skip policy & standing auth pointer (`mesa-local-product-test`)
-- `local-db-before-push.mdc` (globs: `supabase/**`) — **before** `git push` with migrations or staging/cloud `db push`, apply to local Docker first
+- `local-db-before-push.mdc` (globs: `supabase/**`) — **before** `git push` with migrations or cloud `db push`, apply to local Docker first
 - `on-prem-pack.mdc` & `on-prem-store-hosts.mdc` (globs: `deploy/on-prem/**`, Dockerfile, fonts) — pack build gates + store SSH inventory
 - `push-verification.mdc` & `release-and-ci.mdc` — push / ship / Vercel verification
 

@@ -2,13 +2,13 @@
 # Vendored stack: vendor/SUPABASE_DOCKER_VENDOR.md
 #
 # Upgrade policy (step ⑦a):
-# - Mesa web + supabase/migrations incremental SQL: via Upgrade-Mesa / scripts/upgrade.sh
+# - Mesa web + supabase/migrations incremental SQL: via scripts/upgrade.sh
 # - Supabase vendor image set / major postgres bumps: NOT automatic — re-vendor + manual guide
-# - print-agent: ship/min version recorded in release manifest.printAgentMinVersion; upgrade agent MSI separately
+# - Print / Fiscal Agent: separate Windows install, released from farvoo-fatura
 
 mesa-web:
-  build: apps/web/Dockerfile
-  note: "Tag as mesa-web:<git-sha> for releases; never mesa-web:latest on customer installs."
+  image: ghcr.io/jianping2024/mesa-web
+  note: "Built by .github/workflows/on-prem-release.yml. A store runs the digest its release manifest names."
 
 supabase-docker-vendor:
   git: https://github.com/supabase/supabase

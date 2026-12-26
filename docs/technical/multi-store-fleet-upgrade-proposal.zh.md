@@ -1,7 +1,7 @@
 # 多店一键升级 / 版本回滚 — 方案评审稿
 
-- **状态：** 草案 v2 · 已纳入第一轮评审意见（未批准、未编码）
-- **日期：** 2026-11-23
+- **状态：** 草案 v3 · 已纳入第一轮评审意见 + 查漏补缺（未批准、未编码）
+- **日期：** 2026-12-26
 - **范围：** Mode B / local-perm 门店（店内 Docker + 本机 Postgres 为营业权威）
 - **相关：** [`on-prem-pack-install-upgrade.zh.md`](./on-prem-pack-install-upgrade.zh.md)、[`ADR-004-on-prem-entitlement.md`](../decisions/ADR-004-on-prem-entitlement.md)、[`on-prem-store-hosts.zh.md`](./on-prem-store-hosts.zh.md)
 - **非范围：** 云 SaaS（Vercel）发版；打印助手 Fiscal Agent 发版（另仓）；店机首次装机（仍走 install 包）；Supabase vendor / Postgres 大版本升级（只上报，不自动）
@@ -27,7 +27,7 @@
 
 | # | 目标 |
 |---|---|
-| G1 | 运营在一个界面看到：每家店当前版本、期望版本、最近一次升级成败 |
+| G1 | 运营在 Ops **`/ops/upgrades`** 一个界面第一眼看到：**每家店在线/离线状态 + 最后心跳时间**、当前版本、期望版本、最近一次升级成败与耗时 |
 | G2 | 对选定门店「一键升到某版本」（店内自动跑与今天手工 `upgrade.sh` 等价的流程） |
 | G3 | 对选定门店「一键回滚」——**在兼容窗口内**秒级回到上一版本；不兼容时明确引导 fix-forward 或「恢复备份」，不假成功 |
 | G4 | 单店失败不影响其他店；断网宽限内店机能继续营业（升级可延后，不绑架收银） |
@@ -94,7 +94,8 @@
 | **可安装版本** | 一个 `release_id` = GHCR 中一组 **OCI 制品**：`mesa-web@sha256:…`（预构建镜像）+ `mesa-release@sha256:…`（ORAS 打包：迁移、`deploy/on-prem` 脚本、manifest）；均有 cosign 签名与 SLSA provenance |
 | **离线 / 断网通道** | 同一制品经 `oras copy` / `skopeo copy` 导出为 **OCI layout** 目录（U 盘携带）；店内验签路径与在线一致。**不**保留第二种 zip 格式 |
 | **兼容窗口** | 制品 manifest 字段 `rollback_compatible_to: <release_id>`（由 CI 迁移 lint 计算），表示「本版 schema 下，可安全运行的最老应用版本」 |
-| **门店当前版本** | 店内 `current.json` 上报的 `release_id` / `web_digest` / `migrations_head` / `supabase_vendor_commit` |
+| **门店在线状态（最基本）** | 复用 `restaurant_installations` 身份；店机 Agent 周期心跳更新 `last_seen_at`（推荐周期 2–5 分钟；连续 ≥3 个周期或 ≥15 分钟无心跳判为**离线**），并在 `/ops/upgrades` 顶部汇总在线 / 离线 / 待升级 / 失败数量 |
+| **门店当前版本** | 店内 `current.json` + `LAST_UPGRADE.json` 上报的 `release_id` / `web_digest` / `migrations_head` / `supabase_vendor_commit` / `elapsedSeconds` |
 | **门店期望版本** | 平台侧每店一条 `desired_release_id`（Ops 写入，或由分环发布推进） |
 | **发布环** | 平台侧 `rollout`：有序门店环（ring 0 试点 → ring 1 → …），每环成功率门槛；失败自动暂停 |
 | **一次升级任务** | 平台任务记录：目标版本、类型（`upgrade` / `rollback` / `restore_backup`）、状态（queued/downloading/staged/applying/committed/rolled_back/failed/cancelled）、失败阶段、是否已越过迁移点 |
@@ -229,9 +230,12 @@
    - **迁移 lint 门禁（Squawk）**：对本版新增迁移检查破坏性变更与锁风险；CI 据此计算 `rollback_compatible_to`。遵循 **expand/contract**：第 N 版只扩展（加列/表、可空约束），收缩（删列、改类型、加 NOT NULL）放到之后的版本，且只在旧应用已无引用时进行。  
    - manifest 字段最少：`release_id`、`git_sha`、`web_digest`、`release_digest`、`migrations_head`、`rollback_compatible_to`、`print_agent_min_version`。
 
-2. **平台控制面（Ops）**  
-   - 门店列表：当前版本、期望版本、任务状态、最后上报时间、vendor 版本。  
+2. **平台控制面（Ops `/ops/upgrades`）**  
+   - 位置：现有 Ops 控制台（`apps/ops`，`ops.oulin.eu`）顶部导航栏 `授权` 旁边新增 **`升级`**（`/ops/upgrades`）；单店视角复用 `/ops/restaurants/[id]`。  
+   - 顶部汇总卡：在线 X / 离线 X / 待升级 X / 升级失败 X（**在线/离线状态是最基本第一优先级**）。  
+   - 门店列表：在线绿点 / 离线灰点 + 最后心跳时间、当前版本、期望版本、`migrations_head`、任务状态、上次耗时（`elapsedSeconds`）、vendor 版本、已配对 Fiscal Agent 最低版本。  
    - 动作：「设为期望版本」「创建分环发布」「暂停/继续发布」「请求回滚 / 恢复备份」。  
+   - **移动端适配（必做）：** 桌面端（≥768px）用紧凑表格；手机端自动切换为**堆叠卡片列表**（顶部店名 + 在线绿/灰点，中间版本/进度条/耗时/磁盘，底部三个等宽 ≥40px 大按钮：`升级` / `回滚` / `详情`），避免手机横向滚宽表。  
    - **不**在平台 SSH 进店；**不**提供任何下发命令的接口——只写期望版本。
 
 3. **店内 Agent**  
@@ -318,7 +322,35 @@
 | 营业窗口 | 下载/预拉可营业中进行；切换只在 §6.1-5 窗口内 |
 | 失败 | 健康检查失败 → 兼容窗口内自动回滚；窗口外 → 停在失败态 + 告警 + fix-forward |
 | 备份 | 升级前备份必做；定期做**恢复演练**（交接清单⑦），不只验证备份文件存在 |
+| 磁盘与缓存 | 保留最近 **N=3** 个镜像与 release 目录后清理旧镜像；可用磁盘低于阈值（建议 10 GB）上报并拒绝 Stage |
 | 密钥 | 永不入库；店机 `.env` 不进制品 |
+
+### 7.1 查漏补缺：高频遗漏风险清单（v3 补齐）
+
+| # | 遗漏风险 | 后果 | 必做防线 |
+|---|---|---|---|
+| R12 | **在线判定模糊 / 误报** | 没客人点餐时误判离线，或店机真死机却显示在线 | 心跳独立于业务流量（systemd 定时主动报平安），明确阈值（如 2–5 分钟心跳，≥15 分钟无心跳判离线），并记录 `last_seen_at` + 离线告警 |
+| R13 | **Agent 自身升级死锁** | 升级 Agent 自己出错后全店失联，无法再靠平台修复 | Agent 二进制与 Web 镜像分开版本化；自更新前保留上一版并做启动健康检查，失败自动回退上一版 Agent |
+| R14 | **Fiscal Agent 跨仓契约不兼容** | 例：Web 升到 v2 开票格式，店里启用了 `bill_sync_to_fiscal` 但 Windows Fiscal Agent 仍是旧版 → 开票失败 | manifest 必填 `print_agent_min_version`；若本店开启了 `bill_sync_to_fiscal` 且已配对 Agent 最低版本低于要求，**Ops 标黄拦截、Agent 拒绝自动 Apply** |
+| R15 | **GHCR 只读拉取凭证过期 / 吊销** | 到半夜升级时全店拉不动镜像 | 统一规划只读拉取凭证的轮换周期与过期前告警（至少提前 30 天）；拉取失败保持当前版本继续营业并上报错误码 |
+| R16 | **切换中途断电 / 重启卡死** | 状态永远停在 `applying`，后续升级被锁死 | 写入带 PID/时间戳的原子锁；Agent 启动时检测到残留 `applying` → 先核对 `docker ps`、健康检查和 `mesa_schema_migrations` 再回填真实状态，绝不盲目重跑 |
+| R17 | **店机系统时钟漂移** | 误判营业窗口、cosign 验签/TLS 失败、在线时间错乱 | 装机/升级检查启用 NTP（`systemd-timesyncd`）；心跳附带店机 UTC 时间，与服务器偏差 >2 分钟时告警 |
+| R18 | **过渡期新旧方式混用** | 同一家店同时走旧源码 zip 和新平台 → 版本漂移、回滚账本失真 | **按店切换、禁止同店混用**；过渡期未接入的店继续旧路径，4 家全切完后下线源码 zip；离线兜底只用同格式 OCI layout，不退回源码 zip |
+| R19 | **小硬盘爆满** | 多次拉取镜像 + 本地备份 + BuildKit 缓存撑爆 ThinkCentre 磁盘 | Stage 前检查剩余磁盘（低于阈值拒绝）；Commit 成功后自动保留最近 N=3 个镜像并清理旧 release/备份，定期输出磁盘余量到心跳 |
+| R20 | **备份文件本身损坏 / 不可恢复** | 真要 `restore-local.sh` 时才发现备份是空的 | 备份后校验非空与基础可读性，并将备份校验结果 + 时间戳随状态上报 Ops；按交接清单定期做恢复演练 |
+
+### 7.2 并发互斥与状态精准性（防重复升级 / 零冲突硬锁）
+
+光靠前端禁用按钮**不能**保证无冲突。后端数据库与店机 Agent 必须同时落地以下 4 道机制级硬锁：
+
+| # | 硬锁 | 机制 | 防止的异常 |
+|---|---|---|---|
+| L1 | **单店唯一活跃任务锁** | 任务表加部分唯一索引（如每店 `status IN ('queued','downloading','staged','applying')` 最多 1 行）；店机本机另持文件锁（`flock`），保证同一时刻最多执行 1 次 `upgrade.sh` / `rollback.sh` | 多管理员同时点击升级/回滚、按钮连击、网络重试造成双发或双跑 |
+| L2 | **乐观并发控制（CAS）** | 所有下发动作携带 `expected_version` / `expected_desired_release_id` 与幂等 `request_id`；条件不匹配返回 `409 Conflict` 并要求刷新，相同 `request_id` 返回原任务 | 旧页面覆盖同事刚下发的新目标版本；重复提交创建两条任务 |
+| L3 | **状态单向推进 + 递增序号** | 每次任务上报带 `attempt_id` 与单调递增 `seq`；服务端只接受 `seq > current_seq` 且符合状态机合法迁移的更新，旧包/乱序包直接丢弃 | 网络抖动导致进度倒退（如 72% 退回 45%）或已失败任务被迟到的心跳改写 |
+| L4 | **失联如实标未知 + 恢复先对账** | `applying` 阶段超过心跳阈值（如 ≥15 分钟）无更新 → 展示 **`失联（最后停在：<阶段>，已失联 X 分钟）`** 并**保持锁不放行新操作**；店机恢复后先核对 `docker ps`、健康检查、`mesa_schema_migrations` 再回填终态并解锁 | 断电/断网后页面假显示“升级中”，管理员误判卡死而强行重触发第二次升级 |
+
+**原则：** Ops 控制面只保存「期望态」与任务锁；**店机才是「现实运行态」的唯一权威**。
 
 ---
 
@@ -393,3 +425,5 @@
 |---|---|
 | 2026-11-23 | 初稿：方案对比 + 推荐 F + 阶段与评审清单 |
 | 2026-11-23 | v2：纳入第一轮评审（§12 R1–R11）——OCI 签名制品提前到 P1、兼容窗口回滚判据、D1–D3 脚本缺陷、分环发布、Mender 对照、升级窗口门禁、ADR 修订文本 |
+| 2026-12-26 | v3：查漏补缺——补齐 `/ops/upgrades` 页面位置与在线/离线判定阈值、耗时的上报字段 `elapsedSeconds`；新增 §7.1（R12–R20）：Agent 自更新防死锁、Fiscal Agent 跨仓版本门禁、GHCR 凭证轮换、断电恢复、时钟漂移、过渡期防混用、磁盘防爆、备份可恢复校验 |
+| 2026-12-26 | v3.1：新增 §7.2（L1–L4）机制级硬锁——单店唯一活跃任务锁 + `flock`、CAS + 幂等 `request_id`、单向状态机 + 递增 `seq`、失联保持锁定且恢复先对账 |

@@ -338,6 +338,26 @@ JSON
 trap - ERR
 write_upgrade "ok" "done" "upgrade succeeded" "true"
 
+# Keep only the running release and the one rollback.sh returns to. Re-installing the same version
+# leaves no distinct previous release, so nothing is removed then.
+prune_releases() {
+  if [[ ! -d "$PREV_RELEASE" || "$PREV_RELEASE" -ef "$STAGE" ]]; then
+    echo "No distinct previous release — keeping all of ${RELEASES}"
+    return 0
+  fi
+  local dir removed=0
+  for dir in "$RELEASES"/*/; do
+    dir="${dir%/}"
+    if [[ -L "$dir" || "$dir" -ef "$STAGE" || "$dir" -ef "$PREV_RELEASE" ]]; then
+      continue
+    fi
+    rm -rf -- "$dir" || return 1
+    removed=$((removed + 1))
+  done
+  echo "Releases pruned → removed ${removed}, kept $(basename "$STAGE") and $(basename "$PREV_RELEASE")"
+}
+prune_releases || echo "WARN: could not remove old releases under ${RELEASES}" >&2
+
 # Idempotent: enable tunnel health + chain sync timers when systemd is available (existing stores).
 if [[ -n "${MESA_HOME:-}" ]] && command -v systemctl >/dev/null 2>&1 \
   && [[ -x "${TARGET_ONPREM}/scripts/tunnel-health.sh" ]]; then

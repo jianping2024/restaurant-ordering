@@ -153,13 +153,15 @@ function StoreActions({
   const promotable =
     active && ['queued', 'downloading', 'staged'].includes(active.status) && !active.forceApply;
   const rollbackTarget = store.rollbackCompatible ? store.rollbackTargetReleaseId : null;
+  // Wide enough for the longest label, so 升级 / 执行中 / 立即升级 never resize it.
+  const primaryClassName = `min-w-[4.5rem] ${buttonClassName}`;
   return (
     <>
       {promotable ? (
         <Button
           type="button"
           size="xs"
-          className={buttonClassName}
+          className={primaryClassName}
           loading={busyKey === `promote:${store.restaurantId}`}
           disabled={busyKey !== null}
           onClick={() => onPromote(store)}
@@ -170,7 +172,7 @@ function StoreActions({
         <Button
           type="button"
           size="xs"
-          className={buttonClassName}
+          className={primaryClassName}
           disabled={!claimed || Boolean(active) || store.fiscalGateBlocked || !targetReleaseId}
           onClick={() => onConfirm({ store, kind: 'upgrade', target: targetReleaseId })}
         >
@@ -739,14 +741,14 @@ export function OpsUpgradesDashboard({
                 <colgroup>
                   <col className="w-11" />
                   <col />
-                  <col className="w-[92px]" />
-                  <col className="w-[196px]" />
+                  <col className="w-[88px]" />
+                  <col className="w-[172px]" />
                   <col className="w-[136px]" />
-                  <col className="w-[72px]" />
-                  <col className="w-[104px]" />
-                  <col className="w-[188px]" />
+                  <col className="w-[88px]" />
+                  <col className="w-[124px]" />
+                  <col className="w-[208px]" />
                 </colgroup>
-                <thead className="whitespace-nowrap border-b border-zinc-800 text-zinc-400">
+                <thead className="whitespace-nowrap border-b border-zinc-800 text-sm text-zinc-400">
                   <tr>
                     <th className="px-4 py-3">
                       <input
@@ -760,9 +762,9 @@ export function OpsUpgradesDashboard({
                     <th className="px-3 py-3 font-medium">在线状态</th>
                     <th className="px-3 py-3 font-medium">当前 / 期望版本</th>
                     <th className="px-3 py-3 font-medium">状态</th>
-                    <th className="px-3 py-3 font-medium">耗时</th>
-                    <th className="px-3 py-3 font-medium">磁盘 / 发票程序</th>
-                    <th className="px-4 py-3 text-right font-medium">操作</th>
+                    <th className="px-3 py-3 text-right font-medium">耗时</th>
+                    <th className="px-3 py-3 text-right font-medium">磁盘 / 发票程序</th>
+                    <th className="px-3 py-3 text-right font-medium">操作</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/80">
@@ -802,10 +804,10 @@ export function OpsUpgradesDashboard({
                         <td className="px-3">
                           <TaskStatusCell store={s} />
                         </td>
-                        <td className="whitespace-nowrap px-3 font-mono tabular-nums text-zinc-400">
+                        <td className="whitespace-nowrap px-3 text-right font-mono tabular-nums text-zinc-400">
                           {formatElapsed(s.activeTask?.elapsedSeconds ?? s.lastUpgradeElapsedSeconds)}
                         </td>
-                        <td className="whitespace-nowrap px-3 tabular-nums">
+                        <td className="whitespace-nowrap px-3 text-right tabular-nums">
                           <div className="text-zinc-200">{formatDisk(s.diskFreeMb)}</div>
                           <div className={`mt-0.5 ${s.fiscalGateBlocked ? 'text-rose-400' : 'text-zinc-500'}`}>
                             {s.fiscalAgentMinVersion || '—'}
@@ -893,11 +895,11 @@ export function OpsUpgradesDashboard({
               <colgroup>
                 <col />
                 <col className="w-[100px]" />
-                <col className="w-[340px]" />
+                <col className="w-[310px]" />
                 <col className="w-[190px]" />
-                <col className="w-[140px]" />
+                <col className="w-[180px]" />
               </colgroup>
-              <thead className="whitespace-nowrap border-b border-zinc-800 text-zinc-400">
+              <thead className="whitespace-nowrap border-b border-zinc-800 text-sm text-zinc-400">
                 <tr>
                   <th className="px-4 py-3 font-medium">版本号</th>
                   <th className="px-4 py-3 font-medium">签名</th>

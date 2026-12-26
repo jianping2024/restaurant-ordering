@@ -68,7 +68,7 @@ export function buildMiddlewareMatcher(): string[] {
     '_next/image',
     'favicon\\.ico',
     'manifest\\.webmanifest',
-    '.*\\.(?:svg|png|jpg|jpeg|gif|webp)$',
+    '.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff|woff2)$',
   ].join('|');
   return [`/((?!${negative}).*)`];
 }

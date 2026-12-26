@@ -38,6 +38,8 @@ services:
         max-file: "5"
 
   web:
+    # P1: prebuilt signed OCI image when MESA_WEB_IMAGE is set; falls back to local build otherwise.
+    image: ${MESA_WEB_IMAGE:-mesa-web:local}
     build:
       # Must be an absolute path the Docker engine understands (starts with /).
       # On Docker Desktop Windows use /mnt/c/... — NOT C:/... (C:/ is treated as

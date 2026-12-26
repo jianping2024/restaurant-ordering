@@ -1,0 +1,118 @@
+name: On-Prem Web Image Release
+
+on:
+  push:
+    tags:
+      - 'mesa-web-v*'
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: 'Release ID (e.g. v2026.12.26). Defaults to tag or short SHA.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  attestations: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/mesa-web
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.meta.outputs.release_id }}
+      digest: ${{ steps.build.outputs.digest }}
+      image_ref: ${{ steps.meta.outputs.image_ref }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve release metadata
+        id: meta
+        run: |
+          if [ -n "${{ inputs.release_id }}" ]; then
+            REL="${{ inputs.release_id }}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            REL="${GITHUB_REF_NAME#mesa-web-}"
+          else
+            REL="sha-${GITHUB_SHA::8}"
+          fi
+          MIG_HEAD="$(ls -1 supabase/migrations/*.sql 2>/dev/null | xargs -n1 basename | sort | tail -1 || true)"
+          LOWER_IMAGE="$(echo "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')"
+          echo "release_id=${REL}" >> "$GITHUB_OUTPUT"
+          echo "migrations_head=${MIG_HEAD}" >> "$GITHUB_OUTPUT"
+          echo "image_lower=${LOWER_IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "image_ref=${LOWER_IMAGE}:${REL}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push linux/amd64 web image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_lower }}:${{ steps.meta.outputs.release_id }}
+            ${{ steps.meta.outputs.image_lower }}:sha-${{ github.sha }}
+          build-args: |
+            NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN=1
+            NEXT_PUBLIC_PRINT_AGENT_GITHUB_REPO=
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Generate build provenance attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ steps.meta.outputs.image_lower }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Sign image digest with cosign (when COSIGN_PRIVATE_KEY is set)
+        if: ${{ secrets.COSIGN_PRIVATE_KEY != '' }}
+        uses: sigstore/cosign-installer@v3
+      - name: Run cosign sign
+        if: ${{ secrets.COSIGN_PRIVATE_KEY != '' }}
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
+            "${{ steps.meta.outputs.image_lower }}@${{ steps.build.outputs.digest }}"
+
+      - name: Write release manifest artifact
+        run: |
+          cat > release-manifest.json <<EOF
+          {
+            "releaseId": "${{ steps.meta.outputs.release_id }}",
+            "gitSha": "${GITHUB_SHA}",
+            "webDigest": "${{ steps.build.outputs.digest }}",
+            "imageRef": "${{ steps.meta.outputs.image_lower }}@${{ steps.build.outputs.digest }}",
+            "migrationsHead": "${{ steps.meta.outputs.migrations_head }}",
+            "signed": $( [ -n "${{ secrets.COSIGN_PRIVATE_KEY }}" ] && echo "true" || echo "false" ),
+            "createdAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          }
+          EOF
+          cat release-manifest.json
+
+      - name: Upload release manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-manifest-${{ steps.meta.outputs.release_id }}
+          path: release-manifest.json

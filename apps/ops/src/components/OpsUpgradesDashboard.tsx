@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NativeSelect } from '@mesa/ui';
+import { subscribeFleetUpgradeSignals } from '@/lib/fleet-upgrade-realtime';
 import { createClient } from '@/lib/supabase/client';
 import type {
   FleetReleaseDto,
@@ -260,38 +261,18 @@ export function OpsUpgradesDashboard({
   };
 
   useEffect(() => {
-    let cancelled = false;
     const supabase = createClient();
-    if (!supabase) {
-      setRealtimeLive(false);
-      return;
-    }
-    const channel = supabase
-      .channel('ops-fleet-upgrade-signals')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'fleet_upgrade_signals',
-          filter: 'id=eq.1',
-        },
-        () => {
-          if (cancelled) return;
-          if (debounceRef.current) clearTimeout(debounceRef.current);
-          debounceRef.current = setTimeout(() => {
-            void refresh();
-          }, 300);
-        },
-      )
-      .subscribe((status) => {
-        if (!cancelled) setRealtimeLive(status === 'SUBSCRIBED');
-      });
-
+    if (!supabase) return;
+    const unsubscribe = subscribeFleetUpgradeSignals(supabase, {
+      onLiveChange: setRealtimeLive,
+      onSignal: () => {
+        if (debounceRef.current) clearTimeout(debounceRef.current);
+        debounceRef.current = setTimeout(() => void refresh(), 300);
+      },
+    });
     return () => {
-      cancelled = true;
+      unsubscribe();
       if (debounceRef.current) clearTimeout(debounceRef.current);
-      void supabase.removeChannel(channel);
     };
   }, [refresh]);
 

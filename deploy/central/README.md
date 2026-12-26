@@ -59,6 +59,7 @@ chmod 600 deploy/central/.env
 *(安全建议：在 Cloudflare Access 里可以给 `ops.oulin.eu/ops/*` 加一道邮箱验证码门禁，只放行你自己的邮箱；注意**不要**挡住 `/api/platform/*`，因为本地店程序要调这个接口打卡、交账和发邮件。)*
 
 ### 5. 开启自动备份 & 来电自启
+- **开机自启**：`mesa-central.service` 开机时执行 `stack.sh start`，只启动已构建好的镜像，不联网、不重新构建；只有 `install-central.sh` / `stack.sh up` 才会构建。
 - **来电自启**：小主机重启按 `F1` 进 BIOS → Power → `After Power Loss` 设为 `Power On`。
 - **每天凌晨 04:00 自动备份**：执行 `crontab -e` 加入一行：
   ```cron

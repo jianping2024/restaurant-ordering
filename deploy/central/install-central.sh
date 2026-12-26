@@ -181,15 +181,14 @@ echo "==> 5/5 安装开机自启服务 & 每日凌晨 4 点自动备份"
 cat >/etc/systemd/system/mesa-central.service <<EOF
 [Unit]
 Description=Farvoo / Mesa Central Server (Supabase + Web + Ops)
-After=docker.service network-online.target
+After=docker.service
 Requires=docker.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=${MESA_CENTRAL_HOME}
-ExecStart=${MESA_CENTRAL_HOME}/deploy/central/scripts/stack.sh up
-ExecStop=${MESA_CENTRAL_HOME}/deploy/central/scripts/stack.sh down
+ExecStart=${MESA_CENTRAL_HOME}/deploy/central/scripts/stack.sh start
 
 [Install]
 WantedBy=multi-user.target
@@ -197,6 +196,8 @@ EOF
 
 systemctl daemon-reload
 systemctl enable mesa-central.service >/dev/null
+# Run the boot path once now: containers already up stay as they are, and a broken unit fails the install.
+systemctl restart mesa-central.service
 
 cat >/etc/cron.d/mesa-central-backup <<EOF
 0 4 * * * root ${MESA_CENTRAL_HOME}/deploy/central/scripts/backup-central.sh >> /var/log/mesa-central-backup.log 2>&1

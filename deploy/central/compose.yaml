@@ -1,6 +1,6 @@
 # Mesa Central Server (HQ) overlay — pairs with vendored Supabase Docker:
 #
-#   Prefer: ./deploy/central/scripts/stack.sh up|down|ps|logs|migrate
+#   Prefer: ./deploy/central/scripts/stack.sh up|start|down|ps|logs|restart
 #
 # Runs on self-hosted Ubuntu host (e.g. ThinkCentre M715q):
 #   - Supabase (db, auth, rest, realtime, storage, kong) from deploy/on-prem/vendor/supabase-docker

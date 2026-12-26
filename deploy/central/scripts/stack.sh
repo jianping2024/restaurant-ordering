@@ -30,6 +30,10 @@ case "$cmd" in
   up)
     compose up -d --build "$@"
     ;;
+  start)
+    # Boot path: run the images already built, so a reboot needs no network.
+    compose up -d --no-build "$@"
+    ;;
   down)
     compose down "$@"
     ;;
@@ -43,7 +47,7 @@ case "$cmd" in
     compose restart "$@"
     ;;
   *)
-    echo "用法: $0 {up|down|ps|logs|restart} [服务名...]"
+    echo "用法: $0 {up|start|down|ps|logs|restart} [服务名...]"
     exit 1
     ;;
 esac

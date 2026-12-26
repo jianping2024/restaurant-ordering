@@ -40,6 +40,10 @@ case "$cmd" in
   logs)
     "${COMPOSE[@]}" logs "$@"
     ;;
+  reload-edge)
+    # Picks up a changed edge/Caddyfile without dropping connections; no-op when unchanged.
+    "${COMPOSE[@]}" exec -T edge caddy reload --config /etc/caddy/Caddyfile
+    ;;
   config)
     "${COMPOSE[@]}" config "$@"
     ;;
@@ -49,7 +53,7 @@ case "$cmd" in
     ;;
   *)
     cat <<EOF
-Usage: $0 <up|down|pull|ps|logs|config|migrate> [args...]
+Usage: $0 <up|down|pull|ps|logs|reload-edge|config|migrate> [args...]
 EOF
     exit 1
     ;;

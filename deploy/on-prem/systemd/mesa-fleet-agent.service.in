@@ -6,6 +6,8 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 Environment=MESA_HOME=__MESA_HOME__
+Environment=MESA_WEB_IMAGE_REPO=ghcr.io/jianping2024/mesa-web
+Environment=MESA_RELEASE_REPO=ghcr.io/jianping2024/mesa-release
 # oras exits without HOME; systemd does not set it for system services.
 Environment=HOME=/root
 WorkingDirectory=__ONPREM_DIR__

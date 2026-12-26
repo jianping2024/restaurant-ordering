@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { holdWebAppReload } from '@mesa/shared/web-app-build-reconcile';
 import { CustomerStorefrontBand } from '@/components/menu/CustomerStorefrontBand';
 import { MenuItemListThumb } from '@/components/dashboard/MenuItemListThumb';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -130,6 +131,9 @@ export function OnlineTakeawayGuestPage({
   const [pickupSlot, setPickupSlot] = useState<string>('');
   const [activeCatId, setActiveCatId] = useState<string>('all');
   const [cart, setCart] = useState<Record<string, CartEntry>>({});
+  const cartHasItems = Object.keys(cart).length > 0;
+  // The cart lives only in this page: do not let a new build reload it away.
+  useEffect(() => (cartHasItems ? holdWebAppReload() : undefined), [cartHasItems]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
 
   // Delivery address + quote

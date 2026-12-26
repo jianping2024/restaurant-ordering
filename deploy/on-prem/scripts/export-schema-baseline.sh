@@ -11,8 +11,10 @@ OUT="${ONPREM_DIR}/schema/baseline_public.sql"
 DB_CONTAINER="${DB_CONTAINER:-supabase_db_restaurant-ordering}"
 
 mkdir -p "${ONPREM_DIR}/schema"
+# Privileges are part of the schema: without them a fresh install loses every REVOKE in the
+# migrations. _uat_* are local test leftovers.
 docker exec "$DB_CONTAINER" pg_dump -U postgres -d postgres \
-  --schema=public --schema-only --no-owner --no-acl \
+  --schema=public --schema-only --no-owner --exclude-table='public._uat_*' \
   >"$OUT"
 
 # --schema=public omits triggers on other schemas' tables (e.g. auth.users) that call

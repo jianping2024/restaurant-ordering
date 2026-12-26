@@ -210,4 +210,7 @@
 20261226120000_fix_zero_amount_paid_flag.sql
 20261226140000_chain_owner_links.sql
 20261226150000_chain_dish_ranking.sql
+20261226160000_fleet_upgrades_p0.sql
 20261226170000_chain_day_sync.sql
+20261226180000_fleet_upgrades_p2.sql
+20261226190000_chain_ledger_queries.sql

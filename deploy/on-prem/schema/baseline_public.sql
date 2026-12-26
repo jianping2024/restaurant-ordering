@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict f5eq0k0Dsk2PTGKdHprgyKRXFWqDq5tXwEDRKJ4DfZbWnTDO9J6rgcdqybArzo3
+\restrict venfDItMEYtZhQYt0l9UaquZjnVmNCMIRpE8IMpctKw9WT0ZKmis7JH197EREad
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -651,6 +651,531 @@ CREATE FUNCTION public.buffet_slot_distance_seconds(p_start time without time zo
 $$;
 
 
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- Name: abnormal_operations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.abnormal_operations (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    restaurant_id uuid NOT NULL,
+    type text NOT NULL,
+    risk_level text NOT NULL,
+    status text DEFAULT 'PENDING'::text NOT NULL,
+    order_id uuid,
+    session_id uuid,
+    table_id uuid,
+    table_name text,
+    operator_id uuid NOT NULL,
+    operator_name text NOT NULL,
+    operator_role text NOT NULL,
+    amount_impact numeric DEFAULT 0 NOT NULL,
+    reason text NOT NULL,
+    reason_detail text,
+    before_data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    after_data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    owner_note text,
+    confirmed_by uuid,
+    confirmed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    source_action_id uuid,
+    CONSTRAINT abnormal_operations_amount_impact_nonneg CHECK ((amount_impact >= (0)::numeric)),
+    CONSTRAINT abnormal_operations_risk_level_check CHECK ((risk_level = ANY (ARRAY['LOW'::text, 'MEDIUM'::text, 'HIGH'::text]))),
+    CONSTRAINT abnormal_operations_status_check CHECK ((status = ANY (ARRAY['PENDING'::text, 'CONFIRMED'::text, 'IGNORED'::text]))),
+    CONSTRAINT abnormal_operations_type_check CHECK ((type = ANY (ARRAY['DISCOUNT_APPLIED'::text, 'ITEM_DELETED'::text, 'UNPAID_TABLE_CLOSED'::text, 'GUEST_COUNT_REDUCED'::text])))
+);
+
+
+--
+-- Name: chain_synced_abnormal_operations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.chain_synced_abnormal_operations (
+    restaurant_id uuid NOT NULL,
+    source_abnormal_id uuid NOT NULL,
+    source_session_id uuid,
+    business_date date NOT NULL,
+    type text NOT NULL,
+    risk_level text NOT NULL,
+    status text DEFAULT 'PENDING'::text NOT NULL,
+    table_name text,
+    operator_name text NOT NULL,
+    operator_role text NOT NULL,
+    amount_impact numeric(12,2) DEFAULT 0 NOT NULL,
+    reason text NOT NULL,
+    reason_detail text,
+    before_data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    after_data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    owner_note text,
+    confirmed_at timestamp with time zone,
+    occurred_at timestamp with time zone NOT NULL,
+    synced_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT chain_synced_abnormal_operations_risk_level_check CHECK ((risk_level = ANY (ARRAY['LOW'::text, 'MEDIUM'::text, 'HIGH'::text]))),
+    CONSTRAINT chain_synced_abnormal_operations_status_check CHECK ((status = ANY (ARRAY['PENDING'::text, 'CONFIRMED'::text, 'IGNORED'::text]))),
+    CONSTRAINT chain_synced_abnormal_operations_type_check CHECK ((type = ANY (ARRAY['DISCOUNT_APPLIED'::text, 'ITEM_DELETED'::text, 'UNPAID_TABLE_CLOSED'::text, 'GUEST_COUNT_REDUCED'::text])))
+);
+
+
+--
+-- Name: restaurants; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.restaurants (
+    id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
+    name text NOT NULL,
+    slug text NOT NULL,
+    owner_id uuid,
+    logo_url text,
+    address text,
+    phone text,
+    plan text DEFAULT 'basic'::text NOT NULL,
+    kitchen_password text DEFAULT '1234'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    waiter_password text DEFAULT '5678'::text NOT NULL,
+    geo_latitude double precision,
+    geo_longitude double precision,
+    print_locale text DEFAULT 'pt'::text NOT NULL,
+    print_agent_config jsonb DEFAULT '{}'::jsonb NOT NULL,
+    kitchen_password_version integer DEFAULT 1 NOT NULL,
+    waiter_password_version integer DEFAULT 1 NOT NULL,
+    order_radius_meters integer DEFAULT 500 NOT NULL,
+    buffet_friday_weekend_from time without time zone,
+    feature_flags jsonb DEFAULT '{}'::jsonb NOT NULL,
+    suspended_at timestamp with time zone,
+    suspension_reason text,
+    country_code character(2) DEFAULT 'PT'::bpchar NOT NULL,
+    order_cooldown_seconds integer DEFAULT 5 NOT NULL,
+    buffet_service_mode text DEFAULT 'classic'::text NOT NULL,
+    guest_ordering_notice jsonb DEFAULT jsonb_build_object('enabled', false, 'title', jsonb_build_object('pt', '', 'en', '', 'zh', ''), 'body', jsonb_build_object('pt', '', 'en', '', 'zh', ''), 'updated_at', NULL::unknown) NOT NULL,
+    permissions_version integer DEFAULT 0 NOT NULL,
+    deployment_mode text DEFAULT 'cloud'::text NOT NULL,
+    license_valid_until timestamp with time zone,
+    owner_email text,
+    license_checked_at timestamp with time zone,
+    license_lease_until timestamp with time zone,
+    license_lease_token text,
+    license_offline_grace_days integer DEFAULT 7 NOT NULL,
+    menu_catalog_version integer DEFAULT 0 NOT NULL,
+    operation_log_retention_days integer DEFAULT 7 NOT NULL,
+    pro_valid_until timestamp with time zone,
+    sushi_round_ordering_enabled boolean DEFAULT true NOT NULL,
+    sushi_per_person_per_round_cap integer DEFAULT 8 NOT NULL,
+    sushi_round_confirm_timeout_seconds integer DEFAULT 25 NOT NULL,
+    sushi_round_cooldown_seconds integer DEFAULT 120 NOT NULL,
+    sushi_round_rules_notice jsonb,
+    fiscal_profile text,
+    max_fiscal_terminals integer DEFAULT 1 NOT NULL,
+    sushi_menu_vegetarian_filter_enabled boolean DEFAULT false NOT NULL,
+    sushi_menu_allergen_filter_enabled boolean DEFAULT false NOT NULL,
+    cover_url text,
+    business_hours jsonb DEFAULT '{}'::jsonb NOT NULL,
+    storefront_intro jsonb DEFAULT jsonb_build_object('pt', '', 'en', '', 'zh', '') NOT NULL,
+    takeaway_vat_rate numeric DEFAULT 13 NOT NULL,
+    buffet_config_version integer DEFAULT 0 NOT NULL,
+    guest_order_stop jsonb DEFAULT '{"times": [], "after_close_minutes": 60}'::jsonb NOT NULL,
+    timezone text DEFAULT 'Europe/Lisbon'::text NOT NULL,
+    guest_welcome_config jsonb DEFAULT '{}'::jsonb NOT NULL,
+    reservation_settings jsonb DEFAULT jsonb_build_object('slot_interval_minutes', 30, 'last_slot_before_close_minutes', 60, 'booking_window_days', 90, 'large_party_hint_size', 9) NOT NULL,
+    reservation_online_paused boolean DEFAULT false NOT NULL,
+    online_takeaway_settings jsonb DEFAULT jsonb_build_object('pickup_enabled', true, 'delivery_enabled', true, 'prep_minutes', 20, 'cutoff_before_close_minutes', 30, 'min_delivery_order_eur', 10, 'max_delivery_distance_km', 8, 'packaging_fee_eur', 0, 'delivery_provider_preference', 'cheapest') NOT NULL,
+    online_takeaway_paused boolean DEFAULT false NOT NULL,
+    CONSTRAINT restaurants_buffet_service_mode_check CHECK ((buffet_service_mode = ANY (ARRAY['classic'::text, 'sushi'::text]))),
+    CONSTRAINT restaurants_cloud_owner_required CHECK (((deployment_mode <> 'cloud'::text) OR (owner_id IS NOT NULL))),
+    CONSTRAINT restaurants_country_code_check CHECK ((country_code ~ '^[A-Z]{2}$'::text)),
+    CONSTRAINT restaurants_deployment_mode_check CHECK ((deployment_mode = ANY (ARRAY['cloud'::text, 'on_prem'::text]))),
+    CONSTRAINT restaurants_fiscal_profile_check CHECK (((fiscal_profile IS NULL) OR (fiscal_profile = ANY (ARRAY['restaurant'::text, 'retail'::text])))),
+    CONSTRAINT restaurants_license_offline_grace_days_range CHECK (((license_offline_grace_days >= 1) AND (license_offline_grace_days <= 365))),
+    CONSTRAINT restaurants_max_fiscal_terminals_check CHECK ((max_fiscal_terminals >= 1)),
+    CONSTRAINT restaurants_operation_log_retention_days_check CHECK (((operation_log_retention_days >= 7) AND (operation_log_retention_days <= 90))),
+    CONSTRAINT restaurants_order_cooldown_seconds_check CHECK (((order_cooldown_seconds >= 5) AND (order_cooldown_seconds <= 1800))),
+    CONSTRAINT restaurants_order_radius_meters_check CHECK (((order_radius_meters >= 10) AND (order_radius_meters <= 10000))),
+    CONSTRAINT restaurants_plan_check CHECK ((plan = ANY (ARRAY['basic'::text, 'pro'::text]))),
+    CONSTRAINT restaurants_print_locale_check CHECK ((print_locale = ANY (ARRAY['zh'::text, 'en'::text, 'pt'::text]))),
+    CONSTRAINT restaurants_sushi_per_person_per_round_cap_range CHECK (((sushi_per_person_per_round_cap >= 1) AND (sushi_per_person_per_round_cap <= 20))),
+    CONSTRAINT restaurants_sushi_round_confirm_timeout_range CHECK (((sushi_round_confirm_timeout_seconds >= 15) AND (sushi_round_confirm_timeout_seconds <= 45))),
+    CONSTRAINT restaurants_sushi_round_cooldown_range CHECK (((sushi_round_cooldown_seconds >= 30) AND (sushi_round_cooldown_seconds <= 600))),
+    CONSTRAINT restaurants_takeaway_vat_rate_range CHECK (((takeaway_vat_rate >= (0)::numeric) AND (takeaway_vat_rate <= (100)::numeric))),
+    CONSTRAINT restaurants_timezone_check CHECK ((timezone = ANY (ARRAY['Europe/Lisbon'::text, 'Atlantic/Madeira'::text, 'Atlantic/Azores'::text])))
+);
+
+
+--
+-- Name: COLUMN restaurants.kitchen_password; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.kitchen_password IS 'bcrypt hash of 4-digit kitchen PIN';
+
+
+--
+-- Name: COLUMN restaurants.waiter_password; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.waiter_password IS 'bcrypt hash of 4-digit waiter PIN';
+
+
+--
+-- Name: COLUMN restaurants.print_agent_config; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.print_agent_config IS 'Print agent schedule/poll JSON: { schedule, poll }. Printers stay on the local agent config.';
+
+
+--
+-- Name: COLUMN restaurants.kitchen_password_version; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.kitchen_password_version IS 'Bumped when kitchen PIN changes; must match staff session JWT pwd_ver for role kitchen';
+
+
+--
+-- Name: COLUMN restaurants.waiter_password_version; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.waiter_password_version IS 'Bumped when waiter PIN changes; must match staff session JWT pwd_ver for role waiter';
+
+
+--
+-- Name: COLUMN restaurants.buffet_friday_weekend_from; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.buffet_friday_weekend_from IS 'Lisbon local time: on Fridays at or after this time, buffet pricing uses calendar_kind=weekend. NULL = disabled.';
+
+
+--
+-- Name: COLUMN restaurants.feature_flags; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.feature_flags IS 'Owner-controlled feature switches, e.g. {"kitchen_board": true}. Missing keys use app defaults.';
+
+
+--
+-- Name: COLUMN restaurants.buffet_service_mode; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.buffet_service_mode IS 'classic = unlimited menu items after open; sushi = optional per-person qty limits with overage pricing';
+
+
+--
+-- Name: COLUMN restaurants.guest_ordering_notice; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.guest_ordering_notice IS 'Customer menu notice: { enabled, title{pt,en,zh}, body{pt,en,zh}, updated_at }. Plain text only.';
+
+
+--
+-- Name: COLUMN restaurants.deployment_mode; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.deployment_mode IS 'cloud = SaaS tenant row; on_prem = platform control-plane registry (business authority is local after claim)';
+
+
+--
+-- Name: COLUMN restaurants.license_valid_until; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.license_valid_until IS 'Platform license end; null = no expiry. Materialize into suspended_at when past.';
+
+
+--
+-- Name: COLUMN restaurants.license_checked_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.license_checked_at IS 'Last successful platform check-in server_time (local lease clock). cloud unused.';
+
+
+--
+-- Name: COLUMN restaurants.license_lease_until; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.license_lease_until IS 'Offline grace end from last signed lease. cloud unused.';
+
+
+--
+-- Name: COLUMN restaurants.license_lease_token; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.license_lease_token IS 'HMAC-signed lease JWT from platform check-in. cloud unused.';
+
+
+--
+-- Name: COLUMN restaurants.license_offline_grace_days; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.license_offline_grace_days IS 'On-prem: days without platform check-in before lease expires (minted into lease_until). Cloud unused.';
+
+
+--
+-- Name: COLUMN restaurants.menu_catalog_version; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.menu_catalog_version IS 'Monotonic counter bumped when customer-facing menu catalog changes (items/categories/availability). Clients compare before re-fetching the full catalog.';
+
+
+--
+-- Name: COLUMN restaurants.pro_valid_until; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.pro_valid_until IS 'Pro membership expiry (UTC). Null with plan=pro means no pro expiry. Effective pro also requires license_valid_until when set.';
+
+
+--
+-- Name: COLUMN restaurants.sushi_round_ordering_enabled; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.sushi_round_ordering_enabled IS 'When buffet_service_mode=sushi: enable table order rounds. Classic ignores.';
+
+
+--
+-- Name: COLUMN restaurants.fiscal_profile; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.fiscal_profile IS 'Ops-only: restaurant|retail; required before fiscal signing activate';
+
+
+--
+-- Name: COLUMN restaurants.max_fiscal_terminals; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.max_fiscal_terminals IS 'Ops-only: max LAN fiscal terminal slots';
+
+
+--
+-- Name: COLUMN restaurants.sushi_menu_vegetarian_filter_enabled; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.sushi_menu_vegetarian_filter_enabled IS 'When true and buffet_service_mode=sushi, guest sushi menu shows vegetarian lamp filter. Default false.';
+
+
+--
+-- Name: COLUMN restaurants.sushi_menu_allergen_filter_enabled; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.sushi_menu_allergen_filter_enabled IS 'When true and buffet_service_mode=sushi, guest sushi menu shows allergen-avoid filter. Default false.';
+
+
+--
+-- Name: COLUMN restaurants.cover_url; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.cover_url IS 'Guest menu storefront cover image public URL (optional).';
+
+
+--
+-- Name: COLUMN restaurants.business_hours; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.business_hours IS 'Guest-facing weekly hours: { week?: { "1"|"2"|…|"7": [{open,close},…] } } in restaurants.timezone wall clock. Not print-agent schedule.';
+
+
+--
+-- Name: COLUMN restaurants.storefront_intro; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.storefront_intro IS 'Guest storefront intro: { pt, en, zh }. Plain text; empty langs omit.';
+
+
+--
+-- Name: COLUMN restaurants.takeaway_vat_rate; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.takeaway_vat_rate IS 'IVA percent points for checkout take-away charge lines (orders.items kind=takeaway). Default 13.';
+
+
+--
+-- Name: COLUMN restaurants.buffet_config_version; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.buffet_config_version IS 'Monotonic counter bumped when staff buffet config changes (buffets, slots, price rules, calendar, friday policy). Staff clients compare before re-fetching openable buffet ids.';
+
+
+--
+-- Name: COLUMN restaurants.guest_order_stop; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.guest_order_stop IS 'Guest dine-in open-table append stop: {times:["HH:mm",...], after_close_minutes:int default 60}. Active during each business-hours window through close+grace; past stop (or close if no times in window) blocks guest append.';
+
+
+--
+-- Name: COLUMN restaurants.timezone; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.timezone IS 'Sole restaurant IANA zone for every local wall-clock / business-day rule (buffet slots & calendar, menu slots, guest order stop, auto-close, analytics days, staff time display). Platform license dates stay Europe/Lisbon.';
+
+
+--
+-- Name: COLUMN restaurants.guest_welcome_config; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.guest_welcome_config IS 'Guest QR-scan welcome screen config (enabled, mode: template|poster, theme, frequency, default_lang, poster_urls, localized hero/child/legend/cta copy, buffet visibility/order). Prices always read live from buffets + buffet_price_rules.';
+
+
+--
+-- Name: COLUMN restaurants.reservation_settings; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.reservation_settings IS 'Online reservation slot rules {slot_interval_minutes, last_slot_before_close_minutes, booking_window_days, large_party_hint_size}; hours = business_hours, zone = timezone.';
+
+
+--
+-- Name: COLUMN restaurants.reservation_online_paused; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.reservation_online_paused IS 'Staff pause of the guest reservation link (在线订座已暂停). Phone bookings unaffected.';
+
+
+--
+-- Name: COLUMN restaurants.online_takeaway_settings; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.online_takeaway_settings IS 'Online takeaway & delivery settings {pickup_enabled, delivery_enabled, prep_minutes, cutoff_before_close_minutes, min_delivery_order_eur, max_delivery_distance_km, packaging_fee_eur, delivery_provider_preference}; hours = business_hours, zone = timezone.';
+
+
+--
+-- Name: COLUMN restaurants.online_takeaway_paused; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurants.online_takeaway_paused IS 'Staff pause of the guest online takeaway link (线上外卖已暂停).';
+
+
+--
+-- Name: chain_abnormal_rows; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.chain_abnormal_rows WITH (security_invoker='true') AS
+ SELECT a.restaurant_id,
+    a.source_abnormal_id AS abnormal_id,
+    a.source_session_id AS session_id,
+    a.business_date,
+    a.type,
+    a.risk_level,
+    a.status,
+    a.table_name,
+    a.operator_name,
+    a.operator_role,
+    a.amount_impact,
+    a.reason,
+    a.reason_detail,
+    a.before_data,
+    a.after_data,
+    a.owner_note,
+    a.confirmed_at,
+    a.occurred_at,
+    a.synced_at
+   FROM (public.chain_synced_abnormal_operations a
+     JOIN public.restaurants r ON (((r.id = a.restaurant_id) AND (r.deployment_mode = 'on_prem'::text))))
+UNION ALL
+ SELECT a.restaurant_id,
+    a.id AS abnormal_id,
+    a.session_id,
+    ((a.created_at AT TIME ZONE r.timezone))::date AS business_date,
+    a.type,
+    a.risk_level,
+    a.status,
+    a.table_name,
+    a.operator_name,
+    a.operator_role,
+    a.amount_impact,
+    a.reason,
+    a.reason_detail,
+    a.before_data,
+    a.after_data,
+    a.owner_note,
+    a.confirmed_at,
+    a.created_at AS occurred_at,
+    NULL::timestamp with time zone AS synced_at
+   FROM (public.abnormal_operations a
+     JOIN public.restaurants r ON (((r.id = a.restaurant_id) AND (r.deployment_mode = 'cloud'::text))));
+
+
+--
+-- Name: chain_abnormals(jsonb, text, boolean, timestamp with time zone, uuid, uuid, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.chain_abnormals(p_windows jsonb, p_risk text DEFAULT NULL::text, p_pending_only boolean DEFAULT false, p_cursor_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_cursor_store uuid DEFAULT NULL::uuid, p_cursor_id uuid DEFAULT NULL::uuid, p_limit integer DEFAULT NULL::integer) RETURNS SETOF public.chain_abnormal_rows
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT a.*
+  FROM jsonb_to_recordset(p_windows) AS w("restaurantId" uuid, "from" date, "to" date)
+  JOIN public.chain_abnormal_rows a
+    ON a.restaurant_id = w."restaurantId" AND a.business_date BETWEEN w."from" AND w."to"
+  WHERE (p_risk IS NULL OR a.risk_level = p_risk)
+    AND (NOT p_pending_only OR a.status = 'PENDING')
+    AND (
+      p_cursor_at IS NULL
+      OR (a.occurred_at, a.restaurant_id, a.abnormal_id) < (p_cursor_at, p_cursor_store, p_cursor_id)
+    )
+  ORDER BY a.occurred_at DESC, a.restaurant_id DESC, a.abnormal_id DESC
+  LIMIT p_limit;
+$$;
+
+
+--
+-- Name: chain_synced_table_sessions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.chain_synced_table_sessions (
+    restaurant_id uuid NOT NULL,
+    source_session_id uuid NOT NULL,
+    business_date date NOT NULL,
+    display_name text NOT NULL,
+    ordering_channel text NOT NULL,
+    opened_at timestamp with time zone NOT NULL,
+    closed_at timestamp with time zone NOT NULL,
+    adult_count integer DEFAULT 0 NOT NULL,
+    child_count integer DEFAULT 0 NOT NULL,
+    payable_amount numeric(12,2) DEFAULT 0 NOT NULL,
+    discount_amount numeric(12,2) DEFAULT 0 NOT NULL,
+    payment_method text,
+    payment_breakdown jsonb DEFAULT '[]'::jsonb NOT NULL,
+    operator_name text,
+    items jsonb DEFAULT '[]'::jsonb NOT NULL,
+    synced_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT chain_synced_table_sessions_adult_count_check CHECK ((adult_count >= 0)),
+    CONSTRAINT chain_synced_table_sessions_child_count_check CHECK ((child_count >= 0)),
+    CONSTRAINT chain_synced_table_sessions_ordering_channel_check CHECK ((ordering_channel = ANY (ARRAY['dine_in'::text, 'takeaway'::text]))),
+    CONSTRAINT chain_synced_table_sessions_payment_method_check CHECK ((payment_method = ANY (ARRAY['MULTIBANCO'::text, 'CASH'::text, 'MIXED'::text])))
+);
+
+
+--
+-- Name: chain_bills(jsonb, text, boolean, text, timestamp with time zone, uuid, uuid, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.chain_bills(p_windows jsonb, p_channel text DEFAULT NULL::text, p_hide_empty boolean DEFAULT false, p_query text DEFAULT NULL::text, p_cursor_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_cursor_store uuid DEFAULT NULL::uuid, p_cursor_id uuid DEFAULT NULL::uuid, p_limit integer DEFAULT NULL::integer) RETURNS SETOF public.chain_synced_table_sessions
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT s.*
+  FROM jsonb_to_recordset(p_windows) AS w("restaurantId" uuid, "from" date, "to" date)
+  JOIN public.chain_synced_table_sessions s
+    ON s.restaurant_id = w."restaurantId" AND s.business_date BETWEEN w."from" AND w."to"
+  WHERE (p_channel IS NULL OR s.ordering_channel = p_channel)
+    AND NOT (p_hide_empty AND s.payable_amount = 0 AND s.items = '[]'::jsonb)
+    AND (
+      p_query IS NULL
+      OR position(lower(p_query) IN lower(s.display_name)) > 0
+      OR EXISTS (
+        SELECT 1
+        FROM jsonb_to_recordset(s.items) AS i("nameZh" text, "namePt" text)
+        WHERE position(lower(p_query) IN lower(coalesce(i."nameZh", ''))) > 0
+          OR position(lower(p_query) IN lower(coalesce(i."namePt", ''))) > 0
+      )
+    )
+    AND (
+      p_cursor_at IS NULL
+      OR (s.closed_at, s.restaurant_id, s.source_session_id)
+        < (p_cursor_at, p_cursor_store, p_cursor_id)
+    )
+  ORDER BY s.closed_at DESC, s.restaurant_id DESC, s.source_session_id DESC
+  LIMIT p_limit;
+$$;
+
+
 --
 -- Name: chain_business_day_changes(uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
@@ -681,24 +1206,24 @@ $$;
 
 
 --
--- Name: chain_dish_ranking(uuid[], date, date); Type: FUNCTION; Schema: public; Owner: -
+-- Name: chain_dish_ranking(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.chain_dish_ranking(p_restaurant_ids uuid[], p_from date, p_to date) RETURNS jsonb
+CREATE FUNCTION public.chain_dish_ranking(p_windows jsonb) RETURNS jsonb
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $$
   WITH dish AS (
     SELECT
-      coalesce(item_code, '') AS code,
-      coalesce(name_zh, '') AS zh,
-      name_pt AS pt,
-      round(sum(consumed_quantity), 2) AS qty,
-      round(sum(amount), 2) AS amount
-    FROM public.analytics_daily_menu_item_consumption
-    WHERE restaurant_id = ANY (p_restaurant_ids)
-      AND business_date BETWEEN p_from AND p_to
-      AND menu_item_id <> '__mesa_empty_day__'
+      coalesce(c.item_code, '') AS code,
+      coalesce(c.name_zh, '') AS zh,
+      c.name_pt AS pt,
+      round(sum(c.consumed_quantity), 2) AS qty,
+      round(sum(c.amount), 2) AS amount
+    FROM jsonb_to_recordset(p_windows) AS w("restaurantId" uuid, "from" date, "to" date)
+    JOIN public.analytics_daily_menu_item_consumption c
+      ON c.restaurant_id = w."restaurantId" AND c.business_date BETWEEN w."from" AND w."to"
+    WHERE c.menu_item_id <> '__mesa_empty_day__'
     GROUP BY 1, 2, 3
   ), ranked AS (
     SELECT *, row_number() OVER (ORDER BY qty DESC, amount DESC, code, zh, pt) AS rank
@@ -719,6 +1244,44 @@ CREATE FUNCTION public.chain_dish_ranking(p_restaurant_ids uuid[], p_from date, 
     '[]'::jsonb
   )
   FROM ranked;
+$$;
+
+
+--
+-- Name: chain_ledger_totals(jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.chain_ledger_totals(p_windows jsonb) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'storeId', w."restaurantId",
+        'bills', b.total,
+        'abnormal', a.total,
+        'high', a.high,
+        'pending', a.pending,
+        'amountImpact', a.amount_impact
+      )
+    ),
+    '[]'::jsonb
+  )
+  FROM jsonb_to_recordset(p_windows) AS w("restaurantId" uuid, "from" date, "to" date)
+  CROSS JOIN LATERAL (
+    SELECT count(*) AS total
+    FROM public.chain_synced_table_sessions s
+    WHERE s.restaurant_id = w."restaurantId" AND s.business_date BETWEEN w."from" AND w."to"
+  ) b
+  CROSS JOIN LATERAL (
+    SELECT count(*) AS total,
+      count(*) FILTER (WHERE r.risk_level = 'HIGH') AS high,
+      count(*) FILTER (WHERE r.status = 'PENDING') AS pending,
+      coalesce(sum(r.amount_impact), 0) AS amount_impact
+    FROM public.chain_abnormal_rows r
+    WHERE r.restaurant_id = w."restaurantId" AND r.business_date BETWEEN w."from" AND w."to"
+  ) a;
 $$;
 
 
@@ -2834,10 +3397,6 @@ BEGIN
 END;
 $$;
 
-
-SET default_tablespace = '';
-
-SET default_table_access_method = heap;
 
 --
 -- Name: restaurant_tables; Type: TABLE; Schema: public; Owner: -
@@ -6682,41 +7241,6 @@ CREATE TABLE public._uat_bak_individual_checkout (
 
 
 --
--- Name: abnormal_operations; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.abnormal_operations (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    restaurant_id uuid NOT NULL,
-    type text NOT NULL,
-    risk_level text NOT NULL,
-    status text DEFAULT 'PENDING'::text NOT NULL,
-    order_id uuid,
-    session_id uuid,
-    table_id uuid,
-    table_name text,
-    operator_id uuid NOT NULL,
-    operator_name text NOT NULL,
-    operator_role text NOT NULL,
-    amount_impact numeric DEFAULT 0 NOT NULL,
-    reason text NOT NULL,
-    reason_detail text,
-    before_data jsonb DEFAULT '{}'::jsonb NOT NULL,
-    after_data jsonb DEFAULT '{}'::jsonb NOT NULL,
-    owner_note text,
-    confirmed_by uuid,
-    confirmed_at timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    source_action_id uuid,
-    CONSTRAINT abnormal_operations_amount_impact_nonneg CHECK ((amount_impact >= (0)::numeric)),
-    CONSTRAINT abnormal_operations_risk_level_check CHECK ((risk_level = ANY (ARRAY['LOW'::text, 'MEDIUM'::text, 'HIGH'::text]))),
-    CONSTRAINT abnormal_operations_status_check CHECK ((status = ANY (ARRAY['PENDING'::text, 'CONFIRMED'::text, 'IGNORED'::text]))),
-    CONSTRAINT abnormal_operations_type_check CHECK ((type = ANY (ARRAY['DISCOUNT_APPLIED'::text, 'ITEM_DELETED'::text, 'UNPAID_TABLE_CLOSED'::text, 'GUEST_COUNT_REDUCED'::text])))
-);
-
-
---
 -- Name: analytics_daily_menu_item_consumption; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -7077,36 +7601,6 @@ CREATE TABLE public.chain_owner_restaurants (
 
 
 --
--- Name: chain_synced_abnormal_operations; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.chain_synced_abnormal_operations (
-    restaurant_id uuid NOT NULL,
-    source_abnormal_id uuid NOT NULL,
-    source_session_id uuid,
-    business_date date NOT NULL,
-    type text NOT NULL,
-    risk_level text NOT NULL,
-    status text DEFAULT 'PENDING'::text NOT NULL,
-    table_name text,
-    operator_name text NOT NULL,
-    operator_role text NOT NULL,
-    amount_impact numeric(12,2) DEFAULT 0 NOT NULL,
-    reason text NOT NULL,
-    reason_detail text,
-    before_data jsonb DEFAULT '{}'::jsonb NOT NULL,
-    after_data jsonb DEFAULT '{}'::jsonb NOT NULL,
-    owner_note text,
-    confirmed_at timestamp with time zone,
-    occurred_at timestamp with time zone NOT NULL,
-    synced_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT chain_synced_abnormal_operations_risk_level_check CHECK ((risk_level = ANY (ARRAY['LOW'::text, 'MEDIUM'::text, 'HIGH'::text]))),
-    CONSTRAINT chain_synced_abnormal_operations_status_check CHECK ((status = ANY (ARRAY['PENDING'::text, 'CONFIRMED'::text, 'IGNORED'::text]))),
-    CONSTRAINT chain_synced_abnormal_operations_type_check CHECK ((type = ANY (ARRAY['DISCOUNT_APPLIED'::text, 'ITEM_DELETED'::text, 'UNPAID_TABLE_CLOSED'::text, 'GUEST_COUNT_REDUCED'::text])))
-);
-
-
---
 -- Name: chain_synced_days; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -7115,34 +7609,6 @@ CREATE TABLE public.chain_synced_days (
     business_date date NOT NULL,
     source_at timestamp with time zone NOT NULL,
     synced_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-
---
--- Name: chain_synced_table_sessions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.chain_synced_table_sessions (
-    restaurant_id uuid NOT NULL,
-    source_session_id uuid NOT NULL,
-    business_date date NOT NULL,
-    display_name text NOT NULL,
-    ordering_channel text NOT NULL,
-    opened_at timestamp with time zone NOT NULL,
-    closed_at timestamp with time zone NOT NULL,
-    adult_count integer DEFAULT 0 NOT NULL,
-    child_count integer DEFAULT 0 NOT NULL,
-    payable_amount numeric(12,2) DEFAULT 0 NOT NULL,
-    discount_amount numeric(12,2) DEFAULT 0 NOT NULL,
-    payment_method text,
-    payment_breakdown jsonb DEFAULT '[]'::jsonb NOT NULL,
-    operator_name text,
-    items jsonb DEFAULT '[]'::jsonb NOT NULL,
-    synced_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT chain_synced_table_sessions_adult_count_check CHECK ((adult_count >= 0)),
-    CONSTRAINT chain_synced_table_sessions_child_count_check CHECK ((child_count >= 0)),
-    CONSTRAINT chain_synced_table_sessions_ordering_channel_check CHECK ((ordering_channel = ANY (ARRAY['dine_in'::text, 'takeaway'::text]))),
-    CONSTRAINT chain_synced_table_sessions_payment_method_check CHECK ((payment_method = ANY (ARRAY['MULTIBANCO'::text, 'CASH'::text, 'MIXED'::text])))
 );
 
 
@@ -7271,6 +7737,43 @@ CREATE TABLE public.fiscal_terminals (
     registered_at timestamp with time zone DEFAULT now() NOT NULL,
     last_seen_at timestamp with time zone,
     revoked_at timestamp with time zone
+);
+
+
+--
+-- Name: fleet_releases; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_releases (
+    release_id text NOT NULL,
+    web_digest text,
+    release_digest text,
+    migrations_head text,
+    rollback_compatible_to text,
+    print_agent_min_version text,
+    signed boolean DEFAULT true NOT NULL,
+    notes text,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: fleet_rollouts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fleet_rollouts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    target_release_id text NOT NULL,
+    status text DEFAULT 'active'::text NOT NULL,
+    current_ring integer DEFAULT 0 NOT NULL,
+    rings jsonb DEFAULT '[]'::jsonb NOT NULL,
+    pause_reason text,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT fleet_rollouts_current_ring_check CHECK ((current_ring >= 0)),
+    CONSTRAINT fleet_rollouts_status_check CHECK ((status = ANY (ARRAY['active'::text, 'paused'::text, 'completed'::text, 'aborted'::text])))
 );
 
 
@@ -8186,6 +8689,18 @@ CREATE TABLE public.restaurant_installations (
     created_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     last_chain_sync_at timestamp with time zone,
+    last_seen_at timestamp with time zone,
+    host_label text,
+    current_release_id text,
+    desired_release_id text,
+    migrations_head text,
+    supabase_vendor_commit text,
+    fiscal_agent_min_version text,
+    last_upgrade_elapsed_seconds integer,
+    disk_free_mb integer,
+    clock_skew_seconds integer,
+    backup_verified_at timestamp with time zone,
+    backup_ok boolean,
     CONSTRAINT restaurant_installations_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'claimed'::text, 'revoked'::text])))
 );
 
@@ -8298,327 +8813,6 @@ COMMENT ON COLUMN public.restaurant_table_groups.is_takeaway IS 'When true and r
 
 
 --
--- Name: restaurants; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.restaurants (
-    id uuid DEFAULT extensions.uuid_generate_v4() NOT NULL,
-    name text NOT NULL,
-    slug text NOT NULL,
-    owner_id uuid,
-    logo_url text,
-    address text,
-    phone text,
-    plan text DEFAULT 'basic'::text NOT NULL,
-    kitchen_password text DEFAULT '1234'::text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    waiter_password text DEFAULT '5678'::text NOT NULL,
-    geo_latitude double precision,
-    geo_longitude double precision,
-    print_locale text DEFAULT 'pt'::text NOT NULL,
-    print_agent_config jsonb DEFAULT '{}'::jsonb NOT NULL,
-    kitchen_password_version integer DEFAULT 1 NOT NULL,
-    waiter_password_version integer DEFAULT 1 NOT NULL,
-    order_radius_meters integer DEFAULT 500 NOT NULL,
-    buffet_friday_weekend_from time without time zone,
-    feature_flags jsonb DEFAULT '{}'::jsonb NOT NULL,
-    suspended_at timestamp with time zone,
-    suspension_reason text,
-    country_code character(2) DEFAULT 'PT'::bpchar NOT NULL,
-    order_cooldown_seconds integer DEFAULT 5 NOT NULL,
-    buffet_service_mode text DEFAULT 'classic'::text NOT NULL,
-    guest_ordering_notice jsonb DEFAULT jsonb_build_object('enabled', false, 'title', jsonb_build_object('pt', '', 'en', '', 'zh', ''), 'body', jsonb_build_object('pt', '', 'en', '', 'zh', ''), 'updated_at', NULL::unknown) NOT NULL,
-    permissions_version integer DEFAULT 0 NOT NULL,
-    deployment_mode text DEFAULT 'cloud'::text NOT NULL,
-    license_valid_until timestamp with time zone,
-    owner_email text,
-    license_checked_at timestamp with time zone,
-    license_lease_until timestamp with time zone,
-    license_lease_token text,
-    license_offline_grace_days integer DEFAULT 7 NOT NULL,
-    menu_catalog_version integer DEFAULT 0 NOT NULL,
-    operation_log_retention_days integer DEFAULT 7 NOT NULL,
-    pro_valid_until timestamp with time zone,
-    sushi_round_ordering_enabled boolean DEFAULT true NOT NULL,
-    sushi_per_person_per_round_cap integer DEFAULT 8 NOT NULL,
-    sushi_round_confirm_timeout_seconds integer DEFAULT 25 NOT NULL,
-    sushi_round_cooldown_seconds integer DEFAULT 120 NOT NULL,
-    sushi_round_rules_notice jsonb,
-    fiscal_profile text,
-    max_fiscal_terminals integer DEFAULT 1 NOT NULL,
-    sushi_menu_vegetarian_filter_enabled boolean DEFAULT false NOT NULL,
-    sushi_menu_allergen_filter_enabled boolean DEFAULT false NOT NULL,
-    cover_url text,
-    business_hours jsonb DEFAULT '{}'::jsonb NOT NULL,
-    storefront_intro jsonb DEFAULT jsonb_build_object('pt', '', 'en', '', 'zh', '') NOT NULL,
-    takeaway_vat_rate numeric DEFAULT 13 NOT NULL,
-    buffet_config_version integer DEFAULT 0 NOT NULL,
-    guest_order_stop jsonb DEFAULT '{"times": [], "after_close_minutes": 60}'::jsonb NOT NULL,
-    timezone text DEFAULT 'Europe/Lisbon'::text NOT NULL,
-    guest_welcome_config jsonb DEFAULT '{}'::jsonb NOT NULL,
-    reservation_settings jsonb DEFAULT jsonb_build_object('slot_interval_minutes', 30, 'last_slot_before_close_minutes', 60, 'booking_window_days', 90, 'large_party_hint_size', 9) NOT NULL,
-    reservation_online_paused boolean DEFAULT false NOT NULL,
-    online_takeaway_settings jsonb DEFAULT jsonb_build_object('pickup_enabled', true, 'delivery_enabled', true, 'prep_minutes', 20, 'cutoff_before_close_minutes', 30, 'min_delivery_order_eur', 10, 'max_delivery_distance_km', 8, 'packaging_fee_eur', 0, 'delivery_provider_preference', 'cheapest') NOT NULL,
-    online_takeaway_paused boolean DEFAULT false NOT NULL,
-    CONSTRAINT restaurants_buffet_service_mode_check CHECK ((buffet_service_mode = ANY (ARRAY['classic'::text, 'sushi'::text]))),
-    CONSTRAINT restaurants_cloud_owner_required CHECK (((deployment_mode <> 'cloud'::text) OR (owner_id IS NOT NULL))),
-    CONSTRAINT restaurants_country_code_check CHECK ((country_code ~ '^[A-Z]{2}$'::text)),
-    CONSTRAINT restaurants_deployment_mode_check CHECK ((deployment_mode = ANY (ARRAY['cloud'::text, 'on_prem'::text]))),
-    CONSTRAINT restaurants_fiscal_profile_check CHECK (((fiscal_profile IS NULL) OR (fiscal_profile = ANY (ARRAY['restaurant'::text, 'retail'::text])))),
-    CONSTRAINT restaurants_license_offline_grace_days_range CHECK (((license_offline_grace_days >= 1) AND (license_offline_grace_days <= 365))),
-    CONSTRAINT restaurants_max_fiscal_terminals_check CHECK ((max_fiscal_terminals >= 1)),
-    CONSTRAINT restaurants_operation_log_retention_days_check CHECK (((operation_log_retention_days >= 7) AND (operation_log_retention_days <= 90))),
-    CONSTRAINT restaurants_order_cooldown_seconds_check CHECK (((order_cooldown_seconds >= 5) AND (order_cooldown_seconds <= 1800))),
-    CONSTRAINT restaurants_order_radius_meters_check CHECK (((order_radius_meters >= 10) AND (order_radius_meters <= 10000))),
-    CONSTRAINT restaurants_plan_check CHECK ((plan = ANY (ARRAY['basic'::text, 'pro'::text]))),
-    CONSTRAINT restaurants_print_locale_check CHECK ((print_locale = ANY (ARRAY['zh'::text, 'en'::text, 'pt'::text]))),
-    CONSTRAINT restaurants_sushi_per_person_per_round_cap_range CHECK (((sushi_per_person_per_round_cap >= 1) AND (sushi_per_person_per_round_cap <= 20))),
-    CONSTRAINT restaurants_sushi_round_confirm_timeout_range CHECK (((sushi_round_confirm_timeout_seconds >= 15) AND (sushi_round_confirm_timeout_seconds <= 45))),
-    CONSTRAINT restaurants_sushi_round_cooldown_range CHECK (((sushi_round_cooldown_seconds >= 30) AND (sushi_round_cooldown_seconds <= 600))),
-    CONSTRAINT restaurants_takeaway_vat_rate_range CHECK (((takeaway_vat_rate >= (0)::numeric) AND (takeaway_vat_rate <= (100)::numeric))),
-    CONSTRAINT restaurants_timezone_check CHECK ((timezone = ANY (ARRAY['Europe/Lisbon'::text, 'Atlantic/Madeira'::text, 'Atlantic/Azores'::text])))
-);
-
-
---
--- Name: COLUMN restaurants.kitchen_password; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.kitchen_password IS 'bcrypt hash of 4-digit kitchen PIN';
-
-
---
--- Name: COLUMN restaurants.waiter_password; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.waiter_password IS 'bcrypt hash of 4-digit waiter PIN';
-
-
---
--- Name: COLUMN restaurants.print_agent_config; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.print_agent_config IS 'Print agent schedule/poll JSON: { schedule, poll }. Printers stay on the local agent config.';
-
-
---
--- Name: COLUMN restaurants.kitchen_password_version; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.kitchen_password_version IS 'Bumped when kitchen PIN changes; must match staff session JWT pwd_ver for role kitchen';
-
-
---
--- Name: COLUMN restaurants.waiter_password_version; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.waiter_password_version IS 'Bumped when waiter PIN changes; must match staff session JWT pwd_ver for role waiter';
-
-
---
--- Name: COLUMN restaurants.buffet_friday_weekend_from; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.buffet_friday_weekend_from IS 'Lisbon local time: on Fridays at or after this time, buffet pricing uses calendar_kind=weekend. NULL = disabled.';
-
-
---
--- Name: COLUMN restaurants.feature_flags; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.feature_flags IS 'Owner-controlled feature switches, e.g. {"kitchen_board": true}. Missing keys use app defaults.';
-
-
---
--- Name: COLUMN restaurants.buffet_service_mode; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.buffet_service_mode IS 'classic = unlimited menu items after open; sushi = optional per-person qty limits with overage pricing';
-
-
---
--- Name: COLUMN restaurants.guest_ordering_notice; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.guest_ordering_notice IS 'Customer menu notice: { enabled, title{pt,en,zh}, body{pt,en,zh}, updated_at }. Plain text only.';
-
-
---
--- Name: COLUMN restaurants.deployment_mode; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.deployment_mode IS 'cloud = SaaS tenant row; on_prem = platform control-plane registry (business authority is local after claim)';
-
-
---
--- Name: COLUMN restaurants.license_valid_until; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.license_valid_until IS 'Platform license end; null = no expiry. Materialize into suspended_at when past.';
-
-
---
--- Name: COLUMN restaurants.license_checked_at; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.license_checked_at IS 'Last successful platform check-in server_time (local lease clock). cloud unused.';
-
-
---
--- Name: COLUMN restaurants.license_lease_until; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.license_lease_until IS 'Offline grace end from last signed lease. cloud unused.';
-
-
---
--- Name: COLUMN restaurants.license_lease_token; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.license_lease_token IS 'HMAC-signed lease JWT from platform check-in. cloud unused.';
-
-
---
--- Name: COLUMN restaurants.license_offline_grace_days; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.license_offline_grace_days IS 'On-prem: days without platform check-in before lease expires (minted into lease_until). Cloud unused.';
-
-
---
--- Name: COLUMN restaurants.menu_catalog_version; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.menu_catalog_version IS 'Monotonic counter bumped when customer-facing menu catalog changes (items/categories/availability). Clients compare before re-fetching the full catalog.';
-
-
---
--- Name: COLUMN restaurants.pro_valid_until; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.pro_valid_until IS 'Pro membership expiry (UTC). Null with plan=pro means no pro expiry. Effective pro also requires license_valid_until when set.';
-
-
---
--- Name: COLUMN restaurants.sushi_round_ordering_enabled; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.sushi_round_ordering_enabled IS 'When buffet_service_mode=sushi: enable table order rounds. Classic ignores.';
-
-
---
--- Name: COLUMN restaurants.fiscal_profile; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.fiscal_profile IS 'Ops-only: restaurant|retail; required before fiscal signing activate';
-
-
---
--- Name: COLUMN restaurants.max_fiscal_terminals; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.max_fiscal_terminals IS 'Ops-only: max LAN fiscal terminal slots';
-
-
---
--- Name: COLUMN restaurants.sushi_menu_vegetarian_filter_enabled; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.sushi_menu_vegetarian_filter_enabled IS 'When true and buffet_service_mode=sushi, guest sushi menu shows vegetarian lamp filter. Default false.';
-
-
---
--- Name: COLUMN restaurants.sushi_menu_allergen_filter_enabled; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.sushi_menu_allergen_filter_enabled IS 'When true and buffet_service_mode=sushi, guest sushi menu shows allergen-avoid filter. Default false.';
-
-
---
--- Name: COLUMN restaurants.cover_url; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.cover_url IS 'Guest menu storefront cover image public URL (optional).';
-
-
---
--- Name: COLUMN restaurants.business_hours; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.business_hours IS 'Guest-facing weekly hours: { week?: { "1"|"2"|…|"7": [{open,close},…] } } in restaurants.timezone wall clock. Not print-agent schedule.';
-
-
---
--- Name: COLUMN restaurants.storefront_intro; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.storefront_intro IS 'Guest storefront intro: { pt, en, zh }. Plain text; empty langs omit.';
-
-
---
--- Name: COLUMN restaurants.takeaway_vat_rate; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.takeaway_vat_rate IS 'IVA percent points for checkout take-away charge lines (orders.items kind=takeaway). Default 13.';
-
-
---
--- Name: COLUMN restaurants.buffet_config_version; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.buffet_config_version IS 'Monotonic counter bumped when staff buffet config changes (buffets, slots, price rules, calendar, friday policy). Staff clients compare before re-fetching openable buffet ids.';
-
-
---
--- Name: COLUMN restaurants.guest_order_stop; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.guest_order_stop IS 'Guest dine-in open-table append stop: {times:["HH:mm",...], after_close_minutes:int default 60}. Active during each business-hours window through close+grace; past stop (or close if no times in window) blocks guest append.';
-
-
---
--- Name: COLUMN restaurants.timezone; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.timezone IS 'Sole restaurant IANA zone for every local wall-clock / business-day rule (buffet slots & calendar, menu slots, guest order stop, auto-close, analytics days, staff time display). Platform license dates stay Europe/Lisbon.';
-
-
---
--- Name: COLUMN restaurants.guest_welcome_config; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.guest_welcome_config IS 'Guest QR-scan welcome screen config (enabled, mode: template|poster, theme, frequency, default_lang, poster_urls, localized hero/child/legend/cta copy, buffet visibility/order). Prices always read live from buffets + buffet_price_rules.';
-
-
---
--- Name: COLUMN restaurants.reservation_settings; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.reservation_settings IS 'Online reservation slot rules {slot_interval_minutes, last_slot_before_close_minutes, booking_window_days, large_party_hint_size}; hours = business_hours, zone = timezone.';
-
-
---
--- Name: COLUMN restaurants.reservation_online_paused; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.reservation_online_paused IS 'Staff pause of the guest reservation link (在线订座已暂停). Phone bookings unaffected.';
-
-
---
--- Name: COLUMN restaurants.online_takeaway_settings; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.online_takeaway_settings IS 'Online takeaway & delivery settings {pickup_enabled, delivery_enabled, prep_minutes, cutoff_before_close_minutes, min_delivery_order_eur, max_delivery_distance_km, packaging_fee_eur, delivery_provider_preference}; hours = business_hours, zone = timezone.';
-
-
---
--- Name: COLUMN restaurants.online_takeaway_paused; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.restaurants.online_takeaway_paused IS 'Staff pause of the guest online takeaway link (线上外卖已暂停).';
-
-
---
 -- Name: restaurants_public; Type: VIEW; Schema: public; Owner: -
 --
 
@@ -8669,6 +8863,39 @@ CREATE TABLE public.staff_identities (
 --
 
 COMMENT ON TABLE public.staff_identities IS 'Account-level staff identity (login name, forced password change). Server/admin client only — no anon/authenticated access.';
+
+
+--
+-- Name: store_upgrade_tasks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.store_upgrade_tasks (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    restaurant_id uuid NOT NULL,
+    installation_id uuid,
+    kind text NOT NULL,
+    target_release_id text NOT NULL,
+    from_release_id text,
+    status text NOT NULL,
+    phase text,
+    progress_pct integer DEFAULT 0 NOT NULL,
+    attempt_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    seq integer DEFAULT 0 NOT NULL,
+    request_id text,
+    elapsed_seconds integer,
+    migrations_applied boolean DEFAULT false NOT NULL,
+    error_code text,
+    error_detail text,
+    last_report_at timestamp with time zone,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    rollout_id uuid,
+    ring integer,
+    CONSTRAINT store_upgrade_tasks_kind_check CHECK ((kind = ANY (ARRAY['upgrade'::text, 'rollback'::text, 'restore_backup'::text]))),
+    CONSTRAINT store_upgrade_tasks_progress_pct_check CHECK (((progress_pct >= 0) AND (progress_pct <= 100))),
+    CONSTRAINT store_upgrade_tasks_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'downloading'::text, 'staged'::text, 'applying'::text, 'committed'::text, 'rolled_back'::text, 'failed'::text, 'cancelled'::text])))
+);
 
 
 --
@@ -9083,6 +9310,22 @@ ALTER TABLE ONLY public.fiscal_terminals
 
 
 --
+-- Name: fleet_releases fleet_releases_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_releases
+    ADD CONSTRAINT fleet_releases_pkey PRIMARY KEY (release_id);
+
+
+--
+-- Name: fleet_rollouts fleet_rollouts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_rollouts
+    ADD CONSTRAINT fleet_rollouts_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: kitchen_screen_stations kitchen_screen_stations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9443,6 +9686,22 @@ ALTER TABLE ONLY public.staff_identities
 
 
 --
+-- Name: store_upgrade_tasks store_upgrade_tasks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.store_upgrade_tasks
+    ADD CONSTRAINT store_upgrade_tasks_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: store_upgrade_tasks store_upgrade_tasks_request_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.store_upgrade_tasks
+    ADD CONSTRAINT store_upgrade_tasks_request_id_key UNIQUE (request_id);
+
+
+--
 -- Name: subscription_base_product subscription_base_product_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9610,6 +9869,13 @@ CREATE UNIQUE INDEX fiscal_terminal_pairings_open_code_idx ON public.fiscal_term
 --
 
 CREATE INDEX fiscal_terminals_restaurant_active_idx ON public.fiscal_terminals USING btree (restaurant_id) WHERE ((active = true) AND (revoked_at IS NULL));
+
+
+--
+-- Name: fleet_rollouts_created_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX fleet_rollouts_created_idx ON public.fleet_rollouts USING btree (created_at DESC);
 
 
 --
@@ -10383,6 +10649,27 @@ CREATE INDEX session_collected_payments_session_party_idx ON public.session_coll
 
 
 --
+-- Name: store_upgrade_tasks_one_active_per_restaurant_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX store_upgrade_tasks_one_active_per_restaurant_idx ON public.store_upgrade_tasks USING btree (restaurant_id) WHERE (status = ANY (ARRAY['queued'::text, 'downloading'::text, 'staged'::text, 'applying'::text]));
+
+
+--
+-- Name: store_upgrade_tasks_restaurant_created_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX store_upgrade_tasks_restaurant_created_idx ON public.store_upgrade_tasks USING btree (restaurant_id, created_at DESC);
+
+
+--
+-- Name: store_upgrade_tasks_rollout_ring_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX store_upgrade_tasks_rollout_ring_idx ON public.store_upgrade_tasks USING btree (rollout_id, ring) WHERE (rollout_id IS NOT NULL);
+
+
+--
 -- Name: table_checkout_signals_session_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -11070,6 +11357,30 @@ ALTER TABLE ONLY public.fiscal_terminals
 
 
 --
+-- Name: fleet_releases fleet_releases_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_releases
+    ADD CONSTRAINT fleet_releases_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: fleet_rollouts fleet_rollouts_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_rollouts
+    ADD CONSTRAINT fleet_rollouts_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: fleet_rollouts fleet_rollouts_target_release_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fleet_rollouts
+    ADD CONSTRAINT fleet_rollouts_target_release_id_fkey FOREIGN KEY (target_release_id) REFERENCES public.fleet_releases(release_id) ON DELETE RESTRICT;
+
+
+--
 -- Name: kitchen_screen_stations kitchen_screen_stations_print_station_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11587,6 +11898,38 @@ ALTER TABLE ONLY public.session_collected_payments
 
 ALTER TABLE ONLY public.staff_identities
     ADD CONSTRAINT staff_identities_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: store_upgrade_tasks store_upgrade_tasks_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.store_upgrade_tasks
+    ADD CONSTRAINT store_upgrade_tasks_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: store_upgrade_tasks store_upgrade_tasks_installation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.store_upgrade_tasks
+    ADD CONSTRAINT store_upgrade_tasks_installation_id_fkey FOREIGN KEY (installation_id) REFERENCES public.restaurant_installations(id) ON DELETE SET NULL;
+
+
+--
+-- Name: store_upgrade_tasks store_upgrade_tasks_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.store_upgrade_tasks
+    ADD CONSTRAINT store_upgrade_tasks_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: store_upgrade_tasks store_upgrade_tasks_rollout_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.store_upgrade_tasks
+    ADD CONSTRAINT store_upgrade_tasks_rollout_id_fkey FOREIGN KEY (rollout_id) REFERENCES public.fleet_rollouts(id) ON DELETE SET NULL;
 
 
 --
@@ -12211,6 +12554,18 @@ ALTER TABLE public.fiscal_terminal_pairings ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.fiscal_terminals ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: fleet_releases; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.fleet_releases ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: fleet_rollouts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.fleet_rollouts ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: kitchen_screen_stations; Type: ROW SECURITY; Schema: public; Owner: -
@@ -13000,6 +13355,12 @@ CREATE POLICY session_collected_payments_owner_select ON public.session_collecte
 ALTER TABLE public.staff_identities ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: store_upgrade_tasks; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.store_upgrade_tasks ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: subscription_base_product; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -13173,7 +13534,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict f5eq0k0Dsk2PTGKdHprgyKRXFWqDq5tXwEDRKJ4DfZbWnTDO9J6rgcdqybArzo3
+\unrestrict venfDItMEYtZhQYt0l9UaquZjnVmNCMIRpE8IMpctKw9WT0ZKmis7JH197EREad
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

@@ -7,49 +7,41 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CENTRAL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$CENTRAL_DIR/../.." && pwd)"
 OUT_DIR="${REPO_ROOT}/dist"
-STAMP="$(date +%Y%m%d-%H%M)"
-PKG_NAME="mesa-central-${STAMP}"
+PKG_NAME="mesa-central-$(date +%Y%m%d-%H%M)-$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
 STAGE_DIR="$(mktemp -d)"
 ZIP_PATH="${OUT_DIR}/${PKG_NAME}.zip"
+DEST="$STAGE_DIR/$PKG_NAME"
 
 cleanup() {
   rm -rf "$STAGE_DIR"
 }
 trap cleanup EXIT
 
-mkdir -p "$OUT_DIR" "$STAGE_DIR/$PKG_NAME"
-DEST="$STAGE_DIR/$PKG_NAME"
+PACK_PATHS=(
+  package.json
+  package-lock.json
+  apps/web
+  apps/ops
+  packages/shared
+  packages/ui
+  supabase/migrations
+  deploy/central
+  deploy/on-prem/schema
+  deploy/on-prem/vendor/supabase-docker
+)
 
-echo "==> 正在收集打包文件..."
-cp "$REPO_ROOT/package.json" "$REPO_ROOT/package-lock.json" "$DEST/"
-cp "$CENTRAL_DIR/install-central.sh" "$DEST/install-central.sh"
-chmod +x "$DEST/install-central.sh"
+# 只打包 HEAD 里已提交的文件：本机的凭证、数据目录、构建缓存不在 git 里，进不了包。
+DIRTY="$(git -C "$REPO_ROOT" status --porcelain -- "${PACK_PATHS[@]}")"
+if [[ -n "$DIRTY" ]]; then
+  echo "以下文件还没提交，不会进包；请先提交再打包：" >&2
+  echo "$DIRTY" >&2
+  exit 1
+fi
 
-copy_dir() {
-  local rel="$1"
-  mkdir -p "$DEST/$(dirname "$rel")"
-  rsync -a \
-    --exclude 'node_modules/' \
-    --exclude '.next/' \
-    --exclude '.next*/' \
-    --exclude '.turbo/' \
-    --exclude '.env' \
-    --exclude '.env.local' \
-    --exclude '.DS_Store' \
-    --exclude 'backups/' \
-    --exclude 'volumes/db/data/' \
-    --exclude 'volumes/storage/' \
-    "$REPO_ROOT/$rel/" "$DEST/$rel/"
-}
-
-copy_dir "apps/web"
-copy_dir "apps/ops"
-copy_dir "packages/shared"
-copy_dir "packages/ui"
-copy_dir "supabase/migrations"
-copy_dir "deploy/central"
-copy_dir "deploy/on-prem/schema"
-copy_dir "deploy/on-prem/vendor/supabase-docker"
+echo "==> 正在收集已提交的文件..."
+mkdir -p "$OUT_DIR" "$DEST"
+git -C "$REPO_ROOT" archive HEAD -- "${PACK_PATHS[@]}" | tar -x -C "$DEST"
+cp "$DEST/deploy/central/install-central.sh" "$DEST/install-central.sh"
 
 echo "==> 正在压缩生成安装包: $ZIP_PATH"
 (

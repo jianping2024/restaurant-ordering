@@ -33,6 +33,7 @@ yarn-error.log*
 .env*
 !.env.local.example
 !deploy/on-prem/.env.example
+!deploy/central/.env.example
 !deploy/on-prem/vendor/supabase-docker/.env.example
 !deploy/on-prem/config/backup.env.example
 
@@ -82,7 +83,9 @@ deploy/on-prem/backups/
 deploy/on-prem/.releases/
 deploy/on-prem/logs/
 deploy/on-prem/data/
-deploy/on-prem/vendor/supabase-docker/volumes/
+# Only runtime data; the rest of volumes/ is vendored config the containers mount.
+deploy/on-prem/vendor/supabase-docker/volumes/db/data*/
+deploy/on-prem/vendor/supabase-docker/volumes/storage/
 
 # Local one-off UAT scripts (hardcoded restaurant/role/accounts; not for CI)
 scripts/rbac-kitchen-perm-uat.mjs

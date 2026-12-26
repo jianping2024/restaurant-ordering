@@ -48,35 +48,35 @@ if [[ "$PENDING_N" != "0" ]]; then
 fi
 rm -f "$PENDING_TMP"
 
+PACK_PATHS=(
+  package.json
+  package-lock.json
+  apps/web
+  packages/shared
+  packages/ui
+  supabase/migrations
+  scripts/db/multi-store-precheck.sql
+  deploy/on-prem
+)
+
+# Pack committed files only: local credentials, runtime data and build caches are not in git,
+# so they cannot reach a store.
+DIRTY="$(git -C "$ROOT" status --porcelain -- "${PACK_PATHS[@]}")"
+if [[ -n "$DIRTY" ]]; then
+  echo "ERROR: uncommitted files would be missing from the pack; commit them first:" >&2
+  echo "$DIRTY" >&2
+  exit 1
+fi
+
 rm -rf "$STAGE"
-mkdir -p "$STAGE/deploy" "$OUT_DIR"
+mkdir -p "$STAGE"
 
 echo "Staging $STAGE"
-
-# Mode B tree (exclude local data / .env)
-rsync -a --delete \
-  --exclude '.env' \
-  --exclude 'vendor/supabase-docker/volumes/db/data' \
-  --exclude 'vendor/supabase-docker/volumes/db/data.legacy*' \
-  --exclude 'vendor/supabase-docker/volumes/storage' \
-  --exclude 'data' \
-  --exclude 'backups' \
-  --exclude '.releases' \
-  "$ONPREM/" "$STAGE/deploy/on-prem/"
-
-# Minimal monorepo context for web image build
-mkdir -p "$STAGE/apps" "$STAGE/packages" "$STAGE/supabase"
-# Exclude every Next build dir (.next, .next-uat, .next-typecheck, …) — only excluding
-# literal `.next` left local webpack caches in the zip (~hundreds of MB).
-rsync -a --delete --exclude node_modules --exclude '.next' --exclude '.next-*' \
-  "$ROOT/apps/web/" "$STAGE/apps/web/"
-rsync -a --delete --exclude node_modules "$ROOT/packages/shared/" "$STAGE/packages/shared/"
-rsync -a --delete --exclude node_modules "$ROOT/packages/ui/" "$STAGE/packages/ui/"
-rsync -a --delete "$ROOT/supabase/migrations/" "$STAGE/supabase/migrations/"
+git -C "$ROOT" archive HEAD -- "${PACK_PATHS[@]}" | tar -x -C "$STAGE"
 # Read-only data precheck apply-migrations.sh runs before the multi-store migration.
 # Into deploy/on-prem/schema: a store's installed upgrade.sh syncs that tree, not scripts/.
-cp "$ROOT/scripts/db/multi-store-precheck.sql" "$STAGE/deploy/on-prem/schema/"
-cp "$ROOT/package.json" "$ROOT/package-lock.json" "$STAGE/"
+mv "$STAGE/scripts/db/multi-store-precheck.sql" "$STAGE/deploy/on-prem/schema/"
+rm -r "$STAGE/scripts"
 
 # Build context is pack root (MESA_REPO_ROOT) — dockerignore must live here.
 cat >"$STAGE/.dockerignore" <<'EOF'
@@ -111,13 +111,6 @@ chmod +x "$STAGE/install-ubuntu.sh" \
   "$STAGE/deploy/on-prem/linux/install-mesa.sh" \
   "$STAGE/deploy/on-prem/linux/uninstall-mesa.sh" \
   "$STAGE/deploy/on-prem/scripts/"*.sh
-
-# Gate: never ship local Next build caches (only excluding `.next` is not enough).
-if find "$STAGE/apps/web" -maxdepth 1 \( -type d -o -type l \) -name '.next*' -print -quit | grep -q .; then
-  echo "ERROR: staged apps/web still contains a .next* dir (exclude .next and .next-* in rsync)" >&2
-  find "$STAGE/apps/web" -maxdepth 1 \( -type d -o -type l \) -name '.next*' -print >&2
-  exit 1
-fi
 
 # Gate: Mode B Realtime publication ensure (baseline omits membership)
 ENSURE_SQL="$STAGE/deploy/on-prem/schema/ensure_realtime_publication.sql"
@@ -298,7 +291,7 @@ Mesa 安装验证 / 客户安装
    sudo ./install-ubuntu.sh
    （默认装到 /opt/mesa；详见 README-UBUNTU.zh.txt）
 3. 浏览器打开：http://<店内IP>/setup（edge :80；本机可用 http://127.0.0.1/setup）
-4. 打印：另机安装 Windows Farvoo Fiscal Agent（farvoo-fatura `fiscal-agent-v*`），
+4. 打印：另机安装 Windows Farvoo Fiscal Agent（farvoo-fatura \`fiscal-agent-v*\`），
    服务器地址填 http://<店内局域网IP>（edge，勿 :3000、勿 localhost）
 
 【已作废】

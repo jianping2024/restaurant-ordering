@@ -254,8 +254,22 @@ else
   export MESA_REPO_ROOT="$(cd "${TARGET_ONPREM}/../.." && pwd)"
 fi
 
+read_ledger_count() {
+  local env_file="${TARGET_ONPREM}/.env"
+  [[ -f "$env_file" ]] || return 1
+  local pg_pass pg_db
+  pg_pass=$(grep -E '^POSTGRES_PASSWORD=' "$env_file" | head -1 | cut -d= -f2- || true)
+  pg_db=$(grep -E '^POSTGRES_DB=' "$env_file" | head -1 | cut -d= -f2- || true)
+  pg_db=${pg_db:-postgres}
+  [[ -n "$pg_pass" ]] || return 1
+  docker exec -e PGPASSWORD="$pg_pass" "${MESA_DB_CONTAINER:-supabase-db}" \
+    psql -U postgres -d "$pg_db" -v ON_ERROR_STOP=1 -q -tAc \
+    "SELECT count(*) FROM public.mesa_schema_migrations;" 2>/dev/null | tr -d '[:space:]'
+}
+
 write_upgrade "running" "migrate" "applying incremental migrations" "false"
 echo "== migrate =="
+LEDGER_BEFORE="$(read_ledger_count || true)"
 migrate_rc=0
 MESA_MIGRATE_INCREMENTAL_ONLY=1 ./scripts/apply-migrations.sh || migrate_rc=$?
 if [[ "$migrate_rc" == "3" ]]; then
@@ -265,7 +279,16 @@ if [[ "$migrate_rc" == "3" ]]; then
   echo "Upgrade aborted at migrate precheck (DB unchanged). See violations above." >&2
   exit 3
 elif [[ "$migrate_rc" != "0" ]]; then
-  write_upgrade "failed" "migrate" "apply-migrations exited ${migrate_rc}" "false"
+  # D1 fix: check actual ledger count instead of blindly writing false.
+  # If any earlier file committed (or ledger cannot be read), mark true so
+  # rollback.sh refuses unsafe file rollback.
+  LEDGER_AFTER="$(read_ledger_count || true)"
+  if [[ -n "$LEDGER_BEFORE" && -n "$LEDGER_AFTER" && "$LEDGER_AFTER" == "$LEDGER_BEFORE" ]]; then
+    MIGRATIONS_APPLIED=false
+  else
+    MIGRATIONS_APPLIED=true
+  fi
+  write_upgrade "failed" "migrate" "apply-migrations exited ${migrate_rc}" "${MIGRATIONS_APPLIED}"
   exit "$migrate_rc"
 fi
 MIGRATIONS_APPLIED=true

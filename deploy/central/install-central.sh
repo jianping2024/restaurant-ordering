@@ -104,6 +104,8 @@ fi
 
 echo "==> 3/5 构建并启动中央三件套（Supabase + Web + Ops + Edge）"
 "$MESA_CENTRAL_HOME/deploy/central/scripts/stack.sh" up
+# Recreate edge so a single-file Caddyfile bind-mount replaced by rsync picks up the new inode.
+"$MESA_CENTRAL_HOME/deploy/central/scripts/stack.sh" up --force-recreate edge
 
 echo "==> 4/5 等待数据库就绪并应用基线与增量 migrations"
 DB_CONTAINER=""

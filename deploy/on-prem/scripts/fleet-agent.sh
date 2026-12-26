@@ -163,6 +163,7 @@ TASK_ATTEMPT="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("acti
 TASK_SEQ="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("activeTask"); print(int(t.get("seq",0)) if t else 0)' "$RESP")"
 TASK_STATUS="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("activeTask"); print(t.get("status","") if t else "")' "$RESP")"
 TARGET_VER="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("activeTask"); print(t.get("target_release_id","") if t else "")' "$RESP")"
+ROLLBACK_VER="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("rollbackReleaseId") or "")' "$RESP")"
 
 report_task() {
   local status="$1" phase="$2" pct="$3" elapsed="${4:-null}" mig="${5:-false}" err_code="${6:-}" err_detail="${7:-}"
@@ -189,6 +190,19 @@ print(json.dumps({
 # R19: refuse staging when disk space is below threshold.
 if [[ -n "$DISK_FREE_MB" && "$DISK_FREE_MB" -lt "$MIN_DISK_FREE_MB" ]]; then
   report_task "failed" "preflight" "0" "null" "false" "disk_space_low" "free=${DISK_FREE_MB}MB < min=${MIN_DISK_FREE_MB}MB"
+  exit 0
+fi
+
+# R16: crash/reboot reconciliation. Since we already hold flock, no upgrade.sh
+# process is running; if the server still sees "applying", probe local health and
+# report real status instead of leaving the store locked forever.
+if [[ "$TASK_STATUS" == "applying" ]]; then
+  if curl -sf "http://127.0.0.1:3000/api/health/live" >/dev/null 2>&1 \
+    && curl -sf "http://127.0.0.1:3000/api/health/ready" >/dev/null 2>&1; then
+    report_task "committed" "reconciled_after_restart" "100" "${LAST_ELAPSED:-null}" "true"
+  else
+    report_task "failed" "reconciled_after_restart" "0" "${LAST_ELAPSED:-null}" "true" "applying_interrupted" "store restarted while applying and health check is not ready"
+  fi
   exit 0
 fi
 
@@ -257,6 +271,17 @@ if [[ -n "$IMAGE_REF" ]]; then
     ELAPSED_S=$((SECONDS - START_S))
     report_task "committed" "done" "100" "$ELAPSED_S" "true"
   else
+    # Compatible-window auto-rollback (P2): if the previous version is safe for this
+    # schema, immediately switch back to the previous image and report rolled_back.
+    if [[ -n "$ROLLBACK_VER" && -n "$REGISTRY_IMAGE" ]]; then
+      ROLLBACK_REF="${REGISTRY_IMAGE}:${ROLLBACK_VER}"
+      echo "mesa-fleet-agent: upgrade failed; auto-rolling back to ${ROLLBACK_REF}..." >&2
+      if MESA_HOME="$MESA_HOME" "${ONPREM_DIR}/scripts/upgrade.sh" --SkipBackup --image "$ROLLBACK_REF" "$ROLLBACK_VER" "${MESA_HOME}/current"; then
+        ELAPSED_S=$((SECONDS - START_S))
+        report_task "rolled_back" "auto_rollback_done" "100" "$ELAPSED_S" "true" "upgrade_failed_auto_rolled_back" "auto-rolled back to ${ROLLBACK_VER}"
+        exit 0
+      fi
+    fi
     ELAPSED_S=$((SECONDS - START_S))
     report_task "failed" "apply" "75" "$ELAPSED_S" "true" "upgrade_script_failed" "upgrade.sh exited non-zero"
   fi

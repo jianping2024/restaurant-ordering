@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NativeSelect } from '@mesa/ui';
-import { resolveTargetReleaseId } from '@/lib/fleet-release-target';
+import { newestSignedReleaseId, resolveTargetReleaseId } from '@/lib/fleet-release-target';
 import { subscribeFleetUpgradeSignals } from '@/lib/fleet-upgrade-realtime';
 import { createClient } from '@/lib/supabase/client';
 import type {
@@ -53,7 +53,7 @@ function formatDisk(mb: number | null): string {
 }
 
 /** Every state fills the same two lines, so rows keep their height while an upgrade progresses. */
-function TaskStatusCell({ store }: { store: FleetStoreRow }) {
+function TaskStatusCell({ store, newestReleaseId }: { store: FleetStoreRow; newestReleaseId: string | null }) {
   const active = store.activeTask;
   let tone = 'text-zinc-400';
   let label = store.online ? '● 待命' : '○ 等待上线';
@@ -82,15 +82,14 @@ function TaskStatusCell({ store }: { store: FleetStoreRow }) {
   } else if (store.latestTask?.status === 'failed') {
     tone = 'text-rose-400';
     label = '✕ 上次失败';
-  } else if (
-    store.currentReleaseId &&
-    store.desiredReleaseId &&
-    store.currentReleaseId === store.desiredReleaseId
-  ) {
-    tone = 'text-emerald-400';
-    label = '● 已是最新';
   } else if (store.installStatus !== 'claimed') {
     label = '○ 未认领店机';
+  } else if (newestReleaseId && store.currentReleaseId === newestReleaseId) {
+    tone = 'text-emerald-400';
+    label = '● 已是最新';
+  } else if (newestReleaseId && store.online) {
+    tone = 'text-zinc-200';
+    label = '● 可升级';
   }
   return (
     <div className="whitespace-nowrap">
@@ -115,8 +114,8 @@ function OnlineCell({ store }: { store: FleetStoreRow }) {
 }
 
 function VersionCell({ store }: { store: FleetStoreRow }) {
-  const pending =
-    store.desiredReleaseId && store.desiredReleaseId !== store.currentReleaseId ? store.desiredReleaseId : null;
+  // Only a running task will change the version; a target left from an earlier dispatch will not.
+  const pending = store.activeTask?.targetReleaseId ?? null;
   return (
     <div className="min-w-0 font-mono">
       <div className="truncate text-zinc-100" title={store.currentReleaseId ?? undefined}>
@@ -220,6 +219,7 @@ export function OpsUpgradesDashboard({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   /** Null until the operator picks one; the target then follows the newest signed release. */
   const [pickedReleaseId, setPickedReleaseId] = useState<string | null>(null);
+  const newestReleaseId = newestSignedReleaseId(overview.releases);
   const targetReleaseId = resolveTargetReleaseId(overview.releases, pickedReleaseId);
   const [detailStore, setDetailStore] = useState<FleetStoreRow | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
@@ -739,7 +739,7 @@ export function OpsUpgradesDashboard({
                     </th>
                     <th className="px-3 py-3 font-medium">门店 / 主机</th>
                     <th className="px-3 py-3 font-medium">在线状态</th>
-                    <th className="px-3 py-3 font-medium">当前 / 期望版本</th>
+                    <th className="px-3 py-3 font-medium">当前 / 升级目标</th>
                     <th className="px-3 py-3 font-medium">状态</th>
                     <th className="px-3 py-3 text-right font-medium">耗时</th>
                     <th className="px-3 py-3 text-right font-medium">剩余磁盘</th>
@@ -781,7 +781,7 @@ export function OpsUpgradesDashboard({
                           <VersionCell store={s} />
                         </td>
                         <td className="px-3">
-                          <TaskStatusCell store={s} />
+                          <TaskStatusCell store={s} newestReleaseId={newestReleaseId} />
                         </td>
                         <td className="whitespace-nowrap px-3 text-right font-mono tabular-nums text-zinc-400">
                           {formatElapsed(s.activeTask?.elapsedSeconds ?? s.lastUpgradeElapsedSeconds)}
@@ -838,7 +838,7 @@ export function OpsUpgradesDashboard({
                       <div className="col-span-2">
                         <VersionCell store={s} />
                       </div>
-                      <TaskStatusCell store={s} />
+                      <TaskStatusCell store={s} newestReleaseId={newestReleaseId} />
                       <div className="whitespace-nowrap text-right tabular-nums">
                         <div className="text-zinc-200">磁盘 {formatDisk(s.diskFreeMb)}</div>
                         <div className="mt-0.5 text-zinc-500">
@@ -1191,7 +1191,7 @@ export function OpsUpgradesDashboard({
                 ['主机', detailStore.hostLabel || detailStore.slug],
                 ['在线状态', `${detailStore.online ? '在线' : '离线'}（${formatRelative(detailStore.lastSeenAt)}）`],
                 ['当前版本', detailStore.currentReleaseId || '未上报'],
-                ['期望版本', detailStore.desiredReleaseId || '未设置'],
+                ['上次下发版本', detailStore.desiredReleaseId || '未下发过'],
                 ['上次耗时', formatElapsed(detailStore.lastUpgradeElapsedSeconds)],
                 ['剩余磁盘', formatDisk(detailStore.diskFreeMb)],
                 ['时钟偏差', detailStore.clockSkewSeconds !== null ? `${detailStore.clockSkewSeconds}s` : '—'],

@@ -471,8 +471,8 @@ export function OpsUpgradesDashboard({
           </div>
 
           <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
-            {/* Desktop table (md+) */}
-            <div className="hidden overflow-x-auto md:block">
+            {/* Desktop table (lg+) — prevents clipped actions at 768–1023px */}
+            <div className="hidden overflow-x-auto lg:block">
               <table className="w-full min-w-[880px] text-left text-xs">
                 <thead className="border-b border-zinc-800 text-zinc-400">
                   <tr>
@@ -612,8 +612,8 @@ export function OpsUpgradesDashboard({
               </table>
             </div>
 
-            {/* Mobile stacked cards (<md) */}
-            <div className="divide-y divide-zinc-800/80 md:hidden">
+            {/* Stacked cards (<lg) for phone and narrow tablet widths */}
+            <div className="divide-y divide-zinc-800/80 lg:hidden">
               {filteredStores.length === 0 ? (
                 <div className="px-4 py-8 text-center text-xs text-zinc-500">没有匹配的本地店机</div>
               ) : (

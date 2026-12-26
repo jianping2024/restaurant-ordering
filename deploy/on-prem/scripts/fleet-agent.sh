@@ -194,12 +194,19 @@ fi
 
 # Resolve prebuilt GHCR image reference when configured on the store.
 REGISTRY_IMAGE="${MESA_WEB_IMAGE_REPO:-}"
+RELEASE_REPO="${MESA_RELEASE_REPO:-}"
+COSIGN_PUB="${MESA_COSIGN_PUBLIC_KEY:-}"
 IMAGE_REF=""
 if [[ -n "$REGISTRY_IMAGE" ]]; then
   IMAGE_REF="${REGISTRY_IMAGE}:${TARGET_VER}"
 fi
 
-# Stage (background download) — safe during open service.
+STAGE_DIR="${MESA_HOME}/current"
+if [[ -n "$RELEASE_REPO" ]]; then
+  STAGE_DIR="${MESA_HOME}/releases/${TARGET_VER}"
+fi
+
+# Stage (background download + verify) — safe during open service.
 if [[ "$TASK_STATUS" == "queued" || "$TASK_STATUS" == "downloading" ]]; then
   if [[ -z "$IMAGE_REF" ]]; then
     report_task "staged" "awaiting_window" "50"
@@ -209,6 +216,30 @@ if [[ "$TASK_STATUS" == "queued" || "$TASK_STATUS" == "downloading" ]]; then
   if ! docker pull "$IMAGE_REF" >/dev/null 2>&1; then
     report_task "failed" "download" "25" "null" "false" "image_pull_failed" "failed to pull ${IMAGE_REF}"
     exit 0
+  fi
+  # Enforce cosign signature verification when store public key is provisioned.
+  if [[ -n "$COSIGN_PUB" ]]; then
+    if ! command -v cosign >/dev/null 2>&1; then
+      report_task "failed" "verify" "35" "null" "false" "cosign_missing" "cosign binary required when MESA_COSIGN_PUBLIC_KEY is set"
+      exit 0
+    fi
+    if ! cosign verify --key "$COSIGN_PUB" "$IMAGE_REF" >/dev/null 2>&1; then
+      report_task "failed" "verify" "35" "null" "false" "signature_invalid" "cosign verification failed for ${IMAGE_REF}"
+      exit 0
+    fi
+  fi
+  # Pull matching SQL migrations & deploy scripts OCI artifact when configured.
+  if [[ -n "$RELEASE_REPO" ]]; then
+    if ! command -v oras >/dev/null 2>&1; then
+      report_task "failed" "download" "40" "null" "false" "oras_missing" "oras binary required when MESA_RELEASE_REPO is set"
+      exit 0
+    fi
+    rm -rf "$STAGE_DIR"
+    mkdir -p "$STAGE_DIR"
+    if ! oras pull "${RELEASE_REPO}:${TARGET_VER}" -o "$STAGE_DIR" >/dev/null 2>&1; then
+      report_task "failed" "download" "40" "null" "false" "release_pull_failed" "failed to pull ${RELEASE_REPO}:${TARGET_VER}"
+      exit 0
+    fi
   fi
   report_task "staged" "awaiting_window" "50"
 fi
@@ -222,7 +253,7 @@ fi
 if [[ -n "$IMAGE_REF" ]]; then
   START_S=$SECONDS
   report_task "applying" "switching_image" "75"
-  if MESA_HOME="$MESA_HOME" "${ONPREM_DIR}/scripts/upgrade.sh" --image "$IMAGE_REF" "$TARGET_VER" "${MESA_HOME}/current"; then
+  if MESA_HOME="$MESA_HOME" "${ONPREM_DIR}/scripts/upgrade.sh" --image "$IMAGE_REF" "$TARGET_VER" "$STAGE_DIR"; then
     ELAPSED_S=$((SECONDS - START_S))
     report_task "committed" "done" "100" "$ELAPSED_S" "true"
   else

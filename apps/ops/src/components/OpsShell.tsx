@@ -51,17 +51,19 @@ export function OpsShell({
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <header className="border-b border-zinc-800 bg-zinc-900/80">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-          <div className="flex items-center gap-6">
-            <span className="text-sm font-semibold tracking-wide text-amber-400">{OPS_CONSOLE_NAME}</span>
-            <nav className="flex gap-3 text-sm">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+          <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-6">
+            <span className="shrink-0 text-sm font-semibold tracking-wide text-amber-400">
+              {OPS_CONSOLE_NAME}
+            </span>
+            <nav className="flex min-w-0 items-center gap-3 overflow-x-auto whitespace-nowrap text-sm [scrollbar-width:none]">
               {NAV.map((item) => {
                 const active = navActive(pathname, item);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'}
+                    className={`shrink-0 ${active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'}`}
                   >
                     {item.label}
                   </Link>
@@ -72,11 +74,11 @@ export function OpsShell({
                     <Link
                       key={item.href}
                       href={item.href}
-                      className={
+                      className={`shrink-0 ${
                         pathname.startsWith(item.href)
                           ? 'text-white'
                           : 'text-zinc-400 hover:text-zinc-200'
-                      }
+                      }`}
                     >
                       {item.label}
                     </Link>
@@ -84,7 +86,7 @@ export function OpsShell({
                 : null}
             </nav>
           </div>
-          <div className="flex items-center gap-3 text-sm text-zinc-400">
+          <div className="flex shrink-0 items-center gap-3 text-sm text-zinc-400">
             <span>{displayName}</span>
             <Button
               type="button"

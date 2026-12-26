@@ -116,3 +116,17 @@ jobs:
         with:
           name: release-manifest-${{ steps.meta.outputs.release_id }}
           path: release-manifest.json
+
+      - name: Set up ORAS CLI
+        uses: oras-project/setup-oras@v1
+
+      - name: Push migrations & deploy scripts OCI artifact
+        env:
+          RELEASE_ID: ${{ steps.meta.outputs.release_id }}
+        run: |
+          RELEASE_REPO="$(echo "${{ env.REGISTRY }}/${{ github.repository_owner }}/mesa-release" | tr '[:upper:]' '[:lower:]')"
+          cp release-manifest.json manifest.json
+          oras push "${RELEASE_REPO}:${RELEASE_ID}" \
+            manifest.json:application/json \
+            supabase/migrations:application/vnd.mesa.migrations.v1 \
+            deploy/on-prem:application/vnd.mesa.onprem.v1

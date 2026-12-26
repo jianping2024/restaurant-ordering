@@ -306,6 +306,11 @@ EOF
       MESA_HOME="$MESA_HOME" "$DEST_ONPREM/scripts/tunnel-health.sh" install-timer \
         || log "WARN: mesa-tunnel-health.timer 安装失败（可稍后 sudo …/tunnel-health.sh install-timer）"
     fi
+
+    if [[ -x "$DEST_ONPREM/scripts/fleet-agent.sh" ]]; then
+      MESA_HOME="$MESA_HOME" "$DEST_ONPREM/scripts/fleet-agent.sh" install-timer \
+        || log "WARN: mesa-fleet-agent.timer 安装失败（可稍后 sudo …/fleet-agent.sh install-timer）"
+    fi
   else
     log "WARN: 无 systemctl，跳过开机自启"
   fi

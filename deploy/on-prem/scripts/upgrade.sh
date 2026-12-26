@@ -430,6 +430,14 @@ if [[ -n "${MESA_HOME:-}" ]] && command -v systemctl >/dev/null 2>&1 \
   fi
 fi
 
+if [[ -n "${MESA_HOME:-}" ]] && command -v systemctl >/dev/null 2>&1 \
+  && [[ -x "${TARGET_ONPREM}/scripts/fleet-agent.sh" ]]; then
+  if [[ "$(id -u)" -eq 0 ]]; then
+    MESA_HOME="$MESA_HOME" "${TARGET_ONPREM}/scripts/fleet-agent.sh" install-timer \
+      || echo "WARN: mesa-fleet-agent.timer install failed" >&2
+  fi
+fi
+
 echo "Upgrade OK → ${TO_VERSION}"
 echo "Total elapsed → $(format_elapsed "$(( SECONDS - UPGRADE_START_SECONDS ))") ($(( SECONDS - UPGRADE_START_SECONDS ))s)"
 echo "CURRENT → ${CURRENT_JSON}"

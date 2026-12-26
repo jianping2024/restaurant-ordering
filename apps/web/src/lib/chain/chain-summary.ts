@@ -1,4 +1,5 @@
 import { calendarDateInTimezone, RESTAURANT_TIMEZONE_DEFAULT } from '@/lib/zoned-time';
+import { sumChainLedgerTotals, type ChainLedgerTotals } from '@/lib/chain/chain-ledger';
 import { resolveChainDateRange, type ChainDateRange } from '@/lib/chain/chain-date-range';
 
 export type ChainStore = {
@@ -52,6 +53,7 @@ export function buildChainSummary(input: {
   ownerName: string;
   stores: ChainStore[];
   rows: ChainDailyStat[];
+  ledger: ChainLedgerTotals[];
   range: ChainDateRange;
   storeId: string | null;
   now: Date;
@@ -84,6 +86,9 @@ export function buildChainSummary(input: {
     .sort((a, b) => (b.revenue ?? -1) - (a.revenue ?? -1) || a.name.localeCompare(b.name));
 
   const scopedStores = active ? storeRows.filter((s) => s.id === active.id) : storeRows;
+  const ledger = sumChainLedgerTotals(
+    active ? input.ledger.filter((l) => l.storeId === active.id) : input.ledger,
+  );
   const scopedRows = active ? rows.filter((r) => r.storeId === active.id) : rows;
 
   return {
@@ -94,6 +99,12 @@ export function buildChainSummary(input: {
     to: window.to,
     storeId: active?.id ?? null,
     totals: sumStats(scopedRows),
+    abnormal: {
+      total: ledger.abnormal,
+      high: ledger.high,
+      pending: ledger.pending,
+      amountImpact: ledger.amountImpact,
+    },
     missingStoreCount: scopedStores.filter((s) => s.revenue === null).length,
     stores: storeRows,
     trend: active

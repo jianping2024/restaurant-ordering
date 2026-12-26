@@ -28,7 +28,10 @@ function itemsSummary(after: Record<string, unknown>): string {
 }
 
 /** Sole human-readable 详情 cell for operation log rows. */
-export function formatOperationLogDetail(lang: UILanguage, row: OperationLogRow): string {
+export function formatOperationLogDetail(
+  lang: UILanguage,
+  row: Pick<OperationLogRow, 'action_type' | 'before_data' | 'after_data'>,
+): string {
   const t = getMessages(lang).operationLogs;
   const after = row.after_data || {};
   const before = row.before_data || {};

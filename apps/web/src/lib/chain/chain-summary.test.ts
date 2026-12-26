@@ -43,6 +43,7 @@ const summary = (over: Partial<Parameters<typeof buildChainSummary>[0]>) =>
     ownerName: 'boss',
     stores: [],
     rows: [],
+    ledger: [],
     range: { range: 'today' },
     storeId: null,
     now: NOW,

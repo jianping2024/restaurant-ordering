@@ -137,10 +137,16 @@ export async function POST(req: Request) {
     }
   }
 
-  await admin
+  const { error: syncedAtError } = await admin
     .from('restaurant_installations')
-    .update({ last_checkin_at: nowIso })
+    .update({ last_checkin_at: nowIso, last_chain_sync_at: nowIso })
     .eq('id', installationId);
+  if (syncedAtError) {
+    return NextResponse.json(
+      { error: 'update_sync_time_failed', detail: syncedAtError.message },
+      { status: 500 },
+    );
+  }
 
   return NextResponse.json({
     ok: true,

@@ -1,34 +1,22 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { createClient } from '@/lib/supabase/server';
+import {
+  parseChainDateRange,
+  resolveChainDateRange,
+  type ChainDateWindow,
+} from '@/lib/chain/chain-date-range';
+import {
+  coveringWindow,
+  inStoreWindow,
+  loadChainDailyStats,
+  loadChainDishRanking,
+  loadChainOwnerStores,
+  loadSessionChainOwner,
+} from '@/lib/chain/chain-data';
+import { addCalendarDays, calendarDateInTimezone, RESTAURANT_TIMEZONE_DEFAULT } from '@/lib/zoned-time';
 
 export const dynamic = 'force-dynamic';
 
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const EMPTY_DAY_MARKER = '__mesa_empty_day__';
-
-function formatDateInTimezone(date: Date, timeZone: string): string {
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(date);
-  } catch {
-    return date.toISOString().slice(0, 10);
-  }
-}
-
-function todayIso(): string {
-  return formatDateInTimezone(new Date(), 'Europe/Lisbon');
-}
-
-function shiftDays(iso: string, deltaDays: number): string {
-  const d = new Date(`${iso}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + deltaDays);
-  return d.toISOString().slice(0, 10);
-}
 
 function rankingPeriodStart(today: string, period: 'month' | 'quarter' | 'year'): string {
   const [yStr, mStr] = today.split('-');
@@ -43,49 +31,35 @@ function rankingPeriodStart(today: string, period: 'month' | 'quarter' | 'year')
 }
 
 export async function GET(req: Request) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  try {
+    return await loadDashboard(req);
+  } catch (err) {
+    console.error('[chain/dashboard]', err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: 'query_failed' }, { status: 500 });
   }
+}
 
+async function loadDashboard(req: Request): Promise<NextResponse> {
   const admin = createAdminClient();
-  const { data: ownerAccount, error: ownerErr } = await admin
-    .from('chain_owner_accounts')
-    .select('id, user_id, login_name, display_name, disabled_at')
-    .eq('user_id', user.id)
-    .maybeSingle();
-
-  if (ownerErr) {
-    return NextResponse.json({ error: 'owner_lookup_failed', detail: ownerErr.message }, { status: 500 });
+  const session = await loadSessionChainOwner(admin);
+  if (!session.ok) {
+    return NextResponse.json({ error: session.error }, { status: session.status });
   }
-  if (!ownerAccount || ownerAccount.disabled_at) {
-    return NextResponse.json({ error: 'not_chain_owner' }, { status: 403 });
-  }
+  const owner = {
+    displayName: session.owner.displayName,
+    loginName: session.owner.loginName,
+    email: session.email,
+  };
 
-  const { data: bindingRows, error: bindErr } = await admin
-    .from('chain_owner_restaurants')
-    .select('restaurant_id')
-    .eq('owner_user_id', user.id);
+  const url = new URL(req.url);
+  const now = new Date();
+  const range = parseChainDateRange(url.searchParams, now);
+  if (!range) return NextResponse.json({ error: 'range_invalid' }, { status: 400 });
 
-  if (bindErr) {
-    return NextResponse.json({ error: 'bindings_failed', detail: bindErr.message }, { status: 500 });
-  }
-
-  const boundIds = (bindingRows ?? []).map((b) => b.restaurant_id);
-  const today = todayIso();
-
-  if (boundIds.length === 0) {
+  const stores = await loadChainOwnerStores(admin, session.owner.userId);
+  if (stores.length === 0) {
     return NextResponse.json({
-      owner: {
-        displayName: ownerAccount.display_name,
-        loginName: ownerAccount.login_name ?? null,
-        email: user.email ?? null,
-      },
-      today,
+      owner,
       stores: [],
       dailyStats: [],
       tableSessions: [],
@@ -94,43 +68,24 @@ export async function GET(req: Request) {
     });
   }
 
-  const url = new URL(req.url);
-  const requestedStoreId = url.searchParams.get('storeId') || 'all';
-  const startDateParam = url.searchParams.get('startDate') || '';
-  const endDateParam = url.searchParams.get('endDate') || '';
+  const requestedStoreId = url.searchParams.get('storeId');
   const rankingPeriodRaw = url.searchParams.get('rankingPeriod');
   const rankingPeriod: 'month' | 'quarter' | 'year' =
     rankingPeriodRaw === 'quarter' || rankingPeriodRaw === 'year' ? rankingPeriodRaw : 'month';
 
-  const endDate = ISO_DATE_RE.test(endDateParam) ? endDateParam : today;
-  const startDate = ISO_DATE_RE.test(startDateParam) ? startDateParam : shiftDays(endDate, -6);
-  const scopedIds =
-    requestedStoreId !== 'all' && boundIds.includes(requestedStoreId)
-      ? [requestedStoreId]
-      : boundIds;
+  const activeStore = stores.find((s) => s.id === requestedStoreId);
+  const scopedStores = activeStore ? [activeStore] : stores;
+  const scopedIds = scopedStores.map((s) => s.id);
+  const windows = new Map<string, ChainDateWindow>(
+    stores.map((s) => [s.id, resolveChainDateRange(range, s.timezone, now)]),
+  );
+  const { from: startDate, to: endDate } = coveringWindow(windows);
 
+  const today = calendarDateInTimezone(now, RESTAURANT_TIMEZONE_DEFAULT);
   const rankingStart = rankingPeriodStart(today, rankingPeriod);
 
-  const [restaurantsRes, installationsRes, dailyRes, sessionsRes, dishRes] = await Promise.all([
-    admin
-      .from('restaurants')
-      .select('id, name, slug, deployment_mode, timezone')
-      .in('id', boundIds)
-      .order('name', { ascending: true }),
-    admin
-      .from('restaurant_installations')
-      .select('restaurant_id, last_checkin_at')
-      .in('restaurant_id', boundIds)
-      .eq('status', 'claimed'),
-    admin
-      .from('analytics_daily_restaurant_stats')
-      .select(
-        'restaurant_id, business_date, revenue, dine_in_revenue, takeaway_revenue, adult_count, child_count, customer_count, qualifying_session_count',
-      )
-      .in('restaurant_id', boundIds)
-      .gte('business_date', startDate)
-      .lte('business_date', endDate)
-      .order('business_date', { ascending: true }),
+  const [dailyStats, sessionsRes, dishRanking] = await Promise.all([
+    loadChainDailyStats(admin, windows),
     admin
       .from('chain_synced_table_sessions')
       .select(
@@ -141,65 +96,23 @@ export async function GET(req: Request) {
       .lte('business_date', endDate)
       .order('closed_at', { ascending: false })
       .limit(500),
-    admin
-      .from('analytics_daily_menu_item_consumption')
-      .select('restaurant_id, menu_item_id, item_code, name_pt, name_en, name_zh, consumed_quantity, amount')
-      .in('restaurant_id', scopedIds)
-      .gte('business_date', rankingStart)
-      .lte('business_date', today),
+    loadChainDishRanking(admin, scopedIds, { from: rankingStart, to: today }),
   ]);
 
-  if (
-    restaurantsRes.error ||
-    installationsRes.error ||
-    dailyRes.error ||
-    sessionsRes.error ||
-    dishRes.error
-  ) {
+  if (sessionsRes.error) {
     return NextResponse.json(
-      {
-        error: 'query_failed',
-        detail:
-          restaurantsRes.error?.message ||
-          installationsRes.error?.message ||
-          dailyRes.error?.message ||
-          sessionsRes.error?.message ||
-          dishRes.error?.message,
-      },
+      { error: 'query_failed', detail: sessionsRes.error.message },
       { status: 500 },
     );
   }
 
-  const lastCheckinByStore = new Map<string, string | null>();
-  for (const inst of installationsRes.data ?? []) {
-    lastCheckinByStore.set(inst.restaurant_id, inst.last_checkin_at ?? null);
-  }
+  const storeNameById = new Map(stores.map((s) => [s.id, s.name]));
+  const storeTimezoneById = new Map(stores.map((s) => [s.id, s.timezone]));
+  const onPremScopedIds = scopedStores.filter((s) => s.deploymentMode === 'on_prem').map((s) => s.id);
+  const cloudScopedIds = scopedStores.filter((s) => s.deploymentMode === 'cloud').map((s) => s.id);
 
-  const storeNameById = new Map<string, string>();
-  const storeTimezoneById = new Map<string, string>();
-  const onPremScopedIds: string[] = [];
-  const cloudScopedIds: string[] = [];
-  const scopedSet = new Set(scopedIds);
-
-  const stores = (restaurantsRes.data ?? []).map((r) => {
-    storeNameById.set(r.id, r.name);
-    storeTimezoneById.set(r.id, r.timezone || 'Europe/Lisbon');
-    const mode = r.deployment_mode as 'cloud' | 'on_prem';
-    if (scopedSet.has(r.id)) {
-      if (mode === 'on_prem') onPremScopedIds.push(r.id);
-      else cloudScopedIds.push(r.id);
-    }
-    return {
-      id: r.id,
-      name: r.name,
-      slug: r.slug,
-      deploymentMode: mode,
-      lastSyncedAt: lastCheckinByStore.get(r.id) ?? null,
-    };
-  });
-
-  const abnormalQueryStartIso = `${shiftDays(startDate, -1)}T00:00:00Z`;
-  const abnormalQueryEndIso = `${shiftDays(endDate, 1)}T23:59:59Z`;
+  const abnormalQueryStartIso = `${addCalendarDays(startDate, -1)}T00:00:00Z`;
+  const abnormalQueryEndIso = `${addCalendarDays(endDate, 1)}T23:59:59Z`;
 
   const [syncedAbnormalRes, cloudAbnormalRes] = await Promise.all([
     onPremScopedIds.length > 0
@@ -269,8 +182,8 @@ export async function GET(req: Request) {
     })),
     ...(cloudAbnormalRes.data ?? [])
       .map((a) => {
-        const tz = storeTimezoneById.get(a.restaurant_id) ?? 'Europe/Lisbon';
-        const businessDate = formatDateInTimezone(new Date(a.created_at), tz);
+        const tz = storeTimezoneById.get(a.restaurant_id) ?? RESTAURANT_TIMEZONE_DEFAULT;
+        const businessDate = calendarDateInTimezone(new Date(a.created_at), tz);
         return {
           id: `${a.restaurant_id}:${a.id}`,
           storeId: a.restaurant_id,
@@ -299,62 +212,19 @@ export async function GET(req: Request) {
           occurredAt: a.created_at,
           syncedAt: null as string | null,
         };
-      })
-      .filter((a) => a.businessDate >= startDate && a.businessDate <= endDate),
+      }),
   ]
+    .filter((a) => inStoreWindow(windows, a.storeId, a.businessDate))
     .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))
     .slice(0, 500);
 
-  // Aggregate dish consumption over the ranking period
-  const dishMap = new Map<
-    string,
-    { key: string; itemCode: string | null; nameZh: string | null; namePt: string; qty: number; amount: number }
-  >();
-  for (const d of dishRes.data ?? []) {
-    if (d.menu_item_id === EMPTY_DAY_MARKER) continue;
-    const key = `${d.item_code ?? ''}|${d.name_zh ?? ''}|${d.name_pt}`;
-    const prev = dishMap.get(key) ?? {
-      key,
-      itemCode: d.item_code,
-      nameZh: d.name_zh,
-      namePt: d.name_pt,
-      qty: 0,
-      amount: 0,
-    };
-    prev.qty += Number(d.consumed_quantity ?? 0);
-    prev.amount += Number(d.amount ?? 0);
-    dishMap.set(key, prev);
-  }
-
-  const dishRanking = Array.from(dishMap.values())
-    .sort((a, b) => b.qty - a.qty)
-    .map((item, idx) => ({
-      ...item,
-      qty: Math.round(item.qty * 100) / 100,
-      amount: Math.round(item.amount * 100) / 100,
-      absoluteRank: idx + 1,
-    }));
-
   return NextResponse.json({
-    owner: {
-      displayName: ownerAccount.display_name,
-      loginName: ownerAccount.login_name ?? null,
-      email: user.email ?? null,
-    },
-    today,
+    owner,
     stores,
-    dailyStats: (dailyRes.data ?? []).map((d) => ({
-      storeId: d.restaurant_id,
-      businessDate: d.business_date,
-      revenue: Number(d.revenue ?? 0),
-      dineInRevenue: Number(d.dine_in_revenue ?? 0),
-      takeawayRevenue: Number(d.takeaway_revenue ?? 0),
-      adultCount: Number(d.adult_count ?? 0),
-      childCount: Number(d.child_count ?? 0),
-      customerCount: Number(d.customer_count ?? 0),
-      sessionCount: Number(d.qualifying_session_count ?? 0),
-    })),
-    tableSessions: (sessionsRes.data ?? []).map((s) => ({
+    dailyStats,
+    tableSessions: (sessionsRes.data ?? [])
+      .filter((s) => inStoreWindow(windows, s.restaurant_id, s.business_date))
+      .map((s) => ({
       id: `${s.restaurant_id}:${s.source_session_id}`,
       storeId: s.restaurant_id,
       storeName: storeNameById.get(s.restaurant_id) ?? '门店',

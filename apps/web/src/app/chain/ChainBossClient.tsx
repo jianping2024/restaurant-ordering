@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DatePicker, DATE_PICKER_COMPACT_TRIGGER_CLASS } from '@mesa/ui';
 import { ChainDailyRevenueTrendChart } from '@/components/chain/ChainDailyRevenueTrendChart';
+import { ChainMiniProgramLinkModal } from '@/components/chain/ChainMiniProgramLinkModal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { ListPaginationBar, type ListPaginationBarLabels } from '@/components/ui/ListPaginationBar';
@@ -19,32 +20,21 @@ import type {
   AbnormalOperationType,
   AbnormalRiskLevel,
 } from '@/lib/abnormal-operations/types';
+import type { ChainDishRank } from '@/lib/chain/chain-data';
+import {
+  CHAIN_RANGE_PRESETS,
+  isIsoDate,
+  resolveChainDateRange,
+  type ChainDateRange,
+  type ChainRangePreset,
+} from '@/lib/chain/chain-date-range';
+import { isChainStoreStale, type ChainDailyStat, type ChainStore } from '@/lib/chain/chain-summary';
 import { type ListPageSize } from '@/lib/paginate-list';
 import { createClient } from '@/lib/supabase/client';
+import { calendarDateInTimezone, RESTAURANT_TIMEZONE_DEFAULT } from '@/lib/zoned-time';
 
 type RankingPeriod = 'month' | 'quarter' | 'year';
-type DatePreset = 'today' | '7d' | 'month';
 type LowerLedgerTab = 'sessions' | 'abnormal';
-
-type StoreMeta = {
-  id: string;
-  name: string;
-  slug: string;
-  deploymentMode: 'cloud' | 'on_prem';
-  lastSyncedAt: string | null;
-};
-
-type DailyStatRow = {
-  storeId: string;
-  businessDate: string;
-  revenue: number;
-  dineInRevenue: number;
-  takeawayRevenue: number;
-  adultCount: number;
-  childCount: number;
-  customerCount: number;
-  sessionCount: number;
-};
 
 type SessionLine = {
   namePt: string;
@@ -75,16 +65,6 @@ type SyncedSessionRow = {
   syncedAt: string;
 };
 
-type DishRankRow = {
-  key: string;
-  itemCode: string | null;
-  nameZh: string | null;
-  namePt: string;
-  qty: number;
-  amount: number;
-  absoluteRank: number;
-};
-
 type ChainAbnormalRow = {
   id: string;
   storeId: string;
@@ -110,15 +90,19 @@ type ChainAbnormalRow = {
 
 type DashboardPayload = {
   owner: { displayName: string; email: string | null };
-  today: string;
-  stores: StoreMeta[];
-  dailyStats: DailyStatRow[];
+  stores: ChainStore[];
+  dailyStats: ChainDailyStat[];
   tableSessions: SyncedSessionRow[];
-  dishRanking: DishRankRow[];
+  dishRanking: ChainDishRank[];
   abnormalOperations: ChainAbnormalRow[];
 };
 
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_PRESET_LABELS: Record<ChainRangePreset, string> = {
+  today: '今日',
+  yesterday: '昨日',
+  '7d': '近 7 天',
+  month: '本月',
+};
 
 // Consistent European grouping (groups 4-digit numbers too, unlike pt-PT minimumGroupingDigits=2)
 const EUR_FORMATTER = new Intl.NumberFormat('fr-FR', {
@@ -159,24 +143,15 @@ function formatSharePct(part: number, total: number): { label: string; barWidth:
   return { label: `${rounded}%`, barWidth: Math.min(100, rounded) };
 }
 
-function formatSyncLabel(store: StoreMeta): { label: string; healthy: boolean } {
-  if (store.deploymentMode === 'cloud') {
-    return { label: '云端实时', healthy: true };
-  }
-  if (!store.lastSyncedAt) {
-    return { label: '待首次同步', healthy: false };
-  }
-  const mins = Math.max(0, Math.round((Date.now() - Date.parse(store.lastSyncedAt)) / 60_000));
-  if (mins < 2) return { label: '刚刚已同步', healthy: true };
-  if (mins < 60) return { label: `${mins} 分钟前已同步`, healthy: mins <= 30 };
-  const hours = Math.round(mins / 60);
-  return { label: `${hours} 小时前同步`, healthy: false };
-}
-
-function shiftDays(iso: string, delta: number): string {
-  const d = new Date(`${iso}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + delta);
-  return d.toISOString().slice(0, 10);
+function formatSyncLabel(store: ChainStore): { label: string; healthy: boolean } {
+  const now = new Date();
+  const healthy = !isChainStoreStale(store, now);
+  if (store.deploymentMode === 'cloud') return { label: '云端实时', healthy };
+  if (!store.lastSyncedAt) return { label: '待首次同步', healthy };
+  const mins = Math.max(0, Math.round((now.getTime() - Date.parse(store.lastSyncedAt)) / 60_000));
+  if (mins < 2) return { label: '刚刚已同步', healthy };
+  if (mins < 60) return { label: `${mins} 分钟前已同步`, healthy };
+  return { label: `${Math.round(mins / 60)} 小时前同步`, healthy };
 }
 
 function isEmptyZeroSession(session: SyncedSessionRow): boolean {
@@ -469,8 +444,8 @@ function DateRangePopover({
   startDate: string;
   endDate: string;
   today: string;
-  activePreset: DatePreset | null;
-  onApplyPreset: (preset: DatePreset) => void;
+  activePreset: ChainRangePreset | null;
+  onApplyPreset: (preset: ChainRangePreset) => void;
   onStartDateChange: (val: string) => void;
   onEndDateChange: (val: string) => void;
   onOpenChange?: (open: boolean) => void;
@@ -502,14 +477,7 @@ function DateRangePopover({
     };
   }, [open]);
 
-  const presetLabel =
-    activePreset === 'today'
-      ? '今日'
-      : activePreset === '7d'
-        ? '近 7 天'
-        : activePreset === 'month'
-          ? '本月'
-          : null;
+  const presetLabel = activePreset ? DATE_PRESET_LABELS[activePreset] : null;
   const rangeCompact =
     startDate === endDate
       ? formatShortDate(startDate)
@@ -585,11 +553,7 @@ function DateRangePopover({
             <span className="text-xs font-medium text-brand-text-muted">快捷区间</span>
             <SegmentedGroup
               label="快捷日期范围"
-              options={[
-                { id: 'today', label: '今日' },
-                { id: '7d', label: '近 7 天' },
-                { id: 'month', label: '本月' },
-              ]}
+              options={CHAIN_RANGE_PRESETS.map((id) => ({ id, label: DATE_PRESET_LABELS[id] }))}
               value={activePreset}
               onChange={(preset) => {
                 onApplyPreset(preset);
@@ -682,10 +646,8 @@ function SegmentedGroup<T extends string>({
 }
 
 export function ChainBossClient() {
-  const initialToday = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const [selectedStore, setSelectedStore] = useState<string>('all');
-  const [startDate, setStartDate] = useState<string>(() => shiftDays(initialToday, -6));
-  const [endDate, setEndDate] = useState<string>(initialToday);
+  const [dateRange, setDateRange] = useState<ChainDateRange>({ range: '7d' });
   const [rankingPeriod, setRankingPeriod] = useState<RankingPeriod>('month');
   const [urlHydrated, setUrlHydrated] = useState(false);
 
@@ -718,6 +680,7 @@ export function ChainBossClient() {
   const [filterBarVisible, setFilterBarVisible] = useState(true);
   const [storeMenuOpen, setStoreMenuOpen] = useState(false);
   const [dateMenuOpen, setDateMenuOpen] = useState(false);
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const lastScrollYRef = useRef(0);
@@ -750,13 +713,22 @@ export function ChainBossClient() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlStore = params.get('store');
+    const urlRange = CHAIN_RANGE_PRESETS.find((p) => p === params.get('range'));
     const urlFrom = params.get('from');
     const urlTo = params.get('to');
     const urlPeriod = params.get('period');
     const urlTab = params.get('tab');
     if (urlStore) setSelectedStore(urlStore);
-    if (urlFrom && ISO_DATE_RE.test(urlFrom)) setStartDate(urlFrom);
-    if (urlTo && ISO_DATE_RE.test(urlTo)) setEndDate(urlTo);
+    if (urlRange) {
+      setDateRange({ range: urlRange });
+    } else if (
+      isIsoDate(urlFrom) &&
+      isIsoDate(urlTo) &&
+      urlFrom <= urlTo &&
+      urlTo <= calendarDateInTimezone(new Date(), RESTAURANT_TIMEZONE_DEFAULT)
+    ) {
+      setDateRange({ range: 'custom', from: urlFrom, to: urlTo });
+    }
     if (urlPeriod === 'month' || urlPeriod === 'quarter' || urlPeriod === 'year') {
       setRankingPeriod(urlPeriod);
     }
@@ -769,15 +741,13 @@ export function ChainBossClient() {
   // Keep URL query params aligned with active filters
   useEffect(() => {
     if (!urlHydrated) return;
-    const params = new URLSearchParams();
+    const params = new URLSearchParams(dateRange);
     if (selectedStore !== 'all') params.set('store', selectedStore);
-    params.set('from', startDate);
-    params.set('to', endDate);
     if (rankingPeriod !== 'month') params.set('period', rankingPeriod);
     if (lowerTab === 'abnormal') params.set('tab', 'abnormal');
     const nextUrl = `${window.location.pathname}?${params.toString()}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [urlHydrated, selectedStore, startDate, endDate, rankingPeriod, lowerTab]);
+  }, [urlHydrated, selectedStore, dateRange, rankingPeriod, lowerTab]);
 
   const load = useCallback(async () => {
     abortRef.current?.abort();
@@ -788,9 +758,8 @@ export function ChainBossClient() {
     setErrorCode(null);
     try {
       const qs = new URLSearchParams({
+        ...dateRange,
         storeId: selectedStore,
-        startDate,
-        endDate,
         rankingPeriod,
       });
       const res = await fetch(`/api/chain/dashboard?${qs.toString()}`, {
@@ -811,7 +780,7 @@ export function ChainBossClient() {
         setLoading(false);
       }
     }
-  }, [selectedStore, startDate, endDate, rankingPeriod]);
+  }, [selectedStore, dateRange, rankingPeriod]);
 
   useEffect(() => {
     if (!urlHydrated) return;
@@ -819,7 +788,6 @@ export function ChainBossClient() {
     return () => abortRef.current?.abort();
   }, [urlHydrated, load]);
 
-  const today = data?.today ?? initialToday;
   const stores = useMemo(() => data?.stores ?? [], [data?.stores]);
   const dailyStats = useMemo(() => data?.dailyStats ?? [], [data?.dailyStats]);
 
@@ -1026,25 +994,16 @@ export function ChainBossClient() {
   const allStoresTotalRevenue = storeRollups.reduce((s, r) => s + r.revenue, 0);
   const activeStore = storeRollups.find((s) => s.id === selectedStore) ?? null;
 
-  const activeDatePreset: DatePreset | null = useMemo(() => {
-    if (endDate !== today) return null;
-    if (startDate === today) return 'today';
-    if (startDate === shiftDays(today, -6)) return '7d';
-    if (startDate === `${today.slice(0, 8)}01`) return 'month';
-    return null;
-  }, [startDate, endDate, today]);
+  const storeTimezone = activeStore?.timezone ?? RESTAURANT_TIMEZONE_DEFAULT;
+  const today = calendarDateInTimezone(new Date(), storeTimezone);
+  const { from: startDate, to: endDate } = resolveChainDateRange(
+    dateRange,
+    storeTimezone,
+    new Date(),
+  );
 
-  const applyPreset = (preset: DatePreset) => {
-    if (preset === 'today') {
-      setStartDate(today);
-      setEndDate(today);
-    } else if (preset === '7d') {
-      setStartDate(shiftDays(today, -6));
-      setEndDate(today);
-    } else {
-      setStartDate(`${today.slice(0, 8)}01`);
-      setEndDate(today);
-    }
+  const applyDateRange = (next: ChainDateRange) => {
+    setDateRange(next);
     setSessionPage(1);
     setAbnormalPage(1);
     setFocusedDate(null);
@@ -1136,7 +1095,20 @@ export function ChainBossClient() {
                     strokeLinejoin="round"
                   />
                 </svg>
-                <span>刷新</span>
+                <span className="hidden sm:inline">刷新</span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setLinkModalOpen(true)}
+                aria-label="小程序绑定"
+                className="gap-1.5"
+              >
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="h-3.5 w-3.5 shrink-0">
+                  <rect x="4" y="1.75" width="8" height="12.5" rx="1.75" stroke="currentColor" strokeWidth="1.5" />
+                  <path d="M7 11.75h2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+                <span className="hidden sm:inline">小程序</span>
               </Button>
               <Button variant="ghost" size="sm" onClick={() => void handleSignOut()}>
                 退出
@@ -1169,27 +1141,21 @@ export function ChainBossClient() {
               startDate={startDate}
               endDate={endDate}
               today={today}
-              activePreset={activeDatePreset}
-              onApplyPreset={applyPreset}
+              activePreset={dateRange.range === 'custom' ? null : dateRange.range}
+              onApplyPreset={(preset) => applyDateRange({ range: preset })}
               onOpenChange={setDateMenuOpen}
-              onStartDateChange={(val) => {
-                setStartDate(val);
-                if (val > endDate) setEndDate(val);
-                setSessionPage(1);
-                setAbnormalPage(1);
-                setFocusedDate(null);
-              }}
-              onEndDateChange={(val) => {
-                setEndDate(val);
-                if (val < startDate) setStartDate(val);
-                setSessionPage(1);
-                setAbnormalPage(1);
-                setFocusedDate(null);
-              }}
+              onStartDateChange={(val) =>
+                applyDateRange({ range: 'custom', from: val, to: val > endDate ? val : endDate })
+              }
+              onEndDateChange={(val) =>
+                applyDateRange({ range: 'custom', from: val < startDate ? val : startDate, to: val })
+              }
             />
           </div>
         </div>
       </div>
+
+      <ChainMiniProgramLinkModal open={linkModalOpen} onClose={() => setLinkModalOpen(false)} />
 
       <main className="mx-auto max-w-7xl space-y-6 px-4 pb-6 pt-[4.5rem] sm:px-6 sm:pb-8 sm:pt-[4.75rem]">
         {errorCode && (

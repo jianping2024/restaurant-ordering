@@ -17,6 +17,8 @@ const SESSION_BYPASS_PREFIXES = [
   '/api/cron',
   '/api/health',
   '/api/downloads',
+  /** Server-to-server APIs — bearer secret checked in the route. */
+  '/api/partner',
   /** Table QR short-link redirect — path sole source: TABLE_QR_SHORT_PATH_PREFIX. */
   TABLE_QR_SHORT_PATH_PREFIX,
   /** PWA shell SW script — path sole source: PWA_SHELL_SW_PATH. */

@@ -15,6 +15,7 @@ describe('shouldBypassMiddlewareSession', () => {
     assert.equal(shouldBypassMiddlewareSession('/api/cron/nightly-close-sessions'), true);
     assert.equal(shouldBypassMiddlewareSession('/api/health'), true);
     assert.equal(shouldBypassMiddlewareSession('/api/downloads/print-agent/foo'), true);
+    assert.equal(shouldBypassMiddlewareSession('/api/partner/chain-links'), true);
     assert.equal(shouldBypassMiddlewareSession('/T/K7X9M2P4'), true);
     assert.equal(shouldBypassMiddlewareSession(PWA_SHELL_SW_PATH), true);
     assert.equal(shouldBypassMiddlewareSession(PWA_GUEST_TABLE_MANIFEST_PATH), true);

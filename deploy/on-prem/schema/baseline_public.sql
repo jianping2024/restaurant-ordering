@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 4hxwIZutekW02iXzda458EuC8lTdu3oRJnPKvLe76pxeM0BKmWP5YeFrEywRUBj
+\restrict 1wmzWVKdW8xcjMgDNByv2nljOJlBteremcQc9SY5THWHaS6Ui4Y2z9l5DDb1gQW
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -7279,16 +7279,6 @@ $$;
 
 
 --
--- Name: _uat_bak_individual_checkout; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public._uat_bak_individual_checkout (
-    id uuid,
-    individual_checkout boolean
-);
-
-
---
 -- Name: analytics_daily_menu_item_consumption; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -13614,10 +13604,1590 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 
 
 --
+-- Name: SCHEMA public; Type: ACL; Schema: -; Owner: -
+--
+
+REVOKE USAGE ON SCHEMA public FROM PUBLIC;
+GRANT ALL ON SCHEMA public TO anon;
+GRANT ALL ON SCHEMA public TO authenticated;
+GRANT ALL ON SCHEMA public TO service_role;
+
+
+--
+-- Name: FUNCTION abnormal_operations_owner_list(p_restaurant_id uuid, p_start_utc timestamp with time zone, p_end_exclusive_utc timestamp with time zone, p_type text, p_risk_level text, p_operator_id uuid, p_table_id uuid, p_status text, p_page integer, p_page_size integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.abnormal_operations_owner_list(p_restaurant_id uuid, p_start_utc timestamp with time zone, p_end_exclusive_utc timestamp with time zone, p_type text, p_risk_level text, p_operator_id uuid, p_table_id uuid, p_status text, p_page integer, p_page_size integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.abnormal_operations_owner_list(p_restaurant_id uuid, p_start_utc timestamp with time zone, p_end_exclusive_utc timestamp with time zone, p_type text, p_risk_level text, p_operator_id uuid, p_table_id uuid, p_status text, p_page integer, p_page_size integer) TO service_role;
+
+
+--
+-- Name: FUNCTION allocate_proportional_cents(p_total bigint, p_weights bigint[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.allocate_proportional_cents(p_total bigint, p_weights bigint[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.allocate_proportional_cents(p_total bigint, p_weights bigint[]) TO service_role;
+
+
+--
+-- Name: FUNCTION append_order_items(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_display_name text, p_new_items jsonb, p_priced_buffet_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.append_order_items(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_display_name text, p_new_items jsonb, p_priced_buffet_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.append_order_items(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_display_name text, p_new_items jsonb, p_priced_buffet_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION assert_restaurant_session_operator(p_restaurant_id uuid, p_operator_user_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.assert_restaurant_session_operator(p_restaurant_id uuid, p_operator_user_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assert_restaurant_session_operator(p_restaurant_id uuid, p_operator_user_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION auth_owned_restaurant_ids(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.auth_owned_restaurant_ids() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.auth_owned_restaurant_ids() TO service_role;
+GRANT ALL ON FUNCTION public.auth_owned_restaurant_ids() TO authenticated;
+
+
+--
+-- Name: FUNCTION auth_staff_restaurant_ids(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.auth_staff_restaurant_ids() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.auth_staff_restaurant_ids() TO service_role;
+GRANT ALL ON FUNCTION public.auth_staff_restaurant_ids() TO authenticated;
+
+
+--
+-- Name: FUNCTION bill_splits_bump_revision(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.bill_splits_bump_revision() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.bill_splits_bump_revision() TO service_role;
+
+
+--
+-- Name: FUNCTION bill_splits_individual_sync(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.bill_splits_individual_sync() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.bill_splits_individual_sync() TO service_role;
+
+
+--
+-- Name: FUNCTION buffet_calendar_kind(p_restaurant_id uuid, p_at timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.buffet_calendar_kind(p_restaurant_id uuid, p_at timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.buffet_calendar_kind(p_restaurant_id uuid, p_at timestamp with time zone) TO service_role;
+GRANT ALL ON FUNCTION public.buffet_calendar_kind(p_restaurant_id uuid, p_at timestamp with time zone) TO authenticated;
+
+
+--
+-- Name: FUNCTION buffet_current_slot_id(p_restaurant_id uuid, p_at timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.buffet_current_slot_id(p_restaurant_id uuid, p_at timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.buffet_current_slot_id(p_restaurant_id uuid, p_at timestamp with time zone) TO service_role;
+
+
+--
+-- Name: FUNCTION buffet_openable_ids(p_restaurant_id uuid, p_at timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.buffet_openable_ids(p_restaurant_id uuid, p_at timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.buffet_openable_ids(p_restaurant_id uuid, p_at timestamp with time zone) TO service_role;
+
+
+--
+-- Name: FUNCTION buffet_slot_distance_seconds(p_start time without time zone, p_end time without time zone, p_at time without time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.buffet_slot_distance_seconds(p_start time without time zone, p_end time without time zone, p_at time without time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.buffet_slot_distance_seconds(p_start time without time zone, p_end time without time zone, p_at time without time zone) TO service_role;
+GRANT ALL ON FUNCTION public.buffet_slot_distance_seconds(p_start time without time zone, p_end time without time zone, p_at time without time zone) TO authenticated;
+
+
+--
+-- Name: TABLE abnormal_operations; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.abnormal_operations TO anon;
+GRANT ALL ON TABLE public.abnormal_operations TO authenticated;
+GRANT ALL ON TABLE public.abnormal_operations TO service_role;
+
+
+--
+-- Name: TABLE chain_synced_abnormal_operations; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.chain_synced_abnormal_operations TO anon;
+GRANT ALL ON TABLE public.chain_synced_abnormal_operations TO authenticated;
+GRANT ALL ON TABLE public.chain_synced_abnormal_operations TO service_role;
+
+
+--
+-- Name: TABLE restaurants; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.restaurants TO anon;
+GRANT ALL ON TABLE public.restaurants TO authenticated;
+GRANT ALL ON TABLE public.restaurants TO service_role;
+
+
+--
+-- Name: TABLE chain_abnormal_rows; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.chain_abnormal_rows TO service_role;
+
+
+--
+-- Name: FUNCTION chain_abnormals(p_windows jsonb, p_risk text, p_pending_only boolean, p_cursor_at timestamp with time zone, p_cursor_store uuid, p_cursor_id uuid, p_limit integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.chain_abnormals(p_windows jsonb, p_risk text, p_pending_only boolean, p_cursor_at timestamp with time zone, p_cursor_store uuid, p_cursor_id uuid, p_limit integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.chain_abnormals(p_windows jsonb, p_risk text, p_pending_only boolean, p_cursor_at timestamp with time zone, p_cursor_store uuid, p_cursor_id uuid, p_limit integer) TO service_role;
+
+
+--
+-- Name: TABLE chain_synced_table_sessions; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.chain_synced_table_sessions TO anon;
+GRANT ALL ON TABLE public.chain_synced_table_sessions TO authenticated;
+GRANT ALL ON TABLE public.chain_synced_table_sessions TO service_role;
+
+
+--
+-- Name: FUNCTION chain_bills(p_windows jsonb, p_channel text, p_hide_empty boolean, p_query text, p_cursor_at timestamp with time zone, p_cursor_store uuid, p_cursor_id uuid, p_limit integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.chain_bills(p_windows jsonb, p_channel text, p_hide_empty boolean, p_query text, p_cursor_at timestamp with time zone, p_cursor_store uuid, p_cursor_id uuid, p_limit integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.chain_bills(p_windows jsonb, p_channel text, p_hide_empty boolean, p_query text, p_cursor_at timestamp with time zone, p_cursor_store uuid, p_cursor_id uuid, p_limit integer) TO service_role;
+
+
+--
+-- Name: FUNCTION chain_business_day_changes(p_restaurant_id uuid, p_timezone text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.chain_business_day_changes(p_restaurant_id uuid, p_timezone text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.chain_business_day_changes(p_restaurant_id uuid, p_timezone text) TO service_role;
+
+
+--
+-- Name: FUNCTION chain_dish_ranking(p_windows jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.chain_dish_ranking(p_windows jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.chain_dish_ranking(p_windows jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION chain_ledger_totals(p_windows jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.chain_ledger_totals(p_windows jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.chain_ledger_totals(p_windows jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION checkout_discount_factor(p_discount_rate numeric); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.checkout_discount_factor(p_discount_rate numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.checkout_discount_factor(p_discount_rate numeric) TO service_role;
+
+
+--
+-- Name: FUNCTION checkout_invoice_ticket_adds_up(p_lines jsonb, p_gross_before_discount numeric, p_discount_total numeric, p_gross_total numeric, p_payment_lines jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.checkout_invoice_ticket_adds_up(p_lines jsonb, p_gross_before_discount numeric, p_discount_total numeric, p_gross_total numeric, p_payment_lines jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.checkout_invoice_ticket_adds_up(p_lines jsonb, p_gross_before_discount numeric, p_discount_total numeric, p_gross_total numeric, p_payment_lines jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION checkout_invoice_tickets_guard_update(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.checkout_invoice_tickets_guard_update() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.checkout_invoice_tickets_guard_update() TO service_role;
+
+
+--
+-- Name: FUNCTION checkout_round_discount_amount(p_pre_amount numeric, p_discount_rate numeric); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.checkout_round_discount_amount(p_pre_amount numeric, p_discount_rate numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.checkout_round_discount_amount(p_pre_amount numeric, p_discount_rate numeric) TO service_role;
+
+
+--
+-- Name: FUNCTION checkout_seat_dues(p_restaurant_id uuid, p_session_id uuid, p_result jsonb, p_total_amount numeric, p_discount_rate numeric); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.checkout_seat_dues(p_restaurant_id uuid, p_session_id uuid, p_result jsonb, p_total_amount numeric, p_discount_rate numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.checkout_seat_dues(p_restaurant_id uuid, p_session_id uuid, p_result jsonb, p_total_amount numeric, p_discount_rate numeric) TO service_role;
+
+
+--
+-- Name: FUNCTION claim_chain_owner_link(p_code_hash text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.claim_chain_owner_link(p_code_hash text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.claim_chain_owner_link(p_code_hash text) TO service_role;
+
+
+--
+-- Name: FUNCTION cleanup_menu_blocked_availability_on_slot_delete(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cleanup_menu_blocked_availability_on_slot_delete() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cleanup_menu_blocked_availability_on_slot_delete() TO service_role;
+
+
+--
+-- Name: FUNCTION clear_restaurant_business_data(p_restaurant_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.clear_restaurant_business_data(p_restaurant_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.clear_restaurant_business_data(p_restaurant_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION close_table_order_rounds_on_session_status(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.close_table_order_rounds_on_session_status() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.close_table_order_rounds_on_session_status() TO service_role;
+
+
+--
+-- Name: FUNCTION close_table_session_manual(p_restaurant_id uuid, p_table_id uuid, p_operator_user_id uuid, p_closed_reason text, p_confirm_close boolean, p_unpaid_reason text, p_unpaid_reason_detail text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.close_table_session_manual(p_restaurant_id uuid, p_table_id uuid, p_operator_user_id uuid, p_closed_reason text, p_confirm_close boolean, p_unpaid_reason text, p_unpaid_reason_detail text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.close_table_session_manual(p_restaurant_id uuid, p_table_id uuid, p_operator_user_id uuid, p_closed_reason text, p_confirm_close boolean, p_unpaid_reason text, p_unpaid_reason_detail text) TO service_role;
+
+
+--
+-- Name: FUNCTION close_table_session_operational(p_restaurant_id uuid, p_table_id uuid, p_closed_reason text, p_closed_by_user_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.close_table_session_operational(p_restaurant_id uuid, p_table_id uuid, p_closed_reason text, p_closed_by_user_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.close_table_session_operational(p_restaurant_id uuid, p_table_id uuid, p_closed_reason text, p_closed_by_user_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION close_table_session_settled(p_restaurant_id uuid, p_table_id uuid, p_closed_reason text, p_closed_by_user_id uuid, p_settled_payable_amount numeric); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.close_table_session_settled(p_restaurant_id uuid, p_table_id uuid, p_closed_reason text, p_closed_by_user_id uuid, p_settled_payable_amount numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.close_table_session_settled(p_restaurant_id uuid, p_table_id uuid, p_closed_reason text, p_closed_by_user_id uuid, p_settled_payable_amount numeric) TO service_role;
+
+
+--
+-- Name: FUNCTION compute_session_payment_gap(p_restaurant_id uuid, p_session_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.compute_session_payment_gap(p_restaurant_id uuid, p_session_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.compute_session_payment_gap(p_restaurant_id uuid, p_session_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION confirm_bill_split_payment(p_restaurant_id uuid, p_bill_split_id uuid, p_party_id uuid, p_invoice_ticket jsonb, p_collected_amount numeric, p_created_by_user_id uuid, p_payment_method text, p_hold_open boolean, p_payment_lines jsonb, p_client_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.confirm_bill_split_payment(p_restaurant_id uuid, p_bill_split_id uuid, p_party_id uuid, p_invoice_ticket jsonb, p_collected_amount numeric, p_created_by_user_id uuid, p_payment_method text, p_hold_open boolean, p_payment_lines jsonb, p_client_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.confirm_bill_split_payment(p_restaurant_id uuid, p_bill_split_id uuid, p_party_id uuid, p_invoice_ticket jsonb, p_collected_amount numeric, p_created_by_user_id uuid, p_payment_method text, p_hold_open boolean, p_payment_lines jsonb, p_client_request_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION confirm_bill_split_remaining_payments(p_restaurant_id uuid, p_bill_split_id uuid, p_invoice_ticket jsonb, p_collected_amount numeric, p_created_by_user_id uuid, p_payment_method text, p_client_request_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.confirm_bill_split_remaining_payments(p_restaurant_id uuid, p_bill_split_id uuid, p_invoice_ticket jsonb, p_collected_amount numeric, p_created_by_user_id uuid, p_payment_method text, p_client_request_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.confirm_bill_split_remaining_payments(p_restaurant_id uuid, p_bill_split_id uuid, p_invoice_ticket jsonb, p_collected_amount numeric, p_created_by_user_id uuid, p_payment_method text, p_client_request_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION create_reservation(p_restaurant_id uuid, p_client_request_id uuid, p_reservation_date date, p_slot_time text, p_party_size integer, p_guest_name text, p_guest_phone text, p_guest_email text, p_guest_locale text, p_guest_note text, p_source text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.create_reservation(p_restaurant_id uuid, p_client_request_id uuid, p_reservation_date date, p_slot_time text, p_party_size integer, p_guest_name text, p_guest_phone text, p_guest_email text, p_guest_locale text, p_guest_note text, p_source text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.create_reservation(p_restaurant_id uuid, p_client_request_id uuid, p_reservation_date date, p_slot_time text, p_party_size integer, p_guest_name text, p_guest_phone text, p_guest_email text, p_guest_locale text, p_guest_note text, p_source text) TO service_role;
+
+
+--
+-- Name: FUNCTION dashboard_overview_revenue_bundle(p_restaurant_id uuid, p_start_utc timestamp with time zone, p_end_exclusive_utc timestamp with time zone, p_max_sessions integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.dashboard_overview_revenue_bundle(p_restaurant_id uuid, p_start_utc timestamp with time zone, p_end_exclusive_utc timestamp with time zone, p_max_sessions integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.dashboard_overview_revenue_bundle(p_restaurant_id uuid, p_start_utc timestamp with time zone, p_end_exclusive_utc timestamp with time zone, p_max_sessions integer) TO service_role;
+
+
+--
+-- Name: FUNCTION dashboard_overview_revenue_bundles(p_restaurant_ids uuid[], p_start_utc timestamp with time zone, p_end_exclusive_utc timestamp with time zone, p_max_sessions integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.dashboard_overview_revenue_bundles(p_restaurant_ids uuid[], p_start_utc timestamp with time zone, p_end_exclusive_utc timestamp with time zone, p_max_sessions integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.dashboard_overview_revenue_bundles(p_restaurant_ids uuid[], p_start_utc timestamp with time zone, p_end_exclusive_utc timestamp with time zone, p_max_sessions integer) TO service_role;
+
+
+--
+-- Name: FUNCTION delete_menu_items(p_restaurant_id uuid, p_item_ids uuid[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.delete_menu_items(p_restaurant_id uuid, p_item_ids uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.delete_menu_items(p_restaurant_id uuid, p_item_ids uuid[]) TO service_role;
+
+
+--
+-- Name: FUNCTION delete_table_order_round_line(p_session_id uuid, p_guest_client_id uuid, p_line_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.delete_table_order_round_line(p_session_id uuid, p_guest_client_id uuid, p_line_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.delete_table_order_round_line(p_session_id uuid, p_guest_client_id uuid, p_line_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION enforce_kitchen_screen_station_limit(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.enforce_kitchen_screen_station_limit() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.enforce_kitchen_screen_station_limit() TO service_role;
+
+
+--
+-- Name: FUNCTION enforce_menu_choice_option_same_restaurant(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.enforce_menu_choice_option_same_restaurant() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.enforce_menu_choice_option_same_restaurant() TO service_role;
+
+
+--
+-- Name: FUNCTION enforce_menu_item_print_station_ids_same_restaurant(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.enforce_menu_item_print_station_ids_same_restaurant() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.enforce_menu_item_print_station_ids_same_restaurant() TO service_role;
+
+
+--
+-- Name: FUNCTION enforce_menu_note_preset_same_restaurant(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.enforce_menu_note_preset_same_restaurant() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.enforce_menu_note_preset_same_restaurant() TO service_role;
+
+
+--
+-- Name: FUNCTION enforce_menu_recommended_item_same_restaurant(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.enforce_menu_recommended_item_same_restaurant() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.enforce_menu_recommended_item_same_restaurant() TO service_role;
+
+
+--
+-- Name: FUNCTION enforce_print_station_same_restaurant(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.enforce_print_station_same_restaurant() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.enforce_print_station_same_restaurant() TO service_role;
+
+
+--
+-- Name: FUNCTION enforce_restaurant_owner_not_staff(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.enforce_restaurant_owner_not_staff() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.enforce_restaurant_owner_not_staff() TO service_role;
+
+
+--
+-- Name: FUNCTION enforce_staff_membership_rules(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.enforce_staff_membership_rules() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.enforce_staff_membership_rules() TO service_role;
+
+
+--
+-- Name: FUNCTION enforce_table_group_member_same_restaurant(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.enforce_table_group_member_same_restaurant() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.enforce_table_group_member_same_restaurant() TO service_role;
+
+
+--
+-- Name: FUNCTION enforce_table_party_member_same_restaurant(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.enforce_table_party_member_same_restaurant() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.enforce_table_party_member_same_restaurant() TO service_role;
+
+
+--
+-- Name: FUNCTION generate_table_short_code(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.generate_table_short_code() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.generate_table_short_code() TO service_role;
+GRANT ALL ON FUNCTION public.generate_table_short_code() TO authenticated;
+
+
+--
+-- Name: TABLE restaurant_tables; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT INSERT,REFERENCES,DELETE,TRIGGER,TRUNCATE,MAINTAIN,UPDATE ON TABLE public.restaurant_tables TO anon;
+GRANT ALL ON TABLE public.restaurant_tables TO authenticated;
+GRANT ALL ON TABLE public.restaurant_tables TO service_role;
+
+
+--
+-- Name: FUNCTION get_active_restaurant_table(p_restaurant_id uuid, p_table_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.get_active_restaurant_table(p_restaurant_id uuid, p_table_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.get_active_restaurant_table(p_restaurant_id uuid, p_table_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION handle_updated_at(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.handle_updated_at() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.handle_updated_at() TO service_role;
+
+
+--
+-- Name: FUNCTION individual_checkout_apply(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_display_name text, p_order_ids uuid[], p_action text, p_actor text, p_client_id uuid, p_party_keys text[], p_base_revision integer, p_persons jsonb, p_result jsonb, p_total_amount numeric, p_ticket_signal_items jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.individual_checkout_apply(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_display_name text, p_order_ids uuid[], p_action text, p_actor text, p_client_id uuid, p_party_keys text[], p_base_revision integer, p_persons jsonb, p_result jsonb, p_total_amount numeric, p_ticket_signal_items jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.individual_checkout_apply(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_display_name text, p_order_ids uuid[], p_action text, p_actor text, p_client_id uuid, p_party_keys text[], p_base_revision integer, p_persons jsonb, p_result jsonb, p_total_amount numeric, p_ticket_signal_items jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION individual_refresh_split_status(p_split_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.individual_refresh_split_status(p_split_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.individual_refresh_split_status(p_split_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION individual_split_has_called_unpaid(p_split_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.individual_split_has_called_unpaid(p_split_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.individual_split_has_called_unpaid(p_split_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION individual_ticket_key(p_row jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.individual_ticket_key(p_row jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.individual_ticket_key(p_row jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION is_active_chain_owner_for_restaurant(p_restaurant_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.is_active_chain_owner_for_restaurant(p_restaurant_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.is_active_chain_owner_for_restaurant(p_restaurant_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.is_active_chain_owner_for_restaurant(p_restaurant_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION is_active_restaurant_staff(p_restaurant_id uuid, p_roles text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.is_active_restaurant_staff(p_restaurant_id uuid, p_roles text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.is_active_restaurant_staff(p_restaurant_id uuid, p_roles text[]) TO service_role;
+GRANT ALL ON FUNCTION public.is_active_restaurant_staff(p_restaurant_id uuid, p_roles text[]) TO authenticated;
+
+
+--
+-- Name: FUNCTION mark_bill_split_staff_checkout(p_restaurant_id uuid, p_bill_split_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.mark_bill_split_staff_checkout(p_restaurant_id uuid, p_bill_split_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.mark_bill_split_staff_checkout(p_restaurant_id uuid, p_bill_split_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION merge_by_item_split_result_with_ledger(p_incoming jsonb, p_existing jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.merge_by_item_split_result_with_ledger(p_incoming jsonb, p_existing jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.merge_by_item_split_result_with_ledger(p_incoming jsonb, p_existing jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION merge_even_split_result_with_ledger(p_incoming jsonb, p_existing jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.merge_even_split_result_with_ledger(p_incoming jsonb, p_existing jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.merge_even_split_result_with_ledger(p_incoming jsonb, p_existing jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION merge_multiple_table_sessions(p_restaurant_id uuid, p_source_table_ids uuid[], p_target_table_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.merge_multiple_table_sessions(p_restaurant_id uuid, p_source_table_ids uuid[], p_target_table_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.merge_multiple_table_sessions(p_restaurant_id uuid, p_source_table_ids uuid[], p_target_table_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION merge_multiple_table_sessions(p_restaurant_id uuid, p_source_table_ids uuid[], p_target_table_id uuid, p_operator_user_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.merge_multiple_table_sessions(p_restaurant_id uuid, p_source_table_ids uuid[], p_target_table_id uuid, p_operator_user_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.merge_multiple_table_sessions(p_restaurant_id uuid, p_source_table_ids uuid[], p_target_table_id uuid, p_operator_user_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION merge_split_result_paid(p_incoming jsonb, p_existing jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.merge_split_result_paid(p_incoming jsonb, p_existing jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.merge_split_result_paid(p_incoming jsonb, p_existing jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION merge_split_result_with_ledger(p_incoming jsonb, p_existing jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.merge_split_result_with_ledger(p_incoming jsonb, p_existing jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.merge_split_result_with_ledger(p_incoming jsonb, p_existing jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION merge_table_sessions(p_restaurant_id uuid, p_source_table_id uuid, p_target_table_id uuid, p_operator_user_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.merge_table_sessions(p_restaurant_id uuid, p_source_table_id uuid, p_target_table_id uuid, p_operator_user_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.merge_table_sessions(p_restaurant_id uuid, p_source_table_id uuid, p_target_table_id uuid, p_operator_user_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION mirror_membership_login_name(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.mirror_membership_login_name() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.mirror_membership_login_name() TO service_role;
+
+
+--
+-- Name: FUNCTION order_history_feed_page(p_restaurant_id uuid, p_closed_from timestamp with time zone, p_closed_to timestamp with time zone, p_table_ids uuid[], p_session_id uuid, p_include_transfers boolean, p_offset integer, p_limit integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.order_history_feed_page(p_restaurant_id uuid, p_closed_from timestamp with time zone, p_closed_to timestamp with time zone, p_table_ids uuid[], p_session_id uuid, p_include_transfers boolean, p_offset integer, p_limit integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.order_history_feed_page(p_restaurant_id uuid, p_closed_from timestamp with time zone, p_closed_to timestamp with time zone, p_table_ids uuid[], p_session_id uuid, p_include_transfers boolean, p_offset integer, p_limit integer) TO service_role;
+
+
+--
+-- Name: FUNCTION order_item_is_buffet_priced(p_item jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.order_item_is_buffet_priced(p_item jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.order_item_is_buffet_priced(p_item jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION purge_table_group_member_on_soft_delete(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.purge_table_group_member_on_soft_delete() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.purge_table_group_member_on_soft_delete() TO service_role;
+
+
+--
+-- Name: FUNCTION purge_table_party_member_on_soft_delete(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.purge_table_party_member_on_soft_delete() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.purge_table_party_member_on_soft_delete() TO service_role;
+
+
+--
+-- Name: FUNCTION recalc_order_total_from_items(p_items jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.recalc_order_total_from_items(p_items jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.recalc_order_total_from_items(p_items jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION reconcile_split_result_paid_from_ledger(p_result jsonb, p_restaurant_id uuid, p_session_id uuid, p_total_amount numeric, p_discount_rate numeric); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.reconcile_split_result_paid_from_ledger(p_result jsonb, p_restaurant_id uuid, p_session_id uuid, p_total_amount numeric, p_discount_rate numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reconcile_split_result_paid_from_ledger(p_result jsonb, p_restaurant_id uuid, p_session_id uuid, p_total_amount numeric, p_discount_rate numeric) TO service_role;
+
+
+--
+-- Name: FUNCTION record_print_agent_version_change(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.record_print_agent_version_change() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_print_agent_version_change() TO service_role;
+
+
+--
+-- Name: FUNCTION reject_cross_channel_session_merge(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.reject_cross_channel_session_merge() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reject_cross_channel_session_merge() TO service_role;
+
+
+--
+-- Name: FUNCTION replace_chain_synced_day(p_restaurant_id uuid, p_day jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.replace_chain_synced_day(p_restaurant_id uuid, p_day jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.replace_chain_synced_day(p_restaurant_id uuid, p_day jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION replace_menu_item_buffet_prices(p_restaurant_id uuid, p_menu_item_id uuid, p_prices jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.replace_menu_item_buffet_prices(p_restaurant_id uuid, p_menu_item_id uuid, p_prices jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.replace_menu_item_buffet_prices(p_restaurant_id uuid, p_menu_item_id uuid, p_prices jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION replace_restaurant_pro_feature_grants(p_restaurant_id uuid, p_feature_keys text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.replace_restaurant_pro_feature_grants(p_restaurant_id uuid, p_feature_keys text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.replace_restaurant_pro_feature_grants(p_restaurant_id uuid, p_feature_keys text[]) TO service_role;
+
+
+--
+-- Name: FUNCTION replace_table_group_members(p_group_id uuid, p_table_ids uuid[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.replace_table_group_members(p_group_id uuid, p_table_ids uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.replace_table_group_members(p_group_id uuid, p_table_ids uuid[]) TO service_role;
+
+
+--
+-- Name: FUNCTION resolve_buffet_prices(p_restaurant_id uuid, p_buffet_id uuid, p_at timestamp with time zone); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.resolve_buffet_prices(p_restaurant_id uuid, p_buffet_id uuid, p_at timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.resolve_buffet_prices(p_restaurant_id uuid, p_buffet_id uuid, p_at timestamp with time zone) TO service_role;
+GRANT ALL ON FUNCTION public.resolve_buffet_prices(p_restaurant_id uuid, p_buffet_id uuid, p_at timestamp with time zone) TO authenticated;
+
+
+--
+-- Name: FUNCTION restaurant_timezone(p_restaurant_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.restaurant_timezone(p_restaurant_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.restaurant_timezone(p_restaurant_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.restaurant_timezone(p_restaurant_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION resume_table_session_ordering(p_restaurant_id uuid, p_table_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.resume_table_session_ordering(p_restaurant_id uuid, p_table_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.resume_table_session_ordering(p_restaurant_id uuid, p_table_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION rls_auto_enable(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.rls_auto_enable() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rls_auto_enable() TO service_role;
+
+
+--
+-- Name: TABLE bill_splits; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.bill_splits TO anon;
+GRANT ALL ON TABLE public.bill_splits TO authenticated;
+GRANT ALL ON TABLE public.bill_splits TO service_role;
+
+
+--
+-- Name: FUNCTION save_checkout_invoice_ticket(p_split public.bill_splits, p_ticket jsonb, p_unpaid_gross numeric, p_due numeric); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.save_checkout_invoice_ticket(p_split public.bill_splits, p_ticket jsonb, p_unpaid_gross numeric, p_due numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_checkout_invoice_ticket(p_split public.bill_splits, p_ticket jsonb, p_unpaid_gross numeric, p_due numeric) TO service_role;
+
+
+--
+-- Name: FUNCTION seed_default_menu_note_presets(p_restaurant_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.seed_default_menu_note_presets(p_restaurant_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.seed_default_menu_note_presets(p_restaurant_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION seed_default_print_stations_for_restaurant(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.seed_default_print_stations_for_restaurant() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.seed_default_print_stations_for_restaurant() TO service_role;
+
+
+--
+-- Name: FUNCTION seed_default_restaurant_tables_for_restaurant(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.seed_default_restaurant_tables_for_restaurant() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.seed_default_restaurant_tables_for_restaurant() TO service_role;
+
+
+--
+-- Name: FUNCTION session_person_collected_amount(p_restaurant_id uuid, p_session_id uuid, p_person_name text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.session_person_collected_amount(p_restaurant_id uuid, p_session_id uuid, p_person_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.session_person_collected_amount(p_restaurant_id uuid, p_session_id uuid, p_person_name text) TO service_role;
+
+
+--
+-- Name: FUNCTION session_seat_collected(p_restaurant_id uuid, p_session_id uuid, p_person_index integer, p_party_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.session_seat_collected(p_restaurant_id uuid, p_session_id uuid, p_person_index integer, p_party_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.session_seat_collected(p_restaurant_id uuid, p_session_id uuid, p_person_index integer, p_party_id uuid) TO service_role;
+
+
+--
+-- Name: TABLE session_collected_payments; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.session_collected_payments TO anon;
+GRANT ALL ON TABLE public.session_collected_payments TO authenticated;
+GRANT ALL ON TABLE public.session_collected_payments TO service_role;
+
+
+--
+-- Name: FUNCTION session_seat_payments(p_restaurant_id uuid, p_session_id uuid, p_person_index integer, p_party_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.session_seat_payments(p_restaurant_id uuid, p_session_id uuid, p_person_index integer, p_party_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.session_seat_payments(p_restaurant_id uuid, p_session_id uuid, p_person_index integer, p_party_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION session_total_collected(p_restaurant_id uuid, p_session_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.session_total_collected(p_restaurant_id uuid, p_session_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.session_total_collected(p_restaurant_id uuid, p_session_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION settle_expired_table_order_round_cooldown(p_session_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.settle_expired_table_order_round_cooldown(p_session_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.settle_expired_table_order_round_cooldown(p_session_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION staff_has_restaurant_permission(p_restaurant_id uuid, p_permissions text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.staff_has_restaurant_permission(p_restaurant_id uuid, p_permissions text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.staff_has_restaurant_permission(p_restaurant_id uuid, p_permissions text[]) TO service_role;
+GRANT ALL ON FUNCTION public.staff_has_restaurant_permission(p_restaurant_id uuid, p_permissions text[]) TO authenticated;
+
+
+--
+-- Name: FUNCTION strip_deleted_print_station_from_menu_items(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.strip_deleted_print_station_from_menu_items() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.strip_deleted_print_station_from_menu_items() TO service_role;
+
+
+--
+-- Name: FUNCTION sync_even_persons_to_result(p_persons jsonb, p_result jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.sync_even_persons_to_result(p_persons jsonb, p_result jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sync_even_persons_to_result(p_persons jsonb, p_result jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION sync_membership_login_name_from_identity(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.sync_membership_login_name_from_identity() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sync_membership_login_name_from_identity() TO service_role;
+
+
+--
+-- Name: FUNCTION sync_staff_identity_must_change_password(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.sync_staff_identity_must_change_password() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sync_staff_identity_must_change_password() TO service_role;
+
+
+--
+-- Name: FUNCTION table_session_allows_checkout_signals(p_session_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.table_session_allows_checkout_signals(p_session_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.table_session_allows_checkout_signals(p_session_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.table_session_allows_checkout_signals(p_session_id uuid) TO anon;
+GRANT ALL ON FUNCTION public.table_session_allows_checkout_signals(p_session_id uuid) TO authenticated;
+
+
+--
+-- Name: TABLE table_sessions; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.table_sessions TO anon;
+GRANT ALL ON TABLE public.table_sessions TO authenticated;
+GRANT ALL ON TABLE public.table_sessions TO service_role;
+
+
+--
+-- Name: FUNCTION table_session_current_buffet_id(s public.table_sessions); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.table_session_current_buffet_id(s public.table_sessions) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.table_session_current_buffet_id(s public.table_sessions) TO service_role;
+
+
+--
+-- Name: FUNCTION table_session_is_open_or_billing(p_session_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.table_session_is_open_or_billing(p_session_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.table_session_is_open_or_billing(p_session_id uuid) TO service_role;
+GRANT ALL ON FUNCTION public.table_session_is_open_or_billing(p_session_id uuid) TO anon;
+GRANT ALL ON FUNCTION public.table_session_is_open_or_billing(p_session_id uuid) TO authenticated;
+
+
+--
+-- Name: FUNCTION table_would_be_takeaway_channel(p_restaurant_id uuid, p_table_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.table_would_be_takeaway_channel(p_restaurant_id uuid, p_table_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.table_would_be_takeaway_channel(p_restaurant_id uuid, p_table_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION transfer_table_session(p_restaurant_id uuid, p_from_table_id uuid, p_to_table_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.transfer_table_session(p_restaurant_id uuid, p_from_table_id uuid, p_to_table_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.transfer_table_session(p_restaurant_id uuid, p_from_table_id uuid, p_to_table_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION transfer_table_session(p_restaurant_id uuid, p_from_table_id uuid, p_to_table_id uuid, p_operator_user_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.transfer_table_session(p_restaurant_id uuid, p_from_table_id uuid, p_to_table_id uuid, p_operator_user_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.transfer_table_session(p_restaurant_id uuid, p_from_table_id uuid, p_to_table_id uuid, p_operator_user_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION upsert_bill_split_request(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_display_name text, p_order_ids uuid[], p_split_mode text, p_persons jsonb, p_result jsonb, p_total_amount numeric); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.upsert_bill_split_request(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_display_name text, p_order_ids uuid[], p_split_mode text, p_persons jsonb, p_result jsonb, p_total_amount numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.upsert_bill_split_request(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_display_name text, p_order_ids uuid[], p_split_mode text, p_persons jsonb, p_result jsonb, p_total_amount numeric) TO service_role;
+
+
+--
+-- Name: FUNCTION upsert_bill_split_request(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_display_name text, p_order_ids uuid[], p_split_mode text, p_persons jsonb, p_result jsonb, p_total_amount numeric, p_customer_nif text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.upsert_bill_split_request(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_display_name text, p_order_ids uuid[], p_split_mode text, p_persons jsonb, p_result jsonb, p_total_amount numeric, p_customer_nif text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.upsert_bill_split_request(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_display_name text, p_order_ids uuid[], p_split_mode text, p_persons jsonb, p_result jsonb, p_total_amount numeric, p_customer_nif text) TO service_role;
+
+
+--
+-- Name: FUNCTION upsert_table_order_round_line(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_guest_client_id uuid, p_menu_item_id uuid, p_qty integer, p_note text, p_qty_mode text, p_live_guest_count integer, p_per_person_round_cap integer, p_session_ordered_qty integer, p_apply_meal_limit boolean, p_per_person_meal_limit integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.upsert_table_order_round_line(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_guest_client_id uuid, p_menu_item_id uuid, p_qty integer, p_note text, p_qty_mode text, p_live_guest_count integer, p_per_person_round_cap integer, p_session_ordered_qty integer, p_apply_meal_limit boolean, p_per_person_meal_limit integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.upsert_table_order_round_line(p_restaurant_id uuid, p_session_id uuid, p_table_id uuid, p_guest_client_id uuid, p_menu_item_id uuid, p_qty integer, p_note text, p_qty_mode text, p_live_guest_count integer, p_per_person_round_cap integer, p_session_ordered_qty integer, p_apply_meal_limit boolean, p_per_person_meal_limit integer) TO service_role;
+
+
+--
+-- Name: FUNCTION validate_menu_blocked_availability(p_restaurant_id uuid, p_entries jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.validate_menu_blocked_availability(p_restaurant_id uuid, p_entries jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.validate_menu_blocked_availability(p_restaurant_id uuid, p_entries jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION void_active_buffet_lines_in_items(p_items jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.void_active_buffet_lines_in_items(p_items jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.void_active_buffet_lines_in_items(p_items jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION void_all_line_items_for_forced_close(p_items jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.void_all_line_items_for_forced_close(p_items jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.void_all_line_items_for_forced_close(p_items jsonb) TO service_role;
+
+
+--
+-- Name: TABLE analytics_daily_menu_item_consumption; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.analytics_daily_menu_item_consumption TO anon;
+GRANT ALL ON TABLE public.analytics_daily_menu_item_consumption TO authenticated;
+GRANT ALL ON TABLE public.analytics_daily_menu_item_consumption TO service_role;
+
+
+--
+-- Name: TABLE analytics_daily_menu_item_stats; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.analytics_daily_menu_item_stats TO anon;
+GRANT ALL ON TABLE public.analytics_daily_menu_item_stats TO authenticated;
+GRANT ALL ON TABLE public.analytics_daily_menu_item_stats TO service_role;
+
+
+--
+-- Name: TABLE analytics_daily_restaurant_stats; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.analytics_daily_restaurant_stats TO anon;
+GRANT ALL ON TABLE public.analytics_daily_restaurant_stats TO authenticated;
+GRANT ALL ON TABLE public.analytics_daily_restaurant_stats TO service_role;
+
+
+--
+-- Name: TABLE bill_split_ticket_calls; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.bill_split_ticket_calls TO anon;
+GRANT ALL ON TABLE public.bill_split_ticket_calls TO authenticated;
+GRANT ALL ON TABLE public.bill_split_ticket_calls TO service_role;
+
+
+--
+-- Name: TABLE bill_sync_jobs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.bill_sync_jobs TO anon;
+GRANT ALL ON TABLE public.bill_sync_jobs TO authenticated;
+GRANT ALL ON TABLE public.bill_sync_jobs TO service_role;
+
+
+--
+-- Name: TABLE buffet_calendar_overrides; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.buffet_calendar_overrides TO anon;
+GRANT ALL ON TABLE public.buffet_calendar_overrides TO authenticated;
+GRANT ALL ON TABLE public.buffet_calendar_overrides TO service_role;
+
+
+--
+-- Name: TABLE buffet_price_rules; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.buffet_price_rules TO anon;
+GRANT ALL ON TABLE public.buffet_price_rules TO authenticated;
+GRANT ALL ON TABLE public.buffet_price_rules TO service_role;
+
+
+--
+-- Name: TABLE buffet_time_slots; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.buffet_time_slots TO anon;
+GRANT ALL ON TABLE public.buffet_time_slots TO authenticated;
+GRANT ALL ON TABLE public.buffet_time_slots TO service_role;
+
+
+--
+-- Name: TABLE buffets; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.buffets TO anon;
+GRANT ALL ON TABLE public.buffets TO authenticated;
+GRANT ALL ON TABLE public.buffets TO service_role;
+
+
+--
+-- Name: TABLE cash_drawer_jobs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.cash_drawer_jobs TO anon;
+GRANT ALL ON TABLE public.cash_drawer_jobs TO authenticated;
+GRANT ALL ON TABLE public.cash_drawer_jobs TO service_role;
+
+
+--
+-- Name: TABLE chain_owner_accounts; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.chain_owner_accounts TO anon;
+GRANT ALL ON TABLE public.chain_owner_accounts TO authenticated;
+GRANT ALL ON TABLE public.chain_owner_accounts TO service_role;
+
+
+--
+-- Name: TABLE chain_owner_link_codes; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.chain_owner_link_codes TO service_role;
+
+
+--
+-- Name: TABLE chain_owner_links; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.chain_owner_links TO service_role;
+
+
+--
+-- Name: TABLE chain_owner_restaurants; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.chain_owner_restaurants TO anon;
+GRANT ALL ON TABLE public.chain_owner_restaurants TO authenticated;
+GRANT ALL ON TABLE public.chain_owner_restaurants TO service_role;
+
+
+--
+-- Name: TABLE chain_synced_days; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.chain_synced_days TO service_role;
+
+
+--
+-- Name: TABLE checkout_invoice_tickets; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.checkout_invoice_tickets TO service_role;
+GRANT SELECT ON TABLE public.checkout_invoice_tickets TO authenticated;
+
+
+--
+-- Name: TABLE dish_feedback; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.dish_feedback TO anon;
+GRANT ALL ON TABLE public.dish_feedback TO authenticated;
+GRANT ALL ON TABLE public.dish_feedback TO service_role;
+
+
+--
+-- Name: TABLE feedback_sessions; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.feedback_sessions TO anon;
+GRANT ALL ON TABLE public.feedback_sessions TO authenticated;
+GRANT ALL ON TABLE public.feedback_sessions TO service_role;
+
+
+--
+-- Name: TABLE fiscal_signing_installations; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.fiscal_signing_installations TO anon;
+GRANT ALL ON TABLE public.fiscal_signing_installations TO authenticated;
+GRANT ALL ON TABLE public.fiscal_signing_installations TO service_role;
+
+
+--
+-- Name: TABLE fiscal_terminal_pairings; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.fiscal_terminal_pairings TO anon;
+GRANT ALL ON TABLE public.fiscal_terminal_pairings TO authenticated;
+GRANT ALL ON TABLE public.fiscal_terminal_pairings TO service_role;
+
+
+--
+-- Name: TABLE fiscal_terminals; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.fiscal_terminals TO anon;
+GRANT ALL ON TABLE public.fiscal_terminals TO authenticated;
+GRANT ALL ON TABLE public.fiscal_terminals TO service_role;
+
+
+--
+-- Name: TABLE fleet_releases; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.fleet_releases TO service_role;
+
+
+--
+-- Name: TABLE fleet_rollouts; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.fleet_rollouts TO service_role;
+
+
+--
+-- Name: TABLE fleet_upgrade_signals; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.fleet_upgrade_signals TO service_role;
+GRANT SELECT ON TABLE public.fleet_upgrade_signals TO authenticated;
+
+
+--
+-- Name: TABLE kitchen_screen_stations; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.kitchen_screen_stations TO anon;
+GRANT ALL ON TABLE public.kitchen_screen_stations TO authenticated;
+GRANT ALL ON TABLE public.kitchen_screen_stations TO service_role;
+
+
+--
+-- Name: TABLE kitchen_screens; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.kitchen_screens TO anon;
+GRANT ALL ON TABLE public.kitchen_screens TO authenticated;
+GRANT ALL ON TABLE public.kitchen_screens TO service_role;
+
+
+--
+-- Name: TABLE menu_catalog_signals; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.menu_catalog_signals TO anon;
+GRANT ALL ON TABLE public.menu_catalog_signals TO authenticated;
+GRANT ALL ON TABLE public.menu_catalog_signals TO service_role;
+
+
+--
+-- Name: TABLE menu_categories; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.menu_categories TO anon;
+GRANT ALL ON TABLE public.menu_categories TO authenticated;
+GRANT ALL ON TABLE public.menu_categories TO service_role;
+
+
+--
+-- Name: TABLE menu_choice_groups; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.menu_choice_groups TO anon;
+GRANT ALL ON TABLE public.menu_choice_groups TO authenticated;
+GRANT ALL ON TABLE public.menu_choice_groups TO service_role;
+
+
+--
+-- Name: TABLE menu_choice_options; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.menu_choice_options TO anon;
+GRANT ALL ON TABLE public.menu_choice_options TO authenticated;
+GRANT ALL ON TABLE public.menu_choice_options TO service_role;
+
+
+--
+-- Name: TABLE menu_item_buffet_prices; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.menu_item_buffet_prices TO anon;
+GRANT ALL ON TABLE public.menu_item_buffet_prices TO authenticated;
+GRANT ALL ON TABLE public.menu_item_buffet_prices TO service_role;
+
+
+--
+-- Name: TABLE menu_items; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.menu_items TO anon;
+GRANT ALL ON TABLE public.menu_items TO authenticated;
+GRANT ALL ON TABLE public.menu_items TO service_role;
+
+
+--
+-- Name: TABLE menu_note_preset_groups; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.menu_note_preset_groups TO anon;
+GRANT ALL ON TABLE public.menu_note_preset_groups TO authenticated;
+GRANT ALL ON TABLE public.menu_note_preset_groups TO service_role;
+
+
+--
+-- Name: TABLE menu_note_presets; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.menu_note_presets TO anon;
+GRANT ALL ON TABLE public.menu_note_presets TO authenticated;
+GRANT ALL ON TABLE public.menu_note_presets TO service_role;
+
+
+--
+-- Name: TABLE menu_recommended_items; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.menu_recommended_items TO anon;
+GRANT ALL ON TABLE public.menu_recommended_items TO authenticated;
+GRANT ALL ON TABLE public.menu_recommended_items TO service_role;
+
+
+--
+-- Name: TABLE online_takeaway_orders; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.online_takeaway_orders TO service_role;
+GRANT SELECT ON TABLE public.online_takeaway_orders TO authenticated;
+
+
+--
+-- Name: TABLE operation_logs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.operation_logs TO anon;
+GRANT ALL ON TABLE public.operation_logs TO authenticated;
+GRANT ALL ON TABLE public.operation_logs TO service_role;
+
+
+--
+-- Name: TABLE order_append_idempotency; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.order_append_idempotency TO anon;
+GRANT ALL ON TABLE public.order_append_idempotency TO authenticated;
+GRANT ALL ON TABLE public.order_append_idempotency TO service_role;
+
+
+--
+-- Name: TABLE orders; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.orders TO anon;
+GRANT ALL ON TABLE public.orders TO authenticated;
+GRANT ALL ON TABLE public.orders TO service_role;
+
+
+--
+-- Name: TABLE platform_admin_accounts; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.platform_admin_accounts TO anon;
+GRANT ALL ON TABLE public.platform_admin_accounts TO authenticated;
+GRANT ALL ON TABLE public.platform_admin_accounts TO service_role;
+
+
+--
+-- Name: TABLE platform_admin_audit_log; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.platform_admin_audit_log TO anon;
+GRANT ALL ON TABLE public.platform_admin_audit_log TO authenticated;
+GRANT ALL ON TABLE public.platform_admin_audit_log TO service_role;
+
+
+--
+-- Name: TABLE platform_pro_settings; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.platform_pro_settings TO anon;
+GRANT ALL ON TABLE public.platform_pro_settings TO authenticated;
+GRANT ALL ON TABLE public.platform_pro_settings TO service_role;
+
+
+--
+-- Name: TABLE print_agent_devices; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.print_agent_devices TO anon;
+GRANT ALL ON TABLE public.print_agent_devices TO authenticated;
+GRANT ALL ON TABLE public.print_agent_devices TO service_role;
+
+
+--
+-- Name: TABLE print_agent_pairings; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.print_agent_pairings TO anon;
+GRANT ALL ON TABLE public.print_agent_pairings TO authenticated;
+GRANT ALL ON TABLE public.print_agent_pairings TO service_role;
+
+
+--
+-- Name: TABLE print_agent_support_tokens; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.print_agent_support_tokens TO anon;
+GRANT ALL ON TABLE public.print_agent_support_tokens TO authenticated;
+GRANT ALL ON TABLE public.print_agent_support_tokens TO service_role;
+
+
+--
+-- Name: TABLE print_agent_version_changes; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.print_agent_version_changes TO service_role;
+
+
+--
+-- Name: SEQUENCE print_agent_version_changes_id_seq; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON SEQUENCE public.print_agent_version_changes_id_seq TO anon;
+GRANT ALL ON SEQUENCE public.print_agent_version_changes_id_seq TO authenticated;
+GRANT ALL ON SEQUENCE public.print_agent_version_changes_id_seq TO service_role;
+
+
+--
+-- Name: TABLE print_jobs; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.print_jobs TO anon;
+GRANT ALL ON TABLE public.print_jobs TO authenticated;
+GRANT ALL ON TABLE public.print_jobs TO service_role;
+
+
+--
+-- Name: TABLE print_stations; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.print_stations TO anon;
+GRANT ALL ON TABLE public.print_stations TO authenticated;
+GRANT ALL ON TABLE public.print_stations TO service_role;
+
+
+--
+-- Name: TABLE pro_feature_products; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.pro_feature_products TO anon;
+GRANT ALL ON TABLE public.pro_feature_products TO authenticated;
+GRANT ALL ON TABLE public.pro_feature_products TO service_role;
+
+
+--
+-- Name: TABLE reservations; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.reservations TO service_role;
+GRANT SELECT ON TABLE public.reservations TO authenticated;
+
+
+--
+-- Name: TABLE restaurant_installations; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.restaurant_installations TO anon;
+GRANT ALL ON TABLE public.restaurant_installations TO authenticated;
+GRANT ALL ON TABLE public.restaurant_installations TO service_role;
+
+
+--
+-- Name: TABLE restaurant_pro_feature_grants; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.restaurant_pro_feature_grants TO anon;
+GRANT ALL ON TABLE public.restaurant_pro_feature_grants TO authenticated;
+GRANT ALL ON TABLE public.restaurant_pro_feature_grants TO service_role;
+
+
+--
+-- Name: TABLE restaurant_roles; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.restaurant_roles TO anon;
+GRANT ALL ON TABLE public.restaurant_roles TO authenticated;
+GRANT ALL ON TABLE public.restaurant_roles TO service_role;
+
+
+--
+-- Name: TABLE restaurant_staff_accounts; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.restaurant_staff_accounts TO anon;
+GRANT ALL ON TABLE public.restaurant_staff_accounts TO authenticated;
+GRANT ALL ON TABLE public.restaurant_staff_accounts TO service_role;
+
+
+--
+-- Name: TABLE restaurant_table_group_members; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.restaurant_table_group_members TO anon;
+GRANT ALL ON TABLE public.restaurant_table_group_members TO authenticated;
+GRANT ALL ON TABLE public.restaurant_table_group_members TO service_role;
+
+
+--
+-- Name: TABLE restaurant_table_groups; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.restaurant_table_groups TO anon;
+GRANT ALL ON TABLE public.restaurant_table_groups TO authenticated;
+GRANT ALL ON TABLE public.restaurant_table_groups TO service_role;
+
+
+--
+-- Name: TABLE restaurants_public; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.restaurants_public TO anon;
+GRANT ALL ON TABLE public.restaurants_public TO authenticated;
+GRANT ALL ON TABLE public.restaurants_public TO service_role;
+
+
+--
+-- Name: TABLE staff_identities; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.staff_identities TO service_role;
+
+
+--
+-- Name: TABLE store_upgrade_tasks; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.store_upgrade_tasks TO service_role;
+
+
+--
+-- Name: TABLE subscription_base_product; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.subscription_base_product TO anon;
+GRANT ALL ON TABLE public.subscription_base_product TO authenticated;
+GRANT ALL ON TABLE public.subscription_base_product TO service_role;
+
+
+--
+-- Name: TABLE table_checkout_signals; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.table_checkout_signals TO anon;
+GRANT ALL ON TABLE public.table_checkout_signals TO authenticated;
+GRANT ALL ON TABLE public.table_checkout_signals TO service_role;
+
+
+--
+-- Name: TABLE table_order_round_clients; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.table_order_round_clients TO anon;
+GRANT ALL ON TABLE public.table_order_round_clients TO authenticated;
+GRANT ALL ON TABLE public.table_order_round_clients TO service_role;
+
+
+--
+-- Name: TABLE table_order_round_lines; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.table_order_round_lines TO anon;
+GRANT ALL ON TABLE public.table_order_round_lines TO authenticated;
+GRANT ALL ON TABLE public.table_order_round_lines TO service_role;
+
+
+--
+-- Name: TABLE table_order_rounds; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.table_order_rounds TO anon;
+GRANT ALL ON TABLE public.table_order_rounds TO authenticated;
+GRANT ALL ON TABLE public.table_order_rounds TO service_role;
+
+
+--
+-- Name: TABLE table_party_group_members; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.table_party_group_members TO anon;
+GRANT ALL ON TABLE public.table_party_group_members TO authenticated;
+GRANT ALL ON TABLE public.table_party_group_members TO service_role;
+
+
+--
+-- Name: TABLE table_party_groups; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.table_party_groups TO anon;
+GRANT ALL ON TABLE public.table_party_groups TO authenticated;
+GRANT ALL ON TABLE public.table_party_groups TO service_role;
+
+
+--
+-- Name: TABLE table_session_events; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.table_session_events TO anon;
+GRANT ALL ON TABLE public.table_session_events TO authenticated;
+GRANT ALL ON TABLE public.table_session_events TO service_role;
+
+
+--
+-- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: public; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO service_role;
+
+
+--
+-- Name: DEFAULT PRIVILEGES FOR FUNCTIONS; Type: DEFAULT ACL; Schema: public; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO service_role;
+
+
+--
+-- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: public; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO service_role;
+
+
+--
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 4hxwIZutekW02iXzda458EuC8lTdu3oRJnPKvLe76pxeM0BKmWP5YeFrEywRUBj
+\unrestrict 1wmzWVKdW8xcjMgDNByv2nljOJlBteremcQc9SY5THWHaS6Ui4Y2z9l5DDb1gQW
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

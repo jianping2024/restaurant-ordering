@@ -31,6 +31,12 @@ if [[ ! -f "$COVERED_FILE" || ! -f "$BASELINE_SQL" ]]; then
   echo "ERROR: missing $BASELINE_SQL or $COVERED_FILE" >&2
   exit 1
 fi
+# Gate: a baseline exported without privileges opens every server-only function to the public API.
+if ! grep -q '^REVOKE ALL ON FUNCTION public.clear_restaurant_business_data(.*FROM PUBLIC;' "$BASELINE_SQL" \
+  || grep -q '^GRANT .* ON FUNCTION public.clear_restaurant_business_data(.* TO \(anon\|authenticated\|PUBLIC\);' "$BASELINE_SQL"; then
+  echo "ERROR: baseline_public.sql has no function privileges. Re-export: ./deploy/on-prem/scripts/export-schema-baseline.sh" >&2
+  exit 1
+fi
 PENDING_TMP="$(mktemp)"
 comm -23 \
   <(ls -1 "$MIG_DIR"/*.sql 2>/dev/null | xargs -n1 basename | sort) \

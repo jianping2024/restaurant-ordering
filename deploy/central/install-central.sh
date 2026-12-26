@@ -142,7 +142,6 @@ if [[ "$HAS_BASELINE" != "1" ]]; then
   echo "  -> 首次初始化：导入基线表结构 baseline_public.sql..."
   psql_db -c "DROP SCHEMA IF EXISTS public CASCADE;" >/dev/null
   psql_db < "$BASELINE_SQL" >/dev/null
-  psql_db -c "GRANT USAGE ON SCHEMA public TO postgres, anon, authenticated, service_role; GRANT ALL ON SCHEMA public TO postgres, service_role;" >/dev/null
   psql_db -c "INSERT INTO _mesa_central.applied_migrations (filename) VALUES ('__baseline_public__') ON CONFLICT DO NOTHING;" >/dev/null
 
   if [[ -f "$COVERED_FILE" ]]; then

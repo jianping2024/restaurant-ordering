@@ -218,3 +218,4 @@
 20261226210000_store_upgrade_force_apply.sql
 20261226220000_fleet_release_withdrawal.sql
 20261226230000_replace_restaurant_pro_feature_grants.sql
+20261226233000_close_anon_privileges_on_installed_stores.sql

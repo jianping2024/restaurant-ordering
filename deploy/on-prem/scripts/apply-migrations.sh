@@ -88,6 +88,9 @@ CREATE TABLE IF NOT EXISTS public.mesa_schema_migrations (
   filename text PRIMARY KEY,
   applied_at timestamptz NOT NULL DEFAULT now()
 );
+-- Only this script uses the ledger; default privileges would let the public API rewrite it.
+ALTER TABLE public.mesa_schema_migrations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.mesa_schema_migrations FROM anon, authenticated;
 SQL
 }
 
@@ -112,26 +115,11 @@ apply_baseline_if_needed() {
   fi
 
   echo "Applying public schema baseline..."
+  # The dump creates the schema and carries every privilege; grant nothing here.
   sql_exec <<'SQL'
 DROP SCHEMA IF EXISTS public CASCADE;
-CREATE SCHEMA public;
-GRANT ALL ON SCHEMA public TO postgres;
-GRANT ALL ON SCHEMA public TO public;
 SQL
-
-  grep -v -E '^CREATE SCHEMA public' "$BASELINE" \
-    | grep -v -E '^ALTER SCHEMA public OWNER' \
-    | sql_exec -f -
-
-  sql_exec <<'SQL'
-GRANT USAGE ON SCHEMA public TO postgres, anon, authenticated, service_role;
-GRANT ALL ON ALL TABLES IN SCHEMA public TO postgres, anon, authenticated, service_role;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO postgres, anon, authenticated, service_role;
-GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO postgres, anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO postgres, anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres, anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO postgres, anon, authenticated, service_role;
-SQL
+  sql_exec -f - <"$BASELINE"
 
   ensure_ledger
   sql_exec <<'SQL'

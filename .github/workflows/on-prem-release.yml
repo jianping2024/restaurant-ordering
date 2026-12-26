@@ -84,20 +84,29 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
-      - name: Sign image digest with cosign (when COSIGN_PRIVATE_KEY is set)
-        if: ${{ secrets.COSIGN_PRIVATE_KEY != '' }}
+      - name: Install cosign CLI
         uses: sigstore/cosign-installer@v3
-      - name: Run cosign sign
-        if: ${{ secrets.COSIGN_PRIVATE_KEY != '' }}
+
+      - name: Sign image digest with cosign (when COSIGN_PRIVATE_KEY is set)
         env:
           COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+          IMAGE_TARGET: ${{ steps.meta.outputs.image_lower }}@${{ steps.build.outputs.digest }}
         run: |
-          cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
-            "${{ steps.meta.outputs.image_lower }}@${{ steps.build.outputs.digest }}"
+          if [ -n "$COSIGN_PRIVATE_KEY" ]; then
+            cosign sign --yes --key env://COSIGN_PRIVATE_KEY "$IMAGE_TARGET"
+          else
+            echo "COSIGN_PRIVATE_KEY not set; skipping signature."
+          fi
 
       - name: Write release manifest artifact
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
         run: |
+          SIGNED="false"
+          if [ -n "$COSIGN_PRIVATE_KEY" ]; then
+            SIGNED="true"
+          fi
           cat > release-manifest.json <<EOF
           {
             "releaseId": "${{ steps.meta.outputs.release_id }}",
@@ -105,7 +114,7 @@ jobs:
             "webDigest": "${{ steps.build.outputs.digest }}",
             "imageRef": "${{ steps.meta.outputs.image_lower }}@${{ steps.build.outputs.digest }}",
             "migrationsHead": "${{ steps.meta.outputs.migrations_head }}",
-            "signed": $( [ -n "${{ secrets.COSIGN_PRIVATE_KEY }}" ] && echo "true" || echo "false" ),
+            "signed": ${SIGNED},
             "createdAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           }
           EOF

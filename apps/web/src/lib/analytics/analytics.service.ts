@@ -25,7 +25,7 @@ export type GetValueOverviewResult =
 export const ANALYTICS_SEAL_LOOKBACK_DAYS = 7;
 
 /**
- * Value overview by grain (day/week/month/quarter).
+ * Value overview by grain (day/week/month/quarter/year).
  * Seals only restaurant-zone days that have closed sessions within the last 7 days;
  * never empty-calendar seals. Zero-activity days are not written.
  */
@@ -96,6 +96,9 @@ export async function getValueOverview(
       data: {
         range,
         schemaVersion: ANALYTICS_DAILY_SCHEMA_VERSION,
+        startDate: window.startDate,
+        endDate: window.endDate,
+        dayCount: Math.max(window.dateKeys.length, 1),
         ...emptyValueOverviewTrends(),
       },
     };

@@ -36,8 +36,16 @@ export function resolveTodayZonedWindow(timeZone: string, now: Date = new Date()
   };
 }
 
+/** Multi-year sealed daily lookback for `year` grain (leading empty years are trimmed). */
+const ANALYTICS_YEAR_LOOKBACK_YEARS = 5;
+
 function yearStart(today: string): string {
   return `${today.slice(0, 4)}-01-01`;
+}
+
+function multiYearStart(today: string, years: number): string {
+  const currentYear = Number(today.slice(0, 4));
+  return `${currentYear - Math.max(1, years) + 1}-01-01`;
 }
 
 /**
@@ -55,6 +63,8 @@ export function resolveAnalyticsDateWindow(
   let startDate: string;
   if (range === 'day') {
     startDate = addCalendarDays(today, -29);
+  } else if (range === 'year') {
+    startDate = multiYearStart(today, ANALYTICS_YEAR_LOOKBACK_YEARS);
   } else {
     startDate = yearStart(today);
   }

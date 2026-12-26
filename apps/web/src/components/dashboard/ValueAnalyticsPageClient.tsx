@@ -22,9 +22,15 @@ import { isValueOverviewEmpty } from '@/lib/analytics/period-aggregate';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { ListPaginationBar } from '@/components/ui/ListPaginationBar';
-import { ValueAnalyticsConsumptionPanel } from '@/components/dashboard/ValueAnalyticsConsumptionPanel';
+import {
+  formatAnalyticsAxisMoney,
+  formatAnalyticsInt,
+  formatAnalyticsMoney,
+  ValueAnalyticsConsumptionPanel,
+  ValueAnalyticsSegmentedTabs,
+} from '@/components/dashboard/ValueAnalyticsConsumptionPanel';
 import { buildTrendChartPoints } from '@/components/dashboard/ValueAnalyticsTrendChart';
-import { getMessages } from '@/lib/i18n/messages';
+import { getMessages, UI_LOCALE_BY_LANG } from '@/lib/i18n/messages';
 import { DASHBOARD_METRIC_TYPE } from '@/lib/dashboard-metric-type';
 import { calendarDateInTimezone } from '@/lib/zoned-time';
 import { type ListPageSize } from '@/lib/paginate-list';
@@ -35,7 +41,12 @@ const ValueAnalyticsTrendChart = dynamic(
     import('@/components/dashboard/ValueAnalyticsTrendChart').then(
       (mod) => mod.ValueAnalyticsTrendChart,
     ),
-  { ssr: false, loading: () => <div className="h-[240px] animate-pulse rounded-lg bg-brand-border/30" /> },
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[316px] animate-pulse rounded-2xl border border-brand-border bg-brand-card" />
+    ),
+  },
 );
 
 type ViewState = 'ready' | 'empty' | 'error' | 'forbidden';
@@ -60,10 +71,6 @@ function resolveViewState(
   return isValueOverviewEmpty(overview) ? 'empty' : 'ready';
 }
 
-function formatMoney(value: number): string {
-  return `€${value.toFixed(2)}`;
-}
-
 function isUsableCache(
   overview: ValueOverviewResponse | null,
   range: AnalyticsRange,
@@ -73,17 +80,6 @@ function isUsableCache(
     overview.range === range &&
     overview.schemaVersion === ANALYTICS_DAILY_SCHEMA_VERSION
   );
-}
-
-const PRESET_BTN_BASE =
-  'text-[13px] px-2.5 py-1 rounded-md border transition-colors whitespace-nowrap';
-
-function presetBtnClass(active: boolean, disabled: boolean) {
-  return `${PRESET_BTN_BASE} ${
-    active
-      ? 'border-brand-gold bg-brand-gold/10 text-brand-text'
-      : 'border-brand-border text-brand-text-muted hover:border-brand-gold/40 hover:text-brand-text'
-  } ${disabled ? 'opacity-60 pointer-events-none' : ''}`;
 }
 
 function StateCard({ children }: { children: ReactNode }) {
@@ -97,24 +93,39 @@ function StateCard({ children }: { children: ReactNode }) {
 type KpiItem = {
   label: string;
   value: string;
+  unit?: string;
+  detail: string;
   color?: string;
+  featured?: boolean;
   face: keyof typeof DASHBOARD_METRIC_TYPE;
 };
 
 function ValueAnalyticsKpiGrid({ items, dimmed }: { items: KpiItem[]; dimmed?: boolean }) {
   return (
-    <div className={`grid grid-cols-1 sm:grid-cols-3 gap-4 ${dimmed ? 'opacity-60' : ''}`}>
+    <div
+      className={`grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 ${
+        dimmed ? 'opacity-60' : ''
+      }`}
+    >
       {items.map((item) => (
         <div
           key={item.label}
-          className="bg-brand-card border border-brand-border rounded-2xl p-5 sm:p-6 shadow-sm"
+          className={`bg-brand-card border border-brand-border rounded-2xl p-5 sm:p-6 shadow-sm ${
+            item.featured ? 'ring-1 ring-brand-gold/25' : ''
+          }`}
         >
           <p className="text-brand-text-muted text-[13px] mb-2">{item.label}</p>
           <p
-            className={`${DASHBOARD_METRIC_TYPE[item.face]} text-xl sm:text-2xl ${item.color ?? 'text-brand-text'}`}
+            className={`${DASHBOARD_METRIC_TYPE[item.face]} text-3xl 2xl:text-4xl tracking-tight ${
+              item.color ?? 'text-brand-text'
+            }`}
           >
             {item.value}
+            {item.unit ? (
+              <span className="text-base font-normal ml-1 text-brand-text-muted">{item.unit}</span>
+            ) : null}
           </p>
+          <p className="mt-2 text-[12px] text-brand-text-muted tabular-nums">{item.detail}</p>
         </div>
       ))}
     </div>
@@ -127,8 +138,19 @@ export function ValueAnalyticsPageClient({
 }: Props) {
   const { slug: storeSlug, timeZone } = useDashboardStore();
   const { lang } = useLanguage();
-  const t = getMessages(lang).valueAnalytics;
+  const messages = getMessages(lang);
+  const t = messages.valueAnalytics;
+  const locale = UI_LOCALE_BY_LANG[lang];
   const today = useMemo(() => calendarDateInTimezone(new Date(), timeZone), [timeZone]);
+
+  const formatMoney = useCallback(
+    (value: number) => formatAnalyticsMoney(value, locale),
+    [locale],
+  );
+  const formatInt = useCallback(
+    (value: number) => formatAnalyticsInt(value, locale),
+    [locale],
+  );
 
   const [range, setRange] = useState<AnalyticsRange>('day');
   /** One representation: successful DTO per overview grain for this session. */
@@ -175,7 +197,10 @@ export function ValueAnalyticsPageClient({
       pageSize: ListPageSize;
       signal: AbortSignal;
     }) => {
-      const url = new URL(restaurantApiPath(storeSlug, '/analytics/menu-item-consumption'), window.location.origin);
+      const url = new URL(
+        restaurantApiPath(storeSlug, '/analytics/menu-item-consumption'),
+        window.location.origin,
+      );
       url.searchParams.set('grain', filters.grain);
       url.searchParams.set('period', filters.period);
       url.searchParams.set('sort', filters.sort);
@@ -231,14 +256,21 @@ export function ValueAnalyticsPageClient({
     },
   });
 
-  const grainLabel = useCallback(
-    (grain: AnalyticsRange) => {
-      if (grain === 'day') return t.rangeDay;
-      if (grain === 'week') return t.rangeWeek;
-      if (grain === 'month') return t.rangeMonth;
-      if (grain === 'year') return t.rangeYear;
-      return t.rangeQuarter;
-    },
+  const rangeOptions = useMemo(
+    () =>
+      ANALYTICS_RANGES.map((grain) => ({
+        id: grain,
+        label:
+          grain === 'day'
+            ? t.rangeDay
+            : grain === 'week'
+              ? t.rangeWeek
+              : grain === 'month'
+                ? t.rangeMonth
+                : grain === 'year'
+                  ? t.rangeYear
+                  : t.rangeQuarter,
+      })),
     [t],
   );
 
@@ -248,7 +280,10 @@ export function ValueAnalyticsPageClient({
         skipInitialFetch.current = false;
         return;
       }
-      if (!options?.bypassCache && isUsableCache(byRangeRef.current[targetRange] ?? null, targetRange)) {
+      if (
+        !options?.bypassCache &&
+        isUsableCache(byRangeRef.current[targetRange] ?? null, targetRange)
+      ) {
         const cached = byRangeRef.current[targetRange]!;
         setViewState(resolveViewState(cached, false));
         return;
@@ -363,30 +398,54 @@ export function ValueAnalyticsPageClient({
 
     const totalRevenue = data.revenueTrend.reduce((sum, point) => sum + point.revenue, 0);
     const totalGuests = data.customerTrend.reduce((sum, point) => sum + point.customerCount, 0);
-    const dayCount = data.revenueTrend.length || 1;
-    const avgDaily = totalRevenue / dayCount;
+    const totalAdults = data.customerTrend.reduce((sum, point) => sum + point.adultCount, 0);
+    const totalChildren = data.customerTrend.reduce((sum, point) => sum + point.childCount, 0);
+    const effectiveDays = Math.max(data.dayCount, 1);
+    const avgDaily = totalRevenue / effectiveDays;
+    const avgPerGuest = totalGuests > 0 ? formatMoney(totalRevenue / totalGuests) : '—';
+
+    const windowLabel =
+      data.startDate === data.endDate
+        ? data.startDate
+        : `${data.startDate} — ${data.endDate}`;
+
+    const guestBreakdown = messages.bill.buffetGuestCounts
+      .replace('{adults}', formatInt(totalAdults))
+      .replace('{children}', formatInt(totalChildren));
 
     return [
       {
         label: t.kpiTotalRevenue,
         value: formatMoney(totalRevenue),
+        detail: windowLabel,
         color: 'text-brand-gold',
+        featured: true,
         face: 'money',
-      },
-      {
-        label: t.kpiTotalGuests,
-        value: String(totalGuests),
-        color: 'text-brand-text',
-        face: 'figure',
       },
       {
         label: t.kpiAvgDailyRevenue,
         value: formatMoney(avgDaily),
+        detail: t.kpiDaySpan.replace('{days}', formatInt(effectiveDays)),
         color: 'text-brand-text',
         face: 'money',
       },
+      {
+        label: t.kpiTotalGuests,
+        value: formatInt(totalGuests),
+        unit: messages.dashboard.unitGuest || undefined,
+        detail: guestBreakdown,
+        color: 'text-brand-text',
+        face: 'figure',
+      },
+      {
+        label: t.kpiAvgSpendPerGuest,
+        value: avgPerGuest,
+        detail: t.kpiPerGuestHint,
+        color: totalGuests > 0 ? 'text-brand-text' : 'text-brand-text-muted',
+        face: 'money',
+      },
     ];
-  }, [data, t]);
+  }, [data, formatInt, formatMoney, messages.bill.buffetGuestCounts, messages.dashboard.unitGuest, t]);
 
   const tooltipLabels = useMemo(
     () => ({
@@ -432,41 +491,33 @@ export function ValueAnalyticsPageClient({
 
   return (
     <div>
-      <header className="mb-5">
-        <p className="text-sm text-brand-text-muted">{t.subtitle}</p>
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <p className="text-sm text-brand-text-muted">{t.subtitle}</p>
+          {isRefreshing || consumptionLoading ? (
+            <span className="text-[12px] text-brand-text-muted whitespace-nowrap">
+              {t.refreshing}
+            </span>
+          ) : null}
+        </div>
+        <ValueAnalyticsSegmentedTabs
+          options={rangeOptions}
+          value={range}
+          onChange={setRange}
+          ariaLabel={t.filterTitle}
+          disabled={isRefreshing}
+          surface="card"
+        />
       </header>
 
-      <div className="bg-brand-card border border-brand-border rounded-xl overflow-hidden mb-5 shadow-sm">
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-medium text-brand-text">{t.filterTitle}</h2>
-            {isRefreshing || consumptionLoading ? (
-              <span className="text-[12px] text-brand-text-muted">{t.refreshing}</span>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap items-center gap-1">
-            {ANALYTICS_RANGES.map((grain) => (
-              <button
-                key={grain}
-                type="button"
-                className={presetBtnClass(range === grain, isRefreshing)}
-                onClick={() => setRange(grain)}
-                disabled={isRefreshing}
-              >
-                {grainLabel(grain)}
-              </button>
-            ))}
-          </div>
+      {refreshError || consumptionError ? (
+        <div className="bg-brand-card border border-brand-border rounded-xl px-4 py-3 mb-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <p className="text-[13px] text-brand-text-muted">{t.error}</p>
+          <Button type="button" size="sm" onClick={() => retry()}>
+            {t.retry}
+          </Button>
         </div>
-        {refreshError || consumptionError ? (
-          <div className="px-4 pb-3 flex flex-wrap items-center justify-between gap-3 border-t border-brand-border/60">
-            <p className="text-[13px] text-brand-text-muted">{t.error}</p>
-            <Button type="button" size="sm" onClick={() => retry()}>
-              {t.retry}
-            </Button>
-          </div>
-        ) : null}
-      </div>
+      ) : null}
 
       {viewState === 'error' ? (
         <StateCard>
@@ -492,8 +543,9 @@ export function ValueAnalyticsPageClient({
               <ValueAnalyticsTrendChart
                 title={t.revenueTrend}
                 data={revenuePoints}
-                yAxisLabel={t.revenueAxis}
                 valueFormatter={formatMoney}
+                axisFormatter={formatAnalyticsAxisMoney}
+                intFormatter={formatInt}
                 variant="revenue"
                 tooltipLabels={tooltipLabels}
               />
@@ -501,8 +553,9 @@ export function ValueAnalyticsPageClient({
               <ValueAnalyticsTrendChart
                 title={t.customerTrend}
                 data={customerPoints}
-                yAxisLabel={t.customerAxis}
-                valueFormatter={(value) => String(value)}
+                valueFormatter={formatInt}
+                axisFormatter={formatInt}
+                intFormatter={formatInt}
                 variant="customer"
                 tooltipLabels={tooltipLabels}
               />
@@ -524,25 +577,25 @@ export function ValueAnalyticsPageClient({
               onGrainChange={setConsumptionGrain}
               onPeriodChange={setConsumptionPeriod}
               onToggleSort={toggleConsumptionSort}
+              pagination={
+                <ListPaginationBar
+                  page={consumptionQuery.page}
+                  totalPages={consumptionTotalPages}
+                  total={consumption.total}
+                  pageSize={consumptionQuery.pageSize}
+                  onPageChange={setConsumptionPage}
+                  onPageSizeChange={setConsumptionPageSize}
+                  labels={{
+                    pageInfo: t.pageInfo,
+                    pageSizeLabel: t.pageSizeLabel,
+                    pageFirst: t.pageFirst,
+                    pagePrev: t.pagePrev,
+                    pageNext: t.pageNext,
+                    pageLast: t.pageLast,
+                  }}
+                />
+              }
             />
-            <div className="mt-3">
-              <ListPaginationBar
-                page={consumptionQuery.page}
-                totalPages={consumptionTotalPages}
-                total={consumption.total}
-                pageSize={consumptionQuery.pageSize}
-                onPageChange={setConsumptionPage}
-                onPageSizeChange={setConsumptionPageSize}
-                labels={{
-                  pageInfo: t.pageInfo,
-                  pageSizeLabel: t.pageSizeLabel,
-                  pageFirst: t.pageFirst,
-                  pagePrev: t.pagePrev,
-                  pageNext: t.pageNext,
-                  pageLast: t.pageLast,
-                }}
-              />
-            </div>
           </div>
         ) : null}
       </div>

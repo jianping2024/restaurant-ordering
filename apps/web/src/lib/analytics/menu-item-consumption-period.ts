@@ -186,9 +186,3 @@ export function listConsumptionPeriods(
   if (grain === 'quarter') return listQuarterPeriods(start, today);
   return listYearPeriods(start, today);
 }
-
-export function formatQuarterPeriodLabel(period: string): string {
-  const year = period.slice(0, 4);
-  const q = period.slice(6, 7);
-  return `${year} Q${q}`;
-}

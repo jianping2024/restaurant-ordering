@@ -6,7 +6,11 @@ import {
   getValueOverview,
   type GetValueOverviewResult,
 } from '@/lib/analytics/analytics.service';
-import type { AnalyticsRange, ValueOverviewResponse } from '@/lib/analytics/analytics.types';
+import {
+  ANALYTICS_DAILY_SCHEMA_VERSION,
+  type AnalyticsRange,
+  type ValueOverviewResponse,
+} from '@/lib/analytics/analytics.types';
 import {
   VALUE_OVERVIEW_REVALIDATE_SECONDS,
   valueOverviewCacheKeyParts,
@@ -60,7 +64,7 @@ function readCachedValueOverview(
 ): Promise<ValueOverviewResponse> {
   return unstable_cache(
     loadValueOverviewUncached,
-    ['value-overview', restaurantId, range, timeZone, businessDay],
+    ['value-overview', String(ANALYTICS_DAILY_SCHEMA_VERSION), restaurantId, range, timeZone, businessDay],
     {
       revalidate: VALUE_OVERVIEW_REVALIDATE_SECONDS,
       tags: [valueOverviewCacheTag(restaurantId)],

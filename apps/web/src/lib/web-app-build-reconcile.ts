@@ -1,7 +1,8 @@
 /**
  * Sole gate: page build (`getWebAppBuildInfo`) must match the live web version
- * (`/api/health/live.version` or sole header `x-mesa-web-version` on same-origin
- * responses). Mismatch → clear PWA shell caches once, then reload.
+ * read from uncached `/api/health/live`. Mismatch → clear PWA shell caches once, then reload.
+ * `x-mesa-web-version` on any other response is only a hint to ask health: immutable assets
+ * replay the header of the build that first served them.
  * No timed polling — lifecycle + piggyback on existing fetch only.
  */
 
@@ -174,8 +175,9 @@ function sameOriginUrl(input: RequestInfo | URL, baseOrigin: string): boolean {
 }
 
 /**
- * Sole piggyback: wrap `window.fetch` so same-origin responses that carry
- * `x-mesa-web-version` feed the same reload gate. No extra requests.
+ * Sole piggyback: wrap `window.fetch`; a same-origin response whose `x-mesa-web-version`
+ * differs from the page build triggers one shared live-health check, and only that answer
+ * reaches the reload gate. Matching responses cost nothing and never touch the attempt marker.
  * Returns an uninstall function.
  */
 export function installWebAppBuildFetchPiggyback(options: {
@@ -203,6 +205,25 @@ export function installWebAppBuildFetchPiggyback(options: {
 
   const original = options.fetchImpl ?? getFetch();
   let active = true;
+  let confirming = false;
+
+  const confirmWithLiveHealth = async () => {
+    if (confirming) return;
+    confirming = true;
+    try {
+      const live = await fetchLiveHealthVersion(original);
+      if (!active) return;
+      const started = await applyWebAppBuildReloadDecision(
+        pageVersion,
+        live,
+        options.storage,
+        options.reloadHooks,
+      );
+      if (started) options.onReloadStarted?.();
+    } finally {
+      confirming = false;
+    }
+  };
 
   const wrapped: typeof fetch = async (input, init) => {
     const res = await original(input, init);
@@ -212,16 +233,9 @@ export function installWebAppBuildFetchPiggyback(options: {
         options.pageOrigin ??
         (typeof window !== 'undefined' ? window.location.origin : '');
       if (!origin || !sameOriginUrl(input, origin)) return res;
-      const live = readWebAppBuildVersionHeader(res.headers);
-      if (!live) return res;
-      void applyWebAppBuildReloadDecision(
-        pageVersion,
-        live,
-        options.storage,
-        options.reloadHooks,
-      ).then((started) => {
-        if (started) options.onReloadStarted?.();
-      });
+      if (webAppBuildMismatch(pageVersion, readWebAppBuildVersionHeader(res.headers))) {
+        void confirmWithLiveHealth();
+      }
     } catch {
       /* ignore probe errors — never break the business fetch */
     }

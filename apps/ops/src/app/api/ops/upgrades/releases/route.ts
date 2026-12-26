@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requirePlatformAdmin } from '@/lib/platform-auth';
 import { writePlatformAudit } from '@/lib/platform-audit';
+import { bumpFleetUpgradeSignal } from '@/lib/fleet-upgrades';
 
 type ReleaseBody = {
   releaseId?: string;
@@ -62,6 +63,8 @@ export async function POST(req: Request) {
     targetId: releaseId,
     metadata: { releaseId, signed: release.signed },
   });
+
+  await bumpFleetUpgradeSignal(admin);
 
   return NextResponse.json({ ok: true, release }, { status: 201 });
 }

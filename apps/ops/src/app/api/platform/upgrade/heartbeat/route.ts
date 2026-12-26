@@ -3,6 +3,7 @@ import { authenticateOnPremInstallation } from '@/lib/license-control';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
   ACTIVE_TASK_STATUSES,
+  bumpFleetUpgradeSignal,
   isTerminalTaskStatus,
   isUpgradeTransitionAllowed,
   reconcileRolloutAfterTaskTerminal,
@@ -192,6 +193,8 @@ export async function POST(req: Request) {
       rollbackReleaseId = activeTask.from_release_id;
     }
   }
+
+  await bumpFleetUpgradeSignal(admin);
 
   return NextResponse.json({
     ok: true,

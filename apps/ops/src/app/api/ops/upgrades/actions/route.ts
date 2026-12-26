@@ -13,6 +13,7 @@ type ActionBody = {
   targetReleaseId?: string;
   requestId?: string;
   expectedDesiredReleaseId?: string | null;
+  forceApply?: boolean;
 };
 
 /**
@@ -177,6 +178,7 @@ export async function POST(req: Request) {
       status: 'queued',
       phase: 'queued',
       progress_pct: 0,
+      force_apply: Boolean(body.forceApply),
       seq: 0,
       request_id: requestId,
       created_by: ctx.userId,
@@ -213,10 +215,72 @@ export async function POST(req: Request) {
       targetReleaseId,
       fromReleaseId: inst.current_release_id ?? null,
       requestId,
+      forceApply: Boolean(body.forceApply),
     },
   });
 
   await bumpFleetUpgradeSignal(admin);
 
   return NextResponse.json({ ok: true, task }, { status: 201 });
+}
+
+/**
+ * Promote an already queued/downloading/staged task to force_apply=true
+ * without creating a second task (preserves L1 single-active-task lock).
+ */
+export async function PATCH(req: Request) {
+  const { ctx, error, admin } = await requirePlatformAdmin();
+  if (error || !ctx || !admin) return error!;
+
+  let body: { taskId?: string; forceApply?: boolean };
+  try {
+    body = (await req.json()) as { taskId?: string; forceApply?: boolean };
+  } catch {
+    return NextResponse.json({ error: 'invalid_json' }, { status: 400 });
+  }
+
+  const taskId = typeof body.taskId === 'string' ? body.taskId.trim() : '';
+  if (!taskId) {
+    return NextResponse.json({ error: 'task_id_required' }, { status: 400 });
+  }
+
+  const { data: task, error: fetchErr } = await admin
+    .from('store_upgrade_tasks')
+    .select('id, restaurant_id, status, target_release_id')
+    .eq('id', taskId)
+    .maybeSingle();
+  if (fetchErr || !task) {
+    return NextResponse.json({ error: 'task_not_found' }, { status: 404 });
+  }
+  if (!['queued', 'downloading', 'staged'].includes(task.status)) {
+    return NextResponse.json(
+      { error: 'task_not_promotable', detail: '仅排队/下载/已预拉任务可切换为立即升级' },
+      { status: 409 },
+    );
+  }
+
+  const { data: updated, error: updErr } = await admin
+    .from('store_upgrade_tasks')
+    .update({
+      force_apply: body.forceApply !== false,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', taskId)
+    .select('*')
+    .single();
+  if (updErr) {
+    return NextResponse.json({ error: 'update_failed', detail: updErr.message }, { status: 500 });
+  }
+
+  await writePlatformAudit(admin, {
+    actorUserId: ctx.userId,
+    action: 'fleet_upgrade.upgrade',
+    targetType: 'store_upgrade_task',
+    targetId: taskId,
+    restaurantId: task.restaurant_id,
+    metadata: { taskId, targetReleaseId: task.target_release_id, forceApply: true },
+  });
+
+  await bumpFleetUpgradeSignal(admin);
+  return NextResponse.json({ ok: true, task: updated });
 }

@@ -117,6 +117,7 @@ export type FleetTaskDto = {
   status: UpgradeTaskStatus;
   phase: string | null;
   progressPct: number;
+  forceApply: boolean;
   attemptId: string;
   seq: number;
   elapsedSeconds: number | null;
@@ -182,6 +183,7 @@ type RawTaskRow = {
   status: UpgradeTaskStatus;
   phase: string | null;
   progress_pct: number;
+  force_apply?: boolean | null;
   attempt_id: string;
   seq: number;
   elapsed_seconds: number | null;
@@ -203,6 +205,7 @@ function mapTask(row: RawTaskRow, nowMs: number): FleetTaskDto {
     status: row.status,
     phase: row.phase,
     progressPct: row.progress_pct ?? 0,
+    forceApply: Boolean(row.force_apply),
     attemptId: row.attempt_id,
     seq: row.seq ?? 0,
     elapsedSeconds: row.elapsed_seconds,
@@ -256,7 +259,7 @@ export async function loadFleetUpgradesOverview(
     admin
       .from('store_upgrade_tasks')
       .select(
-        'id, restaurant_id, rollout_id, ring, kind, target_release_id, from_release_id, status, phase, progress_pct, attempt_id, seq, elapsed_seconds, migrations_applied, error_code, error_detail, last_report_at, updated_at, created_at',
+        'id, restaurant_id, rollout_id, ring, kind, target_release_id, from_release_id, status, phase, progress_pct, force_apply, attempt_id, seq, elapsed_seconds, migrations_applied, error_code, error_detail, last_report_at, updated_at, created_at',
       )
       .order('created_at', { ascending: false })
       .limit(300),

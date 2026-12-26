@@ -208,3 +208,6 @@
 20261225200000_checkout_invoice_tickets.sql
 20261226100000_print_agent_version_changes.sql
 20261226120000_fix_zero_amount_paid_flag.sql
+20261226140000_chain_owner_links.sql
+20261226150000_chain_dish_ranking.sql
+20261226170000_chain_day_sync.sql

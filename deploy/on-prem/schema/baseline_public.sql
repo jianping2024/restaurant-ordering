@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 5vGOnRd2MGjbpfh6oWBICu7VEUVms9paHFeqzxSJcBbQWyTD0bXbUp4vpkLTlI7
+\restrict f5eq0k0Dsk2PTGKdHprgyKRXFWqDq5tXwEDRKJ4DfZbWnTDO9J6rgcdqybArzo3
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -652,6 +652,77 @@ $$;
 
 
 --
+-- Name: chain_business_day_changes(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.chain_business_day_changes(p_restaurant_id uuid, p_timezone text) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT coalesce(
+    jsonb_agg(jsonb_build_object('businessDate', day, 'changedAt', changed_at) ORDER BY day DESC),
+    '[]'::jsonb
+  )
+  FROM (
+    SELECT day, max(changed_at) AS changed_at
+    FROM (
+      SELECT (opened_at AT TIME ZONE p_timezone)::date AS day, closed_at AS changed_at
+      FROM public.table_sessions
+      WHERE restaurant_id = p_restaurant_id AND status = 'closed'
+        AND opened_at IS NOT NULL AND closed_at IS NOT NULL
+      UNION ALL
+      SELECT (created_at AT TIME ZONE p_timezone)::date, greatest(created_at, updated_at)
+      FROM public.abnormal_operations
+      WHERE restaurant_id = p_restaurant_id
+    ) changes
+    GROUP BY day
+  ) days;
+$$;
+
+
+--
+-- Name: chain_dish_ranking(uuid[], date, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.chain_dish_ranking(p_restaurant_ids uuid[], p_from date, p_to date) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  WITH dish AS (
+    SELECT
+      coalesce(item_code, '') AS code,
+      coalesce(name_zh, '') AS zh,
+      name_pt AS pt,
+      round(sum(consumed_quantity), 2) AS qty,
+      round(sum(amount), 2) AS amount
+    FROM public.analytics_daily_menu_item_consumption
+    WHERE restaurant_id = ANY (p_restaurant_ids)
+      AND business_date BETWEEN p_from AND p_to
+      AND menu_item_id <> '__mesa_empty_day__'
+    GROUP BY 1, 2, 3
+  ), ranked AS (
+    SELECT *, row_number() OVER (ORDER BY qty DESC, amount DESC, code, zh, pt) AS rank
+    FROM dish
+  )
+  SELECT coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'key', code || '|' || zh || '|' || pt,
+        'itemCode', nullif(code, ''),
+        'nameZh', nullif(zh, ''),
+        'namePt', pt,
+        'qty', qty,
+        'amount', amount,
+        'absoluteRank', rank
+      ) ORDER BY rank
+    ),
+    '[]'::jsonb
+  )
+  FROM ranked;
+$$;
+
+
+--
 -- Name: checkout_discount_factor(numeric); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -794,6 +865,43 @@ begin
     select (t.i - 1)::integer, round(t.u::numeric / 100, 2), round(t.d::numeric / 100, 2)
     from unnest(v_unpaid, v_dues[1:cardinality(v_unpaid)]) with ordinality as t(u, d, i);
 end;
+$$;
+
+
+--
+-- Name: claim_chain_owner_link(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.claim_chain_owner_link(p_code_hash text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_owner uuid;
+  v_disabled_at timestamptz;
+  v_link_id uuid;
+BEGIN
+  DELETE FROM chain_owner_link_codes
+  WHERE code_hash = p_code_hash AND expires_at > now()
+  RETURNING owner_user_id INTO v_owner;
+  IF v_owner IS NULL THEN
+    RAISE EXCEPTION 'code_invalid';
+  END IF;
+
+  SELECT disabled_at INTO v_disabled_at
+  FROM chain_owner_accounts WHERE user_id = v_owner FOR UPDATE;
+  IF v_disabled_at IS NOT NULL THEN
+    RAISE EXCEPTION 'owner_disabled';
+  END IF;
+
+  IF (SELECT count(*) FROM chain_owner_links
+      WHERE owner_user_id = v_owner AND revoked_at IS NULL) >= 5 THEN
+    RAISE EXCEPTION 'link_limit';
+  END IF;
+
+  INSERT INTO chain_owner_links (owner_user_id) VALUES (v_owner) RETURNING id INTO v_link_id;
+  RETURN v_link_id;
+END;
 $$;
 
 
@@ -4335,6 +4443,134 @@ $$;
 
 
 --
+-- Name: replace_chain_synced_day(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.replace_chain_synced_day(p_restaurant_id uuid, p_day jsonb) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_date date := (p_day ->> 'businessDate')::date;
+  v_source_at timestamptz := (p_day ->> 'sourceAt')::timestamptz;
+  v_stat jsonb := nullif(p_day -> 'stat', 'null'::jsonb);
+  v_sessions int;
+  v_revenue numeric;
+  v_dish_quantity numeric;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('chain_synced_day:' || p_restaurant_id, 0));
+
+  IF EXISTS (
+    SELECT 1 FROM public.chain_synced_days
+    WHERE restaurant_id = p_restaurant_id AND business_date = v_date AND source_at > v_source_at
+  ) THEN
+    RAISE EXCEPTION 'day_outdated';
+  END IF;
+
+  DELETE FROM public.analytics_daily_restaurant_stats
+  WHERE restaurant_id = p_restaurant_id AND business_date = v_date;
+  DELETE FROM public.analytics_daily_menu_item_consumption
+  WHERE restaurant_id = p_restaurant_id AND business_date = v_date;
+  -- Also by id: a bill or operation can be stored under another date from an earlier snapshot.
+  DELETE FROM public.chain_synced_table_sessions
+  WHERE restaurant_id = p_restaurant_id
+    AND (
+      business_date = v_date
+      OR source_session_id IN (
+        SELECT (e ->> 'sourceSessionId')::uuid FROM jsonb_array_elements(p_day -> 'tableSessions') e
+      )
+    );
+  DELETE FROM public.chain_synced_abnormal_operations
+  WHERE restaurant_id = p_restaurant_id
+    AND (
+      business_date = v_date
+      OR source_abnormal_id IN (
+        SELECT (e ->> 'sourceAbnormalId')::uuid FROM jsonb_array_elements(p_day -> 'abnormalOperations') e
+      )
+    );
+
+  IF v_stat IS NOT NULL THEN
+    INSERT INTO public.analytics_daily_restaurant_stats (
+      restaurant_id, business_date, revenue, dine_in_revenue, takeaway_revenue,
+      adult_count, child_count, customer_count, qualifying_session_count, sealed_at, computed_at
+    ) VALUES (
+      p_restaurant_id, v_date,
+      (v_stat ->> 'revenue')::numeric,
+      (v_stat ->> 'dineInRevenue')::numeric,
+      (v_stat ->> 'takeawayRevenue')::numeric,
+      (v_stat ->> 'adultCount')::int,
+      (v_stat ->> 'childCount')::int,
+      (v_stat ->> 'customerCount')::int,
+      (v_stat ->> 'qualifyingSessionCount')::int,
+      v_source_at, v_source_at
+    );
+  END IF;
+
+  INSERT INTO public.analytics_daily_menu_item_consumption (
+    restaurant_id, business_date, menu_item_id, item_code, name_pt, name_en, name_zh,
+    consumed_quantity, amount, sealed_at
+  )
+  SELECT p_restaurant_id, v_date, d."menuItemId", d."itemCode", d."namePt", d."nameEn", d."nameZh",
+    d."consumedQuantity", d.amount, v_source_at
+  FROM jsonb_to_recordset(p_day -> 'dishes') AS d(
+    "menuItemId" text, "itemCode" text, "namePt" text, "nameEn" text, "nameZh" text,
+    "consumedQuantity" numeric, amount numeric
+  );
+
+  INSERT INTO public.chain_synced_table_sessions (
+    restaurant_id, source_session_id, business_date, display_name, ordering_channel, opened_at,
+    closed_at, adult_count, child_count, payable_amount, discount_amount, payment_method,
+    payment_breakdown, operator_name, items
+  )
+  SELECT p_restaurant_id, s."sourceSessionId", v_date, s."displayName", s."orderingChannel",
+    s."openedAt", s."closedAt", s."adultCount", s."childCount", s."payableAmount",
+    s."discountAmount", s."paymentMethod", s."paymentBreakdown", s."operatorName", s.items
+  FROM jsonb_to_recordset(p_day -> 'tableSessions') AS s(
+    "sourceSessionId" uuid, "displayName" text, "orderingChannel" text, "openedAt" timestamptz,
+    "closedAt" timestamptz, "adultCount" int, "childCount" int, "payableAmount" numeric,
+    "discountAmount" numeric, "paymentMethod" text, "paymentBreakdown" jsonb, "operatorName" text,
+    items jsonb
+  );
+
+  INSERT INTO public.chain_synced_abnormal_operations (
+    restaurant_id, source_abnormal_id, source_session_id, business_date, type, risk_level, status,
+    table_name, operator_name, operator_role, amount_impact, reason, reason_detail, before_data,
+    after_data, owner_note, confirmed_at, occurred_at
+  )
+  SELECT p_restaurant_id, a."sourceAbnormalId", a."sourceSessionId", v_date, a.type, a."riskLevel",
+    a.status, a."tableName", a."operatorName", a."operatorRole", a."amountImpact", a.reason,
+    a."reasonDetail", a."beforeData", a."afterData", a."ownerNote", a."confirmedAt", a."occurredAt"
+  FROM jsonb_to_recordset(p_day -> 'abnormalOperations') AS a(
+    "sourceAbnormalId" uuid, "sourceSessionId" uuid, type text, "riskLevel" text, status text,
+    "tableName" text, "operatorName" text, "operatorRole" text, "amountImpact" numeric, reason text,
+    "reasonDetail" text, "beforeData" jsonb, "afterData" jsonb, "ownerNote" text,
+    "confirmedAt" timestamptz, "occurredAt" timestamptz
+  );
+
+  SELECT count(*), coalesce(sum(payable_amount), 0) INTO v_sessions, v_revenue
+  FROM public.chain_synced_table_sessions
+  WHERE restaurant_id = p_restaurant_id AND business_date = v_date;
+  SELECT coalesce(sum(consumed_quantity), 0) INTO v_dish_quantity
+  FROM public.analytics_daily_menu_item_consumption
+  WHERE restaurant_id = p_restaurant_id AND business_date = v_date;
+
+  IF v_sessions <> (p_day #>> '{control,sessionCount}')::int
+    OR v_dish_quantity <> (p_day #>> '{control,dishQuantity}')::numeric
+    OR v_revenue <> coalesce((v_stat ->> 'revenue')::numeric, 0)
+  THEN
+    RAISE EXCEPTION 'day_mismatch'
+      USING DETAIL = format('%s bills=%s revenue=%s dishes=%s', v_date, v_sessions, v_revenue, v_dish_quantity);
+  END IF;
+
+  INSERT INTO public.chain_synced_days (restaurant_id, business_date, source_at)
+  VALUES (p_restaurant_id, v_date, v_source_at)
+  ON CONFLICT (restaurant_id, business_date)
+  DO UPDATE SET source_at = excluded.source_at, synced_at = now();
+END;
+$$;
+
+
+--
 -- Name: replace_menu_item_buffet_prices(uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6804,6 +7040,31 @@ CREATE TABLE public.chain_owner_accounts (
 
 
 --
+-- Name: chain_owner_link_codes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.chain_owner_link_codes (
+    owner_user_id uuid NOT NULL,
+    code_hash text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: chain_owner_links; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.chain_owner_links (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    owner_user_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_used_at timestamp with time zone,
+    revoked_at timestamp with time zone
+);
+
+
+--
 -- Name: chain_owner_restaurants; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -6846,6 +7107,18 @@ CREATE TABLE public.chain_synced_abnormal_operations (
 
 
 --
+-- Name: chain_synced_days; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.chain_synced_days (
+    restaurant_id uuid NOT NULL,
+    business_date date NOT NULL,
+    source_at timestamp with time zone NOT NULL,
+    synced_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: chain_synced_table_sessions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -6861,7 +7134,7 @@ CREATE TABLE public.chain_synced_table_sessions (
     child_count integer DEFAULT 0 NOT NULL,
     payable_amount numeric(12,2) DEFAULT 0 NOT NULL,
     discount_amount numeric(12,2) DEFAULT 0 NOT NULL,
-    payment_method text NOT NULL,
+    payment_method text,
     payment_breakdown jsonb DEFAULT '[]'::jsonb NOT NULL,
     operator_name text,
     items jsonb DEFAULT '[]'::jsonb NOT NULL,
@@ -7912,6 +8185,7 @@ CREATE TABLE public.restaurant_installations (
     last_checkin_at timestamp with time zone,
     created_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_chain_sync_at timestamp with time zone,
     CONSTRAINT restaurant_installations_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'claimed'::text, 'revoked'::text])))
 );
 
@@ -8705,6 +8979,30 @@ ALTER TABLE ONLY public.chain_owner_accounts
 
 
 --
+-- Name: chain_owner_link_codes chain_owner_link_codes_code_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_owner_link_codes
+    ADD CONSTRAINT chain_owner_link_codes_code_hash_key UNIQUE (code_hash);
+
+
+--
+-- Name: chain_owner_link_codes chain_owner_link_codes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_owner_link_codes
+    ADD CONSTRAINT chain_owner_link_codes_pkey PRIMARY KEY (owner_user_id);
+
+
+--
+-- Name: chain_owner_links chain_owner_links_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_owner_links
+    ADD CONSTRAINT chain_owner_links_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: chain_owner_restaurants chain_owner_restaurants_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8718,6 +9016,14 @@ ALTER TABLE ONLY public.chain_owner_restaurants
 
 ALTER TABLE ONLY public.chain_synced_abnormal_operations
     ADD CONSTRAINT chain_synced_abnormal_operations_pkey PRIMARY KEY (restaurant_id, source_abnormal_id);
+
+
+--
+-- Name: chain_synced_days chain_synced_days_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_synced_days
+    ADD CONSTRAINT chain_synced_days_pkey PRIMARY KEY (restaurant_id, business_date);
 
 
 --
@@ -9395,6 +9701,13 @@ CREATE INDEX idx_buffets_restaurant ON public.buffets USING btree (restaurant_id
 --
 
 CREATE UNIQUE INDEX idx_chain_owner_accounts_login_name_unique ON public.chain_owner_accounts USING btree (lower(login_name)) WHERE (login_name IS NOT NULL);
+
+
+--
+-- Name: idx_chain_owner_links_owner; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_chain_owner_links_owner ON public.chain_owner_links USING btree (owner_user_id) WHERE (revoked_at IS NULL);
 
 
 --
@@ -10589,6 +10902,22 @@ ALTER TABLE ONLY public.chain_owner_accounts
 
 
 --
+-- Name: chain_owner_link_codes chain_owner_link_codes_owner_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_owner_link_codes
+    ADD CONSTRAINT chain_owner_link_codes_owner_user_id_fkey FOREIGN KEY (owner_user_id) REFERENCES public.chain_owner_accounts(user_id) ON DELETE CASCADE;
+
+
+--
+-- Name: chain_owner_links chain_owner_links_owner_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_owner_links
+    ADD CONSTRAINT chain_owner_links_owner_user_id_fkey FOREIGN KEY (owner_user_id) REFERENCES public.chain_owner_accounts(user_id) ON DELETE CASCADE;
+
+
+--
 -- Name: chain_owner_restaurants chain_owner_restaurants_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10618,6 +10947,14 @@ ALTER TABLE ONLY public.chain_owner_restaurants
 
 ALTER TABLE ONLY public.chain_synced_abnormal_operations
     ADD CONSTRAINT chain_synced_abnormal_operations_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: chain_synced_days chain_synced_days_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.chain_synced_days
+    ADD CONSTRAINT chain_synced_days_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
 
 
 --
@@ -11776,6 +12113,18 @@ CREATE POLICY chain_owner_accounts_select_self ON public.chain_owner_accounts FO
 
 
 --
+-- Name: chain_owner_link_codes; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.chain_owner_link_codes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: chain_owner_links; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.chain_owner_links ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: chain_owner_restaurants; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -11800,6 +12149,12 @@ ALTER TABLE public.chain_synced_abnormal_operations ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY chain_synced_abnormal_ops_select_chain_owner ON public.chain_synced_abnormal_operations FOR SELECT TO authenticated USING (public.is_active_chain_owner_for_restaurant(restaurant_id));
 
+
+--
+-- Name: chain_synced_days; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.chain_synced_days ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: chain_synced_table_sessions; Type: ROW SECURITY; Schema: public; Owner: -
@@ -12818,7 +13173,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 5vGOnRd2MGjbpfh6oWBICu7VEUVms9paHFeqzxSJcBbQWyTD0bXbUp4vpkLTlI7
+\unrestrict f5eq0k0Dsk2PTGKdHprgyKRXFWqDq5tXwEDRKJ4DfZbWnTDO9J6rgcdqybArzo3
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

@@ -6,14 +6,20 @@ import {
   type ChainDateWindow,
 } from '@/lib/chain/chain-date-range';
 import {
-  coveringWindow,
-  inStoreWindow,
+  loadChainAbnormals,
+  loadChainBills,
   loadChainDailyStats,
   loadChainDishRanking,
+  loadChainLedgerTotals,
   loadChainOwnerStores,
   loadSessionChainOwner,
 } from '@/lib/chain/chain-data';
-import { addCalendarDays, calendarDateInTimezone, RESTAURANT_TIMEZONE_DEFAULT } from '@/lib/zoned-time';
+import {
+  CHAIN_DASHBOARD_LIST_LIMIT,
+  toChainDashboardAbnormal,
+  toChainDashboardBill,
+} from '@/lib/chain/chain-ledger';
+import { calendarDateInTimezone } from '@/lib/zoned-time';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,6 +68,7 @@ async function loadDashboard(req: Request): Promise<NextResponse> {
       owner,
       stores: [],
       dailyStats: [],
+      ledgerTotals: [],
       tableSessions: [],
       dishRanking: [],
       abnormalOperations: [],
@@ -79,171 +86,33 @@ async function loadDashboard(req: Request): Promise<NextResponse> {
   const windows = new Map<string, ChainDateWindow>(
     stores.map((s) => [s.id, resolveChainDateRange(range, s.timezone, now)]),
   );
-  const { from: startDate, to: endDate } = coveringWindow(windows);
+  const scopedWindows = new Map(scopedIds.map((id) => [id, windows.get(id)!]));
+  const rankingWindows = new Map<string, ChainDateWindow>(
+    scopedStores.map((s) => {
+      const today = calendarDateInTimezone(now, s.timezone);
+      return [s.id, { from: rankingPeriodStart(today, rankingPeriod), to: today }];
+    }),
+  );
+  const page = { limit: CHAIN_DASHBOARD_LIST_LIMIT };
 
-  const today = calendarDateInTimezone(now, RESTAURANT_TIMEZONE_DEFAULT);
-  const rankingStart = rankingPeriodStart(today, rankingPeriod);
-
-  const [dailyStats, sessionsRes, dishRanking] = await Promise.all([
+  const [dailyStats, bills, abnormals, ledgerTotals, dishRanking] = await Promise.all([
     loadChainDailyStats(admin, windows),
-    admin
-      .from('chain_synced_table_sessions')
-      .select(
-        'restaurant_id, source_session_id, business_date, display_name, ordering_channel, opened_at, closed_at, adult_count, child_count, payable_amount, discount_amount, payment_method, payment_breakdown, operator_name, items, synced_at',
-      )
-      .in('restaurant_id', scopedIds)
-      .gte('business_date', startDate)
-      .lte('business_date', endDate)
-      .order('closed_at', { ascending: false })
-      .limit(500),
-    loadChainDishRanking(admin, scopedIds, { from: rankingStart, to: today }),
+    loadChainBills(admin, scopedWindows, page),
+    loadChainAbnormals(admin, scopedWindows, page),
+    loadChainLedgerTotals(admin, scopedWindows),
+    loadChainDishRanking(admin, rankingWindows),
   ]);
 
-  if (sessionsRes.error) {
-    return NextResponse.json(
-      { error: 'query_failed', detail: sessionsRes.error.message },
-      { status: 500 },
-    );
-  }
-
-  const storeNameById = new Map(stores.map((s) => [s.id, s.name]));
-  const storeTimezoneById = new Map(stores.map((s) => [s.id, s.timezone]));
-  const onPremScopedIds = scopedStores.filter((s) => s.deploymentMode === 'on_prem').map((s) => s.id);
-  const cloudScopedIds = scopedStores.filter((s) => s.deploymentMode === 'cloud').map((s) => s.id);
-
-  const abnormalQueryStartIso = `${addCalendarDays(startDate, -1)}T00:00:00Z`;
-  const abnormalQueryEndIso = `${addCalendarDays(endDate, 1)}T23:59:59Z`;
-
-  const [syncedAbnormalRes, cloudAbnormalRes] = await Promise.all([
-    onPremScopedIds.length > 0
-      ? admin
-          .from('chain_synced_abnormal_operations')
-          .select(
-            'restaurant_id, source_abnormal_id, source_session_id, business_date, type, risk_level, status, table_name, operator_name, operator_role, amount_impact, reason, reason_detail, before_data, after_data, owner_note, confirmed_at, occurred_at, synced_at',
-          )
-          .in('restaurant_id', onPremScopedIds)
-          .gte('business_date', startDate)
-          .lte('business_date', endDate)
-          .order('occurred_at', { ascending: false })
-          .limit(500)
-      : Promise.resolve({ data: [], error: null }),
-    cloudScopedIds.length > 0
-      ? admin
-          .from('abnormal_operations')
-          .select(
-            'id, restaurant_id, session_id, type, risk_level, status, table_name, operator_name, operator_role, amount_impact, reason, reason_detail, before_data, after_data, owner_note, confirmed_at, created_at',
-          )
-          .in('restaurant_id', cloudScopedIds)
-          .gte('created_at', abnormalQueryStartIso)
-          .lte('created_at', abnormalQueryEndIso)
-          .order('created_at', { ascending: false })
-          .limit(500)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
-
-  if (syncedAbnormalRes.error || cloudAbnormalRes.error) {
-    return NextResponse.json(
-      {
-        error: 'abnormal_query_failed',
-        detail: syncedAbnormalRes.error?.message || cloudAbnormalRes.error?.message,
-      },
-      { status: 500 },
-    );
-  }
-
-  const abnormalOperations = [
-    ...(syncedAbnormalRes.data ?? []).map((a) => ({
-      id: `${a.restaurant_id}:${a.source_abnormal_id}`,
-      storeId: a.restaurant_id,
-      storeName: storeNameById.get(a.restaurant_id) ?? '门店',
-      sessionKey: a.source_session_id ? `${a.restaurant_id}:${a.source_session_id}` : null,
-      businessDate: a.business_date,
-      type: a.type as 'DISCOUNT_APPLIED' | 'ITEM_DELETED' | 'UNPAID_TABLE_CLOSED' | 'GUEST_COUNT_REDUCED',
-      riskLevel: a.risk_level as 'LOW' | 'MEDIUM' | 'HIGH',
-      status: a.status as 'PENDING' | 'CONFIRMED' | 'IGNORED',
-      tableName: a.table_name ?? null,
-      operatorName: a.operator_name,
-      operatorRole: a.operator_role,
-      amountImpact: Number(a.amount_impact ?? 0),
-      reason: a.reason,
-      reasonDetail: a.reason_detail ?? null,
-      beforeData:
-        a.before_data && typeof a.before_data === 'object' && !Array.isArray(a.before_data)
-          ? (a.before_data as Record<string, unknown>)
-          : {},
-      afterData:
-        a.after_data && typeof a.after_data === 'object' && !Array.isArray(a.after_data)
-          ? (a.after_data as Record<string, unknown>)
-          : {},
-      ownerNote: a.owner_note ?? null,
-      confirmedAt: a.confirmed_at ?? null,
-      occurredAt: a.occurred_at,
-      syncedAt: a.synced_at as string | null,
-    })),
-    ...(cloudAbnormalRes.data ?? [])
-      .map((a) => {
-        const tz = storeTimezoneById.get(a.restaurant_id) ?? RESTAURANT_TIMEZONE_DEFAULT;
-        const businessDate = calendarDateInTimezone(new Date(a.created_at), tz);
-        return {
-          id: `${a.restaurant_id}:${a.id}`,
-          storeId: a.restaurant_id,
-          storeName: storeNameById.get(a.restaurant_id) ?? '门店',
-          sessionKey: a.session_id ? `${a.restaurant_id}:${a.session_id}` : null,
-          businessDate,
-          type: a.type as 'DISCOUNT_APPLIED' | 'ITEM_DELETED' | 'UNPAID_TABLE_CLOSED' | 'GUEST_COUNT_REDUCED',
-          riskLevel: a.risk_level as 'LOW' | 'MEDIUM' | 'HIGH',
-          status: a.status as 'PENDING' | 'CONFIRMED' | 'IGNORED',
-          tableName: a.table_name ?? null,
-          operatorName: a.operator_name,
-          operatorRole: a.operator_role,
-          amountImpact: Number(a.amount_impact ?? 0),
-          reason: a.reason,
-          reasonDetail: a.reason_detail ?? null,
-          beforeData:
-            a.before_data && typeof a.before_data === 'object' && !Array.isArray(a.before_data)
-              ? (a.before_data as Record<string, unknown>)
-              : {},
-          afterData:
-            a.after_data && typeof a.after_data === 'object' && !Array.isArray(a.after_data)
-              ? (a.after_data as Record<string, unknown>)
-              : {},
-          ownerNote: a.owner_note ?? null,
-          confirmedAt: a.confirmed_at ?? null,
-          occurredAt: a.created_at,
-          syncedAt: null as string | null,
-        };
-      }),
-  ]
-    .filter((a) => inStoreWindow(windows, a.storeId, a.businessDate))
-    .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))
-    .slice(0, 500);
-
+  const storeName = new Map(stores.map((s) => [s.id, s.name]));
   return NextResponse.json({
     owner,
     stores,
     dailyStats,
-    tableSessions: (sessionsRes.data ?? [])
-      .filter((s) => inStoreWindow(windows, s.restaurant_id, s.business_date))
-      .map((s) => ({
-      id: `${s.restaurant_id}:${s.source_session_id}`,
-      storeId: s.restaurant_id,
-      storeName: storeNameById.get(s.restaurant_id) ?? '门店',
-      businessDate: s.business_date,
-      displayName: s.display_name,
-      channel: s.ordering_channel as 'dine_in' | 'takeaway',
-      openedAt: s.opened_at,
-      closedAt: s.closed_at,
-      adultCount: Number(s.adult_count ?? 0),
-      childCount: Number(s.child_count ?? 0),
-      payableAmount: Number(s.payable_amount ?? 0),
-      discountAmount: Number(s.discount_amount ?? 0),
-      paymentMethod: s.payment_method as 'MULTIBANCO' | 'CASH' | 'MIXED' | null,
-      paymentBreakdown: Array.isArray(s.payment_breakdown) ? s.payment_breakdown : [],
-      operatorName: s.operator_name,
-      items: Array.isArray(s.items) ? s.items : [],
-      syncedAt: s.synced_at,
-    })),
+    ledgerTotals,
+    tableSessions: bills.map((b) => toChainDashboardBill(b, storeName.get(b.restaurant_id)!)),
     dishRanking,
-    abnormalOperations,
+    abnormalOperations: abnormals.map((a) =>
+      toChainDashboardAbnormal(a, storeName.get(a.restaurant_id)!),
+    ),
   });
 }

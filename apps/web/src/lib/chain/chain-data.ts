@@ -1,6 +1,12 @@
 import 'server-only';
 import type { createAdminClient } from '@/lib/supabase/admin';
 import type { ChainDateWindow } from '@/lib/chain/chain-date-range';
+import type {
+  ChainAbnormalRow,
+  ChainBillRow,
+  ChainLedgerTotals,
+} from '@/lib/chain/chain-ledger';
+import type { ChainCursor } from '@/lib/chain/chain-partner-ledger';
 import type { ChainDailyStat, ChainStore } from '@/lib/chain/chain-summary';
 import { createClient } from '@/lib/supabase/server';
 
@@ -79,7 +85,7 @@ export async function loadChainOwnerStores(admin: Admin, ownerUserId: string): P
 }
 
 /** Smallest window covering every store's own window (they differ by at most one day). */
-export function coveringWindow(windows: ReadonlyMap<string, ChainDateWindow>): ChainDateWindow {
+function coveringWindow(windows: ReadonlyMap<string, ChainDateWindow>): ChainDateWindow {
   const all = Array.from(windows.values());
   return {
     from: all.reduce((min, w) => (w.from < min ? w.from : min), all[0].from),
@@ -87,7 +93,7 @@ export function coveringWindow(windows: ReadonlyMap<string, ChainDateWindow>): C
   };
 }
 
-export function inStoreWindow(
+function inStoreWindow(
   windows: ReadonlyMap<string, ChainDateWindow>,
   storeId: string,
   businessDate: string,
@@ -134,6 +140,11 @@ export async function loadChainDailyStats(
   }
 }
 
+/** Stores and their windows as the `p_windows` argument of the chain read functions. */
+function windowRows(windows: ReadonlyMap<string, ChainDateWindow>) {
+  return Array.from(windows, ([restaurantId, w]) => ({ restaurantId, from: w.from, to: w.to }));
+}
+
 export type ChainDishRank = {
   key: string;
   itemCode: string | null;
@@ -144,17 +155,96 @@ export type ChainDishRank = {
   absoluteRank: number;
 };
 
-/** Every dish sold in the window, summed across stores in the database, best seller first. */
+/** Every dish sold, each store in its own window, summed in the database, best seller first. */
 export async function loadChainDishRanking(
   admin: Admin,
-  restaurantIds: string[],
-  window: ChainDateWindow,
+  windows: ReadonlyMap<string, ChainDateWindow>,
 ): Promise<ChainDishRank[]> {
-  const { data, error } = await admin.rpc('chain_dish_ranking', {
-    p_restaurant_ids: restaurantIds,
-    p_from: window.from,
-    p_to: window.to,
-  });
+  const { data, error } = await admin.rpc('chain_dish_ranking', { p_windows: windowRows(windows) });
   if (error) throw new Error(`chain dish ranking failed: ${error.message}`);
   return data as ChainDishRank[];
+}
+
+type LedgerPage = { cursor?: ChainCursor | null; limit: number };
+
+const cursorArgs = ({ cursor, limit }: LedgerPage) => ({
+  p_cursor_at: cursor?.at ?? null,
+  p_cursor_store: cursor?.storeId ?? null,
+  p_cursor_id: cursor?.id ?? null,
+  p_limit: limit,
+});
+
+/** Closed bills, newest first. */
+export async function loadChainBills(
+  admin: Admin,
+  windows: ReadonlyMap<string, ChainDateWindow>,
+  page: LedgerPage,
+  filter: { channel?: ChainBillRow['ordering_channel'] | null; hideEmpty?: boolean; query?: string | null } = {},
+): Promise<ChainBillRow[]> {
+  const { data, error } = await admin.rpc('chain_bills', {
+    p_windows: windowRows(windows),
+    p_channel: filter.channel ?? null,
+    p_hide_empty: filter.hideEmpty ?? false,
+    p_query: filter.query || null,
+    ...cursorArgs(page),
+  });
+  if (error) throw new Error(`chain bills failed: ${error.message}`);
+  return data as ChainBillRow[];
+}
+
+export async function loadChainBill(
+  admin: Admin,
+  storeId: string,
+  billId: string,
+): Promise<ChainBillRow | null> {
+  const { data, error } = await admin
+    .from('chain_synced_table_sessions')
+    .select('*')
+    .eq('restaurant_id', storeId)
+    .eq('source_session_id', billId)
+    .maybeSingle();
+  if (error) throw new Error(`chain bill failed: ${error.message}`);
+  return data as ChainBillRow | null;
+}
+
+/** Abnormal operations, newest first. */
+export async function loadChainAbnormals(
+  admin: Admin,
+  windows: ReadonlyMap<string, ChainDateWindow>,
+  page: LedgerPage,
+  filter: { risk?: ChainAbnormalRow['risk_level'] | null; pendingOnly?: boolean } = {},
+): Promise<ChainAbnormalRow[]> {
+  const { data, error } = await admin.rpc('chain_abnormals', {
+    p_windows: windowRows(windows),
+    p_risk: filter.risk ?? null,
+    p_pending_only: filter.pendingOnly ?? false,
+    ...cursorArgs(page),
+  });
+  if (error) throw new Error(`chain abnormals failed: ${error.message}`);
+  return data as ChainAbnormalRow[];
+}
+
+export async function loadChainAbnormal(
+  admin: Admin,
+  storeId: string,
+  abnormalId: string,
+): Promise<ChainAbnormalRow | null> {
+  const { data, error } = await admin
+    .from('chain_abnormal_rows')
+    .select('*')
+    .eq('restaurant_id', storeId)
+    .eq('abnormal_id', abnormalId)
+    .maybeSingle();
+  if (error) throw new Error(`chain abnormal failed: ${error.message}`);
+  return data as ChainAbnormalRow | null;
+}
+
+/** Real bill and abnormal counts per store, however long the lists are. */
+export async function loadChainLedgerTotals(
+  admin: Admin,
+  windows: ReadonlyMap<string, ChainDateWindow>,
+): Promise<ChainLedgerTotals[]> {
+  const { data, error } = await admin.rpc('chain_ledger_totals', { p_windows: windowRows(windows) });
+  if (error) throw new Error(`chain ledger totals failed: ${error.message}`);
+  return data as ChainLedgerTotals[];
 }

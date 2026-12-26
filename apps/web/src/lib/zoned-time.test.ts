@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   calendarDateInTimezone,
+  getZonedCalendarParts,
   parseRestaurantTimeZone,
   suggestRestaurantTimeZoneFromGeo,
   zonedDayStartUtcIso,
@@ -40,6 +41,14 @@ describe('zoned day boundaries', () => {
     const at = new Date('2026-07-05T23:30:00Z');
     assert.equal(calendarDateInTimezone(at, 'Europe/Lisbon'), '2026-07-06');
     assert.equal(calendarDateInTimezone(at, 'Atlantic/Azores'), '2026-07-05');
+  });
+
+  it('reads the hour after midnight as 0, not 24', () => {
+    assert.deepEqual(getZonedCalendarParts(new Date('2026-12-22T00:58:00Z'), 'Europe/Lisbon'), {
+      dateKey: '2026-12-22',
+      hour: 0,
+      minute: 58,
+    });
   });
 
   it('wall time converts per zone', () => {

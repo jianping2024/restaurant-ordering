@@ -28,6 +28,12 @@ import {
   type ChainDateRange,
   type ChainRangePreset,
 } from '@/lib/chain/chain-date-range';
+import {
+  sumChainLedgerTotals,
+  type ChainDashboardAbnormal,
+  type ChainDashboardBill,
+  type ChainLedgerTotals,
+} from '@/lib/chain/chain-ledger';
 import { isChainStoreStale, type ChainDailyStat, type ChainStore } from '@/lib/chain/chain-summary';
 import { type ListPageSize } from '@/lib/paginate-list';
 import { createClient } from '@/lib/supabase/client';
@@ -36,66 +42,14 @@ import { calendarDateInTimezone, RESTAURANT_TIMEZONE_DEFAULT } from '@/lib/zoned
 type RankingPeriod = 'month' | 'quarter' | 'year';
 type LowerLedgerTab = 'sessions' | 'abnormal';
 
-type SessionLine = {
-  namePt: string;
-  nameEn: string | null;
-  nameZh: string | null;
-  qty: number;
-  unitPrice: number;
-  amount: number;
-};
-
-type SyncedSessionRow = {
-  id: string;
-  storeId: string;
-  storeName: string;
-  businessDate: string;
-  displayName: string;
-  channel: 'dine_in' | 'takeaway';
-  openedAt: string;
-  closedAt: string;
-  adultCount: number;
-  childCount: number;
-  payableAmount: number;
-  discountAmount: number;
-  /** null = the store recorded no tender. */
-  paymentMethod: 'MULTIBANCO' | 'CASH' | 'MIXED' | null;
-  paymentBreakdown: { method: 'MULTIBANCO' | 'CASH'; amount: number }[];
-  operatorName: string | null;
-  items: SessionLine[];
-  syncedAt: string;
-};
-
-type ChainAbnormalRow = {
-  id: string;
-  storeId: string;
-  storeName: string;
-  sessionKey: string | null;
-  businessDate: string;
-  type: AbnormalOperationType;
-  riskLevel: AbnormalRiskLevel;
-  status: AbnormalOperationStatus;
-  tableName: string | null;
-  operatorName: string;
-  operatorRole: string;
-  amountImpact: number;
-  reason: string;
-  reasonDetail: string | null;
-  beforeData: Record<string, unknown>;
-  afterData: Record<string, unknown>;
-  ownerNote: string | null;
-  confirmedAt: string | null;
-  occurredAt: string;
-  syncedAt: string | null;
-};
-
 type DashboardPayload = {
   owner: { displayName: string; email: string | null };
   stores: ChainStore[];
   dailyStats: ChainDailyStat[];
-  tableSessions: SyncedSessionRow[];
+  ledgerTotals: ChainLedgerTotals[];
+  tableSessions: ChainDashboardBill[];
   dishRanking: ChainDishRank[];
-  abnormalOperations: ChainAbnormalRow[];
+  abnormalOperations: ChainDashboardAbnormal[];
 };
 
 const DATE_PRESET_LABELS: Record<ChainRangePreset, string> = {
@@ -155,7 +109,7 @@ function formatSyncLabel(store: ChainStore): { label: string; healthy: boolean }
   return { label: `${Math.round(mins / 60)} 小时前同步`, healthy };
 }
 
-function isEmptyZeroSession(session: SyncedSessionRow): boolean {
+function isEmptyZeroSession(session: ChainDashboardBill): boolean {
   return session.payableAmount === 0 && session.items.length === 0;
 }
 
@@ -202,7 +156,7 @@ function abnormalStatusBadgeClass(status: AbnormalOperationStatus): string {
   return 'bg-status-warning/15 text-status-warning';
 }
 
-function formatAbnormalReason(row: ChainAbnormalRow): string {
+function formatAbnormalReason(row: ChainDashboardAbnormal): string {
   return formatAbnormalOperationReasonText('zh', {
     type: row.type,
     reason: row.reason,
@@ -663,7 +617,7 @@ export function ChainBossClient() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sessionPage, setSessionPage] = useState(1);
   const [sessionPageSize, setSessionPageSize] = useState<ListPageSize>(10);
-  const [activeSession, setActiveSession] = useState<SyncedSessionRow | null>(null);
+  const [activeSession, setActiveSession] = useState<ChainDashboardBill | null>(null);
 
   const [abnormalRiskFilter, setAbnormalRiskFilter] = useState<'all' | AbnormalRiskLevel>('all');
   const [abnormalTypeFilter, setAbnormalTypeFilter] = useState<'' | AbnormalOperationType>('');
@@ -671,8 +625,8 @@ export function ChainBossClient() {
   const [abnormalSearch, setAbnormalSearch] = useState('');
   const [abnormalPage, setAbnormalPage] = useState(1);
   const [abnormalPageSize, setAbnormalPageSize] = useState<ListPageSize>(10);
-  const [activeAbnormal, setActiveAbnormal] = useState<ChainAbnormalRow | null>(null);
-  const [returnAbnormal, setReturnAbnormal] = useState<ChainAbnormalRow | null>(null);
+  const [activeAbnormal, setActiveAbnormal] = useState<ChainDashboardAbnormal | null>(null);
+  const [returnAbnormal, setReturnAbnormal] = useState<ChainDashboardAbnormal | null>(null);
 
   const [rankingSort, setRankingSort] = useState<'desc' | 'asc'>('desc');
   const [rankingPage, setRankingPage] = useState(1);
@@ -794,33 +748,13 @@ export function ChainBossClient() {
 
   const abnormalOps = useMemo(() => data?.abnormalOperations ?? [], [data?.abnormalOperations]);
 
-  const abnormalCountsByStore = useMemo(() => {
-    const map = new Map<string, { total: number; high: number }>();
-    for (const row of abnormalOps) {
-      const prev = map.get(row.storeId) ?? { total: 0, high: 0 };
-      prev.total += 1;
-      if (row.riskLevel === 'HIGH') prev.high += 1;
-      map.set(row.storeId, prev);
-    }
-    return map;
-  }, [abnormalOps]);
+  const ledgerTotals = useMemo(() => data?.ledgerTotals ?? [], [data?.ledgerTotals]);
+  const ledger = useMemo(() => sumChainLedgerTotals(ledgerTotals), [ledgerTotals]);
 
-  const abnormalSummary = useMemo(() => {
-    let high = 0;
-    let pending = 0;
-    let amountImpact = 0;
-    for (const row of abnormalOps) {
-      if (row.riskLevel === 'HIGH') high += 1;
-      if (row.status === 'PENDING') pending += 1;
-      amountImpact += row.amountImpact;
-    }
-    return {
-      total: abnormalOps.length,
-      high,
-      pending,
-      amountImpact: Math.round(amountImpact * 100) / 100,
-    };
-  }, [abnormalOps]);
+  const [loadedRows, totalRows] =
+    lowerTab === 'sessions'
+      ? [data?.tableSessions.length ?? 0, ledger.bills]
+      : [abnormalOps.length, ledger.abnormal];
 
   const filteredAbnormals = useMemo(() => {
     const q = abnormalSearch.trim().toLowerCase();
@@ -853,7 +787,7 @@ export function ChainBossClient() {
   );
 
   const sessionById = useMemo(() => {
-    const map = new Map<string, SyncedSessionRow>();
+    const map = new Map<string, ChainDashboardBill>();
     for (const s of data?.tableSessions ?? []) {
       map.set(s.id, s);
     }
@@ -870,20 +804,20 @@ export function ChainBossClient() {
         const childCount = rows.reduce((s, r) => s + r.childCount, 0);
         const sessionCount = rows.reduce((s, r) => s + r.sessionCount, 0);
         const sync = formatSyncLabel(store);
-        const abnormalCounts = abnormalCountsByStore.get(store.id) ?? { total: 0, high: 0 };
+        const counts = ledgerTotals.find((t) => t.storeId === store.id);
         return {
           ...store,
           revenue,
           totalGuests: adultCount + childCount,
           sessionCount,
-          abnormalCount: abnormalCounts.total,
-          highRiskAbnormalCount: abnormalCounts.high,
+          abnormalCount: counts?.abnormal ?? 0,
+          highRiskAbnormalCount: counts?.high ?? 0,
           syncLabel: sync.label,
           syncHealthy: sync.healthy,
         };
       })
       .sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name));
-  }, [stores, dailyStats, abnormalCountsByStore]);
+  }, [stores, dailyStats, ledgerTotals]);
 
   const scopedStats = useMemo(
     () =>
@@ -1295,7 +1229,7 @@ export function ChainBossClient() {
                   >
                     <div className="flex items-center gap-1.5 text-xs text-brand-text-muted">
                       <span>异常记录</span>
-                      {abnormalSummary.high > 0 && (
+                      {ledger.high > 0 && (
                         <span
                           className="h-1.5 w-1.5 rounded-full bg-status-danger"
                           aria-hidden="true"
@@ -1304,22 +1238,22 @@ export function ChainBossClient() {
                     </div>
                     <div
                       className={`mt-1 tabular-nums text-xl font-semibold ${
-                        abnormalSummary.high > 0
+                        ledger.high > 0
                           ? 'text-status-danger'
-                          : abnormalSummary.total > 0
+                          : ledger.abnormal > 0
                             ? 'text-status-warning'
                             : 'text-brand-text'
                       }`}
                     >
-                      {formatInt(abnormalSummary.total)}
+                      {formatInt(ledger.abnormal)}
                       <span className="ml-1 text-xs font-normal text-brand-text-muted">条</span>
                     </div>
                     <div className="mt-0.5 tabular-nums text-[11px] text-brand-text-muted group-hover:text-brand-gold">
-                      {abnormalSummary.high > 0
-                        ? `高风险 ${formatInt(abnormalSummary.high)} 条 →`
-                        : abnormalSummary.pending > 0
-                          ? `待确认 ${formatInt(abnormalSummary.pending)} 条 →`
-                          : abnormalSummary.total > 0
+                      {ledger.high > 0
+                        ? `高风险 ${formatInt(ledger.high)} 条 →`
+                        : ledger.pending > 0
+                          ? `待确认 ${formatInt(ledger.pending)} 条 →`
+                          : ledger.abnormal > 0
                             ? '查看异常明细 →'
                             : '区间内无异常'}
                     </div>
@@ -1503,19 +1437,22 @@ export function ChainBossClient() {
                     <span>异常记录</span>
                     <span
                       className={`rounded-full px-1.5 py-0.5 tabular-nums text-[11px] font-medium ${
-                        abnormalSummary.high > 0
+                        ledger.high > 0
                           ? 'bg-status-danger/12 text-status-danger'
-                          : abnormalSummary.total > 0
+                          : ledger.abnormal > 0
                             ? 'bg-status-warning/15 text-status-warning'
                             : 'bg-brand-border/50 text-brand-text-muted'
                       }`}
                     >
-                      {formatInt(abnormalSummary.total)}
+                      {formatInt(ledger.abnormal)}
                     </span>
                   </button>
                 </div>
 
                 <p className="tabular-nums text-xs text-brand-text-muted">
+                  {loadedRows < totalRows
+                    ? `只显示最近 ${formatInt(loadedRows)} 条，合计 ${formatInt(totalRows)} 条 · `
+                    : ''}
                   {lowerTab === 'sessions'
                     ? `${dateRangeShortLabel} · 点击查看小票快照`
                     : `${dateRangeShortLabel} · 点击查看异常详情`}
@@ -1728,14 +1665,14 @@ export function ChainBossClient() {
                   </span>
                   <label
                     className={`inline-flex shrink-0 items-center gap-1.5 select-none ${
-                      abnormalSummary.pending > 0
+                      ledger.pending > 0
                         ? 'cursor-pointer hover:text-brand-text'
                         : 'opacity-45'
                     }`}
                   >
                     <input
                       type="checkbox"
-                      disabled={abnormalSummary.pending === 0}
+                      disabled={ledger.pending === 0}
                       checked={abnormalPendingOnly}
                       onChange={(e) => {
                         setAbnormalPendingOnly(e.target.checked);
@@ -1743,7 +1680,7 @@ export function ChainBossClient() {
                       }}
                       className="h-3.5 w-3.5 rounded border-brand-border accent-brand-gold"
                     />
-                    <span>只看待确认 ({formatInt(abnormalSummary.pending)})</span>
+                    <span>只看待确认 ({formatInt(ledger.pending)})</span>
                   </label>
                 </div>
 

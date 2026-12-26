@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 3dKM7vmIbXWnVLrwlWJ03UPahEOt8uXus2ECTBxl0Njk5vOIt2MMPsBga6ed4da
+\restrict 5vGOnRd2MGjbpfh6oWBICu7VEUVms9paHFeqzxSJcBbQWyTD0bXbUp4vpkLTlI7
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -4241,7 +4241,7 @@ $$;
 CREATE FUNCTION public.reconcile_split_result_paid_from_ledger(p_result jsonb, p_restaurant_id uuid, p_session_id uuid, p_total_amount numeric, p_discount_rate numeric) RETURNS jsonb
     LANGUAGE plpgsql STABLE
     SET search_path TO 'public'
-    AS $$
+    AS $_$
 begin
   if p_session_id is null then
     return coalesce(p_result, '[]'::jsonb);
@@ -4252,7 +4252,22 @@ begin
   return (
     select coalesce(
       jsonb_agg(
-        (p_result -> d.seat_index) || jsonb_build_object('paid', d.due = 0)
+        (p_result -> d.seat_index) || jsonb_build_object(
+          'paid',
+          d.due = 0 and exists (
+            select 1
+            from public.session_seat_payments(
+              p_restaurant_id,
+              p_session_id,
+              d.seat_index,
+              case
+                when (p_result -> d.seat_index ->> 'party_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                  then (p_result -> d.seat_index ->> 'party_id')::uuid
+                else null::uuid
+              end
+            )
+          )
+        )
         order by d.seat_index
       ),
       '[]'::jsonb
@@ -4262,7 +4277,7 @@ begin
     ) as d
   );
 end;
-$$;
+$_$;
 
 
 --
@@ -4571,7 +4586,8 @@ begin
     if v_len > 0 then
       for v_i in 0 .. v_len - 1 loop
         v_row := v_split.result -> v_i;
-        if coalesce((v_row->>'paid')::boolean, false) then
+        if coalesce((v_row->>'paid')::boolean, false)
+           and round(coalesce((v_row->>'amount')::numeric, 0) * 100) > 0 then
           v_has_paid_row := true;
           exit;
         end if;
@@ -12802,7 +12818,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 3dKM7vmIbXWnVLrwlWJ03UPahEOt8uXus2ECTBxl0Njk5vOIt2MMPsBga6ed4da
+\unrestrict 5vGOnRd2MGjbpfh6oWBICu7VEUVms9paHFeqzxSJcBbQWyTD0bXbUp4vpkLTlI7
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

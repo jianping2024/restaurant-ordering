@@ -207,3 +207,4 @@
 20261225180000_block_merge_after_payment.sql
 20261225200000_checkout_invoice_tickets.sql
 20261226100000_print_agent_version_changes.sql
+20261226120000_fix_zero_amount_paid_flag.sql

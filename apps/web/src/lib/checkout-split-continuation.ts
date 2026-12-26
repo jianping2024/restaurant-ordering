@@ -23,7 +23,10 @@ import {
   isWholeTableSplit,
   parseSplitMode,
 } from '@/lib/checkout-split-intent';
-import type { SessionCollectedPayment } from '@/lib/checkout-session-payments';
+import {
+  hasConfirmedPerson,
+  type SessionCollectedPayment,
+} from '@/lib/checkout-session-payments';
 import {
   collectedPersonNames,
   ledgerPaymentTicketKey,
@@ -151,10 +154,6 @@ export function resolveContinuationSplitShape(
 }
 
 /** Session has at least one confirmed per-person payment on the active split. */
-export function hasPaidSplitRow(split: BillSplit | null | undefined): boolean {
-  return (split?.result ?? []).some((row) => !!row.paid);
-}
-
 /** Checkout was paused for more ordering while keeping split snapshot (resume after partial pay). */
 export function isPausedCheckoutSplit(
   split: BillSplit | null | undefined,
@@ -169,7 +168,7 @@ export function isCheckoutSplitLocked(
   hasCollectedLedger = false,
 ): boolean {
   if (!split) return false;
-  if (hasPaidSplitRow(split)) return true;
+  if (hasConfirmedPerson(split)) return true;
   if (hasCollectedLedger) return true;
   return false;
 }

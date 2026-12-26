@@ -62,6 +62,7 @@ describe('isPausedCheckoutSplit', () => {
 describe('isCheckoutSplitLocked', () => {
   it('locks only after collection has started', () => {
     assert.equal(isCheckoutSplitLocked(split({ result: [{ name: 'A', amount: 10, paid: true }] }), false), true);
+    assert.equal(isCheckoutSplitLocked(split({ result: [{ name: '整桌', amount: 0, paid: true }] }), false), false);
     assert.equal(isCheckoutSplitLocked(split(), true), true);
     assert.equal(isCheckoutSplitLocked(split({ status: 'confirmed' }), false), false);
     assert.equal(isCheckoutSplitLocked(split(), false), false);

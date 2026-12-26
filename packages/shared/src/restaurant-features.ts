@@ -15,7 +15,7 @@ export type RestaurantFeatureKey =
   | 'takeaway_ordering';
 
 /** UI grouping by product page / surface area — not stored in jsonb. */
-export type RestaurantFeatureModuleId = 'billing' | 'flavor' | 'kitchen' | 'menuDisplay' | 'ordering';
+export type RestaurantFeatureModuleId = 'billing' | 'kitchen' | 'menuDisplay' | 'ordering';
 
 export type RestaurantFeatureFlags = Partial<Record<RestaurantFeatureKey, boolean>>;
 
@@ -23,7 +23,7 @@ export type ResolvedRestaurantFeatureFlags = Record<RestaurantFeatureKey, boolea
 
 export type RestaurantFeatureModuleDefinition = {
   id: RestaurantFeatureModuleId;
-  labelKey: 'moduleBilling' | 'moduleFlavor' | 'moduleKitchen' | 'moduleMenuDisplay' | 'moduleOrdering';
+  labelKey: 'moduleBilling' | 'moduleKitchen' | 'moduleMenuDisplay' | 'moduleOrdering';
   sortOrder: number;
 };
 
@@ -72,8 +72,7 @@ const RETIRED_FEATURE_KEYS = ['kitchen_board', 'guest_individual_checkout'] as c
 export const RESTAURANT_FEATURE_MODULES: readonly RestaurantFeatureModuleDefinition[] = [
   { id: 'kitchen', labelKey: 'moduleKitchen', sortOrder: 15 },
   { id: 'billing', labelKey: 'moduleBilling', sortOrder: 20 },
-  { id: 'flavor', labelKey: 'moduleFlavor', sortOrder: 25 },
-  { id: 'menuDisplay', labelKey: 'moduleMenuDisplay', sortOrder: 27 },
+  { id: 'menuDisplay', labelKey: 'moduleMenuDisplay', sortOrder: 25 },
   { id: 'ordering', labelKey: 'moduleOrdering', sortOrder: 30 },
 ] as const;
 
@@ -115,7 +114,7 @@ export const RESTAURANT_FEATURE_DEFINITIONS: readonly RestaurantFeatureDefinitio
   },
   {
     key: 'menu_flavor_hints_enabled',
-    moduleId: 'flavor',
+    moduleId: 'menuDisplay',
     defaultEnabled: false,
     labelKey: 'menuFlavorHints',
     descKey: 'menuFlavorHintsDesc',

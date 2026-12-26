@@ -29,8 +29,6 @@ export function TimeHmInput({
   const mergedBlur = (e: React.FocusEvent<HTMLInputElement>) => {
     if (normalized) {
       onChange(normalized);
-    } else if (value.trim()) {
-      onChange('');
     }
     onBlur?.(e);
   };

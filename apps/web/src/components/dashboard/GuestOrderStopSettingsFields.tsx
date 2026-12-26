@@ -17,6 +17,7 @@ type Copy = {
   guestOrderStopTimes: string;
   guestOrderStopTimesDesc: string;
   guestOrderStopTimesEmpty: string;
+  guestOrderStopTimeInvalid: string;
   guestOrderStopAddTime: string;
   guestOrderStopRemoveTime: string;
   guestOrderStopAfterClose: string;
@@ -35,6 +36,9 @@ type Props = {
   /** Saved guest business hours — the gate's windows; edited on the storefront settings page. */
   businessHours: RestaurantBusinessHours;
   businessHoursHref: string;
+  disabled?: boolean;
+  invalidTimeIndex?: number | null;
+  onClearInvalid?: () => void;
 };
 
 /** Sole feature-settings editor for guest order-stop times + post-close grace. */
@@ -44,40 +48,50 @@ export function GuestOrderStopSettingsFields({
   onChange,
   businessHours,
   businessHoursHref,
+  disabled = false,
+  invalidTimeIndex = null,
+  onClearInvalid,
 }: Props) {
-  const coverage = describeGuestOrderStopCoverage({ config: value, businessHours });
+  const normalizedPreviewConfig: GuestOrderStopConfig = {
+    ...value,
+    times: value.times.map((t) => normalizeHmInput(t) ?? t),
+  };
+  const coverage = describeGuestOrderStopCoverage({
+    config: normalizedPreviewConfig,
+    businessHours,
+  });
   const afterCloseHours = Math.round(value.afterCloseMinutes / 60);
   const isEmpty = value.times.length === 0;
 
   const setTimeAt = (index: number, raw: string) => {
+    onClearInvalid?.();
     const times = value.times.map((t, i) => (i === index ? raw : t));
     onChange({ ...value, times });
   };
 
   const removeAt = (index: number) => {
+    onClearInvalid?.();
     onChange({ ...value, times: value.times.filter((_, i) => i !== index) });
   };
 
   const addTime = () => {
+    onClearInvalid?.();
     onChange({ ...value, times: [...value.times, ''] });
   };
 
   return (
-    <div className="space-y-4 px-4 py-4 bg-brand-bg/40">
+    <div className="space-y-4 bg-brand-bg/40 py-4 pl-8 pr-4">
       {coverage.hasBusinessHours ? null : (
-        <p
-          role="alert"
-          className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2.5 text-[13px] text-brand-text"
-        >
+        <p role="alert" className="mesa-alert-warning px-3 py-2.5 text-[13px]">
           {copy.guestOrderStopNoHours}{' '}
-          <Link href={businessHoursHref} className="font-medium text-brand-gold hover:underline">
+          <Link href={businessHoursHref} className="font-medium text-brand-gold underline-offset-4 hover:underline">
             {copy.guestOrderStopNoHoursLink}
           </Link>
         </p>
       )}
       <div>
         <span className="block text-[15px] font-medium text-brand-text">{copy.guestOrderStopTimes}</span>
-        <span className="block text-[13px] text-brand-text-muted mt-0.5 mb-3">
+        <span className="mt-0.5 mb-3 block text-[13px] text-brand-text-muted">
           {copy.guestOrderStopTimesDesc}
         </span>
         {isEmpty ? (
@@ -86,13 +100,20 @@ export function GuestOrderStopSettingsFields({
           <ul className="mb-2.5 space-y-2">
             {value.times.map((time, index) => {
               const normalized = normalizeHmInput(time);
+              const formatInvalid = time.trim().length > 0 && !normalized;
+              const rowInvalid = formatInvalid || invalidTimeIndex === index;
               return (
                 <li
                   key={`stop-time-${index}`}
-                  className="flex flex-wrap items-end gap-2 rounded-xl border border-brand-border/80 bg-brand-card px-3 py-2.5"
+                  className={`flex flex-wrap items-end gap-2 rounded-xl border bg-brand-card px-3 py-2.5 ${
+                    rowInvalid
+                      ? 'border-red-500/60 bg-red-500/5'
+                      : 'border-brand-border/80'
+                  }`}
                 >
                   <TimeHmInput
                     compact
+                    disabled={disabled}
                     label={copy.guestOrderStopTimes}
                     value={time}
                     onChange={(next) => setTimeAt(index, next)}
@@ -100,13 +121,16 @@ export function GuestOrderStopSettingsFields({
                   />
                   <button
                     type="button"
-                    className="pb-1.5 text-[12px] font-medium text-brand-text-muted hover:text-brand-text hover:underline"
+                    disabled={disabled}
+                    className="pb-1.5 text-[12px] font-medium text-brand-text-muted hover:text-brand-text hover:underline disabled:cursor-default disabled:opacity-50"
                     onClick={() => removeAt(index)}
                   >
                     {copy.guestOrderStopRemoveTime}
                   </button>
-                  {time.trim() && !normalized ? (
-                    <span className="w-full text-[12px] text-red-500">HH:mm</span>
+                  {rowInvalid ? (
+                    <span className="mesa-text-danger w-full text-[12px]" role="alert">
+                      {copy.guestOrderStopTimeInvalid}
+                    </span>
                   ) : null}
                 </li>
               );
@@ -114,13 +138,14 @@ export function GuestOrderStopSettingsFields({
           </ul>
         )}
         {coverage.unusedTimes.length ? (
-          <p role="alert" className="mb-2.5 text-[12px] text-amber-600">
+          <p role="alert" className="mesa-text-warning mb-2.5 text-[12px]">
             {copy.guestOrderStopUnusedTimes.replace('{times}', coverage.unusedTimes.join(', '))}
           </p>
         ) : null}
         <button
           type="button"
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-brand-gold/70 px-3 py-2.5 text-sm text-brand-gold hover:bg-brand-gold/10"
+          disabled={disabled}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-brand-gold/70 px-3 py-2.5 text-sm text-brand-gold hover:bg-brand-gold/10 disabled:cursor-default disabled:opacity-50"
           onClick={addTime}
         >
           <span aria-hidden>+</span>
@@ -133,7 +158,7 @@ export function GuestOrderStopSettingsFields({
           <span className="block text-[13px] font-medium text-brand-text">
             {copy.guestOrderStopEffective}
           </span>
-          <ul className="mt-1.5 space-y-0.5 text-[13px] text-brand-text-muted tabular-nums">
+          <ul className="mt-1.5 space-y-0.5 text-[13px] tabular-nums text-brand-text-muted">
             {coverage.windows.map((w) => (
               <li key={`${w.open}-${w.close}`}>
                 {w.open}–{w.close} → <span className="text-brand-text">{w.stopAt}</span>
@@ -147,11 +172,12 @@ export function GuestOrderStopSettingsFields({
         <span className="block text-[13px] font-medium text-brand-text">
           {copy.guestOrderStopAfterClose}
         </span>
-        <span className="block text-[12px] text-brand-text-muted mt-0.5 mb-2">
+        <span className="mt-0.5 mb-2 block text-[12px] text-brand-text-muted">
           {copy.guestOrderStopAfterCloseDesc}
         </span>
         <div className="flex items-center gap-2">
           <IntegerInput
+            disabled={disabled}
             value={afterCloseHours}
             min={GUEST_ORDER_STOP_AFTER_CLOSE_MINUTES_MIN / 60}
             max={GUEST_ORDER_STOP_AFTER_CLOSE_MINUTES_MAX / 60}

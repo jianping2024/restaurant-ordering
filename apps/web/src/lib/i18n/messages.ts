@@ -1051,7 +1051,6 @@ export const MESSAGES = {
       desc: '勾选可选产品功能；关闭则不执行对应行为。',
       moduleBilling: '结账与账单',
       moduleKitchen: '后厨流程',
-      moduleFlavor: '风味',
       moduleMenuDisplay: '菜单展示',
       menuDishVideo: '菜品动图',
       menuDishVideoDesc: '开启后，推荐位和菜品详情播放菜品动图（静音循环；客人开了省流量或减少动态效果时自动显示图片）。动图在菜单编辑上传图片时生成。Pro 功能。',
@@ -1074,6 +1073,7 @@ export const MESSAGES = {
       guestOrderStopTimesDesc:
         '可设多个，如午市、晚市各一个。钟点落在哪段就对该段生效；某段没有对应钟点则按该段关门时间。',
       guestOrderStopTimesEmpty: '当前未设钟点，将按各段关门时间停止。',
+      guestOrderStopTimeInvalid: '请填写有效的 24 小时制时间（00:00–23:59），或点击移除',
       guestOrderStopNoHours: '未设营业时间，停止接单不会生效。',
       guestOrderStopNoHoursLink: '去设置营业时间',
       guestOrderStopEffective: '实际停止时间（按营业时间）',
@@ -1085,7 +1085,7 @@ export const MESSAGES = {
       guestOrderStopAfterCloseUnit: '小时',
       guestOrderStopInvalid: '停止接单设置无效，请检查钟点与时长后重试',
       takeawayCloseConfirmTitle: '关闭店内外卖？',
-      takeawayCloseConfirmBody: '外卖组的桌台将变回堂食桌。',
+      takeawayCloseConfirmBody: '确认后将取消勾选，点击下方「保存设置」后生效；外卖组的桌台将变回堂食桌。',
       takeawayCloseConfirmCancel: '取消',
       takeawayCloseConfirmOk: '确认关闭',
       takeawayCloseBlockedOpenSessions: '外卖组还有未结账的桌台',
@@ -1121,10 +1121,10 @@ export const MESSAGES = {
       credentialTtlDaysDesc: '新配对或重新配对后，收银机打印代理可使用的天数（1–365 天，默认 365）。已配对设备在到期前不会自动变更；修改后仅影响下一次配对。',
       credentialTtlDaysUnit: '天',
       credentialTtlDaysInvalid: '请输入 1 至 365 之间的天数',
-      moduleOrderCooldown: '下单冷却',
       orderCooldownSeconds: '下单冷却',
       orderCooldownSecondsDesc: '本机菜单每次提交成功后的等待秒数（5-1800 秒），仅影响当前设备的提交按钮，同桌其他设备互不影响。',
       orderCooldownSecondsUnit: '秒',
+      orderCooldownSecondsInvalid: '请输入 5 至 1800 之间的整数',
       moduleSushiRound: '寿司同桌轮次',
       sushiRoundOrderingEnabled: '启用同桌轮次合单',
       sushiRoundOrderingEnabledDesc:
@@ -2828,7 +2828,6 @@ export const MESSAGES = {
       desc: 'Enable optional product behaviors; when off, the related action is skipped.',
       moduleBilling: 'Checkout & bills',
       moduleKitchen: 'Kitchen workflow',
-      moduleFlavor: 'Flavor',
       moduleMenuDisplay: 'Menu display',
       menuDishVideo: 'Dish motion videos',
       menuDishVideoDesc: 'When on, the recommended rail and dish detail play dish motion videos (muted loop; guests on data saver or reduced motion see the photo). Videos are made when a photo is uploaded in the menu editor. Pro feature.',
@@ -2851,6 +2850,7 @@ export const MESSAGES = {
       guestOrderStopTimesDesc:
         'Add one or more (e.g. lunch and dinner). Each time applies to the window that contains it; a window with no matching time stops at close.',
       guestOrderStopTimesEmpty: 'No times set yet — each window will stop at its close time.',
+      guestOrderStopTimeInvalid: 'Enter a valid 24-hour time (00:00–23:59) or remove this row.',
       guestOrderStopNoHours: 'No business hours set — stop taking orders will not take effect.',
       guestOrderStopNoHoursLink: 'Set business hours',
       guestOrderStopEffective: 'Effective stop times (by business hours)',
@@ -2863,7 +2863,8 @@ export const MESSAGES = {
       guestOrderStopAfterCloseUnit: 'hours',
       guestOrderStopInvalid: 'Invalid stop-order settings — check times and duration.',
       takeawayCloseConfirmTitle: 'Turn off in-store takeaway?',
-      takeawayCloseConfirmBody: 'Tables in the takeaway group will open as dine-in again.',
+      takeawayCloseConfirmBody:
+        'This unchecks the option and takes effect when you click Save settings; tables in the takeaway group will open as dine-in again.',
       takeawayCloseConfirmCancel: 'Cancel',
       takeawayCloseConfirmOk: 'Turn off',
       takeawayCloseBlockedOpenSessions: 'The takeaway group still has open tables',
@@ -2900,11 +2901,11 @@ export const MESSAGES = {
       credentialTtlDaysDesc: 'Days the print agent stays authorized after pairing (1–365, default 365). Already paired devices keep their current expiry; changes apply on the next pairing only.',
       credentialTtlDaysUnit: 'days',
       credentialTtlDaysInvalid: 'Enter a number between 1 and 365',
-      moduleOrderCooldown: 'Order cooldown',
       orderCooldownSeconds: 'Order cooldown',
       orderCooldownSecondsDesc:
         'Seconds to wait on this device after each successful menu submit (5-1800). Applies only to the submit button on this phone; other guests at the table are unaffected.',
       orderCooldownSecondsUnit: 'seconds',
+      orderCooldownSecondsInvalid: 'Enter an integer between 5 and 1800',
       moduleSushiRound: 'Sushi table rounds',
       sushiRoundOrderingEnabled: 'Enable table order rounds',
       sushiRoundOrderingEnabledDesc:
@@ -4351,7 +4352,6 @@ export const MESSAGES = {
       desc: 'Ative comportamentos opcionais do produto; desligado, a acao correspondente nao e executada.',
       moduleBilling: 'Checkout e contas',
       moduleKitchen: 'Fluxo de cozinha',
-      moduleFlavor: 'Sabor',
       moduleMenuDisplay: 'Apresentação do menu',
       menuDishVideo: 'Vídeos animados dos pratos',
       menuDishVideoDesc: 'Quando ativo, os destaques e o detalhe do prato mostram vídeos animados (sem som, em ciclo; com poupança de dados ou movimento reduzido o cliente vê a foto). Os vídeos são criados ao carregar a foto no editor do menu. Função Pro.',
@@ -4373,6 +4373,7 @@ export const MESSAGES = {
       guestOrderStopTimesDesc:
         'Pode definir varias (ex.: almoco e jantar). Cada hora aplica-se a janela que a contem; sem hora correspondente, a janela para no fecho.',
       guestOrderStopTimesEmpty: 'Ainda sem horas — cada janela para no proprio fecho.',
+      guestOrderStopTimeInvalid: 'Introduza uma hora valida (00:00–23:59) ou remova esta linha.',
       guestOrderStopNoHours: 'Sem horario de funcionamento — a paragem de pedidos nao tem efeito.',
       guestOrderStopNoHoursLink: 'Definir horario',
       guestOrderStopEffective: 'Horas de corte efetivas (pelo horario)',
@@ -4387,7 +4388,8 @@ export const MESSAGES = {
       takeawayOrderingDesc:
         'Ativo: pode marcar um grupo takeaway, pratos takeaway e consumiveis de embalagem.',
       takeawayCloseConfirmTitle: 'Desligar takeaway na loja?',
-      takeawayCloseConfirmBody: 'As mesas do grupo takeaway voltam a abrir como sala.',
+      takeawayCloseConfirmBody:
+        'Isto desmarca a opcao e entra em vigor ao clicar em Guardar configuracoes; as mesas do grupo takeaway voltam a abrir como sala.',
       takeawayCloseConfirmCancel: 'Cancelar',
       takeawayCloseConfirmOk: 'Confirmar',
       takeawayCloseBlockedOpenSessions: 'O grupo takeaway ainda tem mesas por fechar',
@@ -4424,11 +4426,11 @@ export const MESSAGES = {
       credentialTtlDaysDesc: 'Dias em que o agente fica autorizado apos emparelhar (1–365, padrao 365). Dispositivos ja emparelhados mantem a data atual; alteracoes aplicam-se apenas no proximo emparelhamento.',
       credentialTtlDaysUnit: 'dias',
       credentialTtlDaysInvalid: 'Introduza um numero entre 1 e 365',
-      moduleOrderCooldown: 'Refracao de pedido',
       orderCooldownSeconds: 'Refracao de pedido',
       orderCooldownSecondsDesc:
         'Segundos de espera neste dispositivo apos cada envio com sucesso (5-1800). Afeta apenas o botao de envio neste telemovel; outros na mesa nao sao afetados.',
       orderCooldownSecondsUnit: 'segundos',
+      orderCooldownSecondsInvalid: 'Introduza um inteiro entre 5 e 1800',
       moduleSushiRound: 'Rodadas sushi na mesa',
       sushiRoundOrderingEnabled: 'Ativar rodadas na mesa',
       sushiRoundOrderingEnabledDesc:

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   describeGuestOrderStopCoverage,
+  findInvalidGuestOrderStopTimeIndex,
   formatGuestOrderStopNotice,
   normalizeGuestOrderStopConfig,
   resolveGuestOrderStop,
@@ -24,6 +25,19 @@ function atLisbon(isoLocal: string): Date {
   // Simpler: use noon UTC on a known Monday and adjust — prefer Intl-stable fixed instants.
   return new Date(isoLocal);
 }
+
+describe('findInvalidGuestOrderStopTimeIndex', () => {
+  it('returns null when empty or all times normalize cleanly', () => {
+    assert.equal(findInvalidGuestOrderStopTimeIndex([]), null);
+    assert.equal(findInvalidGuestOrderStopTimeIndex(['14:30', '22', '9:0']), null);
+  });
+
+  it('flags blank or out-of-range draft rows instead of silently dropping them', () => {
+    assert.equal(findInvalidGuestOrderStopTimeIndex(['14:30', '']), 1);
+    assert.equal(findInvalidGuestOrderStopTimeIndex(['23:6', '22:00']), 0);
+    assert.equal(findInvalidGuestOrderStopTimeIndex(['25:00']), 0);
+  });
+});
 
 describe('normalizeGuestOrderStopConfig', () => {
   it('defaults grace to 60 and sorts unique times', () => {

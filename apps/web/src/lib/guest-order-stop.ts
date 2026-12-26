@@ -10,6 +10,7 @@ import {
   type RestaurantHoursWindow,
   type RestaurantWeekdayKey,
 } from '@/lib/restaurant-business-hours';
+import { normalizeHmInput } from '@/lib/number-input';
 import { zonedWeekdayMinutes } from '@/lib/zoned-time';
 
 export const GUEST_ORDER_STOP_AFTER_CLOSE_MINUTES_DEFAULT = 60;
@@ -50,6 +51,17 @@ function parseHm(raw: unknown): string | null {
 function minutesOfDay(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);
   return h! * 60 + m!;
+}
+
+/**
+ * First draft stop-time row that is blank or invalid HH:MM, or null when every row is valid.
+ * Used before saving when guest order stop is enabled so half-typed or blank rows are not silently dropped.
+ */
+export function findInvalidGuestOrderStopTimeIndex(times: readonly string[]): number | null {
+  for (let index = 0; index < times.length; index++) {
+    if (!normalizeHmInput(times[index] ?? '')) return index;
+  }
+  return null;
 }
 
 /** Normalize DB / API payload. */

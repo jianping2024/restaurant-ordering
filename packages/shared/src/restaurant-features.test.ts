@@ -142,13 +142,16 @@ describe('print settings feature host split', () => {
       bill_sync_to_fiscal: false,
       quick_table_close: false,
     });
-    assert.deepEqual(pickRestaurantFeatureFlagsForModules(flags, ['kitchen', 'flavor']), {
+    assert.deepEqual(pickRestaurantFeatureFlagsForModules(flags, ['kitchen', 'menuDisplay']), {
       kitchen_serve_to_table: true,
       menu_flavor_hints_enabled: false,
+      menu_dish_video_enabled: false,
+      menu_dish_list_video_enabled: false,
     });
     assert.deepEqual(pickRestaurantFeatureFlagsForModules(flags, ['ordering']), {
       takeaway_ordering: false,
       staff_menu_dish_search_enabled: false,
+      guest_order_stop_enabled: false,
     });
   });
 
@@ -164,7 +167,7 @@ describe('print settings feature host split', () => {
     const featureIds = groupRestaurantFeaturesForFeatureSettings().map((g) => g.module.id);
     assert.deepEqual(printIds, ['billing']);
     assert.ok(featureIds.includes('kitchen'));
-    assert.ok(featureIds.includes('flavor'));
+    assert.ok(featureIds.includes('menuDisplay'));
     assert.ok(!featureIds.includes('billing'));
   });
 });

@@ -2,11 +2,11 @@
 
 import { restaurantApiPath } from '@/lib/dashboard-store-routes';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
-import { useEffect, useMemo, useState } from 'react';
-import { holdWebAppReload } from '@mesa/shared/web-app-build-reconcile';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { RESTAURANT_COUNTRY_OPTIONS, readGeoOrderRestrictionEnabled, type RestaurantCountryCode } from '@mesa/shared';
 import { Button } from '@/components/ui/Button';
+import { SettingsStickySaveBar } from '@/components/dashboard/settings/SettingsStickySaveBar';
 import { Input } from '@/components/ui/Input';
 import { NativeSelect } from '@/components/ui/NativeSelect';
 import type { RestaurantSettingsProfile } from '@/types';
@@ -133,20 +133,6 @@ export function SettingsForm({
     [form, intro, hours],
   );
   const isDirty = currentSnapshot !== savedSnapshot;
-
-  useEffect(() => {
-    if (!isDirty) return;
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    const releaseReload = holdWebAppReload();
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      releaseReload();
-    };
-  }, [isDirty]);
 
   const weekdayLabels: Record<RestaurantWeekdayKey, string> = {
     '1': t.storefrontWeekday1,
@@ -575,31 +561,15 @@ export function SettingsForm({
           </div>
         </div>
 
-        <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-brand-border bg-brand-card/95 px-4 py-3 shadow-lg backdrop-blur sm:gap-3">
-          {error ? (
-            <p className="mesa-alert-danger order-first mr-auto w-full px-3 py-1.5 text-sm sm:w-auto" role="alert">
-              {error}
-            </p>
-          ) : null}
-          {!error && success ? (
-            <p className="order-first mr-auto w-full rounded-lg border border-green-400/20 bg-green-400/10 px-3 py-1.5 text-sm text-green-400 sm:w-auto" role="status">
-              ✓ {t.saved}
-            </p>
-          ) : null}
-          {!error && !success && isDirty ? (
-            <p className="order-first mr-auto w-full text-sm font-medium text-brand-gold sm:w-auto" role="status">
-              {t.unsavedChanges}
-            </p>
-          ) : null}
-          <Button
-            type="submit"
-            loading={saving}
-            disabled={saving || !isDirty}
-            className="w-full sm:w-auto"
-          >
-            {t.save}
-          </Button>
-        </div>
+        <SettingsStickySaveBar
+          isDirty={isDirty}
+          saving={saving}
+          error={error}
+          success={success}
+          saveLabel={t.save}
+          savedLabel={t.saved}
+          unsavedLabel={t.unsavedChanges}
+        />
       </form>
 
       <ClearBusinessDataSection

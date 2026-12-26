@@ -22,7 +22,16 @@
 		}
 	}
 
-	@supabase path /auth/v1/* /rest/v1/* /realtime/v1/* /storage/v1/* /functions/v1/* /graphql/v1/*
+	# Strip cookies on Realtime WebSocket upgrades (auth uses apikey/JWT, not cookies;
+	# accumulated domain cookies + Cloudflare headers trigger HTTP 431 in Realtime).
+	@realtime path /realtime/v1/*
+	handle @realtime {
+		reverse_proxy kong:8000 {
+			header_up -Cookie
+		}
+	}
+
+	@supabase path /auth/v1/* /rest/v1/* /storage/v1/* /functions/v1/* /graphql/v1/*
 	handle @supabase {
 		reverse_proxy kong:8000
 	}

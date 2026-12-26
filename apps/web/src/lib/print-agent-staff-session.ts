@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getSupabaseAnonKey } from '@/lib/supabase/anon-key';
 import { getSupabaseUrl } from '@/lib/supabase/url';
 
 export type PrintAgentSessionTokens = {
@@ -15,13 +16,10 @@ export async function mintPrintAgentSession(
   admin: SupabaseClient,
   email: string,
 ): Promise<PrintAgentSessionTokens | null> {
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!anonKey) {
-    return null;
-  }
-
+  let anonKey: string;
   let supabaseUrl: string;
   try {
+    anonKey = getSupabaseAnonKey();
     supabaseUrl = getSupabaseUrl();
   } catch {
     return null;
@@ -55,9 +53,4 @@ export async function mintPrintAgentSession(
     access_token: sessionData.session.access_token,
     refresh_token: sessionData.session.refresh_token,
   };
-}
-
-export function printAgentAnonKey(): string | null {
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  return key && key.length > 0 ? key : null;
 }

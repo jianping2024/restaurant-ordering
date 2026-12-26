@@ -1,3 +1,4 @@
+import { releaseBlockReason } from '@/lib/fleet-release-target';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /** Online/offline heartbeat threshold: >=15 minutes without heartbeat => offline (R12). */
@@ -90,6 +91,7 @@ export type FleetReleaseDto = {
   migrationsHead: string | null;
   rollbackCompatibleTo: string | null;
   signed: boolean;
+  withdrawnAt: string | null;
   notes: string | null;
   createdAt: string;
 };
@@ -235,7 +237,7 @@ export async function loadFleetUpgradesOverview(
     admin
       .from('fleet_releases')
       .select(
-        'release_id, web_digest, release_digest, migrations_head, rollback_compatible_to, signed, notes, created_at',
+        'release_id, web_digest, release_digest, migrations_head, rollback_compatible_to, signed, withdrawn_at, notes, created_at',
       )
       .order('created_at', { ascending: false })
       .limit(50),
@@ -322,6 +324,7 @@ export async function loadFleetUpgradesOverview(
     migrationsHead: (r.migrations_head as string | null) ?? null,
     rollbackCompatibleTo: (r.rollback_compatible_to as string | null) ?? null,
     signed: Boolean(r.signed),
+    withdrawnAt: (r.withdrawn_at as string | null) ?? null,
     notes: (r.notes as string | null) ?? null,
     createdAt: r.created_at as string,
   }));
@@ -352,10 +355,11 @@ export async function loadFleetUpgradesOverview(
       ? releaseById.get(inst.current_release_id) ?? null
       : null;
     const rollbackTarget = currentRelease?.rollbackCompatibleTo ?? null;
+    const rollbackRelease = rollbackTarget ? releaseById.get(rollbackTarget) ?? null : null;
     const rollbackCompatible = Boolean(
-      rollbackTarget &&
+      rollbackRelease &&
         rollbackTarget !== inst?.current_release_id &&
-        releaseById.has(rollbackTarget),
+        !releaseBlockReason(rollbackRelease),
     );
 
     return {
@@ -454,10 +458,11 @@ export async function enqueueRingTasks(
 ): Promise<{ enqueued: number; skipped: number }> {
   const { data: release } = await admin
     .from('fleet_releases')
-    .select('signed')
+    .select('signed, withdrawn_at')
     .eq('release_id', input.targetReleaseId)
     .maybeSingle();
-  if (!release || !release.signed) return { enqueued: 0, skipped: input.restaurantIds.length };
+  if (!release || releaseBlockReason({ signed: release.signed, withdrawnAt: release.withdrawn_at }))
+    return { enqueued: 0, skipped: input.restaurantIds.length };
 
   let enqueued = 0;
   let skipped = 0;

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { releaseBlockReason } from '@/lib/fleet-release-target';
 import { requirePlatformAdmin } from '@/lib/platform-auth';
 import { writePlatformAudit } from '@/lib/platform-audit';
 import {
@@ -61,7 +62,7 @@ export async function POST(req: Request) {
       .maybeSingle(),
     admin
       .from('fleet_releases')
-      .select('release_id, rollback_compatible_to, signed')
+      .select('release_id, signed, withdrawn_at')
       .eq('release_id', targetReleaseId)
       .maybeSingle(),
     admin
@@ -84,11 +85,9 @@ export async function POST(req: Request) {
       { status: 404 },
     );
   }
-  if (!release.signed) {
-    return NextResponse.json(
-      { error: 'release_unsigned', detail: '仅允许下发已签名的版本' },
-      { status: 409 },
-    );
+  const blocked = releaseBlockReason({ signed: release.signed, withdrawnAt: release.withdrawn_at });
+  if (blocked) {
+    return NextResponse.json({ error: 'release_blocked', detail: blocked }, { status: 409 });
   }
 
   // L1: fast conflict message before DB unique index guard.

@@ -49,7 +49,6 @@ services:
       args:
         # Browser ignores this when NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN=1 (uses page origin).
         NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_PUBLIC_URL:-http://127.0.0.1}
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY}
         NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN: "1"
         # Same string as pack manifest / current.json version (getWebAppBuildInfo).
         MESA_WEB_VERSION: ${MESA_WEB_VERSION:-}

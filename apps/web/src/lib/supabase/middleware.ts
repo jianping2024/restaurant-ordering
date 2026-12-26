@@ -19,6 +19,7 @@ import {
   formatLastRestaurantCookie,
   parseLastRestaurantCookie,
 } from '@/lib/last-restaurant-cookie';
+import { getSupabaseAnonKey } from '@/lib/supabase/anon-key';
 import { getSupabaseAuthCookieOptions, getSupabaseUrl } from '@/lib/supabase/url';
 import { createServerClient } from '@supabase/ssr';
 import { applyWebAppBuildVersionHeader } from '@/lib/web-app-build';
@@ -41,7 +42,7 @@ export async function updateSession(request: NextRequest) {
 
   const supabase = createServerClient(
     getSupabaseUrl(),
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    getSupabaseAnonKey(),
     {
       cookieOptions: getSupabaseAuthCookieOptions(),
       cookies: {

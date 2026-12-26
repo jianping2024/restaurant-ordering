@@ -93,3 +93,67 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ ok: true, release }, { status: 201 });
 }
+
+/** Withdraw a release for good: nothing can dispatch it, and stores that have not started switching stop. */
+export async function PATCH(req: Request) {
+  const auth = await requirePlatformAdmin();
+  if (auth.error || !auth.ctx || !auth.admin) return auth.error!;
+  const { admin, ctx } = auth;
+
+  const body = (await req.json().catch(() => null)) as { releaseId?: unknown; action?: unknown } | null;
+  const releaseId = typeof body?.releaseId === 'string' ? body.releaseId.trim() : '';
+  if (!releaseId || body?.action !== 'withdraw') {
+    return NextResponse.json({ error: 'missing_fields' }, { status: 400 });
+  }
+
+  const nowIso = new Date().toISOString();
+  const { data: release, error } = await admin
+    .from('fleet_releases')
+    .update({ withdrawn_at: nowIso })
+    .eq('release_id', releaseId)
+    .is('withdrawn_at', null)
+    .select('release_id')
+    .maybeSingle();
+  if (error) {
+    return NextResponse.json({ error: 'withdraw_failed', detail: error.message }, { status: 500 });
+  }
+  if (!release) {
+    return NextResponse.json(
+      { error: 'release_not_withdrawable', detail: '版本不存在或已停用' },
+      { status: 409 },
+    );
+  }
+
+  const [tasks, rollouts] = await Promise.all([
+    admin
+      .from('store_upgrade_tasks')
+      .update({ status: 'cancelled', phase: 'cancelled', error_code: 'release_withdrawn', updated_at: nowIso })
+      .eq('target_release_id', releaseId)
+      .in('status', ['queued', 'downloading', 'staged'])
+      .select('id'),
+    admin
+      .from('fleet_rollouts')
+      .update({ status: 'aborted', pause_reason: '版本已停用', updated_at: nowIso })
+      .eq('target_release_id', releaseId)
+      .in('status', ['active', 'paused'])
+      .select('id'),
+  ]);
+
+  await writePlatformAudit(admin, {
+    actorUserId: ctx.userId,
+    action: 'fleet_release.withdraw',
+    targetType: 'fleet_release',
+    targetId: releaseId,
+    metadata: { cancelledTasks: tasks.data?.length ?? 0, abortedRollouts: rollouts.data?.length ?? 0 },
+  });
+  await bumpFleetUpgradeSignal(admin);
+
+  const stopError = tasks.error ?? rollouts.error;
+  if (stopError) {
+    return NextResponse.json(
+      { error: 'withdraw_incomplete', detail: `版本已停用，但进行中的任务未能取消：${stopError.message}` },
+      { status: 500 },
+    );
+  }
+  return NextResponse.json({ ok: true, cancelledTasks: tasks.data?.length ?? 0 });
+}

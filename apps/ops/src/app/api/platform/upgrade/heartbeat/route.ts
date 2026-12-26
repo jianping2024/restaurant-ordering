@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { authenticateOnPremInstallation } from '@/lib/license-control';
+import { releaseBlockReason } from '@/lib/fleet-release-target';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
   ACTIVE_TASK_STATUSES,
@@ -179,14 +180,16 @@ export async function POST(req: Request) {
 
   let rollbackReleaseId: string | null = null;
   if (activeTask?.target_release_id && activeTask.from_release_id) {
-    const { data: targetRel } = await admin
+    const { data: rels } = await admin
       .from('fleet_releases')
-      .select('rollback_compatible_to')
-      .eq('release_id', activeTask.target_release_id)
-      .maybeSingle();
+      .select('release_id, rollback_compatible_to, signed, withdrawn_at')
+      .in('release_id', [activeTask.target_release_id, activeTask.from_release_id]);
+    const targetRel = rels?.find((r) => r.release_id === activeTask.target_release_id);
+    const fromRel = rels?.find((r) => r.release_id === activeTask.from_release_id);
     if (
-      targetRel?.rollback_compatible_to &&
-      targetRel.rollback_compatible_to === activeTask.from_release_id
+      fromRel &&
+      targetRel?.rollback_compatible_to === fromRel.release_id &&
+      !releaseBlockReason({ signed: fromRel.signed, withdrawnAt: fromRel.withdrawn_at })
     ) {
       rollbackReleaseId = activeTask.from_release_id;
     }

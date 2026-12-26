@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getSupabaseAnonKey } from '@/lib/supabase/anon-key';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
   PRINT_AGENT_CONNECTION_TEST_ORDER_ID,
@@ -15,7 +16,6 @@ import { clientIpFromRequest } from '@/lib/request-client-ip';
 import { buildClaimDeviceRow, classifyClaimDevice } from '@/lib/print-agent-claim-device';
 import {
   mintPrintAgentSession,
-  printAgentAnonKey,
 } from '@/lib/print-agent-staff-session';
 import {
   ensurePrintAgentStaff,
@@ -182,11 +182,10 @@ export async function POST(req: Request) {
     });
     if (ensured.ok) {
       const session = await mintPrintAgentSession(admin, ensured.email);
-      const anon = printAgentAnonKey();
-      if (session && anon) {
+      if (session) {
         access_token = session.access_token;
         refresh_token = session.refresh_token;
-        anon_key = anon;
+        anon_key = getSupabaseAnonKey();
       }
     } else {
       console.error('print_agent claim: ensure staff failed', ensured.error, ensured.detail);

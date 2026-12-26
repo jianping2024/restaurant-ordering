@@ -29,14 +29,13 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 ENV DOCKER_BUILD=1
 # Browser URL: with SAME_ORIGIN=1 the client uses window.location.origin at runtime.
+# The anon key is per store: never pass it here, or it gets inlined (lib/supabase/anon-key.ts).
 ARG NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1
-ARG NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder
 ARG NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN=1
 ARG NEXT_PUBLIC_PRINT_AGENT_GITHUB_REPO
 # Pack / on-prem release id is baked only in runner (runtime getWebAppBuildInfo)
 # so version-stamp bumps never bust the Next.js builder cache.
 ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL
-ENV NEXT_PUBLIC_SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY
 ENV NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN=$NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN
 ENV NEXT_PUBLIC_PRINT_AGENT_GITHUB_REPO=$NEXT_PUBLIC_PRINT_AGENT_GITHUB_REPO
 # BuildKit cache: reuse Next.js webpack cache across store upgrades.

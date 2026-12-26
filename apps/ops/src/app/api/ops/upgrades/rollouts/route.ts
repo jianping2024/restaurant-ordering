@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { releaseBlockReason } from '@/lib/fleet-release-target';
 import { requirePlatformAdmin } from '@/lib/platform-auth';
 import { writePlatformAudit } from '@/lib/platform-audit';
 import {
@@ -52,14 +53,14 @@ export async function POST(req: Request) {
 
   const { data: release } = await admin
     .from('fleet_releases')
-    .select('release_id, signed')
+    .select('release_id, signed, withdrawn_at')
     .eq('release_id', targetReleaseId)
     .maybeSingle();
-  if (!release || !release.signed) {
-    return NextResponse.json(
-      { error: 'release_invalid', detail: '目标版本不存在或未签名' },
-      { status: 409 },
-    );
+  const blocked = release
+    ? releaseBlockReason({ signed: release.signed, withdrawnAt: release.withdrawn_at })
+    : `未登记的版本：${targetReleaseId}`;
+  if (blocked) {
+    return NextResponse.json({ error: 'release_blocked', detail: blocked }, { status: 409 });
   }
 
   const rings: FleetRolloutRing[] = [{ ring: 0, label: 'Ring 0 · 样板店', restaurantIds: pilotIds }];

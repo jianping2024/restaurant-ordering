@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NativeSelect } from '@mesa/ui';
-import { newestSignedReleaseId, resolveTargetReleaseId } from '@/lib/fleet-release-target';
+import { newestDispatchableReleaseId, releaseBlockReason, resolveTargetReleaseId } from '@/lib/fleet-release-target';
 import { subscribeFleetUpgradeSignals } from '@/lib/fleet-upgrade-realtime';
 import { createClient } from '@/lib/supabase/client';
 import type {
@@ -217,13 +217,14 @@ export function OpsUpgradesDashboard({
   const [filter, setFilter] = useState<FilterMode>('all');
   const [query, setQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  /** Null until the operator picks one; the target then follows the newest signed release. */
+  /** Null until the operator picks one; the target then follows the newest dispatchable release. */
   const [pickedReleaseId, setPickedReleaseId] = useState<string | null>(null);
-  const newestReleaseId = newestSignedReleaseId(overview.releases);
+  const newestReleaseId = newestDispatchableReleaseId(overview.releases);
   const targetReleaseId = resolveTargetReleaseId(overview.releases, pickedReleaseId);
   const [detailStore, setDetailStore] = useState<FleetStoreRow | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [batchPlan, setBatchPlan] = useState<BatchPlan | null>(null);
+  const [withdrawReleaseId, setWithdrawReleaseId] = useState<string | null>(null);
   const [abortRolloutId, setAbortRolloutId] = useState<string | null>(null);
   /** The one mutation in flight; only its own button spins. */
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -442,6 +443,19 @@ export function OpsUpgradesDashboard({
     );
   };
 
+  const withdrawRelease = (releaseId: string) =>
+    mutate(
+      'release:withdraw',
+      '/api/ops/upgrades/releases',
+      'PATCH',
+      { releaseId, action: 'withdraw' },
+      '停用失败',
+      () => {
+        showToast(`已停用版本：${releaseId}`, 'success');
+        setWithdrawReleaseId(null);
+      },
+    );
+
   const createRollout = (target: string) =>
     mutate(
       'rollout:create',
@@ -542,15 +556,12 @@ export function OpsUpgradesDashboard({
             wrapperClassName="w-56"
             className="h-9 w-full"
           >
-            {overview.releases.length === 0 ? (
-              <option value="">暂无已登记版本</option>
-            ) : (
-              overview.releases.map((r: FleetReleaseDto) => (
-                <option key={r.releaseId} value={r.releaseId}>
-                  {r.releaseId}
-                </option>
-              ))
-            )}
+            {targetReleaseId ? null : <option value="">暂无可下发版本</option>}
+            {overview.releases.map((r: FleetReleaseDto) => (
+              <option key={r.releaseId} value={r.releaseId} disabled={releaseBlockReason(r) !== null}>
+                {`${r.releaseId}${r.withdrawnAt ? '（已停用）' : r.signed ? '' : '（未签名）'}`}
+              </option>
+            ))}
           </NativeSelect>
           <Button
             type="button"
@@ -873,19 +884,21 @@ export function OpsUpgradesDashboard({
                 <col className="w-[100px]" />
                 <col className="w-[310px]" />
                 <col className="w-[190px]" />
+                <col className="w-[96px]" />
               </colgroup>
               <thead className="whitespace-nowrap border-b border-zinc-800 text-sm text-zinc-400">
                 <tr>
                   <th className="px-4 py-3 font-medium">版本号</th>
-                  <th className="px-4 py-3 font-medium">签名</th>
+                  <th className="px-4 py-3 font-medium">状态</th>
                   <th className="px-4 py-3 font-medium">数据库进度</th>
                   <th className="px-4 py-3 font-medium">可秒回滚至</th>
+                  <th className="px-4 py-3 text-right font-medium">操作</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/80">
                 {overview.releases.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-zinc-500">
+                    <td colSpan={5} className="px-4 py-8 text-center text-zinc-500">
                       暂未登记任何签名版本，点击右上角「+ 登记版本」添加
                     </td>
                   </tr>
@@ -901,8 +914,8 @@ export function OpsUpgradesDashboard({
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
-                        <span className={r.signed ? 'text-emerald-300' : 'text-rose-400'}>
-                          {r.signed ? '✓ 已签名' : '✕ 未签名'}
+                        <span className={releaseBlockReason(r) ? 'text-rose-400' : 'text-emerald-300'}>
+                          {r.withdrawnAt ? '✕ 已停用' : r.signed ? '✓ 已签名' : '✕ 未签名'}
                         </span>
                       </td>
                       <td className="truncate px-4 py-3.5 font-mono text-zinc-300" title={r.migrationsHead ?? undefined}>
@@ -913,6 +926,17 @@ export function OpsUpgradesDashboard({
                         title={r.rollbackCompatibleTo ?? undefined}
                       >
                         {r.rollbackCompatibleTo || '不兼容'}
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          disabled={busyKey !== null || r.withdrawnAt !== null}
+                          onClick={() => setWithdrawReleaseId(r.releaseId)}
+                        >
+                          停用
+                        </Button>
                       </td>
                     </tr>
                   ))
@@ -1160,6 +1184,20 @@ export function OpsUpgradesDashboard({
         confirming={busyKey === 'batch'}
         onConfirm={async () => {
           if (batchPlan) await batchUpgrade(batchPlan);
+        }}
+      />
+
+      <ConfirmModal
+        open={withdrawReleaseId !== null}
+        onClose={() => setWithdrawReleaseId(null)}
+        title="停用版本"
+        message={`停用 ${withdrawReleaseId ?? ''} 后不能恢复，也不能再升级或回滚到它。还没开始切换的任务和相关分批发布会一起取消；已经装上的门店不受影响。`}
+        confirmLabel="停用"
+        cancelLabel="取消"
+        variant="danger"
+        confirming={busyKey === 'release:withdraw'}
+        onConfirm={async () => {
+          if (withdrawReleaseId) await withdrawRelease(withdrawReleaseId);
         }}
       />
 

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createClient } from '@supabase/supabase-js';
 import { createClient as createSessionClient } from '@/lib/supabase/server';
+import { getSupabaseAnonKey } from '@/lib/supabase/anon-key';
 import { getSupabaseUrl } from '@/lib/supabase/url';
 
 export type VerifyStaffPasswordError = 'unauthorized' | 'invalid_password' | 'misconfigured';
@@ -23,13 +24,10 @@ export async function verifyStaffPassword(
     return { ok: false, error: 'unauthorized' };
   }
 
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!anonKey) {
-    return { ok: false, error: 'misconfigured' };
-  }
-
+  let anonKey: string;
   let url: string;
   try {
+    anonKey = getSupabaseAnonKey();
     url = getSupabaseUrl();
   } catch {
     return { ok: false, error: 'misconfigured' };

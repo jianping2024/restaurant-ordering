@@ -18,6 +18,7 @@ import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import { ToastContainer } from '@/components/ui/Toast';
 import { getServerLanguage } from '@/lib/i18n.server';
 import { HTML_LANG_BY_UI } from '@/lib/i18n';
+import { buildSupabaseAnonKeyScript } from '@/lib/supabase/anon-key';
 import { buildThemeInitScript } from '@/lib/theme';
 
 /**
@@ -80,6 +81,7 @@ export default function RootLayout({
         <style dangerouslySetInnerHTML={{ __html: pwaLaunchShellStyle }} />
         <script dangerouslySetInnerHTML={{ __html: pwaLaunchShellBootScript }} />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: buildSupabaseAnonKeyScript() }} />
         <div id={PWA_LAUNCH_SHELL_ID} aria-hidden="true">
           {/* Raw img: cold-start mark must paint without next/image runtime. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}

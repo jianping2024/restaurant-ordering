@@ -41,7 +41,6 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_PUBLIC_URL:-http://127.0.0.1}
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY}
         NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN: "1"
         MESA_WEB_VERSION: ${MESA_WEB_VERSION:-central}
     ports:

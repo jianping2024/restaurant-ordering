@@ -77,6 +77,22 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Runs before signing and registration, so a broken image never becomes dispatchable.
+      - name: Check the image uses the key it is started with
+        env:
+          IMAGE_TARGET: ${{ steps.meta.outputs.image_lower }}@${{ steps.build.outputs.digest }}
+        run: |
+          docker run -d --name smoke -p 3000:3000 \
+            -e NEXT_PUBLIC_SUPABASE_ANON_KEY=smoke-store-key \
+            -e SUPABASE_URL=http://127.0.0.1:9 "$IMAGE_TARGET"
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:3000/api/health/live && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3000/auth/login | grep -q '__MESA_SUPABASE_ANON_KEY__="smoke-store-key"' \
+            || { docker logs smoke; exit 1; }
+          docker rm -f smoke
+
       - name: Generate build provenance attestation
         uses: actions/attest-build-provenance@v2
         with:

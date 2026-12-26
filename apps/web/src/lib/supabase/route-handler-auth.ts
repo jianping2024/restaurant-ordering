@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import type { NextResponse } from 'next/server';
+import { getSupabaseAnonKey } from '@/lib/supabase/anon-key';
 import { getSupabaseAuthCookieOptions, getSupabaseUrl } from '@/lib/supabase/url';
 
 type CookieStore = {
@@ -21,7 +22,7 @@ export function createRouteHandlerSupabaseAuth(cookieStore: CookieStore) {
 
   const supabase = createServerClient(
     getSupabaseUrl(),
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    getSupabaseAnonKey(),
     {
       cookieOptions: getSupabaseAuthCookieOptions(),
       cookies: {

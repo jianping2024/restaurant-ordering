@@ -154,10 +154,13 @@
 | 变量 | 必需 | 说明 |
 |------|------|------|
 | `NEXT_PUBLIC_SUPABASE_URL` | ✅ | |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✅ | |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✅ | 运行时读取；Docker 构建不得传入 |
 | `SUPABASE_SERVICE_ROLE_KEY` | ✅（API） | 勿暴露客户端 |
 | `CRON_SECRET` | ✅（Cron） | |
 | `NEXT_PUBLIC_BASE_URL` | 推荐 | 绝对 URL 生成 |
+
+- **各店不同的值禁止作 Docker 构建参数**：一份镜像给所有店用。web 的 anon key 唯一读取点是 `lib/supabase/anon-key.ts`（服务器读运行环境，浏览器读根布局写入的值），`/api/health/ready` 用它访问登录网关。店机升级验收必须真实登录一次，不能只看健康检查。
+- **坏版本**在 Ops 停用（`fleet_releases.withdrawn_at`）；能否下发只看 `releaseBlockReason`，禁止改 `signed` 顶替。
 
 ### mesa-ops
 

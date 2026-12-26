@@ -661,6 +661,12 @@ Will 口令仅要求 pack → scp → 店机解压到 `/home/remoteadmin/mesa-on
 
 rsync must exclude `.next` **and** `.next-*` (`.next-uat` / `.next-typecheck`); after pack assert zip ~few MB and no `.next*` in stage — never scp a hundreds-of-MB “source” zip (see `pack-release.sh` fail-closed gate).
 
+### Central / On-prem Docker 构建与发布防坑
+
+- **浏览器构建参数**：`apps/ops` 与 `apps/web` 新增 `NEXT_PUBLIC_*` 时，必须同步写入对应 `Dockerfile` 的 `ARG/ENV` 与 `compose.yaml` 的 `build.args`；浏览器客户端缺失 env 时返回 `null` 降级，不得抛异常崩整页。
+- **单文件 bind-mount**：`rsync` 覆盖 `Caddyfile` 会更换 inode；`install-central.sh` 必须在同步后执行 `stack.sh up --force-recreate edge`，否则运行中的 Caddy 继续挂载旧文件。
+- **历史包清理与 CI**：`install-central.sh` 成功后自动清理旧 `mesa-central-*`（保留最近 3 份）；GitHub Actions 步骤禁止在 `if:` 里直接读 `secrets.*`（一律经 `env:` 传进 shell 判断）；新增店机侧任务开关（如 `force_apply`）时须同步升级店机 `fleet-agent.sh`。
+
 ## 平台 / Realtime / PWA / 其它
 
 ### Pro commercial (pricing + grants)
@@ -700,3 +706,8 @@ sole JSON shape `buildGuestTableManifest` in `site-manifest.ts`; sole path + URL
 ### PWA guest window title
 
 sole label `formatGuestTableWindowTitle` (`店名 · 桌号` / no table → 店名) for menu `document.title` + guest manifest `name`; never append `— 菜单`; standalone clears `document.title` via sole `GuestTableStandaloneTitle` so Chrome does not show `name - title` twice.
+
+### Middleware 静态 matcher 与 Ops Realtime 门铃
+
+- `src/middleware.ts` 的 `config.matcher` 必须是静态字面量（SWC 忽略 `CallExpression`），由单测强绑 `buildMiddlewareMatcher()` 并排除 `/_next/static` 与 `.woff`/`.woff2`；`/api/health/live` 必须声明 `export const dynamic = 'force-dynamic'`。
+- 敏感表（`restaurant_installations` / `store_upgrade_tasks`）不放开浏览器 RLS；Ops 实时刷新统一订阅零 PII 门铃表（`fleet_upgrade_signals`）→ 重新 `GET`。反代 `/realtime/v1/*` 必须 `header_up -Cookie` 防止 Cookie 叠加触发 HTTP 431。

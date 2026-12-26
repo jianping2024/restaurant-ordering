@@ -15,17 +15,19 @@ export {
   validateChainOwnerLoginName,
 } from './chain-owner-identity';
 export {
-  normalizeChainSyncPayload,
+  parseChainSyncRequest,
   type ChainSyncAbnormalOperation,
   type ChainSyncAbnormalRiskLevel,
   type ChainSyncAbnormalStatus,
   type ChainSyncAbnormalType,
   type ChainSyncDailyStat,
-  type ChainSyncDishConsumption,
+  type ChainSyncDay,
+  type ChainSyncDish,
   type ChainSyncOrderingChannel,
-  type ChainSyncPayload,
   type ChainSyncPaymentMethod,
   type ChainSyncPaymentPart,
+  type ChainSyncRequest,
+  type ChainSyncState,
   type ChainSyncTableSession,
   type ChainSyncTableSessionLine,
 } from './chain-sync';

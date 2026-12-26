@@ -7,14 +7,16 @@ import type {
 } from '@/lib/analytics/analytics.types';
 import type { AnalyticsQueryError } from '@/lib/analytics/analytics.repository';
 import {
-  fetchDistinctClosedBusinessDates,
+  fetchClosedBusinessDays,
   fetchItemOrdersBySessionIds,
   groupOrdersBySession,
+  type AnalyticsItemOrder,
 } from '@/lib/analytics/analytics.repository';
 import {
   filterQualifyingClosedSessions,
   loadClosedSessionRevenueBundle,
   revenueTrendFromQualifying,
+  type ClosedSessionRevenueBundle,
 } from '@/lib/analytics/closed-session-revenue';
 import { revenueByOrderingChannel } from '@/lib/analytics/revenue-ordering-channel';
 import { buildCustomerTrend } from '@/lib/analytics/build-overview';
@@ -76,13 +78,22 @@ function metricsFromTrends(
 }
 
 /** Compute one restaurant-zone business day from source tables (same qualifying/revenue/guest/top rules). */
+type RestaurantBusinessDay = {
+  metrics: DailyStatMetrics;
+  topItems: MenuItemAgg[];
+  allItems: MenuItemAgg[];
+  /** The rows every figure above was computed from. */
+  bundle: ClosedSessionRevenueBundle;
+  itemOrdersBySession: Map<string, AnalyticsItemOrder[]>;
+};
+
 export async function computeRestaurantBusinessDayMetrics(
   admin: SupabaseClient,
   restaurantId: string,
   businessDate: string,
   timeZone: string,
 ): Promise<
-  | { ok: true; metrics: DailyStatMetrics; topItems: MenuItemAgg[]; allItems: MenuItemAgg[] }
+  | ({ ok: true } & RestaurantBusinessDay)
   | AnalyticsQueryError
 > {
   const startUtc = zonedDayStartUtcIso(businessDate, timeZone);
@@ -120,6 +131,8 @@ export async function computeRestaurantBusinessDayMetrics(
       }),
       topItems: [],
       allItems: [],
+      bundle,
+      itemOrdersBySession: new Map(),
     };
   }
 
@@ -154,6 +167,8 @@ export async function computeRestaurantBusinessDayMetrics(
     ),
     topItems,
     allItems,
+    bundle,
+    itemOrdersBySession: ordersBySession,
   };
 }
 
@@ -197,13 +212,7 @@ export async function sealRestaurantBusinessDay(
   businessDate: string,
   timeZone: string,
 ): Promise<
-  | {
-      ok: true;
-      metrics: DailyStatMetrics;
-      topItems: MenuItemAgg[];
-      allItems: MenuItemAgg[];
-      written: boolean;
-    }
+  | ({ ok: true; written: boolean } & RestaurantBusinessDay)
   | AnalyticsQueryError
 > {
   const computed = await computeRestaurantBusinessDayMetrics(admin, restaurantId, businessDate, timeZone);
@@ -216,7 +225,7 @@ export async function sealRestaurantBusinessDay(
       customerCount: computed.metrics.customerCount,
     })
   ) {
-    return { ok: true, metrics: computed.metrics, topItems: [], allItems: [], written: false };
+    return { ...computed, written: false };
   }
   const written = await upsertDailyRestaurantStat(admin, restaurantId, computed.metrics);
   if (!written.ok) {
@@ -240,13 +249,7 @@ export async function sealRestaurantBusinessDay(
   if (!consumptionWritten.ok) {
     return consumptionWritten;
   }
-  return {
-    ok: true,
-    metrics: computed.metrics,
-    topItems: computed.topItems,
-    allItems: computed.allItems,
-    written: true,
-  };
+  return { ...computed, written: true };
 }
 
 export async function fetchDailyRestaurantStats(
@@ -291,26 +294,33 @@ export async function ensureSealedClosedBusinessDays(
 
   const startUtc = zonedDayStartUtcIso(startDate, timeZone);
   const endExclusiveUtc = zonedDayStartUtcIso(addCalendarDays(sealEnd, 1), timeZone);
-  const closedDates = await fetchDistinctClosedBusinessDates(
+  const closedDays = await fetchClosedBusinessDays(
     admin,
     restaurantId,
     startUtc,
     endExclusiveUtc,
     timeZone,
   );
-  if (!closedDates.ok) {
-    return closedDates;
+  if (!closedDays.ok) {
+    return closedDays;
   }
 
   const existing = await fetchDailyRestaurantStats(admin, restaurantId, startDate, sealEnd);
   if (!existing.ok) {
     return existing;
   }
-  const have = new Set(existing.rows.map((row) => row.business_date));
+  const sealedAt = new Map(existing.rows.map((row) => [row.business_date, row.sealed_at]));
 
-  const toSeal = closedDates.dates.filter(
-    (day) => day >= startDate && day <= sealEnd && day < today && !have.has(day),
-  );
+  const toSeal = closedDays.days
+    .filter(({ date, lastClosedAt }) => {
+      const sealed = sealedAt.get(date);
+      return (
+        date >= startDate &&
+        date <= sealEnd &&
+        (!sealed || Date.parse(sealed) < Date.parse(lastClosedAt))
+      );
+    })
+    .map(({ date }) => date);
 
   const concurrency = 4;
   for (let i = 0; i < toSeal.length; i += concurrency) {

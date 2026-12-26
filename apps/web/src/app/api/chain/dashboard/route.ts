@@ -237,7 +237,7 @@ async function loadDashboard(req: Request): Promise<NextResponse> {
       childCount: Number(s.child_count ?? 0),
       payableAmount: Number(s.payable_amount ?? 0),
       discountAmount: Number(s.discount_amount ?? 0),
-      paymentMethod: s.payment_method as 'MULTIBANCO' | 'CASH' | 'MIXED',
+      paymentMethod: s.payment_method as 'MULTIBANCO' | 'CASH' | 'MIXED' | null,
       paymentBreakdown: Array.isArray(s.payment_breakdown) ? s.payment_breakdown : [],
       operatorName: s.operator_name,
       items: Array.isArray(s.items) ? s.items : [],

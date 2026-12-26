@@ -6,6 +6,11 @@ import {
   type MenuCategoryRow,
 } from '@/lib/analytics/analytics.types';
 import { sessionRevenueDateKey } from '@/lib/analytics/session-revenue-date';
+import {
+  parseSessionCollectedPaymentsWithSession,
+  SESSION_COLLECTED_PAYMENT_SELECT,
+  type SessionCollectedPayment,
+} from '@/lib/checkout-session-payments';
 import type { BillSplit, OrderItem, OrderStatus } from '@/types';
 
 const SESSION_ID_CHUNK = 100;
@@ -14,7 +19,7 @@ const SESSION_ID_CHUNK = 100;
 export const ORDERS_REVENUE_SELECT = 'id, session_id, status, total_amount';
 
 /** Columns for guest headcount + menu-item aggregation. */
-export const ORDERS_ITEMS_SELECT = 'id, session_id, status, items, total_amount';
+export const ORDERS_ITEMS_SELECT = 'id, session_id, status, items, total_amount, created_at';
 
 export type AnalyticsRevenueOrder = {
   id: string;
@@ -25,6 +30,7 @@ export type AnalyticsRevenueOrder = {
 
 export type AnalyticsItemOrder = AnalyticsRevenueOrder & {
   items: OrderItem[];
+  created_at: string;
 };
 
 export type AnalyticsQueryError = { ok: false; code: 'query_limit_exceeded' | 'query_failed'; message?: string };
@@ -46,7 +52,7 @@ export async function withAnalyticsQueryTimeout<T>(
   }
 }
 
-function chunkIds(ids: string[]): string[][] {
+export function chunkIds(ids: string[]): string[][] {
   const chunks: string[][] = [];
   for (let i = 0; i < ids.length; i += SESSION_ID_CHUNK) {
     chunks.push(ids.slice(i, i + SESSION_ID_CHUNK));
@@ -135,37 +141,49 @@ export async function fetchClosedSessionsInWindow(
 }
 
 /**
- * Restaurant-zone business dates that have at least one closed session opened in the UTC window.
+ * Restaurant-zone business dates that have at least one closed session opened in the UTC window,
+ * each with its latest closing time (a seal older than that missed a bill).
  * Hard rule: seal loops must iterate these dates only — never empty calendar days.
  * Business day = opened_at (sole {@link sessionRevenueDateKey}).
  */
-export async function fetchDistinctClosedBusinessDates(
+export async function fetchClosedBusinessDays(
   admin: SupabaseClient,
   restaurantId: string,
   startUtc: string,
   endExclusiveUtc: string,
   timeZone: string,
-): Promise<{ ok: true; dates: string[] } | AnalyticsQueryError> {
-  const result = await paginateClosedSessionsInWindow<{ opened_at: string | null }>(
+): Promise<{ ok: true; days: { date: string; lastClosedAt: string }[] } | AnalyticsQueryError> {
+  const result = await paginateClosedSessionsInWindow<{ opened_at: string; closed_at: string }>(
     admin,
     restaurantId,
     startUtc,
     endExclusiveUtc,
-    'opened_at',
+    'opened_at, closed_at',
+    { orderById: true },
   );
   if (!result.ok) return result;
 
-  const dates = new Set<string>();
+  const lastClosedByDate = new Map<string, string>();
   for (const row of result.rows) {
-    if (!row.opened_at) continue;
-    dates.add(sessionRevenueDateKey({ opened_at: row.opened_at }, timeZone));
+    const date = sessionRevenueDateKey(row, timeZone);
+    const last = lastClosedByDate.get(date);
+    if (!last || Date.parse(row.closed_at) > Date.parse(last)) {
+      lastClosedByDate.set(date, row.closed_at);
+    }
   }
-  return { ok: true, dates: Array.from(dates).sort() };
+  return {
+    ok: true,
+    days: Array.from(lastClosedByDate, ([date, lastClosedAt]) => ({ date, lastClosedAt })).sort(
+      (a, b) => a.date.localeCompare(b.date),
+    ),
+  };
 }
+
+type SessionScopedTable = 'orders' | 'bill_splits' | 'session_collected_payments';
 
 async function fetchAllRowsForSessionChunk<T extends { session_id?: string | null }>(
   admin: SupabaseClient,
-  table: 'orders' | 'bill_splits',
+  table: SessionScopedTable,
   restaurantId: string,
   sessionChunk: string[],
   select: string,
@@ -198,7 +216,7 @@ async function fetchAllRowsForSessionChunk<T extends { session_id?: string | nul
 
 async function fetchBySessionIds<T extends { session_id?: string | null }>(
   admin: SupabaseClient,
-  table: 'orders' | 'bill_splits',
+  table: SessionScopedTable,
   restaurantId: string,
   sessionIds: string[],
   select: string,
@@ -266,17 +284,37 @@ export async function fetchBillSplitsBySessionIds(
   );
 }
 
+/** Payment ledger rows of the given sessions. */
+export async function fetchCollectedPaymentsBySessionIds(
+  admin: SupabaseClient,
+  restaurantId: string,
+  sessionIds: string[],
+): Promise<
+  { ok: true; rows: Array<SessionCollectedPayment & { session_id: string }> } | AnalyticsQueryError
+> {
+  const result = await fetchBySessionIds<
+    Parameters<typeof parseSessionCollectedPaymentsWithSession>[0] extends Array<infer R> | null
+      ? R & { session_id: string }
+      : never
+  >(
+    admin,
+    'session_collected_payments',
+    restaurantId,
+    sessionIds,
+    SESSION_COLLECTED_PAYMENT_SELECT,
+  );
+  if (!result.ok) return result;
+  return { ok: true, rows: parseSessionCollectedPaymentsWithSession(result.rows) };
+}
+
 export async function fetchUnpaidForcedCloseSessionIds(
   admin: SupabaseClient,
   restaurantId: string,
   sessionIds: string[],
-): Promise<Set<string>> {
-  if (sessionIds.length === 0) return new Set();
-
+): Promise<{ ok: true; ids: Set<string> } | AnalyticsQueryError> {
   try {
-    const chunks = chunkIds(sessionIds);
     const chunkRows = await Promise.all(
-      chunks.map(async (chunk) => {
+      chunkIds(sessionIds).map(async (chunk) => {
         const { data, error } = (await withAnalyticsQueryTimeout(
           admin
             .from('abnormal_operations')
@@ -284,21 +322,20 @@ export async function fetchUnpaidForcedCloseSessionIds(
             .eq('restaurant_id', restaurantId)
             .eq('type', 'UNPAID_TABLE_CLOSED')
             .in('session_id', chunk),
-        )) as { data: Array<{ session_id: string | null }> | null; error: { message: string } | null };
-
+        )) as { data: Array<{ session_id: string }> | null; error: { message: string } | null };
         if (error) {
           throw new Error(error.message);
         }
         return data || [];
       }),
     );
-    const forced = new Set<string>();
-    for (const row of chunkRows.flat()) {
-      if (row.session_id) forced.add(row.session_id);
+    return { ok: true, ids: new Set(chunkRows.flat().map((row) => row.session_id)) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'query_failed';
+    if (message === 'analytics_query_timeout') {
+      return { ok: false, code: 'query_limit_exceeded' };
     }
-    return forced;
-  } catch {
-    return new Set();
+    return { ok: false, code: 'query_failed', message };
   }
 }
 

@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { fetchDistinctClosedBusinessDates } from '@/lib/analytics/analytics.repository';
+import { fetchClosedBusinessDays } from '@/lib/analytics/analytics.repository';
 import { sealRestaurantBusinessDay } from '@/lib/analytics/daily-stats';
 import { PIRATA_ANALYTICS_BACKFILL_RESTAURANT_ID } from '@/lib/analytics/analytics.types';
 import {
@@ -34,7 +34,7 @@ async function main() {
   const startUtc = zonedDayStartUtcIso(startDate, timeZone);
   const endExclusiveUtc = zonedDayStartUtcIso(today, timeZone);
 
-  const closed = await fetchDistinctClosedBusinessDates(
+  const closed = await fetchClosedBusinessDays(
     admin,
     PIRATA_ANALYTICS_BACKFILL_RESTAURANT_ID,
     startUtc,
@@ -46,11 +46,11 @@ async function main() {
   }
 
   console.log(
-    `Sealing ${closed.dates.length} closed-session days for Pirata (window ${startDate}..${endDate}, today=${today})`,
+    `Sealing ${closed.days.length} closed-session days for Pirata (window ${startDate}..${endDate}, today=${today})`,
   );
 
   let fail = 0;
-  for (const day of closed.dates) {
+  for (const { date: day } of closed.days) {
     const result = await sealRestaurantBusinessDay(
       admin,
       PIRATA_ANALYTICS_BACKFILL_RESTAURANT_ID,

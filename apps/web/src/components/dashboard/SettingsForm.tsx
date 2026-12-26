@@ -3,6 +3,7 @@
 import { restaurantApiPath } from '@/lib/dashboard-store-routes';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { useEffect, useMemo, useState } from 'react';
+import { holdWebAppReload } from '@mesa/shared/web-app-build-reconcile';
 import { useRouter } from 'next/navigation';
 import { RESTAURANT_COUNTRY_OPTIONS, readGeoOrderRestrictionEnabled, type RestaurantCountryCode } from '@mesa/shared';
 import { Button } from '@/components/ui/Button';
@@ -139,8 +140,12 @@ export function SettingsForm({
       e.preventDefault();
       e.returnValue = '';
     };
+    const releaseReload = holdWebAppReload();
     window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      releaseReload();
+    };
   }, [isDirty]);
 
   const weekdayLabels: Record<RestaurantWeekdayKey, string> = {

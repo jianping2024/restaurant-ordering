@@ -1,4 +1,4 @@
-import { getWebAppBuildInfo } from '@/lib/web-app-build';
+import { getWebAppBuildInfo } from '@mesa/shared/web-app-build';
 import { buildPwaShellServiceWorkerScript } from '@/lib/pwa/shell-sw';
 
 export const dynamic = 'force-dynamic';

@@ -32,6 +32,9 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3001
 ENV HOSTNAME=0.0.0.0
+# Runner only, as in apps/web/Dockerfile: a new version must not bust the Next.js build layer.
+ARG MESA_WEB_VERSION=
+ENV MESA_WEB_VERSION=$MESA_WEB_VERSION
 RUN groupadd --system --gid 1001 nodejs && useradd --system --uid 1001 --gid nodejs nextjs
 COPY --from=builder --chown=nextjs:nodejs /app/apps/ops/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/apps/ops/.next/static ./apps/ops/.next/static

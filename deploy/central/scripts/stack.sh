@@ -13,7 +13,15 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
+VERSION_FILE="$REPO_ROOT/VERSION"
+if [[ ! -s "$VERSION_FILE" ]]; then
+  echo "缺少版本号文件 $VERSION_FILE。请用 pack-central.sh 打出的安装包安装。" >&2
+  exit 1
+fi
+
 export MESA_REPO_ROOT="$REPO_ROOT"
+MESA_WEB_VERSION="$(cat "$VERSION_FILE")"
+export MESA_WEB_VERSION
 
 compose() {
   docker compose \

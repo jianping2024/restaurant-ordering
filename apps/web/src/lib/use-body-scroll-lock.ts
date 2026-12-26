@@ -1,12 +1,18 @@
 'use client';
 
 import { useEffect } from 'react';
+import { holdWebAppReload } from '@mesa/shared/web-app-build-reconcile';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
 
-/** Sole hook for modal/sheet scroll lock — wraps lockBodyScroll only. */
+/** Sole hook for an open modal/sheet: locks page scroll and keeps the page from updating itself. */
 export function useBodyScrollLock(active: boolean): void {
   useEffect(() => {
     if (!active) return;
-    return lockBodyScroll();
+    const unlockScroll = lockBodyScroll();
+    const releaseReload = holdWebAppReload();
+    return () => {
+      unlockScroll();
+      releaseReload();
+    };
   }, [active]);
 }

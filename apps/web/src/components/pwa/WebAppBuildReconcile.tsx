@@ -1,93 +1,53 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { startWebAppBuildReconcile } from '@mesa/shared/web-app-build-reconcile';
 import { clearPwaShellCaches } from '@/lib/pwa/shell-sw';
-import {
-  applyWebAppBuildReloadDecision,
-  fetchLiveHealthVersion,
-  installWebAppBuildFetchPiggyback,
-  type WebAppBuildStaleReloadHooks,
-} from '@/lib/web-app-build-reconcile';
 
 type Props = {
-  /** From getWebAppBuildInfo().version — baked into this document. */
+  /** From getWebAppBuildInfo().version — rendered into this document. */
   version: string;
 };
 
-function storageOrNull(): Storage | null {
-  if (typeof window === 'undefined') return null;
+async function updateShellServiceWorker(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
   try {
-    return window.sessionStorage;
+    const registration = await navigator.serviceWorker.getRegistration();
+    await registration?.update();
   } catch {
-    return null;
+    // Offline or blocked: navigation still goes to the network once the caches are cleared.
   }
 }
 
-function staleReloadHooks(): WebAppBuildStaleReloadHooks {
-  return {
-    clearCaches: clearPwaShellCaches,
-  };
-}
-
 /**
- * Sole client gate: page build must match the live web version from uncached health.
- * `x-mesa-web-version` on any other same-origin fetch only triggers that health check.
- * Mismatch → clear PWA shell caches → one reload.
+ * Tenant web's side of the shared build gate: the PWA shell caches documents, so they are cleared
+ * before the reload, and a newly claimed service worker asks for a check.
  * Mount once from root layout beside {@link PwaShellSwRegister}.
  */
 export function WebAppBuildReconcile({ version }: Props) {
+  // Fixed at first render: `router.refresh()` hands this old document the new build's version.
+  const [pageVersion] = useState(version);
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    let cancelled = false;
-    const storage = storageOrNull();
-    const hooks = staleReloadHooks();
-
-    const reconcile = async (opts?: { updateSw?: boolean }) => {
-      if (opts?.updateSw && 'serviceWorker' in navigator) {
-        try {
-          const reg = await navigator.serviceWorker.getRegistration();
-          await reg?.update();
-        } catch {
-          /* ignore */
-        }
-      }
-      const live = await fetchLiveHealthVersion();
-      if (cancelled) return;
-      await applyWebAppBuildReloadDecision(version, live, storage, hooks);
-    };
-
-    const uninstallPiggyback = installWebAppBuildFetchPiggyback({
-      pageVersion: version,
-      storage,
-      reloadHooks: hooks,
+    const reconcile = startWebAppBuildReconcile({
+      version: pageVersion,
+      beforeReload: async () => {
+        await clearPwaShellCaches();
+        await updateShellServiceWorker();
+      },
     });
-
-    void reconcile({ updateSw: true });
-
     const onVisible = () => {
-      if (document.visibilityState !== 'visible') return;
-      void reconcile({ updateSw: true });
+      if (document.visibilityState === 'visible') void updateShellServiceWorker();
     };
+    const onControllerChange = () => void reconcile.check();
+    void updateShellServiceWorker();
     document.addEventListener('visibilitychange', onVisible);
-
-    const onControllerChange = () => {
-      // New SW claimed this tab — document JS may still be the previous build.
-      void reconcile({ updateSw: false });
-    };
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
-    }
-
+    navigator.serviceWorker?.addEventListener('controllerchange', onControllerChange);
     return () => {
-      cancelled = true;
-      uninstallPiggyback();
+      reconcile.stop();
       document.removeEventListener('visibilitychange', onVisible);
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
-      }
+      navigator.serviceWorker?.removeEventListener('controllerchange', onControllerChange);
     };
-  }, [version]);
+  }, [pageVersion]);
 
   return null;
 }

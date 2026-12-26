@@ -11,7 +11,7 @@ import {
 import { PwaShellSwRegister } from '@/components/pwa/PwaShellSwRegister';
 import { WebAppBuildReconcile } from '@/components/pwa/WebAppBuildReconcile';
 import { PwaScrollRecovery } from '@/components/pwa/PwaScrollRecovery';
-import { getWebAppBuildInfo } from '@/lib/web-app-build';
+import { getWebAppBuildInfo } from '@mesa/shared/web-app-build';
 import "./globals.css";
 import { LanguageProvider } from '@/components/providers/LanguageProvider';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';

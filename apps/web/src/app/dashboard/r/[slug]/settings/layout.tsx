@@ -5,7 +5,7 @@ import {
   computePremiumLockedOpsOnlyKeys,
   loadRestaurantProEntitledKeys,
 } from '@/lib/premium/access';
-import { getWebAppBuildInfo } from '@/lib/web-app-build';
+import { getWebAppBuildInfo } from '@mesa/shared/web-app-build';
 
 export const dynamic = 'force-dynamic';
 

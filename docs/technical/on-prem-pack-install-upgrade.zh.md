@@ -526,7 +526,7 @@ sudo -E MESA_HOME=/opt/mesa bash /opt/mesa/current/deploy/on-prem/scripts/purge-
 | 清经营流水 | `deploy/on-prem/scripts/purge-operational-data.sh` + `schema/purge_operational_data.sql` |
 | Ubuntu 初装 | `install-ubuntu.sh` → `linux/install-mesa.sh` |
 | 栈 | `$MESA_HOME/bin/mesa-stack` 或 `deploy/on-prem/scripts/stack.sh` |
-| Health 实现 | `apps/web/src/lib/ops-health.ts` + `web-app-build.ts`，`/api/health/live`（含 `version`）·`ready` |
+| Health 实现 | `apps/web/src/lib/ops-health.ts` + `packages/shared/src/web-app-build.ts`，`/api/health/live`（含 `version`）·`ready` |
 | Web 构建身份 | `MESA_WEB_VERSION`（pack `manifest.version`）→ `getWebAppBuildInfo`；设置页脚同串 |
 | 网页对外 origin | `apps/web/src/lib/site-origin.ts` → `getPublicWebOrigin` |
 | Auth 白名单 `.env` | `$MESA_HOME/current/deploy/on-prem/.env` → `ADDITIONAL_REDIRECT_URLS`（§2.1） |

@@ -38,6 +38,7 @@ chmod 600 deploy/central/.env
 - **发信配置**：`RESEND_API_KEY`、`EMAIL_FROM`（用于给本地店转发邮件）。
 
 ### 2. 启动三件套（Supabase + Web + Ops）
+请在 `pack-central.sh` 打出的安装包里执行：包内的 `VERSION` 会写进 web 和 ops 镜像，已打开的页面靠它发现新版并自动刷新；缺少它时 `stack.sh` 会直接报错。
 ```bash
 ./deploy/central/scripts/stack.sh up
 ./deploy/central/scripts/stack.sh ps

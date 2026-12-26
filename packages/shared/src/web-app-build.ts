@@ -1,5 +1,6 @@
 /**
- * Sole runtime identity for the web process (on-prem pack VER / Vercel git SHA).
+ * Sole runtime identity of a web process, tenant web or Ops (on-prem / central pack id, or Vercel
+ * git SHA). Both images take it as `MESA_WEB_VERSION`.
  * Do not read package.json, current.json, or manifest.json here.
  *
  * Safe for client + Edge — no `next/server` import.
@@ -28,6 +29,11 @@ export function getWebAppBuildInfo(): WebAppBuildInfo {
   if (vercel) return { version: vercel.slice(0, 7) };
 
   return { version: '' };
+}
+
+/** Body of `/api/health/live` in both apps: the process answers HTTP, and which build it is. */
+export function liveHealthBody(): { ok: true; status: 'live'; version: string } {
+  return { ok: true, status: 'live', version: getWebAppBuildInfo().version };
 }
 
 /** Stamp the sole build header when version is non-empty; no-op otherwise. */

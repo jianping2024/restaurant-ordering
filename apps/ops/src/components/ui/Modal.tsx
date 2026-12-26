@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { holdWebAppReload } from '@mesa/shared/web-app-build-reconcile';
 
 interface ModalProps {
   open: boolean;
@@ -32,6 +33,8 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
       document.body.style.overflow = '';
     };
   }, [open]);
+
+  useEffect(() => (open ? holdWebAppReload() : undefined), [open]);
 
   if (!open) return null;
 

@@ -147,6 +147,7 @@ export default function RestaurantsListClient() {
 
       <form onSubmit={onSearch} className="mt-6 flex flex-wrap gap-2">
         <input
+          type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="搜索名称或门店标识（slug）"

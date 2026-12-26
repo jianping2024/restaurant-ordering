@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { liveHealthBody } from '@/lib/ops-health';
+import { liveHealthBody } from '@mesa/shared/web-app-build';
 
 export const dynamic = 'force-dynamic';
 

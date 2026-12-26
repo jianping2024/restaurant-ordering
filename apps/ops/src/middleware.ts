@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { applyWebAppBuildVersionHeader } from '@mesa/shared/web-app-build';
 
 const PUBLIC_PREFIXES = ['/ops/login', '/ops/bootstrap'];
 
@@ -7,7 +8,14 @@ function isPublicOpsPath(pathname: string): boolean {
   return PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
+/** Every exit stamps the build version, so an open page learns of a new build from any fetch. */
 export async function middleware(request: NextRequest) {
+  const response = await guard(request);
+  applyWebAppBuildVersionHeader(response.headers);
+  return response;
+}
+
+async function guard(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
   if (!pathname.startsWith('/ops')) {
     return NextResponse.next();
@@ -53,5 +61,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/ops/:path*'],
+  matcher: ['/ops/:path*', '/api/ops/:path*'],
 };

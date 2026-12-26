@@ -715,7 +715,7 @@ export function OpsUpgradesDashboard({
               ))}
             </div>
             <input
-              type="text"
+              type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索店名 / slug / 主机…"

@@ -7,7 +7,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CENTRAL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$CENTRAL_DIR/../.." && pwd)"
 OUT_DIR="${REPO_ROOT}/dist"
-PKG_NAME="mesa-central-$(date +%Y%m%d-%H%M)-$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
+VERSION="$(date +%Y%m%d-%H%M)-$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
+PKG_NAME="mesa-central-${VERSION}"
 STAGE_DIR="$(mktemp -d)"
 ZIP_PATH="${OUT_DIR}/${PKG_NAME}.zip"
 DEST="$STAGE_DIR/$PKG_NAME"
@@ -42,6 +43,8 @@ echo "==> 正在收集已提交的文件..."
 mkdir -p "$OUT_DIR" "$DEST"
 git -C "$REPO_ROOT" archive HEAD -- "${PACK_PATHS[@]}" | tar -x -C "$DEST"
 cp "$DEST/deploy/central/install-central.sh" "$DEST/install-central.sh"
+# stack.sh 把它写进 web 和 ops 镜像；已打开的页面靠它发现新版并自动刷新。
+printf '%s\n' "$VERSION" >"$DEST/VERSION"
 
 echo "==> 正在压缩生成安装包: $ZIP_PATH"
 (

@@ -413,6 +413,7 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
 
           <section className="rounded-xl border border-zinc-800 p-4">
             <input
+              type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索店名或城市"

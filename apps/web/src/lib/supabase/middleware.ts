@@ -22,7 +22,7 @@ import {
 import { getSupabaseAnonKey } from '@/lib/supabase/anon-key';
 import { getSupabaseAuthCookieOptions, getSupabaseUrl } from '@/lib/supabase/url';
 import { createServerClient } from '@supabase/ssr';
-import { applyWebAppBuildVersionHeader } from '@/lib/web-app-build';
+import { applyWebAppBuildVersionHeader } from '@mesa/shared/web-app-build';
 
 /** Every middleware exit stamps the sole build header (piggyback freshness). */
 function finish(response: NextResponse): NextResponse {

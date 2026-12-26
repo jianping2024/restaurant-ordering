@@ -42,7 +42,7 @@ services:
       args:
         NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_PUBLIC_URL:-http://127.0.0.1}
         NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN: "1"
-        MESA_WEB_VERSION: ${MESA_WEB_VERSION:-central}
+        MESA_WEB_VERSION: ${MESA_WEB_VERSION:?set MESA_WEB_VERSION via deploy/central/scripts/stack.sh}
     ports:
       - "127.0.0.1:${MESA_WEB_PORT:-3000}:3000"
     depends_on:
@@ -94,6 +94,7 @@ services:
       args:
         NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_PUBLIC_URL:-http://127.0.0.1}
         NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY}
+        MESA_WEB_VERSION: ${MESA_WEB_VERSION:?set MESA_WEB_VERSION via deploy/central/scripts/stack.sh}
     ports:
       - "127.0.0.1:${MESA_OPS_PORT:-3001}:3001"
     depends_on:

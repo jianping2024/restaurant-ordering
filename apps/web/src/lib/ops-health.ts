@@ -1,17 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getSupabaseAnonKey } from '@/lib/supabase/anon-key';
 import { getSupabaseUrl } from '@/lib/supabase/url';
-import { getWebAppBuildInfo } from '@/lib/web-app-build';
-
-/** Ops probe statuses — only these two exist under `/api/health/*`. */
-export type OpsHealthStatus = 'live' | 'ready';
-
-/** Liveness — includes build version from getWebAppBuildInfo only. */
-export type OpsHealthLiveBody = {
-  ok: true;
-  status: 'live';
-  version: string;
-};
 
 export type OpsHealthReadyOkBody = {
   ok: true;
@@ -23,11 +12,6 @@ export type OpsHealthFailBody = {
   status: 'ready';
   error: string;
 };
-
-/** Process is up and can answer HTTP. No dependency checks. */
-export function liveHealthBody(): OpsHealthLiveBody {
-  return { ok: true, status: 'live', version: getWebAppBuildInfo().version };
-}
 
 /**
  * Ready to serve product traffic: the database answers, and the gateway accepts the anon key that

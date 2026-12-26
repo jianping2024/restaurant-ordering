@@ -149,6 +149,10 @@ export function OpsUpgradesDashboard({
   useEffect(() => {
     let cancelled = false;
     const supabase = createClient();
+    if (!supabase) {
+      setRealtimeLive(false);
+      return;
+    }
     const channel = supabase
       .channel('ops-fleet-upgrade-signals')
       .on(

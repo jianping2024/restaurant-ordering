@@ -92,6 +92,9 @@ services:
     build:
       context: ${MESA_REPO_ROOT:?set MESA_REPO_ROOT via deploy/central/scripts/stack.sh}
       dockerfile: apps/ops/Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_PUBLIC_URL:-http://127.0.0.1}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY}
     ports:
       - "127.0.0.1:${MESA_OPS_PORT:-3001}:3001"
     depends_on:

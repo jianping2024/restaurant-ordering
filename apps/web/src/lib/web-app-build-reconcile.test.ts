@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   WEB_APP_BUILD_RELOAD_ATTEMPT_KEY,
+  WEB_APP_LIVE_HEALTH_PATH,
   applyWebAppBuildReloadDecision,
   installWebAppBuildFetchPiggyback,
   parseLiveHealthVersion,
@@ -114,7 +115,79 @@ describe('applyWebAppBuildReloadDecision', () => {
 });
 
 describe('installWebAppBuildFetchPiggyback', () => {
-  it('is exported for root-layout wiring', () => {
-    assert.equal(typeof installWebAppBuildFetchPiggyback, 'function');
+  const FONT = '/_next/static/media/Jost-Bold.woff';
+  const API = '/api/restaurants/demo/tables';
+
+  /** One document load: installs the wrapper, fetches each URL, reports reloads + health hits. */
+  async function loadPage(input: {
+    pageVersion: string;
+    liveVersion: string;
+    headerByUrl: Record<string, string>;
+    storage: Storage;
+  }) {
+    let reloads = 0;
+    let healthChecks = 0;
+    let current = (async (url: string) => {
+      if (url === WEB_APP_LIVE_HEALTH_PATH) healthChecks += 1;
+      const version =
+        url === WEB_APP_LIVE_HEALTH_PATH ? input.liveVersion : input.headerByUrl[url]!;
+      return new Response('{}', { headers: { [BUILD_HEADER]: version } });
+    }) as typeof fetch;
+    const uninstall = installWebAppBuildFetchPiggyback({
+      pageVersion: input.pageVersion,
+      storage: input.storage,
+      pageOrigin: 'https://store.test',
+      getFetch: () => current,
+      assignFetch: (next) => {
+        current = next;
+      },
+      reloadHooks: {
+        reloadImpl: () => {
+          reloads += 1;
+        },
+      },
+    });
+    for (const url of Object.keys(input.headerByUrl)) {
+      await current(url);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    uninstall();
+    return { reloads, healthChecks };
+  }
+
+  it('never reloads when an immutable asset replays an older build header', async () => {
+    const storage = memoryStorage();
+    for (let load = 0; load < 5; load += 1) {
+      const result = await loadPage({
+        pageVersion: 'new',
+        liveVersion: 'new',
+        headerByUrl: { [API]: 'new', [FONT]: 'old' },
+        storage,
+      });
+      assert.deepEqual(result, { reloads: 0, healthChecks: 1 });
+    }
+  });
+
+  it('reloads once for a real upgrade, even if a cached asset still matches the page', async () => {
+    const storage = memoryStorage();
+    const input = {
+      pageVersion: 'old',
+      liveVersion: 'new',
+      headerByUrl: { [API]: 'new', [FONT]: 'old' },
+      storage,
+    };
+    assert.equal((await loadPage(input)).reloads, 1);
+    // Document still stale after the reload: the attempt marker must hold.
+    assert.equal((await loadPage(input)).reloads, 0);
+  });
+
+  it('adds no health request while versions match', async () => {
+    const result = await loadPage({
+      pageVersion: 'new',
+      liveVersion: 'new',
+      headerByUrl: { [API]: 'new' },
+      storage: memoryStorage(),
+    });
+    assert.deepEqual(result, { reloads: 0, healthChecks: 0 });
   });
 });

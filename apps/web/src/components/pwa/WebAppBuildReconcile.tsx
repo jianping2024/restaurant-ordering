@@ -30,8 +30,8 @@ function staleReloadHooks(): WebAppBuildStaleReloadHooks {
 }
 
 /**
- * Sole client gate: page build must match live web version (health body/header
- * or piggyback `x-mesa-web-version` on any same-origin fetch).
+ * Sole client gate: page build must match the live web version from uncached health.
+ * `x-mesa-web-version` on any other same-origin fetch only triggers that health check.
  * Mismatch → clear PWA shell caches → one reload.
  * Mount once from root layout beside {@link PwaShellSwRegister}.
  */

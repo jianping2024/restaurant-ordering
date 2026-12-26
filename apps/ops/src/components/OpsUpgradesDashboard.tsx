@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NativeSelect } from '@mesa/ui';
 import { createClient } from '@/lib/supabase/client';
 import type {
   FleetReleaseDto,
@@ -8,18 +9,26 @@ import type {
   FleetUpgradesOverview,
 } from '@/lib/fleet-upgrades';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { OPS_CHECKBOX_CLASS, OPS_FIELD_CLASS, OPS_FIELD_INLINE_CLASS } from '@/components/ui/form-styles';
 import { Modal } from '@/components/ui/Modal';
 import { showToast } from '@/components/ui/Toast';
 
 type FilterMode = 'all' | 'applying' | 'online' | 'offline' | 'attention';
 type TabMode = 'stores' | 'releases' | 'rollouts';
+type PendingAction = { store: FleetStoreRow; kind: 'upgrade' | 'rollback'; target: string };
+
+/** Header and filter rows share one control height. */
+const TOOLBAR_BUTTON_CLASS = 'h-9 whitespace-nowrap';
+/** Switching tabs or filters must not move what is below. */
+const PANE_CLASS = 'min-h-[28rem]';
 
 function formatRelative(iso: string | null): string {
   if (!iso) return '从未上报';
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return '未知';
   const diffSec = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  if (diffSec < 60) return `${diffSec} 秒前`;
+  if (diffSec < 60) return '刚刚';
   const diffMin = Math.round(diffSec / 60);
   if (diffMin < 60) return `${diffMin} 分钟前`;
   const diffHr = Math.round(diffMin / 60);
@@ -39,56 +48,158 @@ function formatDisk(mb: number | null): string {
   return `${mb} MB`;
 }
 
+/** Every state fills the same two lines, so rows keep their height while an upgrade progresses. */
 function TaskStatusCell({ store }: { store: FleetStoreRow }) {
   const active = store.activeTask;
+  let tone = 'text-zinc-400';
+  let label = store.online ? '● 待命' : '○ 等待上线';
+  let detail: React.ReactNode = '—';
   if (active?.staleApplying) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-rose-400">
-        <span className="h-2 w-2 rounded-full bg-rose-500" />
-        失联（最后：{active.phase || active.status}）
+    tone = 'text-rose-400';
+    label = '✕ 升级中失联';
+    detail = '恢复后自动对账';
+  } else if (active?.status === 'applying') {
+    tone = 'text-sky-400';
+    label = `◐ 升级中 ${active.progressPct}%`;
+    detail = (
+      <span className="block h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+        <span className="block h-full bg-sky-400" style={{ width: `${active.progressPct}%` }} />
       </span>
     );
+  } else if (active) {
+    tone = 'text-amber-300';
+    label =
+      active.status === 'staged'
+        ? '◐ 已下载，待切换'
+        : active.status === 'downloading'
+          ? '◐ 店机下载中'
+          : '◐ 等待店机领取';
+    detail = active.forceApply ? '不等打烊' : '等打烊';
+  } else if (store.fiscalGateBlocked) {
+    tone = 'text-rose-400';
+    label = '▲ 门禁拦截';
+  } else if (store.latestTask?.status === 'failed') {
+    tone = 'text-rose-400';
+    label = '✕ 上次失败';
+  } else if (
+    store.currentReleaseId &&
+    store.desiredReleaseId &&
+    store.currentReleaseId === store.desiredReleaseId
+  ) {
+    tone = 'text-emerald-400';
+    label = '● 已是最新';
+  } else if (store.installStatus !== 'claimed') {
+    label = '○ 未认领店机';
   }
-  if (active?.status === 'applying') {
-    return (
-      <div className="min-w-[130px] space-y-1">
-        <div className="flex items-center justify-between gap-2 text-sky-400">
-          <span className="inline-flex items-center gap-1.5 font-medium">
-            <span className="h-2 w-2 rounded-full bg-sky-400 animate-pulse" />
-            {active.phase || '升级中'}
-          </span>
-          <span className="font-mono tabular-nums">{active.progressPct}%</span>
-        </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
-          <div
-            className="h-full bg-sky-400 transition-all duration-300"
-            style={{ width: `${active.progressPct}%` }}
-          />
-        </div>
+  return (
+    <div className="whitespace-nowrap">
+      <div className={`font-medium tabular-nums ${tone}`}>{label}</div>
+      <div className="mt-0.5 flex h-4 items-center text-zinc-500">{detail}</div>
+    </div>
+  );
+}
+
+function OnlineCell({ store }: { store: FleetStoreRow }) {
+  return (
+    <div className="whitespace-nowrap">
+      <div
+        className={`flex items-center gap-1.5 font-medium ${store.online ? 'text-emerald-400' : 'text-zinc-500'}`}
+      >
+        <span className={`h-2 w-2 rounded-full ${store.online ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
+        {store.online ? '在线' : '离线'}
       </div>
-    );
-  }
-  if (active) {
-    return (
-      <span className="text-amber-300">
-        ◐ {active.status === 'staged' ? '已预拉，等打烊' : active.status === 'downloading' ? '下载镜像中' : '排队中'}
-        {active.forceApply ? <span className="ml-1 text-orange-300">（立即）</span> : null}
-      </span>
-    );
-  }
-  if (store.fiscalGateBlocked) {
-    return <span className="text-rose-400">▲ 门禁拦截</span>;
-  }
-  if (store.latestTask?.status === 'failed') {
-    return <span className="text-rose-400">✕ 上次失败</span>;
-  }
-  if (store.currentReleaseId && store.desiredReleaseId && store.currentReleaseId === store.desiredReleaseId) {
-    return <span className="text-emerald-400">● 已是最新</span>;
-  }
-  if (store.installStatus !== 'claimed') {
-    return <span className="text-zinc-500">○ 未认领店机</span>;
-  }
-  return <span className="text-zinc-400">{store.online ? '● 待命' : '○ 等待上线'}</span>;
+      <div className="mt-0.5 tabular-nums text-zinc-500">{formatRelative(store.lastSeenAt)}</div>
+    </div>
+  );
+}
+
+function VersionCell({ store }: { store: FleetStoreRow }) {
+  const pending =
+    store.desiredReleaseId && store.desiredReleaseId !== store.currentReleaseId ? store.desiredReleaseId : null;
+  return (
+    <div className="min-w-0 font-mono">
+      <div className="truncate text-zinc-100" title={store.currentReleaseId ?? undefined}>
+        {store.currentReleaseId || '未上报'}
+      </div>
+      <div
+        className={`mt-0.5 truncate ${pending ? 'text-amber-300' : 'text-zinc-600'}`}
+        title={pending ?? undefined}
+      >
+        {pending ? `→ ${pending}` : '—'}
+      </div>
+    </div>
+  );
+}
+
+function StoreActions({
+  store,
+  targetReleaseId,
+  busyKey,
+  buttonClassName,
+  onPromote,
+  onConfirm,
+  onDetail,
+}: {
+  store: FleetStoreRow;
+  targetReleaseId: string;
+  busyKey: string | null;
+  buttonClassName: string;
+  onPromote: (store: FleetStoreRow) => void;
+  onConfirm: (action: PendingAction) => void;
+  onDetail: (store: FleetStoreRow) => void;
+}) {
+  const active = store.activeTask;
+  const claimed = store.installStatus === 'claimed';
+  const promotable =
+    active && ['queued', 'downloading', 'staged'].includes(active.status) && !active.forceApply;
+  const rollbackTarget = store.rollbackCompatible ? store.rollbackTargetReleaseId : null;
+  return (
+    <>
+      {promotable ? (
+        <Button
+          type="button"
+          size="xs"
+          className={buttonClassName}
+          loading={busyKey === `promote:${store.restaurantId}`}
+          disabled={busyKey !== null}
+          onClick={() => onPromote(store)}
+        >
+          立即升级
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          size="xs"
+          className={buttonClassName}
+          disabled={!claimed || Boolean(active) || store.fiscalGateBlocked || !targetReleaseId}
+          onClick={() => onConfirm({ store, kind: 'upgrade', target: targetReleaseId })}
+        >
+          {active ? '执行中' : store.fiscalGateBlocked ? '拦截' : '升级'}
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        className={buttonClassName}
+        disabled={!claimed || Boolean(active) || !rollbackTarget}
+        onClick={() => {
+          if (rollbackTarget) onConfirm({ store, kind: 'rollback', target: rollbackTarget });
+        }}
+      >
+        回滚
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        className={buttonClassName}
+        onClick={() => onDetail(store)}
+      >
+        详情
+      </Button>
+    </>
+  );
 }
 
 export function OpsUpgradesDashboard({
@@ -108,12 +219,10 @@ export function OpsUpgradesDashboard({
     initialOverview.releases[0]?.releaseId ?? '',
   );
   const [detailStore, setDetailStore] = useState<FleetStoreRow | null>(null);
-  const [pendingAction, setPendingAction] = useState<{
-    store: FleetStoreRow;
-    kind: 'upgrade' | 'rollback';
-    target: string;
-  } | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [abortRolloutId, setAbortRolloutId] = useState<string | null>(null);
+  /** The one mutation in flight; only its own button spins. */
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [releaseModalOpen, setReleaseModalOpen] = useState(false);
   const [rolloutModalOpen, setRolloutModalOpen] = useState(false);
   const [rolloutPilotIds, setRolloutPilotIds] = useState<Set<string>>(new Set());
@@ -126,8 +235,9 @@ export function OpsUpgradesDashboard({
     notes: '',
   });
 
+  const refreshSeq = useRef(0);
   const refresh = useCallback(async () => {
-    setRefreshing(true);
+    const seq = ++refreshSeq.current;
     try {
       const res = await fetch('/api/ops/upgrades', { credentials: 'include', cache: 'no-store' });
       if (!res.ok) {
@@ -135,16 +245,21 @@ export function OpsUpgradesDashboard({
         return;
       }
       const next = (await res.json()) as FleetUpgradesOverview;
+      // Heartbeats overlap: a slower, older response must not overwrite a newer one.
+      if (seq !== refreshSeq.current) return;
       setOverview(next);
-      if (!targetReleaseId && next.releases[0]?.releaseId) {
-        setTargetReleaseId(next.releases[0].releaseId);
-      }
+      setTargetReleaseId((prev) => prev || next.releases[0]?.releaseId || '');
     } catch {
       showToast('网络错误，刷新失败', 'error');
-    } finally {
-      setRefreshing(false);
     }
-  }, [targetReleaseId]);
+  }, []);
+
+  /** Only a click spins the button; realtime refreshes stay silent. */
+  const refreshByHand = async () => {
+    setRefreshing(true);
+    await refresh();
+    setRefreshing(false);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -208,78 +323,72 @@ export function OpsUpgradesDashboard({
     });
   }, [overview.stores, filter, query]);
 
-  const dispatchAction = async (
-    store: FleetStoreRow,
-    kind: 'upgrade' | 'rollback',
-    target: string,
-    forceApply = false,
+  const mutate = async (
+    key: string,
+    path: string,
+    method: 'POST' | 'PATCH',
+    body: Record<string, unknown>,
+    failText: string,
+    onOk: () => void,
   ) => {
-    setSubmitting(true);
+    setBusyKey(key);
     try {
-      const res = await fetch('/api/ops/upgrades/actions', {
-        method: 'POST',
+      const res = await fetch(path, {
+        method,
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          restaurantId: store.restaurantId,
-          kind,
-          targetReleaseId: target,
-          requestId: crypto.randomUUID(),
-          expectedDesiredReleaseId: store.desiredReleaseId,
-          forceApply,
-        }),
+        body: JSON.stringify(body),
       });
       const data = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
       if (!res.ok) {
-        showToast(data.detail || data.error || '操作失败', 'error');
+        showToast(data.detail || data.error || failText, 'error');
         return;
       }
-      showToast(
-        kind === 'rollback'
-          ? `已下发回滚：${store.name} → ${target}`
-          : forceApply
-            ? `已下发立即升级（不等打烊）：${store.name} → ${target}`
-            : `已下发升级：${store.name} → ${target}`,
-        'success',
-      );
-      setPendingAction(null);
+      onOk();
       await refresh();
     } catch {
       showToast('网络错误，操作未确认', 'error');
     } finally {
-      setSubmitting(false);
+      setBusyKey(null);
     }
   };
+
+  const upgradeBody = (store: FleetStoreRow, kind: PendingAction['kind'], target: string, forceApply: boolean) => ({
+    restaurantId: store.restaurantId,
+    kind,
+    targetReleaseId: target,
+    requestId: crypto.randomUUID(),
+    expectedDesiredReleaseId: store.desiredReleaseId,
+    forceApply,
+  });
+
+  const dispatchAction = ({ store, kind, target }: PendingAction, forceApply = false) =>
+    mutate(
+      forceApply ? 'dispatch:force' : 'dispatch',
+      '/api/ops/upgrades/actions',
+      'POST',
+      upgradeBody(store, kind, target, forceApply),
+      '操作失败',
+      () => {
+        const verb = kind === 'rollback' ? '回滚' : forceApply ? '立即升级（不等打烊）' : '升级';
+        showToast(`已下发${verb}：${store.name} → ${target}`, 'success');
+        setPendingAction(null);
+      },
+    );
 
   const promoteForceApply = async (store: FleetStoreRow) => {
     if (!store.activeTask) return;
-    setSubmitting(true);
-    try {
-      const res = await fetch('/api/ops/upgrades/actions', {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ taskId: store.activeTask.id, forceApply: true }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
-      if (!res.ok) {
-        showToast(data.detail || data.error || '切换失败', 'error');
-        return;
-      }
-      showToast(`已切换为立即升级（不等打烊）：${store.name}`, 'success');
-      await refresh();
-    } catch {
-      showToast('网络错误，操作未确认', 'error');
-    } finally {
-      setSubmitting(false);
-    }
+    await mutate(
+      `promote:${store.restaurantId}`,
+      '/api/ops/upgrades/actions',
+      'PATCH',
+      { taskId: store.activeTask.id, forceApply: true },
+      '切换失败',
+      () => showToast(`已切换为立即升级（不等打烊）：${store.name}`, 'success'),
+    );
   };
 
   const batchUpgrade = async () => {
-    if (!targetReleaseId) {
-      showToast('请先在「签名版本库」登记至少一个版本', 'error');
-      return;
-    }
     const targets = overview.stores.filter(
       (s) =>
         selectedIds.has(s.restaurantId) &&
@@ -291,128 +400,103 @@ export function OpsUpgradesDashboard({
       showToast('没有可下发的门店（请勾选已认领、无活跃任务且未拦截的店）', 'error');
       return;
     }
-    setSubmitting(true);
+    setBusyKey('batch');
     let okCount = 0;
-    for (const s of targets) {
-      const res = await fetch('/api/ops/upgrades/actions', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          restaurantId: s.restaurantId,
-          kind: 'upgrade',
-          targetReleaseId,
-          requestId: crypto.randomUUID(),
-          expectedDesiredReleaseId: s.desiredReleaseId,
-        }),
-      });
-      if (res.ok) okCount += 1;
+    try {
+      for (const s of targets) {
+        const res = await fetch('/api/ops/upgrades/actions', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(upgradeBody(s, 'upgrade', targetReleaseId, false)),
+        });
+        if (res.ok) okCount += 1;
+      }
+    } catch {
+      showToast('网络错误，部分门店可能未下发', 'error');
     }
-    setSubmitting(false);
+    showToast(
+      `已下发 ${okCount}/${targets.length} 家门店 → ${targetReleaseId}`,
+      okCount === targets.length ? 'success' : 'error',
+    );
     setSelectedIds(new Set());
-    showToast(`已下发 ${okCount}/${targets.length} 家门店 → ${targetReleaseId}`, 'success');
     await refresh();
+    setBusyKey(null);
   };
 
   const submitRelease = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!releaseForm.releaseId.trim()) {
+    const releaseId = releaseForm.releaseId.trim();
+    if (!releaseId) {
       showToast('请填写版本号', 'error');
       return;
     }
-    setSubmitting(true);
-    try {
-      const res = await fetch('/api/ops/upgrades/releases', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          releaseId: releaseForm.releaseId,
-          webDigest: releaseForm.webDigest || null,
-          migrationsHead: releaseForm.migrationsHead || null,
-          rollbackCompatibleTo: releaseForm.rollbackCompatibleTo || null,
-          printAgentMinVersion: releaseForm.printAgentMinVersion || null,
-          notes: releaseForm.notes || null,
-          signed: true,
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
-      if (!res.ok) {
-        showToast(data.detail || data.error || '登记失败', 'error');
-        return;
-      }
-      showToast(`已登记版本：${releaseForm.releaseId}`, 'success');
-      setTargetReleaseId(releaseForm.releaseId.trim());
-      setReleaseForm({
-        releaseId: '',
-        webDigest: '',
-        migrationsHead: '',
-        rollbackCompatibleTo: '',
-        printAgentMinVersion: '',
-        notes: '',
-      });
-      setReleaseModalOpen(false);
-      await refresh();
-    } finally {
-      setSubmitting(false);
-    }
+    await mutate(
+      'release',
+      '/api/ops/upgrades/releases',
+      'POST',
+      {
+        releaseId,
+        webDigest: releaseForm.webDigest || null,
+        migrationsHead: releaseForm.migrationsHead || null,
+        rollbackCompatibleTo: releaseForm.rollbackCompatibleTo || null,
+        printAgentMinVersion: releaseForm.printAgentMinVersion || null,
+        notes: releaseForm.notes || null,
+        signed: true,
+      },
+      '登记失败',
+      () => {
+        showToast(`已登记版本：${releaseId}`, 'success');
+        setTargetReleaseId(releaseId);
+        setReleaseForm({
+          releaseId: '',
+          webDigest: '',
+          migrationsHead: '',
+          rollbackCompatibleTo: '',
+          printAgentMinVersion: '',
+          notes: '',
+        });
+        setReleaseModalOpen(false);
+      },
+    );
   };
 
-  const createRollout = async () => {
-    if (!targetReleaseId) {
-      showToast('请先登记至少一个签名版本', 'error');
-      return;
-    }
-    const pilotRestaurantIds = Array.from(rolloutPilotIds);
-    if (pilotRestaurantIds.length === 0) {
-      showToast('请至少选择 1 家 Ring 0 样板店', 'error');
-      return;
-    }
-    const restRestaurantIds = overview.stores
-      .filter((s) => s.installStatus === 'claimed' && !rolloutPilotIds.has(s.restaurantId))
-      .map((s) => s.restaurantId);
-    setSubmitting(true);
-    try {
-      const res = await fetch('/api/ops/upgrades/rollouts', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetReleaseId, pilotRestaurantIds, restRestaurantIds }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
-      if (!res.ok) {
-        showToast(data.detail || data.error || '创建发布失败', 'error');
-        return;
-      }
-      showToast(`已启动分批发布 → ${targetReleaseId}`, 'success');
-      setRolloutModalOpen(false);
-      setRolloutPilotIds(new Set());
-      setTab('rollouts');
-      await refresh();
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const createRollout = () =>
+    mutate(
+      'rollout:create',
+      '/api/ops/upgrades/rollouts',
+      'POST',
+      {
+        targetReleaseId,
+        pilotRestaurantIds: Array.from(rolloutPilotIds),
+        restRestaurantIds: overview.stores
+          .filter((s) => s.installStatus === 'claimed' && !rolloutPilotIds.has(s.restaurantId))
+          .map((s) => s.restaurantId),
+      },
+      '创建发布失败',
+      () => {
+        showToast(`已启动分批发布 → ${targetReleaseId}`, 'success');
+        setRolloutModalOpen(false);
+        setRolloutPilotIds(new Set());
+        setTab('rollouts');
+      },
+    );
 
-  const patchRollout = async (rolloutId: string, action: 'pause' | 'resume' | 'abort') => {
-    setSubmitting(true);
-    try {
-      const res = await fetch('/api/ops/upgrades/rollouts', {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rolloutId, action }),
-      });
-      if (!res.ok) {
-        showToast('操作失败', 'error');
-        return;
-      }
-      showToast(action === 'pause' ? '已暂停发布' : action === 'resume' ? '已继续发布' : '已中止发布', 'success');
-      await refresh();
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const patchRollout = (rolloutId: string, action: 'pause' | 'resume' | 'abort') =>
+    mutate(
+      `rollout:${rolloutId}:${action}`,
+      '/api/ops/upgrades/rollouts',
+      'PATCH',
+      { rolloutId, action },
+      '操作失败',
+      () => {
+        showToast(
+          action === 'pause' ? '已暂停发布' : action === 'resume' ? '已继续发布' : '已中止发布',
+          'success',
+        );
+        setAbortRolloutId(null);
+      },
+    );
 
   const toggleOne = (id: string, checked: boolean) => {
     setSelectedIds((prev) => {
@@ -440,7 +524,7 @@ export function OpsUpgradesDashboard({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3">
         <div>
           <h1 className="text-xl font-semibold text-white">店机升级平台</h1>
           <p className="mt-1 text-sm text-zinc-400">
@@ -448,35 +532,52 @@ export function OpsUpgradesDashboard({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {realtimeLive ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              实时
-            </span>
-          ) : null}
-          <Button type="button" variant="outline" size="xs" onClick={() => void refresh()} disabled={refreshing}>
-            {refreshing ? '刷新中…' : '刷新'}
+          <span
+            className={`inline-flex h-9 w-20 shrink-0 items-center justify-center gap-1.5 rounded-lg border text-xs ${
+              realtimeLive
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+            }`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${realtimeLive ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
+            {realtimeLive ? '实时' : '未实时'}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className={TOOLBAR_BUTTON_CLASS}
+            loading={refreshing}
+            onClick={() => void refreshByHand()}
+          >
+            刷新
           </Button>
-          <select
+          <NativeSelect
+            theme="zinc"
+            variant="compact"
             value={targetReleaseId}
             onChange={(e) => setTargetReleaseId(e.target.value)}
-            className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-amber-400 focus:outline-none"
+            aria-label="目标版本"
+            wrapperClassName="w-56"
+            className="h-9 w-full"
           >
             {overview.releases.length === 0 ? (
               <option value="">暂无已登记版本</option>
             ) : (
               overview.releases.map((r: FleetReleaseDto) => (
                 <option key={r.releaseId} value={r.releaseId}>
-                  目标版：{r.releaseId}
+                  {r.releaseId}
                 </option>
               ))
             )}
-          </select>
+          </NativeSelect>
           <Button
             type="button"
             size="xs"
+            className={`${TOOLBAR_BUTTON_CLASS} min-w-[8.5rem] tabular-nums`}
+            loading={busyKey === 'batch'}
             onClick={() => void batchUpgrade()}
-            disabled={submitting || selectedIds.size === 0 || !targetReleaseId}
+            disabled={busyKey !== null || selectedIds.size === 0 || !targetReleaseId}
           >
             一键升级选中 ({selectedIds.size})
           </Button>
@@ -511,7 +612,7 @@ export function OpsUpgradesDashboard({
         <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
           <div className="flex items-center justify-between text-xs text-zinc-400">
             <span>升级中 / 待切换</span>
-            <span className="h-2.5 w-2.5 rounded-full bg-sky-400 animate-pulse" />
+            <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-bold tabular-nums text-sky-400">
@@ -535,14 +636,14 @@ export function OpsUpgradesDashboard({
       </section>
 
       {/* Tabs */}
-      <div className="flex items-center justify-between gap-3 border-b border-zinc-800">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-zinc-800">
         <div className="flex items-center gap-6 text-sm overflow-x-auto whitespace-nowrap">
           <button
             type="button"
             onClick={() => setTab('stores')}
             className={`border-b-2 pb-2.5 ${
               tab === 'stores'
-                ? 'border-amber-400 font-medium text-white'
+                ? 'border-amber-400 text-white'
                 : 'border-transparent text-zinc-400 hover:text-zinc-200'
             }`}
           >
@@ -553,7 +654,7 @@ export function OpsUpgradesDashboard({
             onClick={() => setTab('releases')}
             className={`border-b-2 pb-2.5 ${
               tab === 'releases'
-                ? 'border-amber-400 font-medium text-white'
+                ? 'border-amber-400 text-white'
                 : 'border-transparent text-zinc-400 hover:text-zinc-200'
             }`}
           >
@@ -564,18 +665,30 @@ export function OpsUpgradesDashboard({
             onClick={() => setTab('rollouts')}
             className={`border-b-2 pb-2.5 ${
               tab === 'rollouts'
-                ? 'border-amber-400 font-medium text-white'
+                ? 'border-amber-400 text-white'
                 : 'border-transparent text-zinc-400 hover:text-zinc-200'
             }`}
           >
             分批发布 ({overview.rollouts.length})
           </button>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button type="button" variant="outline" size="xs" onClick={() => setRolloutModalOpen(true)}>
+        <div className="flex shrink-0 items-center gap-2 pb-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className={TOOLBAR_BUTTON_CLASS}
+            onClick={() => setRolloutModalOpen(true)}
+          >
             创建分批发布
           </Button>
-          <Button type="button" variant="outline" size="xs" onClick={() => setReleaseModalOpen(true)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className={TOOLBAR_BUTTON_CLASS}
+            onClick={() => setReleaseModalOpen(true)}
+          >
             + 登记版本
           </Button>
         </div>
@@ -583,7 +696,7 @@ export function OpsUpgradesDashboard({
 
       {/* Tab 1: Stores */}
       {tab === 'stores' ? (
-        <section className="space-y-4">
+        <section className={`space-y-4 ${PANE_CLASS}`}>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               {(
@@ -599,9 +712,9 @@ export function OpsUpgradesDashboard({
                   key={key}
                   type="button"
                   onClick={() => setFilter(key)}
-                  className={`rounded-full border px-3 py-1 ${
+                  className={`h-9 whitespace-nowrap rounded-lg border px-3 ${
                     filter === key
-                      ? 'border-amber-400 bg-amber-400/15 font-medium text-amber-300'
+                      ? 'border-amber-400 bg-amber-400/15 text-amber-300'
                       : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
@@ -614,22 +727,33 @@ export function OpsUpgradesDashboard({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索店名 / slug / 主机…"
-              className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none sm:w-56"
+              className={`${OPS_FIELD_INLINE_CLASS} h-9 w-full sm:w-56`}
             />
           </div>
 
           <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
             {/* Desktop table (lg+) — prevents clipped actions at 768–1023px */}
             <div className="hidden overflow-x-auto lg:block">
-              <table className="w-full min-w-[880px] text-left text-xs">
-                <thead className="border-b border-zinc-800 text-zinc-400">
+              <table className="w-full min-w-[980px] table-fixed text-left text-xs">
+                {/* Fixed widths: refreshed text must never resize a column. */}
+                <colgroup>
+                  <col className="w-11" />
+                  <col />
+                  <col className="w-[92px]" />
+                  <col className="w-[196px]" />
+                  <col className="w-[136px]" />
+                  <col className="w-[72px]" />
+                  <col className="w-[104px]" />
+                  <col className="w-[188px]" />
+                </colgroup>
+                <thead className="whitespace-nowrap border-b border-zinc-800 text-zinc-400">
                   <tr>
-                    <th className="w-10 px-4 py-3">
+                    <th className="px-4 py-3">
                       <input
                         type="checkbox"
                         onChange={(e) => toggleAll(e.target.checked)}
                         aria-label="全选"
-                        className="accent-amber-400"
+                        className={OPS_CHECKBOX_CLASS}
                       />
                     </th>
                     <th className="px-3 py-3 font-medium">门店 / 主机</th>
@@ -637,7 +761,7 @@ export function OpsUpgradesDashboard({
                     <th className="px-3 py-3 font-medium">当前 / 期望版本</th>
                     <th className="px-3 py-3 font-medium">状态</th>
                     <th className="px-3 py-3 font-medium">耗时</th>
-                    <th className="px-3 py-3 font-medium">剩余磁盘 / 发票程序</th>
+                    <th className="px-3 py-3 font-medium">磁盘 / 发票程序</th>
                     <th className="px-4 py-3 text-right font-medium">操作</th>
                   </tr>
                 </thead>
@@ -649,125 +773,59 @@ export function OpsUpgradesDashboard({
                       </td>
                     </tr>
                   ) : (
-                    filteredStores.map((s) => {
-                      const locked = Boolean(s.activeTask);
-                      const canUpgrade =
-                        s.installStatus === 'claimed' &&
-                        !locked &&
-                        !s.fiscalGateBlocked &&
-                        Boolean(targetReleaseId);
-                      const canRollback =
-                        s.installStatus === 'claimed' &&
-                        !locked &&
-                        s.rollbackCompatible &&
-                        Boolean(s.rollbackTargetReleaseId);
-                      return (
-                        <tr key={s.restaurantId} className="hover:bg-zinc-800/40">
-                          <td className="px-4 py-3.5">
-                            <input
-                              type="checkbox"
-                              disabled={s.installStatus !== 'claimed' || locked}
-                              checked={selectedIds.has(s.restaurantId)}
-                              onChange={(e) => toggleOne(s.restaurantId, e.target.checked)}
-                              className="accent-amber-400"
+                    filteredStores.map((s) => (
+                      <tr key={s.restaurantId} className="h-[68px] hover:bg-zinc-800/40">
+                        <td className="px-4">
+                          <input
+                            type="checkbox"
+                            aria-label={`选择 ${s.name}`}
+                            disabled={s.installStatus !== 'claimed' || Boolean(s.activeTask)}
+                            checked={selectedIds.has(s.restaurantId)}
+                            onChange={(e) => toggleOne(s.restaurantId, e.target.checked)}
+                            className={OPS_CHECKBOX_CLASS}
+                          />
+                        </td>
+                        <td className="px-3">
+                          <div className="truncate font-medium text-white" title={s.name}>
+                            {s.name}
+                          </div>
+                          <div className="mt-0.5 truncate font-mono text-zinc-500" title={s.hostLabel || s.slug}>
+                            {s.hostLabel || s.slug}
+                          </div>
+                        </td>
+                        <td className="px-3">
+                          <OnlineCell store={s} />
+                        </td>
+                        <td className="px-3">
+                          <VersionCell store={s} />
+                        </td>
+                        <td className="px-3">
+                          <TaskStatusCell store={s} />
+                        </td>
+                        <td className="whitespace-nowrap px-3 font-mono tabular-nums text-zinc-400">
+                          {formatElapsed(s.activeTask?.elapsedSeconds ?? s.lastUpgradeElapsedSeconds)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 tabular-nums">
+                          <div className="text-zinc-200">{formatDisk(s.diskFreeMb)}</div>
+                          <div className={`mt-0.5 ${s.fiscalGateBlocked ? 'text-rose-400' : 'text-zinc-500'}`}>
+                            {s.fiscalAgentMinVersion || '—'}
+                          </div>
+                        </td>
+                        <td className="px-3">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <StoreActions
+                              store={s}
+                              targetReleaseId={targetReleaseId}
+                              busyKey={busyKey}
+                              buttonClassName="whitespace-nowrap"
+                              onPromote={(store) => void promoteForceApply(store)}
+                              onConfirm={setPendingAction}
+                              onDetail={setDetailStore}
                             />
-                          </td>
-                          <td className="px-3 py-3.5">
-                            <div className="font-medium text-white">{s.name}</div>
-                            <div className="font-mono text-zinc-500">{s.hostLabel || s.slug}</div>
-                          </td>
-                          <td className="px-3 py-3.5">
-                            <div
-                              className={`flex items-center gap-1.5 font-medium ${
-                                s.online ? 'text-emerald-400' : 'text-zinc-500'
-                              }`}
-                            >
-                              <span
-                                className={`h-2 w-2 rounded-full ${
-                                  s.online ? 'bg-emerald-400' : 'bg-zinc-500'
-                                }`}
-                              />
-                              {s.online ? '在线' : '离线'}
-                            </div>
-                            <div className="mt-0.5 text-zinc-500">{formatRelative(s.lastSeenAt)}</div>
-                          </td>
-                          <td className="px-3 py-3.5 font-mono">
-                            <div className="text-zinc-100">{s.currentReleaseId || '未上报'}</div>
-                            {s.desiredReleaseId && s.desiredReleaseId !== s.currentReleaseId ? (
-                              <div className="text-amber-300">→ {s.desiredReleaseId}</div>
-                            ) : null}
-                          </td>
-                          <td className="px-3 py-3.5">
-                            <TaskStatusCell store={s} />
-                          </td>
-                          <td className="px-3 py-3.5 font-mono tabular-nums text-zinc-400">
-                            {formatElapsed(s.activeTask?.elapsedSeconds ?? s.lastUpgradeElapsedSeconds)}
-                          </td>
-                          <td className="px-3 py-3.5">
-                            <div className="text-zinc-200">{formatDisk(s.diskFreeMb)}</div>
-                            <div className={s.fiscalGateBlocked ? 'text-rose-400' : 'text-zinc-500'}>
-                              {s.fiscalAgentMinVersion || '—'}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              {s.activeTask &&
-                              ['queued', 'downloading', 'staged'].includes(s.activeTask.status) &&
-                              !s.activeTask.forceApply ? (
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  disabled={submitting}
-                                  onClick={() => void promoteForceApply(s)}
-                                >
-                                  立即升级
-                                </Button>
-                              ) : (
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  disabled={!canUpgrade}
-                                  onClick={() =>
-                                    setPendingAction({
-                                      store: s,
-                                      kind: 'upgrade',
-                                      target: targetReleaseId,
-                                    })
-                                  }
-                                >
-                                  {locked ? '执行中' : s.fiscalGateBlocked ? '拦截' : '升级'}
-                                </Button>
-                              )}
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="xs"
-                                disabled={!canRollback}
-                                onClick={() => {
-                                  if (s.rollbackTargetReleaseId) {
-                                    setPendingAction({
-                                      store: s,
-                                      kind: 'rollback',
-                                      target: s.rollbackTargetReleaseId,
-                                    });
-                                  }
-                                }}
-                              >
-                                回滚
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="xs"
-                                onClick={() => setDetailStore(s)}
-                              >
-                                详情
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
+                          </div>
+                        </td>
+                      </tr>
+                    ))
                   )}
                 </tbody>
               </table>
@@ -778,145 +836,68 @@ export function OpsUpgradesDashboard({
               {filteredStores.length === 0 ? (
                 <div className="px-4 py-8 text-center text-xs text-zinc-500">没有匹配的本地店机</div>
               ) : (
-                filteredStores.map((s) => {
-                  const locked = Boolean(s.activeTask);
-                  const canUpgrade =
-                    s.installStatus === 'claimed' &&
-                    !locked &&
-                    !s.fiscalGateBlocked &&
-                    Boolean(targetReleaseId);
-                  const canRollback =
-                    s.installStatus === 'claimed' &&
-                    !locked &&
-                    s.rollbackCompatible &&
-                    Boolean(s.rollbackTargetReleaseId);
-                  return (
-                    <div key={s.restaurantId} className="space-y-3 p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-start gap-2.5">
-                          <input
-                            type="checkbox"
-                            disabled={s.installStatus !== 'claimed' || locked}
-                            checked={selectedIds.has(s.restaurantId)}
-                            onChange={(e) => toggleOne(s.restaurantId, e.target.checked)}
-                            className="mt-1 accent-amber-400"
-                          />
-                          <div className="min-w-0">
-                            <div className="truncate text-sm font-semibold text-white">{s.name}</div>
-                            <div className="truncate font-mono text-xs text-zinc-500">
-                              {s.hostLabel || s.slug}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="shrink-0 text-right">
-                          <div
-                            className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-                              s.online ? 'text-emerald-400' : 'text-zinc-500'
-                            }`}
-                          >
-                            <span
-                              className={`h-2 w-2 rounded-full ${
-                                s.online ? 'bg-emerald-400' : 'bg-zinc-500'
-                              }`}
-                            />
-                            {s.online ? '在线' : '离线'}
-                          </div>
-                          <div className="text-xs text-zinc-500">{formatRelative(s.lastSeenAt)}</div>
+                filteredStores.map((s) => (
+                  <div key={s.restaurantId} className="space-y-3 p-4 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          aria-label={`选择 ${s.name}`}
+                          disabled={s.installStatus !== 'claimed' || Boolean(s.activeTask)}
+                          checked={selectedIds.has(s.restaurantId)}
+                          onChange={(e) => toggleOne(s.restaurantId, e.target.checked)}
+                          className={`mt-0.5 ${OPS_CHECKBOX_CLASS}`}
+                        />
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-semibold text-white">{s.name}</div>
+                          <div className="truncate font-mono text-zinc-500">{s.hostLabel || s.slug}</div>
                         </div>
                       </div>
+                      <OnlineCell store={s} />
+                    </div>
 
-                      <div className="grid grid-cols-2 gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5 text-xs">
-                        <div>
-                          <div className="text-zinc-500">版本</div>
-                          <div className="mt-0.5 font-mono text-zinc-100">
-                            {s.currentReleaseId || '未上报'}
-                            {s.desiredReleaseId && s.desiredReleaseId !== s.currentReleaseId ? (
-                              <span className="text-amber-300"> → {s.desiredReleaseId}</span>
-                            ) : null}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-zinc-500">耗时 / 磁盘</div>
-                          <div className="mt-0.5 font-mono text-zinc-200">
-                            {formatElapsed(s.activeTask?.elapsedSeconds ?? s.lastUpgradeElapsedSeconds)} ·{' '}
-                            {formatDisk(s.diskFreeMb)}
-                          </div>
-                        </div>
-                        <div className="col-span-2 border-t border-zinc-800/80 pt-1.5">
-                          <TaskStatusCell store={s} />
-                        </div>
+                    <div className="grid grid-cols-2 gap-3 rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
+                      <div className="col-span-2">
+                        <VersionCell store={s} />
                       </div>
-
-                      <div className="grid grid-cols-3 gap-2">
-                        {s.activeTask &&
-                        ['queued', 'downloading', 'staged'].includes(s.activeTask.status) &&
-                        !s.activeTask.forceApply ? (
-                          <Button
-                            type="button"
-                            className="min-h-[40px] w-full"
-                            size="xs"
-                            disabled={submitting}
-                            onClick={() => void promoteForceApply(s)}
-                          >
-                            立即升级
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            className="min-h-[40px] w-full"
-                            size="xs"
-                            disabled={!canUpgrade}
-                            onClick={() =>
-                              setPendingAction({
-                                store: s,
-                                kind: 'upgrade',
-                                target: targetReleaseId,
-                              })
-                            }
-                          >
-                            {locked ? '执行中' : s.fiscalGateBlocked ? '拦截' : '升级'}
-                          </Button>
-                        )}
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="min-h-[40px] w-full"
-                          size="xs"
-                          disabled={!canRollback}
-                          onClick={() => {
-                            if (s.rollbackTargetReleaseId) {
-                              setPendingAction({
-                                store: s,
-                                kind: 'rollback',
-                                target: s.rollbackTargetReleaseId,
-                              });
-                            }
-                          }}
-                        >
-                          回滚
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="min-h-[40px] w-full"
-                          size="xs"
-                          onClick={() => setDetailStore(s)}
-                        >
-                          详情
-                        </Button>
+                      <TaskStatusCell store={s} />
+                      <div className="whitespace-nowrap text-right tabular-nums">
+                        <div className="text-zinc-200">磁盘 {formatDisk(s.diskFreeMb)}</div>
+                        <div className="mt-0.5 text-zinc-500">
+                          耗时 {formatElapsed(s.activeTask?.elapsedSeconds ?? s.lastUpgradeElapsedSeconds)}
+                        </div>
                       </div>
                     </div>
-                  );
-                })
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <StoreActions
+                        store={s}
+                        targetReleaseId={targetReleaseId}
+                        busyKey={busyKey}
+                        buttonClassName="min-h-[40px] w-full whitespace-nowrap"
+                        onPromote={(store) => void promoteForceApply(store)}
+                        onConfirm={setPendingAction}
+                        onDetail={setDetailStore}
+                      />
+                    </div>
+                  </div>
+                ))
               )}
             </div>
           </div>
         </section>
       ) : tab === 'releases' ? (
-        <section className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-xs">
-              <thead className="border-b border-zinc-800 text-zinc-400">
+        <section className={PANE_CLASS}>
+          <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900">
+            <table className="w-full min-w-[980px] table-fixed text-left text-xs">
+              <colgroup>
+                <col />
+                <col className="w-[100px]" />
+                <col className="w-[340px]" />
+                <col className="w-[190px]" />
+                <col className="w-[140px]" />
+              </colgroup>
+              <thead className="whitespace-nowrap border-b border-zinc-800 text-zinc-400">
                 <tr>
                   <th className="px-4 py-3 font-medium">版本号</th>
                   <th className="px-4 py-3 font-medium">签名</th>
@@ -934,18 +915,27 @@ export function OpsUpgradesDashboard({
                   </tr>
                 ) : (
                   overview.releases.map((r) => (
-                    <tr key={r.releaseId}>
+                    <tr key={r.releaseId} className="whitespace-nowrap">
                       <td className="px-4 py-3.5">
-                        <div className="font-semibold text-white">{r.releaseId}</div>
-                        <div className="font-mono text-zinc-500">{r.webDigest || '—'}</div>
+                        <div className="truncate font-semibold text-white" title={r.releaseId}>
+                          {r.releaseId}
+                        </div>
+                        <div className="mt-0.5 truncate font-mono text-zinc-500" title={r.webDigest ?? undefined}>
+                          {r.webDigest || '—'}
+                        </div>
                       </td>
                       <td className="px-4 py-3.5">
                         <span className={r.signed ? 'text-emerald-300' : 'text-rose-400'}>
                           {r.signed ? '✓ 已签名' : '✕ 未签名'}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 font-mono text-zinc-300">{r.migrationsHead || '—'}</td>
-                      <td className="px-4 py-3.5 font-mono text-zinc-300">
+                      <td className="truncate px-4 py-3.5 font-mono text-zinc-300" title={r.migrationsHead ?? undefined}>
+                        {r.migrationsHead || '—'}
+                      </td>
+                      <td
+                        className="truncate px-4 py-3.5 font-mono text-zinc-300"
+                        title={r.rollbackCompatibleTo ?? undefined}
+                      >
                         {r.rollbackCompatibleTo || '不兼容'}
                       </td>
                       <td className="px-4 py-3.5 font-mono text-zinc-300">
@@ -959,7 +949,7 @@ export function OpsUpgradesDashboard({
           </div>
         </section>
       ) : (
-        <section className="space-y-4">
+        <section className={`space-y-4 ${PANE_CLASS}`}>
           {overview.rollouts.length === 0 ? (
             <div className="rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-10 text-center text-xs text-zinc-500">
               暂无分批发布记录，点击右上角「创建分批发布」发起 Ring 0 → Ring 1 灰度放量。
@@ -1001,7 +991,8 @@ export function OpsUpgradesDashboard({
                         type="button"
                         variant="outline"
                         size="xs"
-                        disabled={submitting}
+                        loading={busyKey === `rollout:${ro.id}:pause`}
+                        disabled={busyKey !== null}
                         onClick={() => void patchRollout(ro.id, 'pause')}
                       >
                         暂停
@@ -1010,7 +1001,8 @@ export function OpsUpgradesDashboard({
                       <Button
                         type="button"
                         size="xs"
-                        disabled={submitting}
+                        loading={busyKey === `rollout:${ro.id}:resume`}
+                        disabled={busyKey !== null}
                         onClick={() => void patchRollout(ro.id, 'resume')}
                       >
                         继续
@@ -1019,10 +1011,10 @@ export function OpsUpgradesDashboard({
                     {ro.status === 'active' || ro.status === 'paused' ? (
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="danger-outline"
                         size="xs"
-                        disabled={submitting}
-                        onClick={() => void patchRollout(ro.id, 'abort')}
+                        disabled={busyKey !== null}
+                        onClick={() => setAbortRolloutId(ro.id)}
                       >
                         中止
                       </Button>
@@ -1094,7 +1086,7 @@ export function OpsUpgradesDashboard({
                             return next;
                           });
                         }}
-                        className="accent-amber-400"
+                        className={OPS_CHECKBOX_CLASS}
                       />
                       <span>{s.name}</span>
                       <span className="font-mono text-zinc-500">({s.online ? '在线' : '离线'})</span>
@@ -1110,10 +1102,11 @@ export function OpsUpgradesDashboard({
             <Button
               type="button"
               size="xs"
-              disabled={submitting || !targetReleaseId || rolloutPilotIds.size === 0}
+              loading={busyKey === 'rollout:create'}
+              disabled={busyKey !== null || !targetReleaseId || rolloutPilotIds.size === 0}
               onClick={() => void createRollout()}
             >
-              {submitting ? '创建中…' : '启动发布'}
+              启动发布
             </Button>
           </div>
         </div>
@@ -1138,7 +1131,7 @@ export function OpsUpgradesDashboard({
             <p className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-xs text-zinc-400">
               {pendingAction.kind === 'rollback'
                 ? '目标版本在数据库兼容窗口内：数据库不动，仅切回旧镜像，不丢营业订单。'
-                : '下发后写入唯一活跃任务锁，防止重复操作。「安全升级」会等打烊且无开台后切换；「立即升级」会跳过开台检查直接切换（可能短暂中断收银约 10–30 秒）。'}
+                : '下发后店机会在约 3 分钟内自动领取并下载，无需到店操作。「安全升级」会等打烊且无开台后切换；「立即升级」会跳过开台检查直接切换（可能短暂中断收银约 10–30 秒）。'}
             </p>
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" size="xs" onClick={() => setPendingAction(null)}>
@@ -1150,55 +1143,51 @@ export function OpsUpgradesDashboard({
                     type="button"
                     variant="outline"
                     size="xs"
-                    disabled={submitting}
-                    onClick={() =>
-                      void dispatchAction(
-                        pendingAction.store,
-                        pendingAction.kind,
-                        pendingAction.target,
-                        false,
-                      )
-                    }
+                    loading={busyKey === 'dispatch'}
+                    disabled={busyKey !== null}
+                    onClick={() => void dispatchAction(pendingAction)}
                   >
-                    {submitting ? '提交中…' : '安全升级（等打烊）'}
+                    安全升级（等打烊）
                   </Button>
                   <Button
                     type="button"
                     size="xs"
-                    disabled={submitting}
-                    onClick={() =>
-                      void dispatchAction(
-                        pendingAction.store,
-                        pendingAction.kind,
-                        pendingAction.target,
-                        true,
-                      )
-                    }
+                    loading={busyKey === 'dispatch:force'}
+                    disabled={busyKey !== null}
+                    onClick={() => void dispatchAction(pendingAction, true)}
                   >
-                    {submitting ? '提交中…' : '立即升级（不等打烊）'}
+                    立即升级（不等打烊）
                   </Button>
                 </>
               ) : (
                 <Button
                   type="button"
                   size="xs"
-                  disabled={submitting}
-                  onClick={() =>
-                    void dispatchAction(
-                      pendingAction.store,
-                      pendingAction.kind,
-                      pendingAction.target,
-                      false,
-                    )
-                  }
+                  loading={busyKey === 'dispatch'}
+                  disabled={busyKey !== null}
+                  onClick={() => void dispatchAction(pendingAction)}
                 >
-                  {submitting ? '提交中…' : '确认回滚'}
+                  确认回滚
                 </Button>
               )}
             </div>
           </div>
         ) : null}
       </Modal>
+
+      <ConfirmModal
+        open={abortRolloutId !== null}
+        onClose={() => setAbortRolloutId(null)}
+        title="中止分批发布"
+        message="中止后不会再向剩余门店下发，也不能继续这次发布。确认中止？"
+        confirmLabel="中止发布"
+        cancelLabel="取消"
+        variant="danger"
+        confirming={abortRolloutId !== null && busyKey === `rollout:${abortRolloutId}:abort`}
+        onConfirm={async () => {
+          if (abortRolloutId) await patchRollout(abortRolloutId, 'abort');
+        }}
+      />
 
       {/* Store Detail Modal */}
       <Modal
@@ -1211,6 +1200,7 @@ export function OpsUpgradesDashboard({
           <div className="space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-2.5">
               {[
+                ['主机', detailStore.hostLabel || detailStore.slug],
                 ['在线状态', `${detailStore.online ? '在线' : '离线'}（${formatRelative(detailStore.lastSeenAt)}）`],
                 ['当前版本', detailStore.currentReleaseId || '未上报'],
                 ['期望版本', detailStore.desiredReleaseId || '未设置'],
@@ -1222,7 +1212,7 @@ export function OpsUpgradesDashboard({
               ].map(([k, v]) => (
                 <div key={k} className="rounded-lg border border-zinc-800 bg-zinc-950 p-2.5">
                   <div className="text-zinc-500">{k}</div>
-                  <div className="mt-0.5 font-medium text-zinc-100">{v}</div>
+                  <div className="mt-0.5 break-all font-medium text-zinc-100">{v}</div>
                 </div>
               ))}
             </div>
@@ -1255,7 +1245,7 @@ export function OpsUpgradesDashboard({
               value={releaseForm.releaseId}
               onChange={(e) => setReleaseForm((f) => ({ ...f, releaseId: e.target.value }))}
               placeholder="例如 v2026.12.26"
-              className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
+              className={OPS_FIELD_CLASS}
             />
           </label>
           <label className="block space-y-1">
@@ -1264,7 +1254,7 @@ export function OpsUpgradesDashboard({
               value={releaseForm.webDigest}
               onChange={(e) => setReleaseForm((f) => ({ ...f, webDigest: e.target.value }))}
               placeholder="sha256:..."
-              className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
+              className={OPS_FIELD_CLASS}
             />
           </label>
           <div className="grid grid-cols-2 gap-2.5">
@@ -1274,7 +1264,7 @@ export function OpsUpgradesDashboard({
                 value={releaseForm.migrationsHead}
                 onChange={(e) => setReleaseForm((f) => ({ ...f, migrationsHead: e.target.value }))}
                 placeholder="20261226160000"
-                className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
+                className={OPS_FIELD_CLASS}
               />
             </label>
             <label className="block space-y-1">
@@ -1285,7 +1275,7 @@ export function OpsUpgradesDashboard({
                   setReleaseForm((f) => ({ ...f, rollbackCompatibleTo: e.target.value }))
                 }
                 placeholder="例如 v2026.12.25"
-                className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
+                className={OPS_FIELD_CLASS}
               />
             </label>
           </div>
@@ -1297,7 +1287,7 @@ export function OpsUpgradesDashboard({
                 setReleaseForm((f) => ({ ...f, printAgentMinVersion: e.target.value }))
               }
               placeholder="例如 0.5.82"
-              className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100"
+              className={OPS_FIELD_CLASS}
             />
           </label>
           <div className="flex justify-end gap-2 pt-2">
@@ -1309,8 +1299,8 @@ export function OpsUpgradesDashboard({
             >
               取消
             </Button>
-            <Button type="submit" size="xs" disabled={submitting}>
-              {submitting ? '保存中…' : '保存'}
+            <Button type="submit" size="xs" loading={busyKey === 'release'} disabled={busyKey !== null}>
+              保存
             </Button>
           </div>
         </form>

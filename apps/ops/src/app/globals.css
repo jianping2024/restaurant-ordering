@@ -28,3 +28,9 @@
     touch-action: manipulation;
   }
 }
+
+/** Same as apps/web: the page must not shift sideways when the scrollbar appears. */
+html {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}

@@ -6,6 +6,8 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 Environment=MESA_HOME=__MESA_HOME__
+# oras exits without HOME; systemd does not set it for system services.
+Environment=HOME=/root
 WorkingDirectory=__ONPREM_DIR__
 ExecStart=__ONPREM_DIR__/scripts/fleet-agent.sh
 TimeoutStartSec=1800

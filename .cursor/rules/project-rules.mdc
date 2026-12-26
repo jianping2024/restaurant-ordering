@@ -16,18 +16,17 @@ alwaysApply: true
 7. [`lint-build-before-commit.mdc`](./lint-build-before-commit.mdc) — Cursor mirror; **canonical** commit/push gates = [`scripts/agent-gates/README.md`](../../scripts/agent-gates/README.md) + `AGENTS.md` Checks（Claude/Codex/Cursor 共用 `gate.sh`；Cursor 强制 hook = `.cursor/hooks.json`）
 8. [`no-polling-except-fallback.mdc`](./no-polling-except-fallback.mdc) — no API polling except realtime fallback
 9. [`git-local-merge-push.mdc`](./git-local-merge-push.mdc) — local branch → merge → push; no auto PR / agent merge-main; land 遇旁路 dirty WIP 禁止强切 `main` / restore / park（见 `feature-branch-before-code.mdc`）
-10. [`on-prem-pack.mdc`](./on-prem-pack.mdc) — pack/upgrade: Realtime ensure + BuildKit npm cache in artifact; **local `npm run build -w @mesa/web` before pack** when web sources change (store builds the image; lint/UAT ≠ Docker typecheck)
-11. [`dev-port-isolation.mdc`](./dev-port-isolation.mdc) — `:3000` = local `main` only; feature/worktree UAT → `3002+` + `MESA_UAT_BASE`; never kill occupants
-12. [`local-dev-services.mdc`](./local-dev-services.mdc) — keep stack during UAT; **after merge/land stop this-thread listen ports**; never auto-restart after Will stops it; never wipe local DB or kill other sessions’ agents
-13. [`local-db-before-push.mdc`](./local-db-before-push.mdc) — **before** `git push`（含迁移）或 staging/cloud `db push`：先把本机 Docker 迁移补齐；禁止只推云、本地落后
-14. [`evidence-based-conclusions.mdc`](./evidence-based-conclusions.mdc) — no speculative root causes; conclusions need checkable evidence
+10. [`dev-port-isolation.mdc`](./dev-port-isolation.mdc) — `:3000` = local `main` only; feature/worktree UAT → `3002+` + `MESA_UAT_BASE`; never kill occupants
+11. [`local-dev-services.mdc`](./local-dev-services.mdc) — keep stack during UAT; **after merge/land stop this-thread listen ports**; never auto-restart after Will stops it; never wipe local DB or kill other sessions’ agents
+12. [`local-db-before-push.mdc`](./local-db-before-push.mdc) — **before** `git push`（含迁移）或 staging/cloud `db push`：先把本机 Docker 迁移补齐；禁止只推云、本地落后
+13. [`evidence-based-conclusions.mdc`](./evidence-based-conclusions.mdc) — no speculative root causes; conclusions need checkable evidence
 
 **Skills (read when task matches `description`)**
 
 - `.cursor/skills/mesa-analyze-before-code/SKILL.md` — analyze-first, end-state, reuse, one-representation gate
 - `.cursor/skills/mesa-local-product-test/SKILL.md` — localhost product verification
 
-**On-demand rules** (not alwaysApply): `push-verification.mdc`, `release-and-ci.mdc`, `local-product-testing.mdc` (incl. no checklist skip unless truly blocked) — when push/ship/test phrases appear.
+**On-demand rules** (not alwaysApply): `on-prem-pack.mdc` (globs: pack-release/Dockerfile/fonts/layout), `push-verification.mdc`, `release-and-ci.mdc`, `local-product-testing.mdc` (incl. no checklist skip unless truly blocked) — when pack/push/ship/test phrases appear.
 
 No third root “强制规则” markdown. Product truth under `docs/`.
 

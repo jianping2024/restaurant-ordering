@@ -17,7 +17,7 @@ This file is a Cursor always-on mirror — **do not invent a second policy here.
 
 1. Web / shared → `npm run lint -w @mesa/web` **and** `npm run typecheck -w @mesa/web`（或 `gate.sh check`）
 2. Ops / shared → same for `@mesa/ops`
-3. Print-agent → Docker `go vet`（`go test` / 交叉编译留给 pack/tag，不挡日常 push）
+3. Fiscal / Print Agent → 不在本仓（源码与检查在 **farvoo-fatura** 仓）
 
 Report commands + pass before commit. Waive only if Will says so in-thread.
 

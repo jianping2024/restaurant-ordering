@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Frontend UI Invariants (Non-Negotiable)
 
-**Will standing order.** Every new or edited web/ops UI surface must satisfy these six invariants before UAT.
+**Will standing order.** Every new or edited web/ops UI surface must satisfy these seven invariants before UAT.
 
 ## 1. Zero Layout Shift on Switch (No Jumping)
 - Switching stores, tabs, filters, date ranges, or views must **never** cause surrounding sections or controls to jump vertically or horizontally.

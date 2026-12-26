@@ -238,6 +238,10 @@ sole `normalizeByItemDraftPartyIds` (unpaid same-name coalesce then same-dish di
 
 `SplitMode` is `whole_table|even|by_item`; no custom-amount editor and `parseSplitMode` rejects `custom` — do not reintroduce.
 
+### Guest by-item called-checkout page
+
+sole screen `BillCheckoutSubmittedScreen` (by_item only; whole_table/even keep total + split rows). Order: `guestCalledTicket` dish list of my unpaid ticket (euros from `guestClaimLineAmounts`, never unit×qty; hidden when mine is settled) → total = whole table via `buildCustomerTableSettlementSummary` (collected + called + unclaimed = table; zero called/unclaimed rows hidden) → split rows sole order `orderCustomerTableSplitRows` (mine unpaid → other unpaid → settled; newest `called_at` first per band) → feedback block (never merged with the dish list). Do not filter split rows to mine only, label my ticket amount as the total, or add a parallel dish-amount/sort/summary helper; time is `bill_split_ticket_calls.called_at` via `IndividualTicketInfo.called_at`. Closed table: the last collect closes the table in the same write, so the live read never has it — the page reads the closed session's final split/ledger/tickets once via `closed_session_id` (`loadCustomerBillContext` `closedSessionId`, `loadCustomerExistingSplit({includePaid})`; only this table's closed session, else empty) and recomputes; title `checkoutSettledHint` only when every ticket is settled, else `checkoutClosedUnpaidHint`. Never freeze the pre-close snapshot as the final truth, never mark everyone paid because the table closed. See `docs/guest-individual-checkout.zh.md` §15.
+
 ### Customer bill read-model
 
 sole `useCustomerBillReadModel` + `syncCustomerBill` full (orders+split+ledger+session); never orders-only `live` half-shell or freeze `submitted`/payments from mount props. UI phase sole `resolveGuestBillSurfacePhase`; shared-plan awaiting sole `guestSharedPlanHoldsAwaiting` (whole/even requested|confirmed, or by-item `guestByItemPoolFullyCalled`) → same `BillCheckoutSubmittedScreen` for every phone; unlock that frees the pool returns to editing. Guest claim clamp sole `clampGuestClaimRows` (buffet + menu).
@@ -280,7 +284,27 @@ sole `getBrowserPositionForGeoFence` (permission pre-check + stop immediately on
 
 ### Menu dish list row
 
-identity separate from actions (mobile stack / desktop identity-left + compact action cluster right); one cluster for unavailable badge (when off) + € + thin toggle + text edit/delete (`items-center` `gap-3`, extra air after toggle) — never 已下架 on the name row / `items-baseline` vs €, never `justify-between` price∥controls desert, never switch jammed on 编辑, never name∥price/toggle on one band, never list `⋯` overflow, never PT·EN·ZH one-line title.
+identity separate from actions (mobile stack / desktop identity-left + compact action cluster right); sole on-screen title `formatMenuCatalogItemLabel`; one cluster for unavailable badge (when off) + € + thin toggle + text edit/delete (`items-center` `gap-3`, extra `mr-1.5` after toggle so switch≠edit cramped) — never 已下架 on the name row / `items-baseline` vs €, never `justify-between` price∥controls desert, never switch jammed on 编辑, never name∥price/toggle on one band, never list `⋯` overflow, never PT·EN·ZH one-line title.
+
+### On-screen dish name
+
+sole picker `resolveMenuItemLocalizedName` (UI lang + snapshot trilingual); print stays `menuLocalizedName` + `print_locale`. Do not add `item.name || item.name_pt` beside it.
+
+### Guest catalog card layout
+
+sole `MenuItemCard` + `menu-item-card-layout` (`MENU_ITEM_CARD_SHELL_CLASS` = `mesa-menu-item-card`; pad/radius/thumb via CSS `--mesa-menu-card-thumb` — narrow **88** / ≥40rem host **112**, matching p-3/rounded-xl → p-4/rounded-2xl; no shell `overflow-hidden`; body sole `MENU_ITEM_CARD_BODY_CLASS` = **min-h** thumb (never fixed `h` lock — grows when name+flavor+foot exceed thumb so + stays inside pad); list cols sole `CUSTOMER_MENU_ITEM_LIST_HOST_CLASS` + `CUSTOMER_MENU_ITEM_LIST_CLASS` via container 1/≥40rem:2/≥62rem:3 — not viewport `xl:`; name≤2 / flavor≤1 when hints on incl. empty reserve / foot sole `MENU_ITEM_CARD_PRICE_CLASS` (truncate) + `MENU_ITEM_CARD_ACTION_SLOT_CLASS` (shrink-0); list qty sole one 36px gold circle `MENU_ITEM_CARD_GOLD_ACTION_CLASS` (`+` at 0, qty number after) → tap opens `MENU_ITEM_CARD_QTY_PILL_CLASS` −/n/+ over the whole price row (gold + stays put; idle/outside/0 collapses) so price is visible at rest — never `CartQtyStepper` on the list card; **no list description**); gold text `MenuItemFlavorChips` only — never a parallel card chrome, never list desc slot, never fixed empty 6.75rem action column for bare `+`.
+
+### Menu dish time slot
+
+sole column `menu_items.time_slot_id` (null = all day; composite FK to `buffet_time_slots`, slot delete → all day); sole rule `resolveMenuTimeSlotId` (nearest slot to the moment, restaurant `timezone` + weekday, same ladder as `resolve_buffet_prices` — never cut a dish at the slot's `end_time`) fixed per table by session `opened_at` via `resolveSessionMenuTimeSlotId` (no session → now); guest view filter sole `resolveCustomerMenuCatalogView({ menuTimeSlotId, orderingChannel })` (hides recommended + categories with no dishes left after channel/slot filters); write gate sole `menuItemsServedInSession` in `resolveAppendCartItems` + round lines (`menu_item_off_time_slot`). Dish form = single-select chips 全天 + slots. Do not add a per-session slot column, a grace-minutes setting, or a second filter beside the catalog view.
+
+### Guest storefront band
+
+sole mount `CustomerMenuStorefrontScroll` + `CustomerStorefrontBand` via `customerStorefrontShouldShow`/`buildCustomerStorefrontBandModel` (`cover_url`/`logo_url`/`business_hours`/`storefront_intro` + address/phone/geo); empty cover uses placeholder sole `resolveStorefrontCoverUrl` → `/storefront/default-cover.jpg`; classic+sushi guest page only (not staff-assisted/embedded/bill); page scroll sole `scrollMode="page"` on `CustomerMenuCategoryNav`; hours sole `restaurant-business-hours` (restaurant `timezone`, never print `schedule`); intro sole `restaurant-storefront-intro`; image compress sole `compressStorefrontImageFile` + `POST /api/restaurant/storefront-image` (`setRestaurantStorefrontImage`); settings sole `RestaurantStorefrontSettingsSection` in `SettingsForm` + `PATCH …/settings` hours/intro. Do not reuse print-agent schedule as guest hours, or put the band inside the right pane only.
+
+### Customer chrome + submit feedback
+
+language+theme sole `AppearanceChromeGroup` capsule (`appearanceChromeGroupClass`, segments `appearanceChromeButtonClass('segment')`, SVG `appearance-icons`) — never two loose 44px ghost buttons with a gap; footer icons sole `FooterIconSlot` (44 box, badge `right-0 top-0` inside — never negative offset under the summary `overflow-hidden`); guest submit success sole `useCustomerMenuSubmitFeedback` → footer ✓ pill + bag pop (no success toast on the menu page); `ToastContainer` centered at `--mesa-toast-bottom` (lifted by `[data-mesa-bottom-dock]`).
 
 ### Guest catalog card depth
 
@@ -533,7 +557,7 @@ sole `KitchenLineNote` — list rows `variant="row"` (second line under primary 
 
 ### Kitchen group header leading (chevron · select)
 
-sole `KitchenGroupHeader` cluster: 36×36 chevron + `gap-3` + `KitchenGroupSelectControl` (36 hit / 22 visual); workbench row checkbox sits in the same 36 column, indent sole `.mesa-kitchen-group-row` (`3.75rem` ≥30rem pane = rail+pad+chevron+gap). Never a second header select, never reintroduce 20px chevron + `2.5rem` indent as a parallel geometry.
+sole `KitchenGroupHeader` cluster in `KitchenStationPane` for workbench by-table/by-dish **and** ready-rail by-table (`surface="rail"`): 36×36 chevron + `gap-3` + `KitchenGroupSelectControl` (36 hit / 22 visual) · thumb only on the dish header (never on by-dish L2 rows) · title + `summarizeKitchenGroup` summary · «已选 n/m» (sticky); workbench row checkbox sits in the same 36 column, indent sole `.mesa-kitchen-group-row` (`3.75rem` ≥30rem pane = rail+pad+chevron+gap); sole group select `groupSelectionFrac`/`toggleGroupSelection` (`prep` workbench / `print` ready-rail); sole table title `t.tableTitle`; sole hot-wait gate `isKitchenWaitHot` (workbench only — ready rail shows `formatKitchenPrepTime` `备餐 HH:mm` / `最近备餐 HH:mm` without hot wait); «已选 n/m» / «N 桌» / «最久 N 分» copy is the one shared set `selectedOf`/`tableCount`/`longestWait` (header + prep tray; tray card tables = `selectedTableCount`, distinct tables, never chip count); workbench rows never show a status chip (all `pending`) — only the ready rail does. Never a second header select, never reintroduce 20px chevron + `2.5rem` indent, a `#` placeholder tile, `n/m` pill, `收起` text link, or `DishAggregate.totalQty`.
 
 ### 多店选店 / 切店
 
@@ -566,6 +590,14 @@ sole shell `NativeSelect` + `NativeSelectChevron` (`appearance-none` face + abso
 ### Dashboard list pagination
 
 sole Web footer is `ListPaginationBar` (icon first/prev/next/last + aria-labels; no visible prev/next text; no parallel pager in `TablesQrTable`); Ops sole `OpsListPagination` same four icons. MenuManager 菜品 tab 不分页，直接展示筛选排序后的全部 `visibleItems`（批量上下架/动图与拖拽排序均共用 `visibleItems`）。
+
+### Dashboard list date-range & filterable queries
+
+Dashboard list **date-range** UI is two `@mesa/ui` `DatePicker`s (start + end); do not add a parallel `DayPicker mode="range"` / `DashboardDateRangePicker` for the same filter job. Dashboard filterable lists (operation logs, abnormal ops, dish history) fetch only via `useDashboardListQuery` (one query snapshot, abortable, keep previous rows while loading) — do not reintroduce parallel `debouncedFilters` + `page` dual-trigger `load` effects.
+
+### Menu category same-parent sort
+
+sole `MenuCategorySortTree` + `reorderMenuCategories` / `menuCategorySiblingsInScope` + `SortOrderDragHandle` (`PATCH …/categories` `{ action:'reorder', parent_id, ordered_ids }`); never parallel `rc-tree` HTML5 drag for category order.
 
 ### Value-analytics dish ranking
 
@@ -684,6 +716,10 @@ sole `clientIpFromRequest` — prefer `CF-Connecting-IP`, else rightmost `X-Forw
 ### Realtime RLS + 嵌套 EXISTS
 
 顾客 anon 的 `postgres_changes` 若策略 `EXISTS (SELECT … FROM table_sessions …)`，会被 `table_sessions` 自身 RLS 挡成永远不可见 → 订阅成功但无 CDC 载荷；须 `SECURITY DEFINER` 会话态检查（如 `table_session_is_open_or_billing`），勿直接 EXISTS 读 sessions。
+
+### Guest Realtime client
+
+sole browser client for QR-menu Realtime + reads is `createGuestClient` (`lib/supabase/guest-client.ts`, anon, no auth-cookie session); `CustomerTableSessionRealtime`, `use-table-order-round`, `use-individual-checkout-signals` use it — never `createClient` (staff cookie) on a guest surface, and do not widen anon-only `orders`/`table_sessions` RLS to `authenticated` to compensate.
 
 ### PWA shell SW
 

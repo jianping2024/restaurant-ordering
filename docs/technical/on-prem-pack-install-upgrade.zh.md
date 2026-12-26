@@ -433,6 +433,8 @@ sudo /opt/mesa/bin/mesa-stack ps
 
 回滚：`sudo ./scripts/rollback.sh`（**已跑迁移则拒绝** → 用 `restore-local.sh`）。
 
+升级成功后，`upgrade.sh` 自动清理 `releases/`，只留当前版和上一版（回滚要用）。升级失败、或重装同一个版本时不清理。主目录里的 zip 和解压文件夹不在清理范围内。
+
 ### 3.1 Web 镜像构建为何慢、缓存在哪
 
 升级默认会 `stack up --build web`。耗时几乎全在 Docker 里的 **`npm ci` + `next build`**（店机常见十几分钟）。构建日志里的 `npm warn deprecated …` / 「old versions may be purchased…」只是弃用提示，**不是付费、不是失败**。

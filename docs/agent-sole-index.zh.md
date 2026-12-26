@@ -553,7 +553,7 @@ sole 结束日：`buffet_price_rules.valid_to` 可空 = 长期（`resolve_buffet
 
 ### 桌位二维码贴纸
 
-sole face `composeTableQrSvg` + `TableQrCardContent` `{ displayName, restaurantName, qrUrl }`（50×55mm 透明底纯黑实心矢量 SVG，适配激光直刻；预览/打印/ZIP 同源，ZIP 导出 `.svg`）。弹窗「打开点餐页」只作电脑测试链接，禁止画进贴纸或另叠 HTML 店名。
+sole face `composeTableQrSvg` + `TableQrCardContent` `{ displayName, restaurantName, qrUrl }`（60×60mm 透明底纯黑实心矢量 SVG，适配激光直刻；预览/打印/ZIP 同源，ZIP 导出 `.svg`）。桌号与店名只经 `outlineTableQrText` 转成 `<path>` 轮廓（Jost 固定字重 + 需要时才加载 Noto Sans SC，字体轮廓须已合并重叠）；禁止再写 `<text>` / `dominant-baseline`（激光软件不认，会移位换字体），缺字直接报错不画方框。弹窗「打开点餐页」只作电脑测试链接，禁止画进贴纸或另叠 HTML 店名。
 
 ### Dashboard native select chrome
 

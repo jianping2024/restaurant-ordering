@@ -11,6 +11,7 @@ import { TablesQrTable } from '@/components/dashboard/tables/TablesQrTable';
 import { TablesQrToolbar } from '@/components/dashboard/tables/TablesQrToolbar';
 import { downloadTableQrsZip } from '@/lib/download-table-qrs';
 import { buildTableQrStickerAssets } from '@/lib/build-table-qr-sticker-assets';
+import { loadTableQrOutlineFonts } from '@/lib/table-qr-text-outline';
 import { printTableQrs } from '@/lib/print-table-qrs';
 import {
   buildTableGroupIdByTableId,
@@ -144,19 +145,30 @@ export function TablesTabPanel({
     [restaurant.name, tableLabelForInput, webOrigin],
   );
 
+  // Fetch fonts ahead of the click: a slow first load would outlive the print popup's user gesture.
+  useEffect(() => {
+    loadTableQrOutlineFonts([restaurant.name]).catch(() => undefined);
+  }, [restaurant.name]);
+
   useEffect(() => {
     if (!previewTable) {
       setPreviewQrSrc('');
       return;
     }
     let cancelled = false;
-    void buildStickers([previewTable]).then((stickers) => {
-      if (!cancelled) setPreviewQrSrc(stickers[previewTable.id]?.dataUrl ?? '');
-    });
+    buildStickers([previewTable])
+      .then((stickers) => {
+        if (!cancelled) setPreviewQrSrc(stickers[previewTable.id]?.dataUrl ?? '');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPreviewTable(null);
+        showToast(t.stickerBuildFailed, 'error');
+      });
     return () => {
       cancelled = true;
     };
-  }, [previewTable, buildStickers]);
+  }, [previewTable, buildStickers, t.stickerBuildFailed]);
 
   const printLabels = useMemo(
     () => ({
@@ -171,15 +183,19 @@ export function TablesTabPanel({
   const printRows = useCallback(
     async (rows: RestaurantTableQrRow[]) => {
       if (rows.length === 0) return;
-      const stickers = await buildStickers(rows);
-      printTableQrs({
-        restaurantName: restaurant.name,
-        rows,
-        stickers,
-        labels: printLabels,
-      });
+      try {
+        const stickers = await buildStickers(rows);
+        printTableQrs({
+          restaurantName: restaurant.name,
+          rows,
+          stickers,
+          labels: printLabels,
+        });
+      } catch {
+        showToast(t.stickerBuildFailed, 'error');
+      }
     },
-    [buildStickers, printLabels, restaurant.name],
+    [buildStickers, printLabels, restaurant.name, t.stickerBuildFailed],
   );
 
   const handlePrintAll = () => {

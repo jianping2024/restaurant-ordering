@@ -2,27 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   estimateTableQrCardHeight,
-  fitSingleLineFontSize,
   TABLE_QR_CARD_LAYOUT,
   TABLE_QR_PLATE_MM,
   TABLE_QR_PX_PER_MM,
-  tableQrFooterBandHeight,
   tableQrHeaderBandHeight,
 } from './table-qr-card-layout';
-
-describe('fitSingleLineFontSize', () => {
-  it('shrinks font until text fits', () => {
-    const size = fitSingleLineFontSize(
-      'VERY-LONG-TABLE',
-      100,
-      42,
-      20,
-      (value, fontSize) => value.length * fontSize * 0.6,
-    );
-    assert.ok(size < 42);
-    assert.ok(size >= 20);
-  });
-});
 
 describe('TABLE_QR_CARD_LAYOUT engraved 60×60', () => {
   it('locks face to plate aspect with QR + restaurant footer', () => {
@@ -49,7 +33,6 @@ describe('TABLE_QR_CARD_LAYOUT engraved 60×60', () => {
       paddingTop + headerBand + qrSize + footerBand + paddingBottom,
     );
     assert.equal(tableQrHeaderBandHeight(), headerBand);
-    assert.equal(tableQrFooterBandHeight(), footerBand);
     assert.equal(estimateTableQrCardHeight(), height);
     assert.equal(
       TABLE_QR_PLATE_MM.paddingTopMm

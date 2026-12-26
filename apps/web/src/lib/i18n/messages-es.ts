@@ -664,6 +664,7 @@ export const MESSAGES_ES = {
     "batchDownloadSuccess": "Se ha descargado un zip con {count} código(s) QR",
     "batchDownloadEmpty": "No hay códigos QR para descargar",
     "batchDownloadFailed": "No se ha podido descargar el zip, inténtalo de nuevo",
+    "stickerBuildFailed": "No se ha podido crear el código QR. Comprueba si los nombres de la mesa y del restaurante tienen símbolos especiales e inténtalo de nuevo",
     "table": "Mesa",
     "download": "Descargar QR",
     "staffTitle": "Código QR de acceso del personal",

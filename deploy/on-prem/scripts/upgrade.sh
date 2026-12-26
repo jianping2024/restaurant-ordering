@@ -172,29 +172,34 @@ fi
 
 STAGE="${RELEASES}/${TO_VERSION}"
 echo "== stage ${STAGE} =="
-rm -rf "$STAGE"
-mkdir -p "$STAGE"
-
-if [[ -f "$SOURCE/manifest.json" ]]; then
-  # Full pack: copy pack root essentials
-  rsync -a --delete \
-    --exclude '.env' \
-    --exclude 'vendor/supabase-docker/volumes/db/data' \
-    --exclude 'vendor/supabase-docker/volumes/storage' \
-    --exclude 'backups' \
-    --exclude 'data' \
-    "$SOURCE/" "$STAGE/"
+# fleet-agent pulls the release artifact straight into the stage dir; wiping it would delete the source.
+if [[ "$SRC_ONPREM" -ef "$STAGE/deploy/on-prem" ]]; then
+  echo "Source is already the stage dir — using it in place."
 else
-  mkdir -p "$STAGE/deploy"
-  rsync -a --delete \
-    --exclude '.env' \
-    --exclude 'vendor/supabase-docker/volumes/db/data' \
-    --exclude 'vendor/supabase-docker/volumes/storage' \
-    --exclude 'backups' \
-    "$SRC_ONPREM/" "$STAGE/deploy/on-prem/"
-  cat >"$STAGE/manifest.json" <<EOF
+  rm -rf "$STAGE"
+  mkdir -p "$STAGE"
+
+  if [[ -f "$SOURCE/manifest.json" ]]; then
+    # Full pack: copy pack root essentials
+    rsync -a --delete \
+      --exclude '.env' \
+      --exclude 'vendor/supabase-docker/volumes/db/data' \
+      --exclude 'vendor/supabase-docker/volumes/storage' \
+      --exclude 'backups' \
+      --exclude 'data' \
+      "$SOURCE/" "$STAGE/"
+  else
+    mkdir -p "$STAGE/deploy"
+    rsync -a --delete \
+      --exclude '.env' \
+      --exclude 'vendor/supabase-docker/volumes/db/data' \
+      --exclude 'vendor/supabase-docker/volumes/storage' \
+      --exclude 'backups' \
+      "$SRC_ONPREM/" "$STAGE/deploy/on-prem/"
+    cat >"$STAGE/manifest.json" <<EOF
 {"name":"mesa-on-prem","version":"${TO_VERSION}","kind":"7a-upgrade-stage","createdAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)"}
 EOF
+  fi
 fi
 
 STAGED_ONPREM="$STAGE/deploy/on-prem"
@@ -246,13 +251,19 @@ write_upgrade "running" "preflight" "verify-on-prem-ready upgrade" "false"
   exit 1
 }
 
+# apply-migrations reads MESA_HOME/current/supabase/migrations. OCI releases and full
+# packs both ship migrations; only full packs ship apps/web.
+if [[ -n "${MESA_HOME:-}" && -d "$STAGE/supabase/migrations" ]]; then
+  mkdir -p "${MESA_HOME}/current/supabase/migrations"
+  rsync -a --delete "$STAGE/supabase/migrations/" "${MESA_HOME}/current/supabase/migrations/"
+fi
+
 # If pack includes apps/web, sync into MESA_HOME/current for image rebuild context
 if [[ -n "${MESA_HOME:-}" && -d "$STAGE/apps/web" ]]; then
-  mkdir -p "${MESA_HOME}/current/apps" "${MESA_HOME}/current/packages" "${MESA_HOME}/current/supabase"
+  mkdir -p "${MESA_HOME}/current/apps" "${MESA_HOME}/current/packages"
   rsync -a --delete --exclude node_modules --exclude .next "$STAGE/apps/web/" "${MESA_HOME}/current/apps/web/"
   [[ -d "$STAGE/packages/shared" ]] && rsync -a --delete --exclude node_modules "$STAGE/packages/shared/" "${MESA_HOME}/current/packages/shared/"
   [[ -d "$STAGE/packages/ui" ]] && rsync -a --delete --exclude node_modules "$STAGE/packages/ui/" "${MESA_HOME}/current/packages/ui/"
-  [[ -d "$STAGE/supabase/migrations" ]] && rsync -a --delete "$STAGE/supabase/migrations/" "${MESA_HOME}/current/supabase/migrations/"
   [[ -f "$STAGE/package.json" ]] && cp "$STAGE/package.json" "${MESA_HOME}/current/package.json"
   [[ -f "$STAGE/package-lock.json" ]] && cp "$STAGE/package-lock.json" "${MESA_HOME}/current/package-lock.json"
   [[ -f "$STAGE/.dockerignore" ]] && cp "$STAGE/.dockerignore" "${MESA_HOME}/current/.dockerignore"

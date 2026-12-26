@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { requirePlatformAdmin } from '@/lib/platform-auth';
 import { writePlatformAudit } from '@/lib/platform-audit';
-import { enqueueRingTasks, type FleetRolloutRing } from '@/lib/fleet-upgrades';
+import {
+  bumpFleetUpgradeSignal,
+  enqueueRingTasks,
+  type FleetRolloutRing,
+} from '@/lib/fleet-upgrades';
 
 type CreateRolloutBody = {
   targetReleaseId?: string;
@@ -101,6 +105,8 @@ export async function POST(req: Request) {
     },
   });
 
+  await bumpFleetUpgradeSignal(admin);
+
   return NextResponse.json({ ok: true, rollout, ring0Result }, { status: 201 });
 }
 
@@ -160,6 +166,8 @@ export async function PATCH(req: Request) {
     targetType: 'fleet_rollout',
     targetId: rolloutId,
   });
+
+  await bumpFleetUpgradeSignal(admin);
 
   return NextResponse.json({ ok: true, status: nextStatus });
 }

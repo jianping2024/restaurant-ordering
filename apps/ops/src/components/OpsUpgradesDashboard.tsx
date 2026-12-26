@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
 import type {
   FleetReleaseDto,
   FleetStoreRow,
@@ -96,6 +97,8 @@ export function OpsUpgradesDashboard({
 }) {
   const [overview, setOverview] = useState<FleetUpgradesOverview>(initialOverview);
   const [refreshing, setRefreshing] = useState(false);
+  const [realtimeLive, setRealtimeLive] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tab, setTab] = useState<TabMode>('stores');
   const [filter, setFilter] = useState<FilterMode>('all');
   const [query, setQuery] = useState('');
@@ -141,6 +144,38 @@ export function OpsUpgradesDashboard({
       setRefreshing(false);
     }
   }, [targetReleaseId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const supabase = createClient();
+    const channel = supabase
+      .channel('ops-fleet-upgrade-signals')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'fleet_upgrade_signals',
+          filter: 'id=eq.1',
+        },
+        () => {
+          if (cancelled) return;
+          if (debounceRef.current) clearTimeout(debounceRef.current);
+          debounceRef.current = setTimeout(() => {
+            void refresh();
+          }, 300);
+        },
+      )
+      .subscribe((status) => {
+        if (!cancelled) setRealtimeLive(status === 'SUBSCRIBED');
+      });
+
+    return () => {
+      cancelled = true;
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      void supabase.removeChannel(channel);
+    };
+  }, [refresh]);
 
   const filteredStores = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -380,6 +415,12 @@ export function OpsUpgradesDashboard({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {realtimeLive ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              实时
+            </span>
+          ) : null}
           <Button type="button" variant="outline" size="xs" onClick={() => void refresh()} disabled={refreshing}>
             {refreshing ? '刷新中…' : '刷新'}
           </Button>
@@ -563,7 +604,7 @@ export function OpsUpgradesDashboard({
                     <th className="px-3 py-3 font-medium">当前 / 期望版本</th>
                     <th className="px-3 py-3 font-medium">状态</th>
                     <th className="px-3 py-3 font-medium">耗时</th>
-                    <th className="px-3 py-3 font-medium">磁盘 / 发票程序</th>
+                    <th className="px-3 py-3 font-medium">剩余磁盘 / 发票程序</th>
                     <th className="px-4 py-3 text-right font-medium">操作</th>
                   </tr>
                 </thead>

@@ -218,6 +218,23 @@ function mapTask(row: RawTaskRow, nowMs: number): FleetTaskDto {
   return base;
 }
 
+/**
+ * Ring the zero-PII Realtime doorbell so open Ops /ops/upgrades tabs re-fetch
+ * via GET /api/ops/upgrades without polling. Never throws into the caller path.
+ */
+export async function bumpFleetUpgradeSignal(admin: SupabaseClient): Promise<void> {
+  try {
+    await admin
+      .from('fleet_upgrade_signals')
+      .upsert(
+        { id: 1, bumped_at: new Date().toISOString() },
+        { onConflict: 'id' },
+      );
+  } catch {
+    // Non-fatal: manual refresh remains available if doorbell write fails.
+  }
+}
+
 export async function loadFleetUpgradesOverview(
   admin: SupabaseClient,
 ): Promise<FleetUpgradesOverview> {

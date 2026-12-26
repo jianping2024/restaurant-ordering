@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { requirePlatformAdmin } from '@/lib/platform-auth';
 import { writePlatformAudit } from '@/lib/platform-audit';
-import { ACTIVE_TASK_STATUSES, compareSemver } from '@/lib/fleet-upgrades';
+import {
+  ACTIVE_TASK_STATUSES,
+  bumpFleetUpgradeSignal,
+  compareSemver,
+} from '@/lib/fleet-upgrades';
 
 type ActionBody = {
   restaurantId?: string;
@@ -211,6 +215,8 @@ export async function POST(req: Request) {
       requestId,
     },
   });
+
+  await bumpFleetUpgradeSignal(admin);
 
   return NextResponse.json({ ok: true, task }, { status: 201 });
 }

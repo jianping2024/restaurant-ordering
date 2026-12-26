@@ -34,6 +34,7 @@ chmod 600 deploy/central/.env
 - **域名**：`app.oulin.eu` 和 `ops.oulin.eu`（`NEXT_PUBLIC_BASE_URL`、`SUPABASE_PUBLIC_URL`、`SITE_URL`、`API_EXTERNAL_URL`、`ADDITIONAL_REDIRECT_URLS`）
 - **最关键的一把钥匙（公章）**：`MESA_LICENSE_LEASE_SECRET` —— 必须和已认领的本地店信任的签发密钥一致，这样各本地店才认中央机签的授权票。
 - **Supabase 自托管密钥**：`POSTGRES_PASSWORD`、`JWT_SECRET`、`ANON_KEY`、`SERVICE_ROLE_KEY`、`SECRET_KEY_BASE`、`VAULT_ENC_KEY`、`PG_META_CRYPTO_KEY`（可用随机密钥生成工具生成）。
+- **欧邻小程序取数（可选）**：`CHAIN_PARTNER_SECRET`，至少 32 位随机数（如 `openssl rand -hex 32`），与 oulin API 的同名变量一致。只在中央机配置；不配时 `/api/partner/*` 返回 404。
 - **发信配置**：`RESEND_API_KEY`、`EMAIL_FROM`（用于给本地店转发邮件）。
 
 ### 2. 启动三件套（Supabase + Web + Ops）

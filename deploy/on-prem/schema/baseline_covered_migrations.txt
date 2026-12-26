@@ -216,3 +216,5 @@
 20261226190000_chain_ledger_queries.sql
 20261226200000_fleet_upgrade_signals.sql
 20261226210000_store_upgrade_force_apply.sql
+20261226220000_fleet_release_withdrawal.sql
+20261226230000_replace_restaurant_pro_feature_grants.sql

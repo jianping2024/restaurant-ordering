@@ -698,6 +698,7 @@ rsync must exclude `.next` **and** `.next-*` (`.next-uat` / `.next-typecheck`); 
 - **浏览器构建参数**：`apps/ops` 与 `apps/web` 新增 `NEXT_PUBLIC_*` 时，必须同步写入对应 `Dockerfile` 的 `ARG/ENV` 与 `compose.yaml` 的 `build.args`；浏览器客户端缺失 env 时返回 `null` 降级，不得抛异常崩整页。
 - **单文件 bind-mount**：`rsync` 覆盖 `Caddyfile` 会更换 inode；`install-central.sh` 必须在同步后执行 `stack.sh up --force-recreate edge`，否则运行中的 Caddy 继续挂载旧文件。店机 `edge/` 已改为目录挂载 + `stack.sh reload-edge`。
 - **店机换 web 不断请求**：edge 对 web 设 `lb_try_duration`，容器替换期间留住请求（只重发没送达的）；`upgrade.sh` 只 `up` 一次；`MESA_WEB_VERSION` 只烤进镜像，`compose.yaml` 不得在运行时再设（2026-12-26：旧镜像挂新版本号，已打开的页面停在旧代码）。客人购物车有菜时 `holdWebAppReload`。
+- **平台升级前置**：检查任务、仓库地址、`oras` 只由 `fleet-agent.sh install-timer` 备齐（unit 模板 + `install_oras`），不在店机手工加 systemd override。
 - **历史包清理与 CI**：`install-central.sh` 成功后自动清理旧 `mesa-central-*`（保留最近 3 份）；GitHub Actions 步骤禁止在 `if:` 里直接读 `secrets.*`（一律经 `env:` 传进 shell 判断）；新增店机侧任务开关（如 `force_apply`）时须同步升级店机 `fleet-agent.sh`。
 
 ## 平台 / Realtime / PWA / 其它

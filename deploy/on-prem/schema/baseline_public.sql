@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict IQp538dE3FMnMvNmP2oTnZbQfo8Nem3fsR3yDpOtme9dN0AmuTaQfcd9GxznFui
+\restrict 4hxwIZutekW02iXzda458EuC8lTdu3oRJnPKvLe76pxeM0BKmWP5YeFrEywRUBj
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -5189,6 +5189,54 @@ $$;
 
 
 --
+-- Name: replace_restaurant_pro_feature_grants(uuid, text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.replace_restaurant_pro_feature_grants(p_restaurant_id uuid, p_feature_keys text[]) RETURNS boolean
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_removed integer;
+  v_added integer;
+  v_version integer;
+BEGIN
+  -- Serializes concurrent writers of the same store.
+  PERFORM 1 FROM public.restaurants WHERE id = p_restaurant_id FOR NO KEY UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'restaurant_not_found';
+  END IF;
+
+  DELETE FROM public.restaurant_pro_feature_grants
+  WHERE restaurant_id = p_restaurant_id
+    AND feature_key <> ALL (p_feature_keys);
+  GET DIAGNOSTICS v_removed = ROW_COUNT;
+
+  INSERT INTO public.restaurant_pro_feature_grants (restaurant_id, feature_key)
+  SELECT p_restaurant_id, k FROM unnest(p_feature_keys) AS k
+  ON CONFLICT (restaurant_id, feature_key) DO NOTHING;
+  GET DIAGNOSTICS v_added = ROW_COUNT;
+
+  IF v_removed + v_added = 0 THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.restaurants
+  SET menu_catalog_version = menu_catalog_version + 1
+  WHERE id = p_restaurant_id
+  RETURNING menu_catalog_version INTO v_version;
+
+  INSERT INTO public.menu_catalog_signals (restaurant_id, version, bumped_at)
+  VALUES (p_restaurant_id, v_version, now())
+  ON CONFLICT (restaurant_id) DO UPDATE
+  SET version = EXCLUDED.version, bumped_at = EXCLUDED.bumped_at;
+
+  RETURN true;
+END;
+$$;
+
+
+--
 -- Name: replace_table_group_members(uuid, uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7754,7 +7802,8 @@ CREATE TABLE public.fleet_releases (
     signed boolean DEFAULT true NOT NULL,
     notes text,
     created_by uuid,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    withdrawn_at timestamp with time zone
 );
 
 
@@ -13568,7 +13617,7 @@ CREATE POLICY table_sessions_staff_select ON public.table_sessions FOR SELECT TO
 -- PostgreSQL database dump complete
 --
 
-\unrestrict IQp538dE3FMnMvNmP2oTnZbQfo8Nem3fsR3yDpOtme9dN0AmuTaQfcd9GxznFui
+\unrestrict 4hxwIZutekW02iXzda458EuC8lTdu3oRJnPKvLe76pxeM0BKmWP5YeFrEywRUBj
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

@@ -461,6 +461,14 @@ sudo /opt/mesa/bin/mesa-stack ps
 
 ---
 
+### 3.2 从 Ops 直接升级（镜像平台）
+
+前置条件由 `fleet-agent.sh install-timer` 一次备齐（初装和每次 `upgrade.sh` 都会执行）：每 3 分钟一次的检查任务、镜像与发布仓库地址（写在 `systemd/mesa-fleet-agent.service.in`）、下载工具 `oras`（固定版本 + 校验和）。店机**不用**手工配置，也不用登录 GHCR。
+
+- 早于本改动的店（`fleet-agent.sh` 里没有 `install_oras`）**先用 zip 升级一次**，再从 Ops 下发；旧代理会只换网页、不跑迁移。
+- 从 Ops 升级时执行的是店机**当前已装版本**的 `upgrade.sh`，对升级脚本的修改要到再下一次升级才生效。
+- `oras` 没装上时升级本身仍成功，终端有 `ERROR: oras not installed` 和重试命令。
+
 ## 4. 升级后业务验收（二维码）
 
 网页对外 origin 跟**当前打开后台的地址**走（`getPublicWebOrigin`）：

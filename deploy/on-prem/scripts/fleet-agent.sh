@@ -20,6 +20,33 @@ LAST_UPGRADE_JSON="${MESA_HOME}/logs/LAST_UPGRADE.json"
 LOCK_FILE="${MESA_FLEET_LOCK:-/run/mesa-fleet-agent.lock}"
 MIN_DISK_FREE_MB="${MESA_MIN_DISK_FREE_MB:-10240}"
 
+# Downloads a release's migrations and scripts from the registry.
+ORAS_VERSION="1.3.0"
+ORAS_SHA256_AMD64="6cdc692f929100feb08aa8de584d02f7bcc30ec7d88bc2adc2054d782db57c64"
+
+install_oras() {
+  command -v oras >/dev/null 2>&1 && return 0
+  if [[ "$(uname -m)" != "x86_64" ]]; then
+    echo "ERROR: install oras by hand on $(uname -m)." >&2
+    return 1
+  fi
+  local tmp tgz
+  tmp="$(mktemp -d)"
+  tgz="${tmp}/oras.tar.gz"
+  if curl -fsSL --retry 3 --max-time 300 -o "$tgz" \
+      "https://github.com/oras-project/oras/releases/download/v${ORAS_VERSION}/oras_${ORAS_VERSION}_linux_amd64.tar.gz" \
+    && echo "${ORAS_SHA256_AMD64}  ${tgz}" | sha256sum -c --quiet - \
+    && tar -xzf "$tgz" -C "$tmp" oras \
+    && install -m 0755 "${tmp}/oras" /usr/local/bin/oras; then
+    rm -rf "$tmp"
+    echo "Installed oras ${ORAS_VERSION}."
+  else
+    rm -rf "$tmp"
+    echo "ERROR: oras not installed; platform upgrades will not run. Retry: sudo MESA_HOME=${MESA_HOME} $0 install-timer" >&2
+    return 1
+  fi
+}
+
 install_timer() {
   if [[ "$(id -u)" -ne 0 ]]; then
     echo "ERROR: install-timer must run as root." >&2
@@ -36,6 +63,7 @@ install_timer() {
   systemctl daemon-reload
   systemctl enable --now mesa-fleet-agent.timer
   echo "Enabled mesa-fleet-agent.timer (every 3 min)."
+  install_oras
 }
 
 if [[ "${1:-}" == "install-timer" ]]; then

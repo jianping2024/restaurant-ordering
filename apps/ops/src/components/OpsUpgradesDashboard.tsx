@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NativeSelect } from '@mesa/ui';
+import { resolveTargetReleaseId } from '@/lib/fleet-release-target';
 import { subscribeFleetUpgradeSignals } from '@/lib/fleet-upgrade-realtime';
 import { createClient } from '@/lib/supabase/client';
 import type {
@@ -17,6 +18,8 @@ import { showToast } from '@/components/ui/Toast';
 
 type FilterMode = 'all' | 'applying' | 'online' | 'offline' | 'attention';
 type TabMode = 'stores' | 'releases' | 'rollouts';
+/** What a confirm dialog will send; fixed when it opens so a new release cannot change it. */
+type BatchPlan = { stores: FleetStoreRow[]; target: string };
 type PendingAction = { store: FleetStoreRow; kind: 'upgrade' | 'rollback'; target: string };
 
 /** Header and filter rows share one control height. */
@@ -215,16 +218,18 @@ export function OpsUpgradesDashboard({
   const [filter, setFilter] = useState<FilterMode>('all');
   const [query, setQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [targetReleaseId, setTargetReleaseId] = useState<string>(
-    initialOverview.releases[0]?.releaseId ?? '',
-  );
+  /** Null until the operator picks one; the target then follows the newest signed release. */
+  const [pickedReleaseId, setPickedReleaseId] = useState<string | null>(null);
+  const targetReleaseId = resolveTargetReleaseId(overview.releases, pickedReleaseId);
   const [detailStore, setDetailStore] = useState<FleetStoreRow | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [batchPlan, setBatchPlan] = useState<BatchPlan | null>(null);
   const [abortRolloutId, setAbortRolloutId] = useState<string | null>(null);
   /** The one mutation in flight; only its own button spins. */
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [releaseModalOpen, setReleaseModalOpen] = useState(false);
-  const [rolloutModalOpen, setRolloutModalOpen] = useState(false);
+  /** Version of the rollout being created; the dialog is open while set. */
+  const [rolloutTarget, setRolloutTarget] = useState<string | null>(null);
   const [rolloutPilotIds, setRolloutPilotIds] = useState<Set<string>>(new Set());
   const [releaseForm, setReleaseForm] = useState({
     releaseId: '',
@@ -247,7 +252,6 @@ export function OpsUpgradesDashboard({
       // Heartbeats overlap: a slower, older response must not overwrite a newer one.
       if (seq !== refreshSeq.current) return;
       setOverview(next);
-      setTargetReleaseId((prev) => prev || next.releases[0]?.releaseId || '');
     } catch {
       showToast('网络错误，刷新失败', 'error');
     }
@@ -366,26 +370,27 @@ export function OpsUpgradesDashboard({
     );
   };
 
-  const batchUpgrade = async () => {
-    const targets = overview.stores.filter(
-      (s) =>
-        selectedIds.has(s.restaurantId) &&
-        s.installStatus === 'claimed' &&
-        !s.activeTask,
+  const planBatchUpgrade = () => {
+    const stores = overview.stores.filter(
+      (s) => selectedIds.has(s.restaurantId) && s.installStatus === 'claimed' && !s.activeTask,
     );
-    if (targets.length === 0) {
+    if (stores.length === 0) {
       showToast('没有可下发的门店（请勾选已认领、无活跃任务的店）', 'error');
       return;
     }
+    setBatchPlan({ stores, target: targetReleaseId });
+  };
+
+  const batchUpgrade = async ({ stores, target }: BatchPlan) => {
     setBusyKey('batch');
     let okCount = 0;
     try {
-      for (const s of targets) {
+      for (const s of stores) {
         const res = await fetch('/api/ops/upgrades/actions', {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(upgradeBody(s, 'upgrade', targetReleaseId, false)),
+          body: JSON.stringify(upgradeBody(s, 'upgrade', target, false)),
         });
         if (res.ok) okCount += 1;
       }
@@ -393,9 +398,10 @@ export function OpsUpgradesDashboard({
       showToast('网络错误，部分门店可能未下发', 'error');
     }
     showToast(
-      `已下发 ${okCount}/${targets.length} 家门店 → ${targetReleaseId}`,
-      okCount === targets.length ? 'success' : 'error',
+      `已下发 ${okCount}/${stores.length} 家门店 → ${target}`,
+      okCount === stores.length ? 'success' : 'error',
     );
+    setBatchPlan(null);
     setSelectedIds(new Set());
     await refresh();
     setBusyKey(null);
@@ -423,7 +429,7 @@ export function OpsUpgradesDashboard({
       '登记失败',
       () => {
         showToast(`已登记版本：${releaseId}`, 'success');
-        setTargetReleaseId(releaseId);
+        setPickedReleaseId(null);
         setReleaseForm({
           releaseId: '',
           webDigest: '',
@@ -436,13 +442,13 @@ export function OpsUpgradesDashboard({
     );
   };
 
-  const createRollout = () =>
+  const createRollout = (target: string) =>
     mutate(
       'rollout:create',
       '/api/ops/upgrades/rollouts',
       'POST',
       {
-        targetReleaseId,
+        targetReleaseId: target,
         pilotRestaurantIds: Array.from(rolloutPilotIds),
         restRestaurantIds: overview.stores
           .filter((s) => s.installStatus === 'claimed' && !rolloutPilotIds.has(s.restaurantId))
@@ -450,8 +456,8 @@ export function OpsUpgradesDashboard({
       },
       '创建发布失败',
       () => {
-        showToast(`已启动分批发布 → ${targetReleaseId}`, 'success');
-        setRolloutModalOpen(false);
+        showToast(`已启动分批发布 → ${target}`, 'success');
+        setRolloutTarget(null);
         setRolloutPilotIds(new Set());
         setTab('rollouts');
       },
@@ -531,7 +537,7 @@ export function OpsUpgradesDashboard({
             theme="zinc"
             variant="compact"
             value={targetReleaseId}
-            onChange={(e) => setTargetReleaseId(e.target.value)}
+            onChange={(e) => setPickedReleaseId(e.target.value)}
             aria-label="目标版本"
             wrapperClassName="w-56"
             className="h-9 w-full"
@@ -550,8 +556,7 @@ export function OpsUpgradesDashboard({
             type="button"
             size="xs"
             className={`${TOOLBAR_BUTTON_CLASS} min-w-[8.5rem] tabular-nums`}
-            loading={busyKey === 'batch'}
-            onClick={() => void batchUpgrade()}
+            onClick={planBatchUpgrade}
             disabled={busyKey !== null || selectedIds.size === 0 || !targetReleaseId}
           >
             一键升级选中 ({selectedIds.size})
@@ -653,7 +658,8 @@ export function OpsUpgradesDashboard({
             variant="outline"
             size="xs"
             className={TOOLBAR_BUTTON_CLASS}
-            onClick={() => setRolloutModalOpen(true)}
+            disabled={!targetReleaseId}
+            onClick={() => setRolloutTarget(targetReleaseId)}
           >
             创建分批发布
           </Button>
@@ -1023,14 +1029,14 @@ export function OpsUpgradesDashboard({
 
       {/* Create Rollout Modal */}
       <Modal
-        open={rolloutModalOpen}
-        onClose={() => setRolloutModalOpen(false)}
+        open={rolloutTarget !== null}
+        onClose={() => setRolloutTarget(null)}
         title="创建分批发布（Ring 0 → Ring 1）"
         size="md"
       >
         <div className="space-y-4 text-xs">
           <div className="text-zinc-400">
-            目标版本：<code className="font-mono text-amber-300">{targetReleaseId || '请先登记版本'}</code>
+            目标版本：<code className="font-mono text-amber-300">{rolloutTarget}</code>
           </div>
           <div className="space-y-2">
             <div className="font-medium text-zinc-200">选择 Ring 0 样板店（其余已认领店自动归入 Ring 1）：</div>
@@ -1063,15 +1069,17 @@ export function OpsUpgradesDashboard({
             </div>
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="xs" onClick={() => setRolloutModalOpen(false)}>
+            <Button type="button" variant="outline" size="xs" onClick={() => setRolloutTarget(null)}>
               取消
             </Button>
             <Button
               type="button"
               size="xs"
               loading={busyKey === 'rollout:create'}
-              disabled={busyKey !== null || !targetReleaseId || rolloutPilotIds.size === 0}
-              onClick={() => void createRollout()}
+              disabled={busyKey !== null || rolloutPilotIds.size === 0}
+              onClick={() => {
+                if (rolloutTarget) void createRollout(rolloutTarget);
+              }}
             >
               启动发布
             </Button>
@@ -1141,6 +1149,19 @@ export function OpsUpgradesDashboard({
           </div>
         ) : null}
       </Modal>
+
+      <ConfirmModal
+        open={batchPlan !== null}
+        onClose={() => setBatchPlan(null)}
+        title={`确认升级 ${batchPlan?.stores.length ?? 0} 家门店`}
+        message={`目标版本：${batchPlan?.target ?? ''}\n门店：${batchPlan?.stores.map((s) => s.name).join('、') ?? ''}\n\n每家店自动下载，等打烊且无开台后再切换。`}
+        confirmLabel="下发升级"
+        cancelLabel="取消"
+        confirming={busyKey === 'batch'}
+        onConfirm={async () => {
+          if (batchPlan) await batchUpgrade(batchPlan);
+        }}
+      />
 
       <ConfirmModal
         open={abortRolloutId !== null}

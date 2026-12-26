@@ -1,8 +1,10 @@
 ---
 description: >-
-  After coding: Chinese business-scenario test report, multi-role/state/order
-  coverage, invariants, fact labels, docs/test-scenarios/. Complements UAT.
-alwaysApply: true
+  After coding (mandatory whenever functional UAT runs): Chinese business-scenario
+  test report, multi-role/state/order coverage, invariants, fact labels,
+  docs/test-scenarios/. Read before running UAT or reporting functional delivery.
+globs: docs/test-scenarios/**
+alwaysApply: false
 ---
 
 # 业务场景测试（编码后硬门禁 · Will）

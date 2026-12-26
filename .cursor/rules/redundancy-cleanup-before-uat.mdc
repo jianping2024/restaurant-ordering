@@ -28,7 +28,6 @@ Agent is about to start localhost product UAT, or about to `git commit` / merge 
 - `apps/web/**`
 - `apps/ops/**`
 - `packages/shared/**`
-- `apps/print-agent/**`
 
 Includes: feature work, behavior fixes, and “按方案改” lands.
 

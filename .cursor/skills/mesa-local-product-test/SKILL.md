@@ -52,8 +52,8 @@ Default stack (do not substitute “lint only” or raw curl when this skill app
    - DB side-effects: **supabase-local** (dev) or cloud read-only SQL — never `db reset` unless user approved
 2. **UI second — Chrome DevTools MCP** (`user-chrome-devtools`). **Must click the real page** for the changed surface: navigate → interact (buttons, forms, flows) → assert visible outcome. API-only / code-read / “class exists” / static shot without clicks / “should be fine” **do not pass** (Will · `uat-before-delivery.mdc`「禁止糊弄」). Verify disabled controls, lists, toasts. **Chrome/top-bar placement:** screenshot and check neighbor alignment against the approved end-state (same row / vertical mid) — not only that the label exists or a urgency class matches. No Playwright unless user asks.
 3. **Cleanup** — reverse writes via product APIs (`close-session`, void/cancel as appropriate).
-4. **Print smoke (when print in scope):** `node scripts/mesa-print-smoke.mjs` then full e2e only if agent/`npm run print` is up.
-5. **Report** — each checklist item: `pass` / `fail` (+ brief note). **`skip` only if truly blocked** — see `.cursor/rules/local-product-testing.mdc`.
+4. **Print / Fiscal enqueue (when print in scope):** assert `print_jobs` / `checkout_invoice_tickets` / `bill_syncs` enqueue via `mesa-local-uat` + `supabase-local` SQL (Fiscal/Print Agent runtime itself lives in **farvoo-fatura**, not this repo).
+5. **Report (`no skip` policy)** — default every checklist item to **run** (`pass` or `fail` + brief note). `skip` is **forbidden** for convenience, time, “covered by unit”, “hard to automate”, dual-tab/realtime, or “do later”; allowed **only** when objectively impossible in this thread after a real attempt (localhost/MCP unavailable, missing unobtainable secret, or user forbids the only path), citing the blocker in one line. If user says **不允许 skip**, treat soft blockers as **fail** or keep trying.
 6. **机器证据（硬）** — 写 `.mesa-agent-gates/<branch>/uat.md` 时须有 `## 测试项` **和** `## 证据`。用 `bash scripts/agent-gates/gate.sh uat-evidence -- node scripts/mesa-local-uat.mjs …` 追加 `exit=0` 行；禁止只写叙述 pass。`gate.sh uat` 校验证据（见 `scripts/agent-gates/README.md`）。
 7. **业务场景报告**（功能改动必做）— 中文《本次改动业务场景测试报告》落盘 `docs/test-scenarios/YYYY-MM-DD-<功能>.md`，聊天交付同结构；场景须可复现（角色/终端/顺序/状态/数据验证）。完整标准：`.cursor/rules/business-scenario-testing.mdc`。笼统「正常/异常/边界」清单不算过关。
 
@@ -75,13 +75,13 @@ Do not skip for convenience, dual-tab/realtime difficulty, or “unit already co
 
 ## Standing authorization (no per-step confirm)
 
-For **localhost** product testing of the shared UAT restaurant (`restaurant-mohnrib5`), the user grants **standing blanket authorization**. Do **not** pause the chat to ask confirmation for each step — including when the parent turn is code change + regression.
+For **localhost** product testing of the shared UAT restaurants (`lucky-tea-mulcs62n` / `restaurant-mohnrib5`), the user grants **standing blanket authorization**. Do **not** pause the chat to ask confirmation for each step — including when the parent turn is code change + regression.
 
 **Pre-authorized** (use freely; cleanup throwaway writes afterward):
 
-- Typing / filling documented UAT passwords (`luckytea@gmail.com`/`123456`, `qiantai1`/`MesaUat1`, `baiyun@gmail.com`/`123456`) into `http://localhost:3000/auth/login` or `/api/auth/login`
-- **`user-chrome-devtools` and `cursor-ide-browser` MCP** on localhost: navigate, snapshot, screenshot, click, fill, type, scroll, evaluate, dual tabs
-- **`mesa-local-uat` / `mesa-print-smoke` scripts** and **supabase-local** read-only SQL asserts on the UAT restaurant
+- Typing / filling documented UAT passwords (`luckytea@gmail.com`/`123456`, `qiantai1`/`MesaUat1`, `baiyun@gmail.com`/`123456`) into `{MESA_UAT_BASE or http://localhost:3000}/auth/login` or `/api/auth/login`
+- **`user-chrome-devtools` and `cursor-ide-browser` MCP** on localhost: navigate, snapshot, screenshot, click, fill, type, scroll, evaluate, dual tabs (prefer `cursor-ide-browser` when both are available)
+- **`node scripts/mesa-local-uat.mjs`** and **`supabase-local`** read-only SQL asserts on the UAT restaurants (cloud MCP read-only when running `npm run cloud`)
 - Product API mutations on the test restaurant: open/close table, buffet/menu seed create/update/delete, orders, checkout, board refresh checks
 
 **No approval popups:** Repo `.cursor/permissions.json` allowlists browser + local UAT MCP/scripts. User should use **Run mode = Auto-review** in Cursor Settings. **Never** retry with `requestSmartModeApproval` — that shows the confirmation card the user opted out of. If still blocked, report Run mode / permissions.json instead of asking per click.

@@ -1,62 +1,19 @@
 ---
 description: >-
-  Local product UAT: mesa-local-product-test skill, shared accounts, standing
-  auth, no checklist skip unless truly blocked. Use when 开始测试, 联调, 手工验收,
-  回归测试, 本地回归, or localhost product verification.
+  Local product UAT mirror: read mesa-local-product-test skill + business-scenario-testing.mdc.
+  Use when 开始测试, 联调, 手工验收, 回归测试, 本地回归, or delivering functional changes.
 alwaysApply: false
 ---
 
-# Local product testing
+# Local product testing (mirror)
 
-**Also a delivery gate:** functional code changes must run this UAT to **pass** before commit/merge/done — see always-on `uat-before-delivery.mdc` (not only when the user says “开始测试”).
+**Canonical workflow, accounts, dual-tab Realtime recipe, and standing authorization:**  
+Read and follow **`.cursor/skills/mesa-local-product-test/SKILL.md`** + **`.cursor/rules/business-scenario-testing.mdc`**.
 
-When the user asks to **开始测试**, **联调**, **手工验收**, **回归测试**, **本地回归**, **按本地测试规则测**, or otherwise verify product behavior on a running app (not only lint/build/unit tests) — **or** when delivering a functional change:
+## Key non-negotiables (summary — do not duplicate a second policy here)
 
-Read and follow **`.cursor/skills/mesa-local-product-test/SKILL.md`**. Mandatory stack: **`mesa-local-uat` API first** → Chrome DevTools MCP for UI → realtime dual-tab recipe when in scope → cleanup → pass/fail report (not lint-only). On `npm run dev`, use **supabase-local** / **user-supabase-local** for DB asserts.
-
-## Real page clicks (hard — Will)
-
-UI UAT **must** exercise the changed surface by **actually clicking through the live page** on localhost (open → click / fill / submit → observe result). API-only, code-read, “class exists”, static screenshot without interaction, or “should be fine” narrative **do not pass**. Same bar as always-on `uat-before-delivery.mdc`「禁止糊弄」.
-
-## No skip unless truly blocked
-
-Default every checklist / regression item to **run** and report **`pass`** or **`fail`**.
-
-**`skip` is forbidden** for convenience, time, “covered by unit”, “hard to automate”, dual-tab/realtime, cache invalidate, or “do later”.
-
-**`skip` allowed only when the item is objectively impossible in this thread**, for example:
-
-- localhost / login / required MCP (Chrome DevTools) unavailable after a real attempt
-- missing secrets or env the agent cannot obtain
-- user explicitly forbids the only safe way to exercise the path (e.g. no DB wipe when the case *requires* wipe)
-
-Every `skip` **must** state the blocker in one line. Prefer a weaker but real assertion (API shape, HTTP status, unit for retired route) over skip. If the user says **不允许 skip**, treat soft blockers as **fail** or keep trying — do not skip.
-
-## Port conflicts
-
-`:3000` is reserved for local **`main`** only — feature branch / worktree UAT must use `3002+` + `MESA_UAT_BASE` even when `:3000` is free. If the intended port is already taken: **do not kill** that process; pick another free port. Full rule: always-on `.cursor/rules/dev-port-isolation.mdc`.
-
-## Local accounts
-
-- **UI login:** always `{MESA_UAT_BASE or http://localhost:3000}/auth/login` (unified owner/staff; never `/login` or staff-only legacy paths for routine UAT)
-- **Default verification (Will):** `luckytea@gmail.com` / `123456` — owner of Washoku Sushi `lucky-tea-mulcs62n` (`MESA_UAT_SLUG=lucky-tea-mulcs62n`)
-- Staff UAT: `qiantai1` / `MesaUat1` (白云 `restaurant-mohnrib5`)
-- Owner setup: `baiyun@gmail.com` / `123456` (same restaurant)
-- Forbidden: `qiantai@mesa.in`
-
-## Standing authorization (no per-step confirm)
-
-On localhost UAT for `lucky-tea-mulcs62n` / `restaurant-mohnrib5`, treat the user as having **already authorized** the full test loop. Do **not** ask chat confirmation for each login, password fill, open/close table, buffet seed, or UI click — including when the parent task is “implement then regression-test”.
-
-**Pre-authorized:**
-
-- Documented UAT credentials on localhost (`luckytea@gmail.com`, `qiantai1`, `baiyun@gmail.com`)
-- **`node scripts/mesa-local-uat.mjs`** / **`mesa-print-smoke.mjs`** against localhost
-- **`supabase-local`** MCP read-only asserts when using `npm run dev` (local Docker); cloud MCP read-only when using `npm run cloud`
-- **Chrome DevTools MCP (`user-chrome-devtools`)** on localhost: `navigate_page`, `new_page`, `select_page`, `take_snapshot`, `take_screenshot`, `click`, `fill`, `fill_form`, `type_text`, `press_key`, `hover`, `drag`, `handle_dialog`, `upload_file`, `evaluate_script`, network/console/wait helpers, dual-tab flows
-- **Cursor IDE Browser MCP (`cursor-ide-browser`)** — same localhost UAT scope; prefer when both are available
-- Product API writes + cleanup on the test restaurant (open/close table, buffet/menu seed, orders, checkout, board)
-
-**No approval popups:** Project `.cursor/permissions.json` allowlists browser MCPs, `supabase-local`, and UAT scripts. Ensure **Settings → Agents → Approvals & Execution → Run mode = Auto-review** (or Allowlist with those MCP tools added). Do **not** retry blocked calls with `requestSmartModeApproval` — that is what triggers the confirmation card. If a browser tool is still blocked, tell the user to check Run mode + permissions.json reload (file is watched automatically).
-
-**Must still ask:** `supabase db reset` or any hard database wipe.
+1. **Delivery gate:** Functional changes must run localhost product UAT to **pass** + land `docs/test-scenarios/YYYY-MM-DD-<功能>.md` before commit/merge/done (`uat-before-delivery.mdc`). Precondition: **清冗余** (`redundancy-cleanup-before-uat.mdc`) done first.
+2. **Real page clicks (hard · Will):** Must actually click through the changed UI on localhost (open → click/fill/submit → observe outcome). API-only, code-read, “class exists”, or static screenshot without interaction **do not pass**.
+3. **No `skip` unless truly blocked:** Default every item to **run** (`pass`/`fail`). `skip` allowed only for objective blockers after a real attempt (cite blocker in one line); never for convenience, time, unit coverage, or dual-tab difficulty.
+4. **Port isolation:** `:3000` is `main` only; feature branch/worktree uses `3002+` + `MESA_UAT_BASE` + `MESA_NEXT_DIST_DIR=.next-uat` (`dev-port-isolation.mdc`). Never kill an occupied port.
+5. **Standing auth:** Documented UAT accounts (`luckytea@gmail.com`, `qiantai1`, `baiyun@gmail.com`), `scripts/mesa-local-uat.mjs`, `supabase-local` read-only SQL, and localhost browser MCP (`user-chrome-devtools` / `cursor-ide-browser`) are pre-authorized without per-step chat confirmation (`.cursor/permissions.json`; never retry with `requestSmartModeApproval`). **Still ask first:** `supabase db reset` or any hard DB wipe.

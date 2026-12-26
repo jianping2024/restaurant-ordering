@@ -36,7 +36,7 @@ Skip port stop only if Will explicitly says keep the server（例如「合完别
 If Will stops a listen port, kills a terminal, or a system notification says a **this-thread** `next dev` / `npm run dev|cloud|stage` / ops shell was **aborted** / **terminated_by_user**:
 
 1. **Do not restart it.** Brief note only (“已停”).
-2. Aborted-task “follow-up” does **not** authorize relaunching web/dev/ops/print-agent.
+2. Aborted-task “follow-up” does **not** authorize relaunching web/dev/ops.
 3. Restart only when Will **explicitly** asks in-thread（例如「再起 web」「起 :3005」）.
 
 ## Session hygiene (allowed anytime)
@@ -45,7 +45,7 @@ Stop processes that are **clearly started by this thread** and no longer needed 
 
 ## Forbidden
 
-- Killing or reclaiming a listen port / agent / `npm run dev|cloud|stage` / ops / print-agent you did **not** start in this thread (includes other Cursor chats and human terminals) — same spirit as [`dev-port-isolation.mdc`](./dev-port-isolation.mdc)
+- Killing or reclaiming a listen port / agent / `npm run dev|cloud|stage` / ops you did **not** start in this thread (includes other Cursor chats and human terminals) — same spirit as [`dev-port-isolation.mdc`](./dev-port-isolation.mdc)
 - **Auto-restarting** a web/dev/ops process after Will stopped it or after an aborted-shell notification
 - `supabase db reset`, `docker compose down -v`, deleting local DB volumes, or any hard local DB wipe — unless the user explicitly asks in-thread
 - Stopping local Supabase / Docker DB “for cleanup” after UAT or merge

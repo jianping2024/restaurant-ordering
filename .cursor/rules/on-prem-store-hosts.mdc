@@ -1,7 +1,7 @@
 ---
 description: On-prem store Tailscale/SSH inventory — pick host before scp/upgrade
 globs: docs/technical/on-prem-store-hosts.zh.md,deploy/on-prem/**
-alwaysApply: true
+alwaysApply: false
 ---
 
 # On-prem store hosts

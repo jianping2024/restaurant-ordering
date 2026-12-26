@@ -2,7 +2,7 @@
 
 import { restaurantApiPath } from '@/lib/dashboard-store-routes';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { RESTAURANT_COUNTRY_OPTIONS, readGeoOrderRestrictionEnabled, type RestaurantCountryCode } from '@mesa/shared';
 import { Button } from '@/components/ui/Button';
@@ -27,10 +27,57 @@ import {
 } from '@/components/dashboard/RestaurantStorefrontSettingsSection';
 import { ClearBusinessDataSection } from '@/components/dashboard/ClearBusinessDataSection';
 import {
+  findInvalidRestaurantHoursWindow,
+  normalizeRestaurantBusinessHours,
+  type InvalidRestaurantHoursWindow,
+  type RestaurantBusinessHours,
+  type RestaurantWeekdayKey,
+} from '@/lib/restaurant-business-hours';
+import {
   RESTAURANT_TIMEZONES,
   suggestRestaurantTimeZoneFromGeo,
   type RestaurantTimeZone,
 } from '@/lib/zoned-time';
+
+type SettingsFormFields = {
+  name: string;
+  address: string;
+  phone: string;
+  countryCode: RestaurantCountryCode;
+  timezone: RestaurantTimeZone;
+  geo_latitude: string;
+  geo_longitude: string;
+  order_radius_meters: string;
+  geoOrderRestrictionEnabled: boolean;
+};
+
+type SettingsFieldErrors = {
+  name?: string;
+  geo?: string;
+  orderRadius?: string;
+  hours?: string;
+};
+
+function serializeSettingsDraft(
+  fields: SettingsFormFields,
+  intro: { pt: string; en: string; zh: string },
+  hours: RestaurantBusinessHours,
+): string {
+  return JSON.stringify({
+    name: fields.name.trim(),
+    address: fields.address.trim(),
+    phone: fields.phone.trim(),
+    countryCode: fields.countryCode,
+    timezone: fields.timezone,
+    geo_latitude: fields.geo_latitude.trim(),
+    geo_longitude: fields.geo_longitude.trim(),
+    order_radius_meters: fields.order_radius_meters.trim(),
+    geoOrderRestrictionEnabled: fields.geoOrderRestrictionEnabled,
+    intro: { pt: intro.pt, en: intro.en, zh: intro.zh },
+    // Normalizing drops a half-typed row, which would hide it as "nothing changed".
+    hours: findInvalidRestaurantHoursWindow(hours) ? hours : normalizeRestaurantBusinessHours(hours),
+  });
+}
 
 export function SettingsForm({
   restaurant,
@@ -49,7 +96,7 @@ export function SettingsForm({
   const hasStoredCoordinates =
     restaurant.geo_latitude != null && restaurant.geo_longitude != null;
   const storefrontSeed = restaurantStorefrontDraftFromProfile(restaurant);
-  const [form, setForm] = useState({
+  const initialForm: SettingsFormFields = {
     name: restaurant.name,
     address: restaurant.address || '',
     phone: restaurant.phone || '',
@@ -62,15 +109,66 @@ export function SettingsForm({
       restaurant.feature_flags,
       hasStoredCoordinates,
     ),
-  });
+  };
+  const [form, setForm] = useState<SettingsFormFields>(initialForm);
   const [intro, setIntro] = useState(storefrontSeed.intro);
   const [hours, setHours] = useState(storefrontSeed.hours);
   const [logoUrl, setLogoUrl] = useState(storefrontSeed.logoUrl);
   const [coverUrl, setCoverUrl] = useState(storefrontSeed.coverUrl);
+  const [savedSnapshot, setSavedSnapshot] = useState(() =>
+    serializeSettingsDraft(initialForm, storefrontSeed.intro, storefrontSeed.hours),
+  );
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<SettingsFieldErrors>({});
+  const [invalidHoursTarget, setInvalidHoursTarget] = useState<InvalidRestaurantHoursWindow | null>(
+    null,
+  );
+
+  const currentSnapshot = useMemo(
+    () => serializeSettingsDraft(form, intro, hours),
+    [form, intro, hours],
+  );
+  const isDirty = currentSnapshot !== savedSnapshot;
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
+  const weekdayLabels: Record<RestaurantWeekdayKey, string> = {
+    '1': t.storefrontWeekday1,
+    '2': t.storefrontWeekday2,
+    '3': t.storefrontWeekday3,
+    '4': t.storefrontWeekday4,
+    '5': t.storefrontWeekday5,
+    '6': t.storefrontWeekday6,
+    '7': t.storefrontWeekday7,
+  };
+
+  const formatInvalidHoursMessage = (invalid: InvalidRestaurantHoursWindow): string => {
+    const dayLabel = weekdayLabels[invalid.day];
+    const template =
+      invalid.reason === 'same_time' ? t.storefrontHoursSameTime : t.storefrontHoursIncomplete;
+    return template.replace('{day}', dayLabel);
+  };
+
+  const clearFieldError = (field: keyof SettingsFieldErrors) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+    if (field === 'hours') setInvalidHoursTarget(null);
+  };
 
   const timeZoneLabel: Record<RestaurantTimeZone, string> = {
     'Europe/Lisbon': t.timezoneLisbon,
@@ -86,50 +184,75 @@ export function SettingsForm({
     e.preventDefault();
     setError('');
     setSuccess(false);
+    setInvalidHoursTarget(null);
 
-    if (!form.name.trim()) { setError(t.nameEmpty); return; }
+    const nextFieldErrors: SettingsFieldErrors = {};
+    if (!form.name.trim()) {
+      nextFieldErrors.name = t.nameEmpty;
+    }
+
     const hasLat = form.geo_latitude.trim() !== '';
     const hasLng = form.geo_longitude.trim() !== '';
-    if (hasLat !== hasLng) {
-      setError(t.geoInvalid);
-      return;
-    }
     const latitude = hasLat ? Number(form.geo_latitude) : null;
     const longitude = hasLng ? Number(form.geo_longitude) : null;
-    if ((latitude != null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) ||
-      (longitude != null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180))) {
-      setError(t.geoInvalid);
-      return;
-    }
-
-    if (form.geoOrderRestrictionEnabled && (latitude == null || longitude == null)) {
-      setError(t.geoRestrictionCoordsRequired);
-      return;
+    if (
+      hasLat !== hasLng ||
+      (latitude != null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) ||
+      (longitude != null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180))
+    ) {
+      nextFieldErrors.geo = t.geoInvalid;
+    } else if (form.geoOrderRestrictionEnabled && (latitude == null || longitude == null)) {
+      nextFieldErrors.geo = t.geoRestrictionCoordsRequired;
     }
 
     const orderRadiusMeters = parseOrderRadiusInput(form.order_radius_meters);
     if (orderRadiusMeters == null) {
-      setError(
-        t.orderRadiusInvalid
-          .replace('{min}', String(MIN_ORDER_RADIUS_METERS))
-          .replace('{max}', String(MAX_ORDER_RADIUS_METERS)),
-      );
+      nextFieldErrors.orderRadius = t.orderRadiusInvalid
+        .replace('{min}', String(MIN_ORDER_RADIUS_METERS))
+        .replace('{max}', String(MAX_ORDER_RADIUS_METERS));
+    }
+
+    const invalidHours = findInvalidRestaurantHoursWindow(hours);
+    if (invalidHours) {
+      nextFieldErrors.hours = formatInvalidHoursMessage(invalidHours);
+      setInvalidHoursTarget(invalidHours);
+    }
+
+    setFieldErrors(nextFieldErrors);
+    const firstError =
+      nextFieldErrors.name ||
+      nextFieldErrors.hours ||
+      nextFieldErrors.geo ||
+      nextFieldErrors.orderRadius;
+    if (firstError) {
+      setError(firstError);
       return;
     }
+
+    const normalizedHours = normalizeRestaurantBusinessHours(hours);
+    const nextFields: SettingsFormFields = {
+      ...form,
+      name: form.name.trim(),
+      address: form.address.trim(),
+      phone: form.phone.trim(),
+      geo_latitude: form.geo_latitude.trim(),
+      geo_longitude: form.geo_longitude.trim(),
+      order_radius_meters: String(orderRadiusMeters!),
+    };
 
     setSaving(true);
     try {
       const payload = {
-        name: form.name.trim(),
-        address: form.address.trim(),
-        phone: form.phone.trim(),
-        countryCode: form.countryCode,
-        timezone: form.timezone,
-        geo_latitude: form.geo_latitude.trim(),
-        geo_longitude: form.geo_longitude.trim(),
-        order_radius_meters: String(orderRadiusMeters),
-        geo_order_restriction_enabled: form.geoOrderRestrictionEnabled,
-        business_hours: hours,
+        name: nextFields.name,
+        address: nextFields.address,
+        phone: nextFields.phone,
+        countryCode: nextFields.countryCode,
+        timezone: nextFields.timezone,
+        geo_latitude: nextFields.geo_latitude,
+        geo_longitude: nextFields.geo_longitude,
+        order_radius_meters: nextFields.order_radius_meters,
+        geo_order_restriction_enabled: nextFields.geoOrderRestrictionEnabled,
+        business_hours: normalizedHours,
         storefront_intro: intro,
       };
       const res = await fetch(restaurantApiPath(storeSlug, '/settings'), {
@@ -140,22 +263,54 @@ export function SettingsForm({
       });
 
       if (!res.ok) {
-        const json = (await res.json().catch(() => ({}))) as { error?: string };
-        if (json.error === 'migration_required') setError(t.migrationRequired);
-        else if (json.error === 'geo_invalid') setError(t.geoInvalid);
-        else if (json.error === 'geo_coords_required') setError(t.geoRestrictionCoordsRequired);
-        else if (json.error === 'order_radius_invalid') {
-          setError(
-            t.orderRadiusInvalid
-              .replace('{min}', String(MIN_ORDER_RADIUS_METERS))
-              .replace('{max}', String(MAX_ORDER_RADIUS_METERS)),
-          );
-        } else if (json.error === 'invalid_country_code') setError(t.countryCodeInvalid);
-        else if (json.error === 'invalid_timezone') setError(t.timezoneInvalid);
-        else setError(t.saveFail);
+        const json = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          detail?: InvalidRestaurantHoursWindow;
+        };
+        if (json.error === 'name_required') {
+          setFieldErrors({ name: t.nameEmpty });
+          setError(t.nameEmpty);
+        } else if (json.error === 'restaurant_suspended') {
+          setError(t.restaurantSuspended);
+        } else if (json.error === 'migration_required') {
+          setError(t.migrationRequired);
+        } else if (json.error === 'geo_invalid') {
+          setFieldErrors({ geo: t.geoInvalid });
+          setError(t.geoInvalid);
+        } else if (json.error === 'geo_coords_required') {
+          setFieldErrors({ geo: t.geoRestrictionCoordsRequired });
+          setError(t.geoRestrictionCoordsRequired);
+        } else if (json.error === 'order_radius_invalid') {
+          const msg = t.orderRadiusInvalid
+            .replace('{min}', String(MIN_ORDER_RADIUS_METERS))
+            .replace('{max}', String(MAX_ORDER_RADIUS_METERS));
+          setFieldErrors({ orderRadius: msg });
+          setError(msg);
+        } else if (json.error === 'business_hours_invalid') {
+          const detail = json.detail;
+          if (detail) {
+            setInvalidHoursTarget(detail);
+            const msg = formatInvalidHoursMessage(detail);
+            setFieldErrors({ hours: msg });
+            setError(msg);
+          } else {
+            const msg = t.storefrontHoursInvalid.replace('{day}', '');
+            setFieldErrors({ hours: msg });
+            setError(msg);
+          }
+        } else if (json.error === 'invalid_country_code') {
+          setError(t.countryCodeInvalid);
+        } else if (json.error === 'invalid_timezone') {
+          setError(t.timezoneInvalid);
+        } else {
+          setError(t.saveFail);
+        }
         return;
       }
 
+      setForm(nextFields);
+      setHours(normalizedHours);
+      setSavedSnapshot(serializeSettingsDraft(nextFields, intro, normalizedHours));
       router.refresh();
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
@@ -181,7 +336,11 @@ export function SettingsForm({
             <Input
               label={t.name}
               value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              error={fieldErrors.name}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, name: e.target.value }));
+                clearFieldError('name');
+              }}
               placeholder="Casa Portuguesa"
             />
 
@@ -269,8 +428,13 @@ export function SettingsForm({
               coverUrl={coverUrl}
               intro={intro}
               hours={hours}
+              hoursError={fieldErrors.hours}
+              invalidHoursTarget={invalidHoursTarget}
               onIntroChange={setIntro}
-              onHoursChange={setHours}
+              onHoursChange={(nextHours) => {
+                setHours(nextHours);
+                clearFieldError('hours');
+              }}
               onImageUrlChange={(kind, url) => {
                 if (kind === 'logo') setLogoUrl(url);
                 else setCoverUrl(url);
@@ -285,6 +449,7 @@ export function SettingsForm({
                 imageUploading: t.storefrontImageUploading,
                 imageFail: t.storefrontImageFail,
                 imageTooLarge: t.storefrontImageTooLarge,
+                imageInstantSaveHint: t.storefrontImageInstantSaveHint,
                 introPt: t.storefrontIntroPt,
                 introEn: t.storefrontIntroEn,
                 introZh: t.storefrontIntroZh,
@@ -299,15 +464,8 @@ export function SettingsForm({
                 hoursRemoveWindow: t.storefrontHoursRemoveWindow,
                 hoursApplyWeekdays: t.storefrontHoursApplyWeekdays,
                 hoursApplyAll: t.storefrontHoursApplyAll,
-                weekdayLabels: {
-                  '1': t.storefrontWeekday1,
-                  '2': t.storefrontWeekday2,
-                  '3': t.storefrontWeekday3,
-                  '4': t.storefrontWeekday4,
-                  '5': t.storefrontWeekday5,
-                  '6': t.storefrontWeekday6,
-                  '7': t.storefrontWeekday7,
-                },
+                hoursApplyMondayClosedHint: t.storefrontHoursApplyMondayClosedHint,
+                weekdayLabels,
               }}
             />
 
@@ -317,9 +475,10 @@ export function SettingsForm({
                 <input
                   type="checkbox"
                   checked={form.geoOrderRestrictionEnabled}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, geoOrderRestrictionEnabled: e.target.checked }))
-                  }
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, geoOrderRestrictionEnabled: e.target.checked }));
+                    clearFieldError('geo');
+                  }}
                   className="mt-0.5 rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
                 />
                 <span className="min-w-0">
@@ -335,16 +494,27 @@ export function SettingsForm({
                 <Input
                   label={t.geoLatitude}
                   value={form.geo_latitude}
-                  onChange={(e) => setForm((f) => ({ ...f, geo_latitude: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, geo_latitude: e.target.value }));
+                    clearFieldError('geo');
+                  }}
                   placeholder="38.7223"
                 />
                 <Input
                   label={t.geoLongitude}
                   value={form.geo_longitude}
-                  onChange={(e) => setForm((f) => ({ ...f, geo_longitude: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, geo_longitude: e.target.value }));
+                    clearFieldError('geo');
+                  }}
                   placeholder="-9.1393"
                 />
               </div>
+              {fieldErrors.geo ? (
+                <p className="mesa-text-danger text-[13px]" role="alert">
+                  {fieldErrors.geo}
+                </p>
+              ) : null}
               <p className="text-[13px] leading-relaxed text-brand-text-muted">{t.geoHint}</p>
               <Button
                 type="button"
@@ -366,6 +536,7 @@ export function SettingsForm({
                       geo_latitude: position.coords.latitude.toFixed(6),
                       geo_longitude: position.coords.longitude.toFixed(6),
                     }));
+                    clearFieldError('geo');
                   } catch (err) {
                     setError(isGeoPermissionDeniedError(err) ? t.geoLocateDenied : t.geoLocateFail);
                   } finally {
@@ -383,7 +554,11 @@ export function SettingsForm({
                 step={1}
                 inputMode="numeric"
                 value={form.order_radius_meters}
-                onChange={(e) => setForm((f) => ({ ...f, order_radius_meters: e.target.value }))}
+                error={fieldErrors.orderRadius}
+                onChange={(e) => {
+                  setForm((f) => ({ ...f, order_radius_meters: e.target.value }));
+                  clearFieldError('orderRadius');
+                }}
                 placeholder={String(MIN_ORDER_RADIUS_METERS)}
               />
               <p className="text-[13px] text-brand-text-muted">
@@ -395,18 +570,28 @@ export function SettingsForm({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+        <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-brand-border bg-brand-card/95 px-4 py-3 shadow-lg backdrop-blur sm:gap-3">
           {error ? (
-            <p className="mesa-alert-danger order-first mr-auto w-full px-3 py-1.5 text-sm sm:w-auto">
+            <p className="mesa-alert-danger order-first mr-auto w-full px-3 py-1.5 text-sm sm:w-auto" role="alert">
               {error}
             </p>
           ) : null}
-          {success ? (
-            <p className="order-first mr-auto w-full rounded-lg border border-green-400/20 bg-green-400/10 px-3 py-1.5 text-sm text-green-400 sm:w-auto">
+          {!error && success ? (
+            <p className="order-first mr-auto w-full rounded-lg border border-green-400/20 bg-green-400/10 px-3 py-1.5 text-sm text-green-400 sm:w-auto" role="status">
               ✓ {t.saved}
             </p>
           ) : null}
-          <Button type="submit" loading={saving} className="w-full sm:w-auto">
+          {!error && !success && isDirty ? (
+            <p className="order-first mr-auto w-full text-sm font-medium text-brand-gold sm:w-auto" role="status">
+              {t.unsavedChanges}
+            </p>
+          ) : null}
+          <Button
+            type="submit"
+            loading={saving}
+            disabled={saving || !isDirty}
+            className="w-full sm:w-auto"
+          >
             {t.save}
           </Button>
         </div>

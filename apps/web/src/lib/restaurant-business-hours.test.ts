@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   applyRestaurantDayWindowsToDays,
+  findInvalidRestaurantHoursWindow,
   isRestaurantOpenNow,
   normalizeRestaurantBusinessHours,
   restaurantDayWindows,
@@ -48,5 +49,33 @@ describe('restaurant-business-hours', () => {
     const next = applyRestaurantDayWindowsToDays(hours, '1', ['2', '3']);
     assert.deepEqual(restaurantDayWindows(next, '2'), monday);
     assert.deepEqual(restaurantDayWindows(next, '3'), monday);
+  });
+
+  it('findInvalidRestaurantHoursWindow flags incomplete and same-time windows', () => {
+    assert.equal(findInvalidRestaurantHoursWindow(hours), null);
+    assert.deepEqual(
+      findInvalidRestaurantHoursWindow({
+        week: { '2': [{ open: '12:00', close: '12' }] },
+      }),
+      { day: '2', index: 0, reason: 'incomplete' },
+    );
+    assert.deepEqual(
+      findInvalidRestaurantHoursWindow({
+        week: { '3': [{ open: '12:00', close: '12:00' }] },
+      }),
+      { day: '3', index: 0, reason: 'same_time' },
+    );
+  });
+
+  it('findInvalidRestaurantHoursWindow catches malformed API rows', () => {
+    assert.equal(findInvalidRestaurantHoursWindow(hours), null);
+    assert.deepEqual(
+      findInvalidRestaurantHoursWindow({ week: { '1': [{ open: '12:00', close: '' }] } }),
+      { day: '1', index: 0, reason: 'incomplete' },
+    );
+    assert.deepEqual(
+      findInvalidRestaurantHoursWindow({ week: { '5': [{ open: '18:00', close: '18:00' }] } }),
+      { day: '5', index: 0, reason: 'same_time' },
+    );
   });
 });

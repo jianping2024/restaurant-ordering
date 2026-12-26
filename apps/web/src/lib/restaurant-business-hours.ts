@@ -71,6 +71,46 @@ function parseWindows(value: unknown): RestaurantHoursWindow[] {
   return out;
 }
 
+export type RestaurantHoursWindowValidationReason = 'incomplete' | 'same_time';
+
+export type InvalidRestaurantHoursWindow = {
+  day: RestaurantWeekdayKey;
+  index: number;
+  reason: RestaurantHoursWindowValidationReason;
+};
+
+/**
+ * Sole write check for the settings form and its API: finds the half-typed, malformed or
+ * open === close row that `normalizeRestaurantBusinessHours` would silently drop.
+ */
+export function findInvalidRestaurantHoursWindow(
+  value: unknown,
+): InvalidRestaurantHoursWindow | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as Record<string, unknown>;
+  const weekRaw =
+    row.week && typeof row.week === 'object' ? (row.week as Record<string, unknown>) : row;
+  for (const day of RESTAURANT_WEEKDAY_KEYS) {
+    const list = weekRaw[day];
+    if (!Array.isArray(list)) continue;
+    for (let index = 0; index < list.length; index++) {
+      const item = list[index];
+      if (!item || typeof item !== 'object') {
+        return { day, index, reason: 'incomplete' };
+      }
+      const open = parseTime((item as { open?: unknown }).open);
+      const close = parseTime((item as { close?: unknown }).close);
+      if (!open || !close) {
+        return { day, index, reason: 'incomplete' };
+      }
+      if (open === close) {
+        return { day, index, reason: 'same_time' };
+      }
+    }
+  }
+  return null;
+}
+
 /** Normalize DB / API payload. */
 export function normalizeRestaurantBusinessHours(value: unknown): RestaurantBusinessHours {
   const empty = emptyRestaurantBusinessHours();

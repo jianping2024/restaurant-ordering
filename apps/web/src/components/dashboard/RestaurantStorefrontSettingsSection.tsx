@@ -42,6 +42,7 @@ export type RestaurantStorefrontSettingsCopy = {
   imageUploading: string;
   imageFail: string;
   imageTooLarge: string;
+  imageInstantSaveHint: string;
   introPt: string;
   introEn: string;
   introZh: string;
@@ -56,6 +57,7 @@ export type RestaurantStorefrontSettingsCopy = {
   hoursRemoveWindow: string;
   hoursApplyWeekdays: string;
   hoursApplyAll: string;
+  hoursApplyMondayClosedHint: string;
   weekdayLabels: Record<RestaurantWeekdayKey, string>;
 };
 
@@ -63,6 +65,8 @@ type Props = {
   copy: RestaurantStorefrontSettingsCopy;
   intro: StorefrontIntroI18n;
   hours: RestaurantBusinessHours;
+  hoursError?: string;
+  invalidHoursTarget?: { day: RestaurantWeekdayKey; index: number } | null;
   onIntroChange: (next: StorefrontIntroI18n) => void;
   onHoursChange: (next: RestaurantBusinessHours) => void;
   onImageUrlChange: (kind: StorefrontImageKind, url: string | null) => void;
@@ -116,6 +120,8 @@ export function RestaurantStorefrontSettingsSection({
   copy,
   intro,
   hours,
+  hoursError,
+  invalidHoursTarget = null,
   onIntroChange,
   onHoursChange,
   onImageUrlChange,
@@ -125,6 +131,7 @@ export function RestaurantStorefrontSettingsSection({
   const { slug: storeSlug } = useDashboardStore();
   const [uploading, setUploading] = useState<StorefrontImageKind | null>(null);
   const [imageError, setImageError] = useState('');
+  const mondayOpen = restaurantDayWindows(hours, '1').length > 0;
 
   const runUpload = async (kind: StorefrontImageKind, file: File | null, strip: boolean) => {
     setImageError('');
@@ -227,6 +234,7 @@ export function RestaurantStorefrontSettingsSection({
         {renderImageRow('logo', copy.logo, logoUrl)}
         {renderImageRow('cover', copy.cover, coverUrl)}
       </div>
+      <p className="text-[12px] text-brand-text-muted">{copy.imageInstantSaveHint}</p>
       {imageError ? <p className="mesa-alert-danger px-3 py-2 text-sm">{imageError}</p> : null}
 
       <div className="space-y-3">
@@ -235,7 +243,8 @@ export function RestaurantStorefrontSettingsSection({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            className="rounded-lg border border-brand-border px-2.5 py-1 text-[12px] text-brand-text hover:bg-brand-bg"
+            disabled={!mondayOpen}
+            className="rounded-lg border border-brand-border px-2.5 py-1 text-[12px] text-brand-text hover:bg-brand-bg disabled:cursor-not-allowed disabled:opacity-50"
             onClick={() =>
               onHoursChange(
                 applyRestaurantDayWindowsToDays(hours, '1', RESTAURANT_WEEKDAY_KEYS_MON_FRI),
@@ -246,7 +255,8 @@ export function RestaurantStorefrontSettingsSection({
           </button>
           <button
             type="button"
-            className="rounded-lg border border-brand-border px-2.5 py-1 text-[12px] text-brand-text hover:bg-brand-bg"
+            disabled={!mondayOpen}
+            className="rounded-lg border border-brand-border px-2.5 py-1 text-[12px] text-brand-text hover:bg-brand-bg disabled:cursor-not-allowed disabled:opacity-50"
             onClick={() =>
               onHoursChange(applyRestaurantDayWindowsToDays(hours, '1', RESTAURANT_WEEKDAY_KEYS))
             }
@@ -254,14 +264,25 @@ export function RestaurantStorefrontSettingsSection({
             {copy.hoursApplyAll}
           </button>
         </div>
+        {!mondayOpen ? (
+          <p className="text-[12px] text-brand-text-muted">{copy.hoursApplyMondayClosedHint}</p>
+        ) : null}
+        {hoursError ? (
+          <p className="mesa-text-danger text-[13px]" role="alert">
+            {hoursError}
+          </p>
+        ) : null}
         <div className="space-y-3">
           {RESTAURANT_WEEKDAY_KEYS.map((day) => {
             const windows = restaurantDayWindows(hours, day);
             const dayOpen = windows.length > 0;
+            const dayHasError = invalidHoursTarget?.day === day;
             return (
               <div
                 key={day}
-                className="rounded-lg border border-brand-border/70 bg-brand-bg/50 px-3 py-2.5"
+                className={`rounded-lg border bg-brand-bg/50 px-3 py-2.5 ${
+                  dayHasError ? 'border-red-500/70' : 'border-brand-border/70'
+                }`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sm font-medium text-brand-text">
@@ -294,8 +315,16 @@ export function RestaurantStorefrontSettingsSection({
                 </div>
                 {dayOpen ? (
                   <div className="mt-2 space-y-2">
-                    {windows.map((win, index) => (
-                      <div key={`${day}-${index}`} className="flex flex-wrap items-end gap-2">
+                    {windows.map((win, index) => {
+                      const rowInvalid =
+                        invalidHoursTarget?.day === day && invalidHoursTarget.index === index;
+                      return (
+                      <div
+                        key={`${day}-${index}`}
+                        className={`flex flex-wrap items-end gap-2 ${
+                          rowInvalid ? 'rounded-md bg-red-500/5 p-1.5 ring-1 ring-red-500/40' : ''
+                        }`}
+                      >
                         <TimeHmInput
                           compact
                           label={copy.hoursOpen}
@@ -334,7 +363,8 @@ export function RestaurantStorefrontSettingsSection({
                           </button>
                         ) : null}
                       </div>
-                    ))}
+                      );
+                    })}
                     <button
                       type="button"
                       className="text-[12px] font-medium text-brand-gold hover:underline"

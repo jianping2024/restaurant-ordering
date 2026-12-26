@@ -11,7 +11,10 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { parseOrderRadiusInput } from '@/lib/order-radius';
 import { requirePermission } from '@/lib/permissions/require';
 import type { PermissionKey } from '@/lib/permissions/registry';
-import { normalizeRestaurantBusinessHours } from '@/lib/restaurant-business-hours';
+import {
+  findInvalidRestaurantHoursWindow,
+  normalizeRestaurantBusinessHours,
+} from '@/lib/restaurant-business-hours';
 import { normalizeStorefrontIntro } from '@/lib/restaurant-storefront-intro';
 import { requireStoreRestaurantId } from '@/lib/restaurant-api-store';
 
@@ -78,6 +81,15 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
   }
   const timezone = body.timezone as RestaurantTimeZone | undefined;
 
+  if (body.business_hours !== undefined) {
+    const invalidHours = findInvalidRestaurantHoursWindow(body.business_hours);
+    if (invalidHours) {
+      return NextResponse.json(
+        { error: 'business_hours_invalid', detail: invalidHours },
+        { status: 400 },
+      );
+    }
+  }
   const businessHours =
     body.business_hours !== undefined
       ? normalizeRestaurantBusinessHours(body.business_hours)

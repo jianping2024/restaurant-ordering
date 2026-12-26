@@ -8,6 +8,7 @@ import {
 import { IndividualCheckoutNotice } from '@/components/menu/IndividualCheckoutNotice';
 import { useIndividualCheckoutHold } from '@/lib/use-individual-checkout-hold';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { holdWebAppReload } from '@mesa/shared/web-app-build-reconcile';
 import { APPEND_CART_QTY_MAX, clampAppendCartNote, type MenuItem, type CartItem, type MenuCategory } from '@/types';
 import { MenuItemCard } from '@/components/menu/MenuItemCard';
 import { CustomerRecommendedRail } from '@/components/menu/CustomerRecommendedRail';
@@ -220,6 +221,9 @@ export function SushiMenuPage({
   const [activeTopCategory, setActiveTopCategory] = useState<string>('Pratos');
   const [activeSubpath, setActiveSubpath] = useState<string>('');
   const [cart, setCart] = useState<CartItem[]>([]);
+  const cartHasItems = cart.length > 0;
+  // The cart lives only in this page: do not let a new build reload it away.
+  useEffect(() => (cartHasItems ? holdWebAppReload() : undefined), [cartHasItems]);
   const [cartAddFeedbackKey, setCartAddFeedbackKey] = useState(0);
   const { submitFeedback, signalSubmitFeedback } = useCustomerMenuSubmitFeedback();
   const cartRef = useRef(cart);

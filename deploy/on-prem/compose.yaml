@@ -17,13 +17,16 @@ name: mesa-on-prem
 
 services:
   edge:
-    image: caddy:2.8-alpine
+    # Exact version: up to 2.10 a held request could be sent on with another request's body
+    # (edge/Caddyfile `request_buffers`). Re-run a swap-under-load test before changing it.
+    image: caddy:2.11.9-alpine
     ports:
       - "${MESA_EDGE_PORT:-80}:80"
     volumes:
       # Must be absolute: with multiple -f compose files, "./edge/..." resolves under
       # vendor/supabase-docker/ (first file), not deploy/on-prem/.
-      - ${MESA_REPO_ROOT:?set MESA_REPO_ROOT via scripts/stack.sh}/deploy/on-prem/edge/Caddyfile:/etc/caddy/Caddyfile:ro
+      # The directory, not the file: rsync replaces the file, and a file mount keeps the old one.
+      - ${MESA_REPO_ROOT:?set MESA_REPO_ROOT via scripts/stack.sh}/deploy/on-prem/edge:/etc/caddy:ro
     depends_on:
       web:
         condition: service_started
@@ -73,8 +76,9 @@ services:
     volumes:
       - ${MESA_REPO_ROOT:?set MESA_REPO_ROOT via scripts/stack.sh}/deploy/on-prem/license-state:/mesa-license-state
     environment:
+      # No MESA_WEB_VERSION here: the image carries its own. Set at runtime it could name a build
+      # that is not the one running, and open pages would take the old code for the new.
       MESA_ON_PREM: "1"
-      MESA_WEB_VERSION: ${MESA_WEB_VERSION:-}
       MESA_LICENSE_CONFIG_PATH: /mesa-license-state/platform.json
       NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN: "1"
       # Server/internal only — never bake into browser clients.

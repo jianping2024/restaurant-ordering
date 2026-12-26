@@ -34,6 +34,17 @@
 		reverse_proxy kong:8000
 	}
 	handle {
-		reverse_proxy web:3000
+		# While an upgrade replaces the web container, hold requests instead of failing them.
+		# Only requests that never reached web are sent again, so an order cannot be placed twice.
+		reverse_proxy web:3000 {
+			lb_try_duration 20s
+			lb_try_interval 250ms
+			# Without the body kept here, a held POST would be sent again empty and fail.
+			request_buffers 1MB
+			# A kept connection may be the old container's, closing just as a request is written to it.
+			transport http {
+				keepalive off
+			}
+		}
 	}
 }

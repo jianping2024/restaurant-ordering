@@ -74,12 +74,14 @@ jobs:
           build-args: |
             NEXT_PUBLIC_MESA_SUPABASE_SAME_ORIGIN=1
             NEXT_PUBLIC_PRINT_AGENT_GITHUB_REPO=
+            MESA_WEB_VERSION=${{ steps.meta.outputs.release_id }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       # Runs before signing and registration, so a broken image never becomes dispatchable.
-      - name: Check the image uses the key it is started with
+      - name: Check the image knows its version and uses the key it is started with
         env:
+          RELEASE_ID: ${{ steps.meta.outputs.release_id }}
           IMAGE_TARGET: ${{ steps.meta.outputs.image_lower }}@${{ steps.build.outputs.digest }}
         run: |
           docker run -d --name smoke -p 3000:3000 \
@@ -89,6 +91,8 @@ jobs:
             curl -fsS http://127.0.0.1:3000/api/health/live && break
             sleep 1
           done
+          curl -fsS http://127.0.0.1:3000/api/health/live | grep -qF "\"version\":\"${RELEASE_ID}\"" \
+            || { echo 'image does not carry its own version'; exit 1; }
           curl -fsS http://127.0.0.1:3000/auth/login | grep -q '__MESA_SUPABASE_ANON_KEY__="smoke-store-key"' \
             || { docker logs smoke; exit 1; }
           docker rm -f smoke

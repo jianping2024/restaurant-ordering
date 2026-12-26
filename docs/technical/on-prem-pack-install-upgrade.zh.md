@@ -397,9 +397,9 @@ docker logs --since 30m mesa-on-prem-edge-1 2>&1 | grep '"duration"' | tail
 |------|------|
 | 摘要里 p95 已很高（如 >1000ms） | 店内上游（Web/Kong/库）或入口处理慢——先查路径 Top |
 | 本机摘要很快，手机仍卡 | 更像手机网 / Cloudflare 路上；对比 `curl -w '%{time_total}\n' -o /dev/null -sS https://店.farvoo.com/…` |
-| 无 duration 行 | 包未含新 `Caddyfile`，或 edge 未 recreate——升级后需 edge 载入新配置 |
+| 无 duration 行 | 包未含新 `Caddyfile`，或 edge 未载入——执行 `stack.sh reload-edge` |
 
-升级含本改动的包后，若只换了 `Caddyfile`：`cd /opt/mesa/current/deploy/on-prem && sudo -E ./scripts/stack.sh up -d --force-recreate edge`（或走完整 `upgrade.sh`）。
+`edge/` 按目录挂载，`upgrade.sh` 会自动载入新配置且不断开连接；手工改了 `Caddyfile` 时执行：`cd /opt/mesa/current/deploy/on-prem && sudo -E ./scripts/stack.sh reload-edge`。
 
 ---
 
@@ -527,7 +527,7 @@ sudo -E MESA_HOME=/opt/mesa bash /opt/mesa/current/deploy/on-prem/scripts/purge-
 | Ubuntu 初装 | `install-ubuntu.sh` → `linux/install-mesa.sh` |
 | 栈 | `$MESA_HOME/bin/mesa-stack` 或 `deploy/on-prem/scripts/stack.sh` |
 | Health 实现 | `apps/web/src/lib/ops-health.ts` + `packages/shared/src/web-app-build.ts`，`/api/health/live`（含 `version`）·`ready` |
-| Web 构建身份 | `MESA_WEB_VERSION`（pack `manifest.version`）→ `getWebAppBuildInfo`；设置页脚同串 |
+| Web 构建身份 | `MESA_WEB_VERSION` 只在构建镜像时写入（pack `manifest.version` / 平台 release id）→ `getWebAppBuildInfo`；设置页脚同串。运行时不可覆盖，否则旧程序会挂上新版本号 |
 | 网页对外 origin | `apps/web/src/lib/site-origin.ts` → `getPublicWebOrigin` |
 | Auth 白名单 `.env` | `$MESA_HOME/current/deploy/on-prem/.env` → `ADDITIONAL_REDIRECT_URLS`（§2.1） |
 | 公网 HTTPS / Tunnel | §2.4 |

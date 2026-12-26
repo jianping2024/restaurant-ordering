@@ -290,6 +290,14 @@ read_ledger_count() {
     "SELECT count(*) FROM public.mesa_schema_migrations;" 2>/dev/null | tr -d '[:space:]'
 }
 
+# The gateway image must be on this machine before the database changes.
+EDGE_IMAGE="$(./scripts/stack.sh config --images | grep '^caddy:' || true)"
+if ! docker image inspect "$EDGE_IMAGE" >/dev/null 2>&1 && ! docker pull "$EDGE_IMAGE"; then
+  write_upgrade "failed" "preflight" "cannot pull ${EDGE_IMAGE}; DB unchanged" "false"
+  echo "Upgrade aborted: cannot pull ${EDGE_IMAGE} (DB unchanged)." >&2
+  exit 1
+fi
+
 write_upgrade "running" "migrate" "applying incremental migrations" "false"
 echo "== migrate =="
 LEDGER_BEFORE="$(read_ledger_count || true)"
@@ -319,7 +327,7 @@ write_upgrade "running" "migrate" "migrations applied" "true"
 
 write_upgrade "running" "stack" "bringing stack up" "true"
 echo "== stack =="
-# Bake pack version into web image + runtime (getWebAppBuildInfo /settings footer).
+# Baked into a locally built web image; a pulled image already carries its version.
 export MESA_WEB_VERSION="$TO_VERSION"
 ENV_FILE="${TARGET_ONPREM}/.env"
 if [[ -f "$ENV_FILE" ]]; then
@@ -334,7 +342,7 @@ if [[ -f "$ENV_FILE" ]]; then
     printf 'MESA_WEB_VERSION=%s\n' "$TO_VERSION" >>"$ENV_FILE"
   fi
 fi
-./scripts/stack.sh up
+# One `up`, with the new image already chosen: the web container is replaced exactly once.
 if [[ -n "$IMAGE_REF" ]]; then
   echo "== switch prebuilt web image → ${IMAGE_REF} =="
   export MESA_WEB_IMAGE="$IMAGE_REF"
@@ -351,12 +359,14 @@ if [[ -n "$IMAGE_REF" ]]; then
     fi
   fi
   ./scripts/stack.sh pull web || true
-  ./scripts/stack.sh up -d --no-build web
+  ./scripts/stack.sh up --no-build
 elif [[ "$SKIP_BUILD" != "1" ]]; then
-  ./scripts/stack.sh up --build web
+  ./scripts/stack.sh up --build
 else
-  ./scripts/stack.sh up web
+  ./scripts/stack.sh up
 fi
+# A gateway that was just recreated has the new config already and may not answer yet.
+./scripts/stack.sh reload-edge || echo "WARN: edge kept its previous config; retry with ./scripts/stack.sh reload-edge" >&2
 
 write_upgrade "running" "health" "waiting for health" "true"
 echo "== health =="

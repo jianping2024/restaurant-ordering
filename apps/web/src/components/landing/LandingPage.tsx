@@ -9,6 +9,7 @@ import { LandingHero } from '@/components/landing/LandingHero';
 import { LandingMobileCta } from '@/components/landing/LandingMobileCta';
 import { LandingNav } from '@/components/landing/LandingNav';
 import { LandingPainPoints } from '@/components/landing/LandingPainPoints';
+import { LandingSwitchOffer } from '@/components/landing/LandingSwitchOffer';
 import { LandingTeam } from '@/components/landing/LandingTeam';
 import { LandingTrustStrip } from '@/components/landing/LandingTrustStrip';
 
@@ -19,6 +20,7 @@ export function LandingPage() {
       <main>
         <LandingHero />
         <LandingTrustStrip />
+        <LandingSwitchOffer />
         <LandingPainPoints />
         <LandingFlow />
         <LandingFeatures />

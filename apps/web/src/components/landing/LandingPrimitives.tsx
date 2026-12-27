@@ -85,6 +85,17 @@ export function LandingWhatsAppButton({
   );
 }
 
+/** Small filled label: launch offer and new-feature marks. */
+export function LandingBadge({ children, onDark = false }: { children: ReactNode; onDark?: boolean }) {
+  return (
+    <span
+      className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold tracking-normal ${onDark ? 'bg-[#e0bd84] text-[#16222b]' : 'bg-brand-gold text-brand-on-gold'}`}
+    >
+      {children}
+    </span>
+  );
+}
+
 export function LandingSection({
   id,
   children,

@@ -4,6 +4,7 @@ import { LandingHeroStage } from '@/components/landing/LandingHeroStage';
 import { LANDING_WRAP_CLASS } from '@/components/landing/landing-chrome';
 import {
   LandingButton,
+  LandingBadge,
   LandingSection,
   LandingWhatsAppButton,
 } from '@/components/landing/LandingPrimitives';
@@ -34,7 +35,7 @@ function HeroTitleLine({
 }
 
 export function LandingHero() {
-  const copy = useLandingCopy().hero;
+  const { hero: copy, promo } = useLandingCopy();
 
   return (
     <LandingSection className="relative overflow-hidden border-b border-brand-border/60 bg-[radial-gradient(900px_520px_at_85%_10%,rgb(var(--color-brand-gold)/0.14),transparent_60%)] pb-24 pt-14 sm:pt-[72px]">
@@ -57,6 +58,14 @@ export function LandingHero() {
               {copy.wechatCta}
             </LandingButton>
           </div>
+          <p className="mt-5 text-base text-brand-text">
+            {copy.offer.lead}
+            <b className="font-semibold text-brand-gold">{copy.offer.highlight}</b>
+          </p>
+          <p className="mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 text-[15px] font-semibold text-brand-text lg:justify-start">
+            <LandingBadge>{promo.label}</LandingBadge>
+            {promo.title}
+          </p>
           <ul className="mt-8 flex list-none flex-wrap justify-center gap-x-6 gap-y-2.5 border-t border-brand-border/60 p-0 pt-6 lg:justify-start">
             {copy.proofs.map((proof) => (
               <li key={proof} className="inline-flex items-center gap-2 text-sm font-medium text-brand-text">

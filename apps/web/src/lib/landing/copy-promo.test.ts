@@ -35,8 +35,16 @@ describe('landing copy promo alignment', () => {
       assert.ok(copy.contact.whatsappInWeChatTitle.length > 0);
       assert.ok(copy.contact.whatsappInWeChatBody.length > 0);
       assert.equal(copy.strip.length, 4);
-      assert.equal(copy.pain.items.length, 6);
+      assert.equal(copy.pain.items.length, 7);
       assert.equal(copy.flow.steps.length, 4);
+      assert.equal(copy.switchOffer.steps.length, 3);
+      assert.equal(copy.features.cards.length, 6);
+      for (const card of copy.features.cards) {
+        if (card.activeChip != null) assert.ok(card.chips[card.activeChip]);
+      }
+      for (const token of ['{share}', '{guests}', '{tables}']) {
+        assert.ok(copy.features.wechat.panel.storeLine.includes(token));
+      }
       assert.equal(copy.team.founders.length, 2);
       assert.equal(copy.caseStudy.results.length, 4);
       assert.equal(copy.contact.steps.length, 4);

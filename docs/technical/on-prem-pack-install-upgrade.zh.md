@@ -11,7 +11,7 @@
 | 发布新版本 | 推标签 `mesa-web-v*`（§1） |
 | 开新店 | 初始化机器 → 安装 → 公网 → 认领（§2） |
 | 升级 | Ops 页面点「升级」（§3） |
-| 回滚 | 店机运行 `rollback.sh`（§3.2） |
+| 回滚 | Ops 页面点「回滚」（§3.2） |
 
 ## 1. 发布新版本
 
@@ -21,14 +21,15 @@
 git tag mesa-web-v<YYYY.MM.DD>-<后缀> <commit> && git push origin mesa-web-v<YYYY.MM.DD>-<后缀>
 ```
 
-`.github/workflows/on-prem-release.yml` 依次：检查提交（`scripts/check-on-prem-release.sh`）→ 构建镜像 → 验证镜像的版本号和密钥 → 签名 → 发布 → 登记到 Ops。产物有两个，店机匿名即可下载：
+`.github/workflows/on-prem-release.yml` 依次：检查提交（`scripts/check-on-prem-release.sh`）→ 构建镜像 → 验证镜像的版本号和密钥 → 签名并发布 → 像店机一样下载并验签 → 登记到 Ops。产物有两个，店机匿名即可下载：
 
 | 产物 | 内容 |
 |------|------|
 | `ghcr.io/jianping2024/mesa-web:<版本>` | 网页镜像 |
-| `ghcr.io/jianping2024/mesa-release:<版本>` | `manifest.json`（按 digest 指定网页镜像）、全部迁移、`deploy/on-prem` 脚本 |
+| `ghcr.io/jianping2024/mesa-release:<版本>` | `manifest.json`（按 digest 指定网页镜像）、全部迁移、`deploy/on-prem` 脚本、`SHA256SUMS` 及签名 |
 
 - 版本号 = 标签去掉 `mesa-web-`，例如 `v2026.12.26-han9`。
+- **签名：** `scripts/sign-on-prem-release.sh` 用 GitHub Secrets 里的 `COSIGN_PRIVATE_KEY` 签整个发布包，没有私钥就不能发布。店机用**已装版本**里的 `release-signing.pub` 验证（只需 `openssl`）。换密钥：先用旧私钥发布一个带新公钥的版本，各店都升级后，再换成新私钥。
 - `main` 的 CI（lint、类型检查）是**另一条**流程。两条都成功，才能说这个版本可以下发。
 - 检查报「baseline is behind」：在迁移齐全的本机库上跑 `./deploy/on-prem/scripts/export-schema-baseline.sh`，提交后再发布。
 
@@ -334,11 +335,13 @@ docker logs --since 30m mesa-on-prem-edge-1 2>&1 | grep '"duration"' | tail
 
 ### 3.1 从 Ops 升级
 
-[ops.oulin.eu/ops/upgrades](https://ops.oulin.eu/ops/upgrades) 选门店和版本，点「升级」。店机每 3 分钟查一次任务，然后自动：下载版本和镜像 → 等没有开着的桌子（「立即升级」则不等）→ 备份 → 同步文件（保留 `.env`、认领信息和数据）→ 只跑还没跑过的迁移 → 换镜像 → 健康检查 → 回报 Ops。
+[ops.oulin.eu/ops/upgrades](https://ops.oulin.eu/ops/upgrades) 选门店和版本，点「升级」。店机每 3 分钟查一次任务，然后自动：下载版本 → 验签 → 下载镜像 → 等没有开着的桌子（「立即升级」则不等）→ 向 Ops 确认任务仍有效 → 备份 → 同步文件（保留 `.env`、认领信息和数据）→ 只跑还没跑过的迁移 → 换镜像 → 健康检查 → 回报 Ops。
 
 - 执行升级的是店机**当前已装版本**的 `upgrade.sh`。对升级脚本的修改，要到再下一次升级才生效。
 - 换镜像时网关会留住请求，正在用的页面不会断。
-- 成功后只留当前版和上一版的文件。
+- 成功后只留当前版和上一版的文件和网页镜像。
+- 切换前 Ops 没有确认（任务已取消、版本已停用、连不上），就不切换。
+- 失败时，数据库允许就自动退回原来的版本。结果先写在店机的 `/opt/mesa/logs/fleet-task-result`，送到 Ops 后才删，断网或断电不会变成「成功」。
 - **活库只跑账本里没有的迁移**（`MESA_MIGRATE_INCREMENTAL_ONLY=1`）。禁止把 `baseline_covered_migrations.txt` 整表记进活库账本：那样只记账、不执行（2026-10-21 Pirata 因此缺列）。
 
 验收（只读）：
@@ -357,11 +360,15 @@ ssh -t <ssh_user>@<Tailscale主机名> 'oras pull ghcr.io/jianping2024/mesa-rele
 
 ### 3.2 回滚到上一版
 
+在 Ops 点「回滚」。店机用本地保留的上一版切回去：不下载、不备份、**不动数据库**。能不能退由店机自己判断（`rollback.sh --check`），不能退时按钮变暗并写明原因。回滚后这家店**暂停升级**，单店、批量和分批发布都不会再下发，直到在 Ops 点「恢复升级」。
+
+第一次升级到带这项功能的版本之后，按钮才可用。Ops 连不上店机时，在店机手动做同一件事（不会在 Ops 留下暂停标记）：
+
 ```bash
 ssh -t <ssh_user>@<Tailscale主机名> 'sudo /opt/mesa/current/deploy/on-prem/scripts/rollback.sh'
 ```
 
-换回上一版的文件和镜像，**不动数据库**。如果新版本已经跑过上一版不认识的迁移，脚本会拒绝并列出是哪些：这时发布修复版本，或用 `restore-local.sh` 恢复备份（会丢失备份之后的数据）。`--Force` 可以越过，只在确认旧程序能用新表结构时使用。只能退一版。
+如果新版本已经跑过上一版不认识的迁移，脚本会拒绝并列出是哪些：这时发布修复版本，或用 `restore-local.sh` 恢复备份（会丢失备份之后的数据）。`--Force` 可以越过，只在确认旧程序能用新表结构时使用。只能退一版。
 
 ---
 

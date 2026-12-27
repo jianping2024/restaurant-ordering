@@ -107,29 +107,8 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
-      - name: Install cosign CLI
-        uses: sigstore/cosign-installer@v3
-
-      - name: Sign image digest with cosign (when COSIGN_PRIVATE_KEY is set)
-        env:
-          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
-          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
-          IMAGE_TARGET: ${{ steps.meta.outputs.image_lower }}@${{ steps.build.outputs.digest }}
-        run: |
-          if [ -n "$COSIGN_PRIVATE_KEY" ]; then
-            cosign sign --yes --key env://COSIGN_PRIVATE_KEY "$IMAGE_TARGET"
-          else
-            echo "COSIGN_PRIVATE_KEY not set; skipping signature."
-          fi
-
       - name: Write release manifest artifact
-        env:
-          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
         run: |
-          SIGNED="false"
-          if [ -n "$COSIGN_PRIVATE_KEY" ]; then
-            SIGNED="true"
-          fi
           cat > release-manifest.json <<EOF
           {
             "releaseId": "${{ steps.meta.outputs.release_id }}",
@@ -137,7 +116,7 @@ jobs:
             "webDigest": "${{ steps.build.outputs.digest }}",
             "imageRef": "${{ steps.meta.outputs.image_lower }}@${{ steps.build.outputs.digest }}",
             "migrationsHead": "${{ steps.meta.outputs.migrations_head }}",
-            "signed": ${SIGNED},
+            "signed": true,
             "createdAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           }
           EOF
@@ -152,16 +131,32 @@ jobs:
       - name: Set up ORAS CLI
         uses: oras-project/setup-oras@v1
 
-      - name: Push migrations & deploy scripts OCI artifact
+      # The version is pinned: sign-blob options differ between cosign versions.
+      - name: Install cosign CLI
+        uses: sigstore/cosign-installer@v4.1.4
+        with:
+          cosign-release: v3.1.7
+
+      - name: Sign and push the release (manifest, migrations, deploy scripts)
         env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
           RELEASE_ID: ${{ steps.meta.outputs.release_id }}
         run: |
           RELEASE_REPO="$(echo "${{ env.REGISTRY }}/${{ github.repository_owner }}/mesa-release" | tr '[:upper:]' '[:lower:]')"
           cp release-manifest.json manifest.json
+          bash scripts/sign-on-prem-release.sh .
           oras push "${RELEASE_REPO}:${RELEASE_ID}" \
             manifest.json:application/json \
+            SHA256SUMS:text/plain \
+            SHA256SUMS.sig:text/plain \
             supabase/migrations:application/vnd.mesa.migrations.v1 \
             deploy/on-prem:application/vnd.mesa.onprem.v1
+          # What a store will do: download it and check it with the published key.
+          oras pull "${RELEASE_REPO}:${RELEASE_ID}" -o /tmp/release
+          source deploy/on-prem/scripts/lib/release.sh
+          CURRENT_ONPREM="$PWD/deploy/on-prem"
+          verify_release /tmp/release
 
       - name: Register release in Ops (when OPS_PLATFORM_URL and OPS_RELEASE_TOKEN are set)
         env:

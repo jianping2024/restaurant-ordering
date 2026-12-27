@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 1wmzWVKdW8xcjMgDNByv2nljOJlBteremcQc9SY5THWHaS6Ui4Y2z9l5DDb1gQW
+\restrict FPDuOgFzPmc7HePGp0FDkuOjbM7qjme0s1lRqeHKcc3gGfYpUprZ1RokEcngKlG
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -8752,6 +8752,9 @@ CREATE TABLE public.restaurant_installations (
     clock_skew_seconds integer,
     backup_verified_at timestamp with time zone,
     backup_ok boolean,
+    previous_release_id text,
+    rollback_block text,
+    upgrades_held_at timestamp with time zone,
     CONSTRAINT restaurant_installations_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'claimed'::text, 'revoked'::text])))
 );
 
@@ -8761,6 +8764,27 @@ CREATE TABLE public.restaurant_installations (
 --
 
 COMMENT ON TABLE public.restaurant_installations IS 'On-prem install codes + check-in identity; one pending and one claimed per restaurant.';
+
+
+--
+-- Name: COLUMN restaurant_installations.previous_release_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurant_installations.previous_release_id IS 'Version the store can return to, as it reports; null when it has none or its agent does not report it yet.';
+
+
+--
+-- Name: COLUMN restaurant_installations.rollback_block; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurant_installations.rollback_block IS 'Why the store cannot return to it right now (code from rollback.sh --check); null when it can.';
+
+
+--
+-- Name: COLUMN restaurant_installations.upgrades_held_at; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.restaurant_installations.upgrades_held_at IS 'Set when an operator rolls the store back; no upgrade is sent until the operator clears it.';
 
 
 --
@@ -15187,7 +15211,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES 
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 1wmzWVKdW8xcjMgDNByv2nljOJlBteremcQc9SY5THWHaS6Ui4Y2z9l5DDb1gQW
+\unrestrict FPDuOgFzPmc7HePGp0FDkuOjbM7qjme0s1lRqeHKcc3gGfYpUprZ1RokEcngKlG
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

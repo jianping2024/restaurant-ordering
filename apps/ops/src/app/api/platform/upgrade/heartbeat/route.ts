@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { authenticateOnPremInstallation } from '@/lib/license-control';
-import { releaseBlockReason } from '@/lib/fleet-release-target';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
   ACTIVE_TASK_STATUSES,
@@ -21,6 +20,8 @@ type HeartbeatBody = {
   agentUtc?: string | null;
   backupVerifiedAt?: string | null;
   backupOk?: boolean | null;
+  /** From the store's `rollback.sh --check`; absent from agents that do not know it. */
+  rollback?: { releaseId: string | null; block: string | null };
   taskReport?: {
     taskId: string;
     attemptId?: string;
@@ -85,12 +86,17 @@ export async function POST(req: Request) {
   if (body.backupVerifiedAt !== undefined) instPatch.backup_verified_at = body.backupVerifiedAt || null;
   if (typeof body.backupOk === 'boolean') instPatch.backup_ok = body.backupOk;
 
+  if (body.rollback) {
+    instPatch.previous_release_id = body.rollback.releaseId;
+    instPatch.rollback_block = body.rollback.block;
+  }
+
   await admin
     .from('restaurant_installations')
     .update(instPatch)
     .eq('id', authRes.installationId);
 
-  let taskUpdateAccepted: boolean | null = null;
+  let taskUpdateAccepted = false;
   const tr = body.taskReport;
   if (tr && tr.taskId && typeof tr.seq === 'number' && tr.status) {
     const { data: task } = await admin
@@ -115,7 +121,8 @@ export async function POST(req: Request) {
               ? 100
               : 0;
 
-        await admin
+        // Conditional on what was read above: a cancel in between wins, and the store is told so.
+        const { data: updated } = await admin
           .from('store_upgrade_tasks')
           .update({
             status: tr.status,
@@ -133,12 +140,24 @@ export async function POST(req: Request) {
             updated_at: nowIso,
           })
           .eq('id', task.id)
-          .eq('seq', task.seq ?? 0);
+          .eq('seq', task.seq ?? 0)
+          .eq('status', task.status)
+          .select('id')
+          .maybeSingle();
+        taskUpdateAccepted = updated !== null;
+      }
 
+      if (taskUpdateAccepted) {
         if (tr.status === 'committed' || tr.status === 'rolled_back') {
           const donePatch: Record<string, unknown> = {};
           // After an automatic rollback the store still runs the version it reported above.
-          if (tr.status === 'committed') donePatch.current_release_id = task.target_release_id;
+          if (tr.status === 'committed') {
+            donePatch.current_release_id = task.target_release_id;
+            // Described the version before; the store reports it anew with its next heartbeat.
+            donePatch.previous_release_id = null;
+            donePatch.rollback_block = null;
+            if (task.kind === 'rollback') donePatch.upgrades_held_at = nowIso;
+          }
           if (typeof tr.elapsedSeconds === 'number' && Number.isFinite(tr.elapsedSeconds)) {
             donePatch.last_upgrade_elapsed_seconds = Math.max(0, Math.round(tr.elapsedSeconds));
           }
@@ -155,10 +174,6 @@ export async function POST(req: Request) {
             status: tr.status,
           });
         }
-
-        taskUpdateAccepted = true;
-      } else {
-        taskUpdateAccepted = false;
       }
     }
   }
@@ -171,28 +186,11 @@ export async function POST(req: Request) {
       .maybeSingle(),
     admin
       .from('store_upgrade_tasks')
-      .select('id, kind, target_release_id, from_release_id, status, force_apply, attempt_id, seq')
+      .select('id, kind, target_release_id, status, force_apply, attempt_id, seq')
       .eq('restaurant_id', authRes.restaurantId)
       .in('status', [...ACTIVE_TASK_STATUSES])
       .maybeSingle(),
   ]);
-
-  let rollbackReleaseId: string | null = null;
-  if (activeTask?.target_release_id && activeTask.from_release_id) {
-    const { data: rels } = await admin
-      .from('fleet_releases')
-      .select('release_id, rollback_compatible_to, signed, withdrawn_at')
-      .in('release_id', [activeTask.target_release_id, activeTask.from_release_id]);
-    const targetRel = rels?.find((r) => r.release_id === activeTask.target_release_id);
-    const fromRel = rels?.find((r) => r.release_id === activeTask.from_release_id);
-    if (
-      fromRel &&
-      targetRel?.rollback_compatible_to === fromRel.release_id &&
-      !releaseBlockReason({ signed: fromRel.signed, withdrawnAt: fromRel.withdrawn_at })
-    ) {
-      rollbackReleaseId = activeTask.from_release_id;
-    }
-  }
 
   await bumpFleetUpgradeSignal(admin);
 
@@ -201,7 +199,6 @@ export async function POST(req: Request) {
     serverUtc: nowIso,
     desiredReleaseId: inst?.desired_release_id ?? null,
     activeTask: activeTask ?? null,
-    rollbackReleaseId,
     taskUpdateAccepted,
   });
 }

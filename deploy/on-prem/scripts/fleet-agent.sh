@@ -5,6 +5,7 @@
 #   - Reuses existing license-state/platform.json identity (no shadow credential)
 #   - Holds flock so two instances can never run concurrently (L1)
 #   - Reports monotonic seq per task attempt so reordered packets never regress (L3)
+#   - Switches only after Ops confirmed the task, and keeps a result until Ops has it
 #
 # Subcommands:
 #   (default)       Run one heartbeat + reconcile pass
@@ -15,7 +16,9 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ONPREM_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=lib/release.sh
 source "$SCRIPT_DIR/lib/release.sh"
+export MESA_HOME
 CONFIG_JSON="${ONPREM_DIR}/license-state/platform.json"
+UNSENT_RESULT="${MESA_HOME}/logs/fleet-task-result"
 LOCK_FILE="${MESA_FLEET_LOCK:-/run/mesa-fleet-agent.lock}"
 MIN_DISK_FREE_MB="${MESA_MIN_DISK_FREE_MB:-10240}"
 
@@ -88,6 +91,10 @@ if [[ -f "$LAST_UPGRADE" ]]; then
   LAST_ELAPSED="$(json_field "$LAST_UPGRADE" "elapsedSeconds")"
 fi
 
+# Judged here, from this store's own files, image and database; Ops only shows it.
+read_rollback_info() { ROLLBACK_INFO="$("${ONPREM_DIR}/scripts/rollback.sh" --check 2>/dev/null)" || ROLLBACK_INFO=null; }
+read_rollback_info
+
 DISK_FREE_MB="$(df -Pm "$MESA_HOME" 2>/dev/null | awk 'NR==2 {print $4}' || true)"
 HOST_LABEL="$(hostname 2>/dev/null || echo "")"
 AGENT_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -113,11 +120,14 @@ body = {
     "diskFreeMb": int(sys.argv[6]) if sys.argv[6].isdigit() else None,
     "agentUtc": sys.argv[7],
 }
+rollback = json.loads(sys.argv[9])
+if rollback is not None:
+    body["rollback"] = rollback
 tr = json.loads(sys.argv[8])
 if tr is not None:
     body["taskReport"] = tr
 print(json.dumps(body))
-' "$HOST_LABEL" "$CURRENT_VER" "$MIG_HEAD" "$VENDOR_COMMIT" "$LAST_ELAPSED" "$DISK_FREE_MB" "$AGENT_UTC" "$task_report_json"
+' "$HOST_LABEL" "$CURRENT_VER" "$MIG_HEAD" "$VENDOR_COMMIT" "$LAST_ELAPSED" "$DISK_FREE_MB" "$AGENT_UTC" "$task_report_json" "$ROLLBACK_INFO"
 }
 
 has_active_sessions() {
@@ -140,18 +150,31 @@ RESP="$(post_heartbeat "$PAYLOAD")" || {
   exit 0
 }
 
-TASK_ID="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("activeTask"); print(t.get("id","") if t else "")' "$RESP")"
+# response_field <key>: from Ops' answer, or from its activeTask as "activeTask.<key>"; empty when missing.
+response_field() {
+  python3 -c '
+import json, sys
+v = json.loads(sys.argv[1])
+for key in sys.argv[2].split("."):
+    v = (v or {}).get(key)
+print("" if v is None else str(v).lower() if isinstance(v, bool) else v)
+' "$RESP" "$1"
+}
+
+TASK_ID="$(response_field activeTask.id)"
 if [[ -z "$TASK_ID" ]]; then
+  rm -f "$UNSENT_RESULT"
   exit 0
 fi
+TASK_KIND="$(response_field activeTask.kind)"
+TASK_ATTEMPT="$(response_field activeTask.attempt_id)"
+TASK_SEQ="$(response_field activeTask.seq)"
+TASK_STATUS="$(response_field activeTask.status)"
+TARGET_VER="$(response_field activeTask.target_release_id)"
+FORCE_APPLY="$(response_field activeTask.force_apply)"
 
-TASK_ATTEMPT="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("activeTask"); print(t.get("attempt_id","") if t else "")' "$RESP")"
-TASK_SEQ="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("activeTask"); print(int(t.get("seq",0)) if t else 0)' "$RESP")"
-TASK_STATUS="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("activeTask"); print(t.get("status","") if t else "")' "$RESP")"
-TARGET_VER="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("activeTask"); print(t.get("target_release_id","") if t else "")' "$RESP")"
-ROLLBACK_VER="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("rollbackReleaseId") or "")' "$RESP")"
-FORCE_APPLY="$(python3 -c 'import json,sys; t=json.loads(sys.argv[1]).get("activeTask"); print("true" if (t and t.get("force_apply")) else "false")' "$RESP")"
-
+# report_task <status> <phase> <pct> [elapsed] [migrated] [error code] [error detail]
+# Succeeds only when Ops accepted it: a task that was cancelled meanwhile is refused.
 report_task() {
   local status="$1" phase="$2" pct="$3" elapsed="${4:-null}" mig="${5:-false}" err_code="${6:-}" err_detail="${7:-}"
   TASK_SEQ=$((TASK_SEQ + 1))
@@ -171,100 +194,129 @@ print(json.dumps({
     "errorDetail": sys.argv[10] or None,
 }))
 ' "$TASK_ID" "$TASK_ATTEMPT" "$TASK_SEQ" "$status" "$phase" "$pct" "$elapsed" "$mig" "$err_code" "$err_detail")
-  post_heartbeat "$(make_payload "$tr_json")" >/dev/null || true
+  RESP="$(post_heartbeat "$(make_payload "$tr_json")")" || return 1
+  [[ "$(response_field taskUpdateAccepted)" == true ]]
 }
+
+# Go on only with a task Ops still wants; otherwise the next pass asks again.
+progress() {
+  report_task "$@" && return 0
+  echo "mesa-fleet-agent: Ops did not confirm '$1'; stopping here."
+  exit 0
+}
+
+# Ends the task. The result is on disk until Ops has it, so a lost connection cannot change it.
+finish() {
+  printf '%s\0' "$TASK_ID" "$@" >"$UNSENT_RESULT"
+  if report_task "$@"; then rm -f "$UNSENT_RESULT"; fi
+  exit 0
+}
+
+if [[ -f "$UNSENT_RESULT" ]]; then
+  UNSENT=()
+  while IFS= read -r -d '' field; do UNSENT+=("$field"); done <"$UNSENT_RESULT"
+  [[ "${UNSENT[0]:-}" != "$TASK_ID" ]] || finish "${UNSENT[@]:1}"
+  rm -f "$UNSENT_RESULT"
+fi
+
+STAGE_DIR="${RELEASES_DIR}/${TARGET_VER}"
+
+# Whether upgrade.sh (rollback.sh runs it too) last worked on this task's version.
+worked_on_target() { [[ "$(json_field "$LAST_UPGRADE" toVersion)" == "$TARGET_VER" ]]; }
+
+# The upgrade did not succeed: put the installed version back when the database allows it.
+recover() {
+  local migrated detail
+  migrated="$(json_field "$LAST_UPGRADE" migrationsApplied)"
+  detail="$1: $(json_field "$LAST_UPGRADE" phase), $(json_field "$LAST_UPGRADE" detail)"
+  if worked_on_target && "${ONPREM_DIR}/scripts/rollback.sh"; then
+    finish rolled_back auto_rollback_done 100 "$SECONDS" "$migrated" "$1" "$detail"
+  fi
+  finish failed apply 75 "$SECONDS" "$migrated" "$1" "$detail"
+}
+
+run_rollback() {
+  local offered
+  offered="$(python3 -c 'import json,sys; print((json.loads(sys.argv[1]) or {}).get("releaseId") or "")' "$ROLLBACK_INFO")"
+  # An interrupted rollback is repeated: rollback.sh still names the same version.
+  [[ "$offered" == "$TARGET_VER" ]] \
+    || finish failed preflight 0 null false rollback_unavailable "this store cannot return to ${TARGET_VER}: ${ROLLBACK_INFO}"
+  progress applying switching_image 75
+  SECONDS=0
+  "${ONPREM_DIR}/scripts/rollback.sh" && finish committed done 100 "$SECONDS"
+  finish failed apply 75 "$SECONDS" false rollback_script_failed "$(json_field "$LAST_UPGRADE" phase), $(json_field "$LAST_UPGRADE" detail)"
+}
+
+# Holding the lock, so no upgrade.sh is running: this task was cut off (power, reboot) or never began.
+if [[ "$TASK_STATUS" == applying ]]; then
+  # Right after a boot the database may still be starting; what can be done depends on it.
+  for _ in $(seq 1 60); do
+    installed_migrations >/dev/null && break
+    sleep 3
+  done
+  read_rollback_info
+  if [[ "$CURRENT_VER" == "$TARGET_VER" ]] && wait_web_ready; then
+    finish committed reconciled_after_restart 100 "${LAST_ELAPSED:-null}" "$(json_field "$LAST_UPGRADE" migrationsApplied)"
+  fi
+  if [[ "$TASK_KIND" != rollback ]] && worked_on_target && [[ "$(json_field "$LAST_UPGRADE" status)" == running ]]; then
+    recover applying_interrupted
+  fi
+fi
+
+if [[ "$TASK_KIND" == rollback ]]; then
+  if [[ "$FORCE_APPLY" != true ]] && has_active_sessions; then
+    echo "mesa-fleet-agent: active dining sessions exist; rollback waits."
+    exit 0
+  fi
+  run_rollback
+fi
 
 # R19: refuse staging when disk space is below threshold.
 if [[ -n "$DISK_FREE_MB" && "$DISK_FREE_MB" -lt "$MIN_DISK_FREE_MB" ]]; then
-  report_task "failed" "preflight" "0" "null" "false" "disk_space_low" "free=${DISK_FREE_MB}MB < min=${MIN_DISK_FREE_MB}MB"
-  exit 0
-fi
-
-# R16: crash/reboot reconciliation. Since we already hold flock, no upgrade.sh
-# process is running; if the server still sees "applying", probe local health and
-# report real status instead of leaving the store locked forever.
-if [[ "$TASK_STATUS" == "applying" ]]; then
-  if curl -sf "http://127.0.0.1:3000/api/health/live" >/dev/null 2>&1 \
-    && curl -sf "http://127.0.0.1:3000/api/health/ready" >/dev/null 2>&1; then
-    report_task "committed" "reconciled_after_restart" "100" "${LAST_ELAPSED:-null}" "true"
-  else
-    report_task "failed" "reconciled_after_restart" "0" "${LAST_ELAPSED:-null}" "true" "applying_interrupted" "store restarted while applying and health check is not ready"
-  fi
-  exit 0
+  finish failed preflight 0 null false disk_space_low "free=${DISK_FREE_MB}MB < min=${MIN_DISK_FREE_MB}MB"
 fi
 
 # A release names its own web image by digest, so one download decides everything that is installed.
 RELEASE_REPO="${MESA_RELEASE_REPO:-}"
-COSIGN_PUB="${MESA_COSIGN_PUBLIC_KEY:-}"
 if [[ -z "$RELEASE_REPO" ]]; then
-  report_task "failed" "preflight" "0" "null" "false" "config_missing" "set MESA_RELEASE_REPO on mesa-fleet-agent.service"
-  exit 0
+  finish failed preflight 0 null false config_missing "set MESA_RELEASE_REPO on mesa-fleet-agent.service"
 fi
-STAGE_DIR="${RELEASES_DIR}/${TARGET_VER}"
 
 # Stage (background download + verify) — safe during open service.
-if [[ "$TASK_STATUS" == "queued" || "$TASK_STATUS" == "downloading" ]]; then
-  report_task "downloading" "pulling_release" "25"
-  if ! command -v oras >/dev/null 2>&1; then
-    report_task "failed" "download" "25" "null" "false" "oras_missing" "run linux/init-store-machine.sh on the store"
-    exit 0
-  fi
+if [[ "$TASK_STATUS" == queued || "$TASK_STATUS" == downloading ]]; then
+  progress downloading pulling_release 25
+  command -v oras >/dev/null 2>&1 \
+    || finish failed download 25 null false oras_missing "run linux/init-store-machine.sh on the store"
   # Into a side directory: STAGE_DIR may be the release rollback.sh needs, so replace it only when complete.
   rm -rf "${STAGE_DIR}.part"
   mkdir -p "${STAGE_DIR}.part"
-  if ! oras pull "${RELEASE_REPO}:${TARGET_VER}" -o "${STAGE_DIR}.part" >/dev/null 2>&1; then
-    report_task "failed" "download" "25" "null" "false" "release_pull_failed" "failed to pull ${RELEASE_REPO}:${TARGET_VER}"
-    exit 0
-  fi
+  oras pull "${RELEASE_REPO}:${TARGET_VER}" -o "${STAGE_DIR}.part" >/dev/null 2>&1 \
+    || finish failed download 25 null false release_pull_failed "failed to pull ${RELEASE_REPO}:${TARGET_VER}"
+  verify_release "${STAGE_DIR}.part" \
+    || finish failed verify 30 null false signature_invalid "${RELEASE_REPO}:${TARGET_VER} is not signed by us"
   if ! load_release "${STAGE_DIR}.part" || [[ "$RELEASE_ID" != "$TARGET_VER" ]]; then
-    report_task "failed" "verify" "30" "null" "false" "release_invalid" "${RELEASE_REPO}:${TARGET_VER} is not release ${TARGET_VER}"
-    exit 0
+    finish failed verify 30 null false release_invalid "${RELEASE_REPO}:${TARGET_VER} is not release ${TARGET_VER}"
   fi
   rm -rf "$STAGE_DIR"
   mv "${STAGE_DIR}.part" "$STAGE_DIR"
-  report_task "downloading" "pulling_image" "35"
-  if ! docker pull "$RELEASE_IMAGE" >/dev/null 2>&1; then
-    report_task "failed" "download" "35" "null" "false" "image_pull_failed" "failed to pull ${RELEASE_IMAGE}"
-    exit 0
-  fi
-  # Enforce cosign signature verification when store public key is provisioned.
-  if [[ -n "$COSIGN_PUB" ]]; then
-    if ! command -v cosign >/dev/null 2>&1; then
-      report_task "failed" "verify" "45" "null" "false" "cosign_missing" "cosign binary required when MESA_COSIGN_PUBLIC_KEY is set"
-      exit 0
-    fi
-    if ! cosign verify --key "$COSIGN_PUB" "$RELEASE_IMAGE" >/dev/null 2>&1; then
-      report_task "failed" "verify" "45" "null" "false" "signature_invalid" "cosign verification failed for ${RELEASE_IMAGE}"
-      exit 0
-    fi
-  fi
-  report_task "staged" "awaiting_window" "50"
+  progress downloading pulling_image 35
+  docker pull "$RELEASE_IMAGE" >/dev/null 2>&1 \
+    || finish failed download 35 null false image_pull_failed "failed to pull ${RELEASE_IMAGE}"
+  progress staged awaiting_window 50
 fi
 
 # Apply only when no open/billing table sessions exist — unless Ops explicitly
 # marked this task force_apply=true (immediate upgrade, bypass dining window).
-if [[ "$FORCE_APPLY" != "true" ]] && has_active_sessions; then
+if [[ "$FORCE_APPLY" != true ]] && has_active_sessions; then
   echo "mesa-fleet-agent: active dining sessions exist; staying staged."
   exit 0
 fi
 
-if ! load_release "$STAGE_DIR"; then
-  report_task "failed" "verify" "50" "null" "false" "release_invalid" "${STAGE_DIR} is incomplete"
-  exit 0
+load_release "$STAGE_DIR" \
+  || finish failed verify 50 null false release_invalid "${STAGE_DIR} is incomplete"
+progress applying switching_image 75
+SECONDS=0
+if "${ONPREM_DIR}/scripts/upgrade.sh" "$STAGE_DIR"; then
+  finish committed done 100 "$SECONDS" "$(json_field "$LAST_UPGRADE" migrationsApplied)"
 fi
-START_S=$SECONDS
-report_task "applying" "switching_image" "75"
-if MESA_HOME="$MESA_HOME" "${ONPREM_DIR}/scripts/upgrade.sh" "$STAGE_DIR"; then
-  report_task "committed" "done" "100" "$((SECONDS - START_S))" "$(json_field "$LAST_UPGRADE" migrationsApplied)"
-  exit 0
-fi
-MIGRATIONS_APPLIED="$(json_field "$LAST_UPGRADE" migrationsApplied)"
-# Ops names a rollback version only when that release is declared to run on the new schema.
-if [[ -n "$ROLLBACK_VER" ]]; then
-  echo "mesa-fleet-agent: upgrade failed; rolling back to ${ROLLBACK_VER}..." >&2
-  if MESA_HOME="$MESA_HOME" "${ONPREM_DIR}/scripts/rollback.sh" --Force; then
-    report_task "rolled_back" "auto_rollback_done" "100" "$((SECONDS - START_S))" "$MIGRATIONS_APPLIED" "upgrade_failed_auto_rolled_back" "auto-rolled back to ${ROLLBACK_VER}"
-    exit 0
-  fi
-fi
-report_task "failed" "apply" "75" "$((SECONDS - START_S))" "$MIGRATIONS_APPLIED" "upgrade_script_failed" "upgrade.sh exited non-zero"
+recover upgrade_script_failed

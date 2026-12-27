@@ -64,14 +64,18 @@ export async function loadReservationStore(
     .eq('id', restaurantId)
     .maybeSingle();
   if (error || !data) return null;
+  const timeZone = parseRestaurantTimeZone(data.timezone);
   return {
     restaurantId: data.id as string,
     plan: (data.plan as string | null) ?? null,
     pro_valid_until: (data.pro_valid_until as string | null) ?? null,
     license_valid_until: (data.license_valid_until as string | null) ?? null,
-    timeZone: parseRestaurantTimeZone(data.timezone),
+    timeZone,
     hours: normalizeRestaurantBusinessHours(data.business_hours),
-    settings: normalizeReservationSettings(data.reservation_settings),
+    settings: normalizeReservationSettings(
+      data.reservation_settings,
+      calendarDateInTimezone(new Date(), timeZone),
+    ),
     onlinePaused: data.reservation_online_paused === true,
   };
 }

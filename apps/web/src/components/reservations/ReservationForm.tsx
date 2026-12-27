@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -58,6 +59,8 @@ type Props = {
   source: string | null;
 };
 
+type BookingRules = Pick<Props, 'timeZone' | 'hours' | 'settings'>;
+
 const ERROR_BY_API: Record<string, keyof ReservationMessages['guest']['errors']> = {
   reservation_slot_unavailable: 'slot',
   reservation_phone_limit: 'phoneLimit',
@@ -78,11 +81,20 @@ function invalidFieldFrom(field: ReservationSubmitField): InvalidField {
 }
 
 /** Nearest day with a bookable time, its slot closest to 19:30, 2 guests (or the store minimum). */
-function firstPicks(p: Props, now: Date): Picks | null {
+function firstPicks(p: BookingRules, now: Date): Picks | null {
   const date = firstBookableReservationDate(p.hours, p.timeZone, p.settings, now);
   if (!date) return null;
   const time = closestReservationSlot(reservationSlots(p.hours, p.timeZone, p.settings, date, now));
   return { party: Math.max(DEFAULT_PARTY, p.settings.minPartySize), date, time };
+}
+
+/** Same picks while still bookable; else the closest time that day, else the first bookable day. */
+function rebookablePicks(picks: Picks, p: BookingRules, now: Date): Picks | null {
+  const slots = reservationSlots(p.hours, p.timeZone, p.settings, picks.date, now);
+  if (picks.time && slots.includes(picks.time)) return picks;
+  if (slots.length) return { ...picks, time: closestReservationSlot(slots) };
+  const first = firstPicks(p, now);
+  return first && { ...first, party: picks.party };
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -118,6 +130,7 @@ function toggleNoteTag(note: string, tag: string): string {
  */
 export function ReservationForm(props: Props) {
   const { slug, timeZone, hours, settings, source } = props;
+  const router = useRouter();
   const { lang } = useLanguage();
   const t = getReservationMessages(lang).guest;
   const [now, setNow] = useState(() => new Date());
@@ -142,6 +155,10 @@ export function ReservationForm(props: Props) {
   const nameRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setPicks((p) => p && rebookablePicks(p, { timeZone, hours, settings }, now));
+  }, [timeZone, hours, settings, now]);
 
   const editContact = (patch: Partial<Contact>, field?: InvalidField) => {
     setContact((c) => ({ ...c, ...patch }));
@@ -285,15 +302,9 @@ export function ReservationForm(props: Props) {
         setError(t.errors[ERROR_BY_API[code] ?? 'generic']);
       }
       if (code === 'reservation_slot_unavailable') {
-        const at = new Date();
-        setNow(at);
-        setPicks(
-          (p) =>
-            p && {
-              ...p,
-              time: closestReservationSlot(reservationSlots(hours, timeZone, settings, p.date, at)),
-            },
-        );
+        // The page is older than the clock or the store rules: re-read both, picks follow.
+        setNow(new Date());
+        router.refresh();
       }
     } catch {
       setError(t.errors.generic);

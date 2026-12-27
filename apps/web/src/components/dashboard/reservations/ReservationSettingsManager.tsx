@@ -2,25 +2,31 @@
 
 import { useState } from 'react';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
+import { ReservationClosedDatesField } from '@/components/dashboard/reservations/ReservationClosedDatesField';
 import { ReservationLinkCard } from '@/components/dashboard/reservations/ReservationLinkCard';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { IntegerInput } from '@/components/ui/IntegerInput';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getReservationMessages } from '@/lib/i18n/reservation-messages';
+import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
 import {
   RESERVATION_SETTINGS_BOUNDS,
+  type ReservationNumberSettings,
   type ReservationSettings,
 } from '@/lib/reservations/reservation-rules';
 
 type Props = {
   /** `{origin}/{slug}/reserve` — origin = host this dashboard is open on. */
   link: string;
+  /** Store-local calendar day. */
+  today: string;
+  hours: RestaurantBusinessHours;
   initialSettings: ReservationSettings;
 };
 
 const FIELDS: {
-  key: keyof ReservationSettings;
+  key: keyof ReservationNumberSettings;
   label: 'slotInterval' | 'lastBeforeClose' | 'window' | 'minParty' | 'largeParty';
   hint?: 'minPartyHint' | 'largePartyHint';
 }[] = [
@@ -32,7 +38,7 @@ const FIELDS: {
 ];
 
 /** Settings «订座»: the guest link to hand to the store + the booking rules. */
-export function ReservationSettingsManager({ link, initialSettings }: Props) {
+export function ReservationSettingsManager({ link, today, hours, initialSettings }: Props) {
   const { api } = useDashboardStore();
   const { lang } = useLanguage();
   const t = getReservationMessages(lang).settings;
@@ -73,9 +79,6 @@ export function ReservationSettingsManager({ link, initialSettings }: Props) {
         <h2 className="text-sm font-semibold text-brand-text">{t.rulesTitle}</h2>
         <p className="mt-1 text-[13px] text-brand-text-muted">{t.hoursNote}</p>
 
-        {result === 'saved' ? <p className="mesa-alert-success mt-4 px-4 py-2 text-sm">{t.saved}</p> : null}
-        {result === 'failed' ? <p className="mesa-alert-danger mt-4 px-4 py-2 text-sm">{t.saveFailed}</p> : null}
-
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           {FIELDS.map(({ key, label, hint }) => {
             const bounds = RESERVATION_SETTINGS_BOUNDS[key];
@@ -98,7 +101,24 @@ export function ReservationSettingsManager({ link, initialSettings }: Props) {
           })}
         </div>
 
-        <div className="mt-5 flex justify-end">
+        <ReservationClosedDatesField
+          today={today}
+          hours={hours}
+          value={settings.closedDates}
+          onChange={(closedDates) => setSettings((current) => ({ ...current, closedDates }))}
+        />
+
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+          {result === 'saved' ? (
+            <p role="status" className="mesa-alert-success px-4 py-2 text-sm">
+              {t.saved}
+            </p>
+          ) : null}
+          {result === 'failed' ? (
+            <p role="alert" className="mesa-alert-danger px-4 py-2 text-sm">
+              {t.saveFailed}
+            </p>
+          ) : null}
           <Button type="button" variant="gold" loading={saving} onClick={() => void save()}>
             {t.save}
           </Button>

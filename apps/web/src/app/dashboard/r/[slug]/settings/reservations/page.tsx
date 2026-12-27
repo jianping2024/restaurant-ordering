@@ -10,6 +10,7 @@ import {
 } from '@/lib/reservations/reservations-server';
 import { loadReservationStaffContext } from '@/lib/reservations/staff-context';
 import { getPublicWebOrigin } from '@/lib/site-origin';
+import { calendarDateInTimezone } from '@/lib/zoned-time';
 
 export default async function ReservationSettingsPage({ params }: { params: { slug: string } }) {
   const store = await requireDashboardStore(params.slug);
@@ -25,5 +26,12 @@ export default async function ReservationSettingsPage({ params }: { params: { sl
   // Same origin rule as table QR codes: the host this dashboard was opened on.
   const link = buildReservationPublicLink(getPublicWebOrigin(headers()), ctx.restaurantSlug);
 
-  return <ReservationSettingsManager link={link} initialSettings={reservationStore.settings} />;
+  return (
+    <ReservationSettingsManager
+      link={link}
+      today={calendarDateInTimezone(new Date(), reservationStore.timeZone)}
+      hours={reservationStore.hours}
+      initialSettings={reservationStore.settings}
+    />
+  );
 }

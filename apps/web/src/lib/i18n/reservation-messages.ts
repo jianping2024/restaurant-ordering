@@ -26,8 +26,6 @@ export type ReservationMessages = {
     largePartyHint: string;
     timeNote: string;
     pickDate: string;
-    prevMonth: string;
-    nextMonth: string;
     calendarLegend: string;
     decrease: string;
     increase: string;
@@ -124,6 +122,7 @@ export type ReservationMessages = {
     missingLogoHint: string;
     uploadLogoLink: string;
   };
+  calendar: { prevMonth: string; nextMonth: string };
   settings: {
     title: string;
     link: string;
@@ -144,6 +143,17 @@ export type ReservationMessages = {
     save: string;
     saved: string;
     saveFailed: string;
+    closedDates: {
+      title: string;
+      hint: string;
+      legend: string;
+      /** `{count}` */
+      count: string;
+      empty: string;
+      /** `{date}` */
+      remove: string;
+      note: string;
+    };
   };
 };
 
@@ -164,9 +174,7 @@ const ZH: ReservationMessages = {
     largePartyHint: '大桌请求同样可以提交，餐厅会联系您确认座位安排。',
     timeNote: '按餐厅当地时间。想订的时间不在列表里，请写在备注里。',
     pickDate: '选择日期',
-    prevMonth: '上个月',
-    nextMonth: '下个月',
-    calendarLegend: '划线的日期为休息日或已无可订时段',
+    calendarLegend: '划线的日期不可在线订座',
     decrease: '减少',
     increase: '增加',
     done: '确定',
@@ -263,6 +271,7 @@ const ZH: ReservationMessages = {
     missingLogoHint: '本店尚未上传 Logo，客人邮件将显示店名首字母徽标。',
     uploadLogoLink: '去上传 Logo',
   },
+  calendar: { prevMonth: '上个月', nextMonth: '下个月' },
   settings: {
     title: '订座',
     link: '本店订座链接',
@@ -283,6 +292,15 @@ const ZH: ReservationMessages = {
     save: '保存',
     saved: '已保存',
     saveFailed: '保存失败，请检查数值',
+    closedDates: {
+      title: '不接受在线订座的日期',
+      hint: '点选日期即可关闭当天的在线订座，再点一次取消。改完请点「保存」。',
+      legend: '红色划线为不接受在线订座；灰色为每周休息日或已过去的日期。',
+      count: '已选 {count} 天',
+      empty: '还没有选择日期',
+      remove: '移除 {date}',
+      note: '只关闭在线订座，不影响营业时间、堂食和外卖。当天已收到的订座会保留，请照常处理。',
+    },
   },
 };
 
@@ -303,9 +321,7 @@ const EN: ReservationMessages = {
     largePartyHint: 'Large groups can still send a request; the restaurant will contact you about seating.',
     timeNote: 'Restaurant local time. Time not listed? Write it in the note.',
     pickDate: 'Pick a date',
-    prevMonth: 'Previous month',
-    nextMonth: 'Next month',
-    calendarLegend: 'Crossed-out days are closed or have no times left',
+    calendarLegend: 'Crossed-out days cannot be booked online',
     decrease: 'Fewer',
     increase: 'More',
     done: 'Done',
@@ -403,6 +419,7 @@ const EN: ReservationMessages = {
     missingLogoHint: 'No store logo uploaded yet — guest emails will use a letter badge.',
     uploadLogoLink: 'Upload logo',
   },
+  calendar: { prevMonth: 'Previous month', nextMonth: 'Next month' },
   settings: {
     title: 'Reservations',
     link: 'Reservation link',
@@ -423,6 +440,15 @@ const EN: ReservationMessages = {
     save: 'Save',
     saved: 'Saved',
     saveFailed: 'Could not save — check the values',
+    closedDates: {
+      title: 'Dates without online booking',
+      hint: 'Tap a day to stop online booking on it, tap again to undo. Then press Save.',
+      legend: 'Red crossed-out days take no online bookings; grey days are weekly closing days or in the past.',
+      count: 'Selected dates: {count}',
+      empty: 'No dates selected',
+      remove: 'Remove {date}',
+      note: 'Only online booking stops; opening hours, dine-in and takeaway are unchanged. Reservations already received for that day are kept — please handle them as usual.',
+    },
   },
 };
 
@@ -443,9 +469,7 @@ const PT: ReservationMessages = {
     largePartyHint: 'Grupos grandes também podem enviar o pedido; o restaurante contacta-o para combinar os lugares.',
     timeNote: 'Hora local do restaurante. A hora que quer não aparece? Escreva-a na nota.',
     pickDate: 'Escolher data',
-    prevMonth: 'Mês anterior',
-    nextMonth: 'Mês seguinte',
-    calendarLegend: 'Os dias riscados estão fechados ou já sem horários',
+    calendarLegend: 'Os dias riscados não aceitam reservas online',
     decrease: 'Menos',
     increase: 'Mais',
     done: 'Concluir',
@@ -543,6 +567,7 @@ const PT: ReservationMessages = {
     missingLogoHint: 'A loja ainda não tem logo — os emails usarão a inicial do nome.',
     uploadLogoLink: 'Carregar logo',
   },
+  calendar: { prevMonth: 'Mês anterior', nextMonth: 'Mês seguinte' },
   settings: {
     title: 'Reservas',
     link: 'Link de reservas',
@@ -563,6 +588,15 @@ const PT: ReservationMessages = {
     save: 'Guardar',
     saved: 'Guardado',
     saveFailed: 'Não foi possível guardar — verifique os valores',
+    closedDates: {
+      title: 'Datas sem reservas online',
+      hint: 'Toque num dia para fechar as reservas online, toque de novo para anular. Depois prima Guardar.',
+      legend: 'Dias a vermelho riscados não aceitam reservas online; a cinzento, dias de descanso semanal ou já passados.',
+      count: 'Datas selecionadas: {count}',
+      empty: 'Nenhuma data selecionada',
+      remove: 'Remover {date}',
+      note: 'Só as reservas online param; o horário, o serviço de sala e o takeaway não mudam. As reservas já recebidas para esse dia mantêm-se — trate-as normalmente.',
+    },
   },
 };
 

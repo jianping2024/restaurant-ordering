@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requirePlatformAdmin } from '@/lib/platform-auth';
 import { writePlatformAudit } from '@/lib/platform-audit';
-import { bumpFleetUpgradeSignal } from '@/lib/fleet-upgrades';
+import { bumpFleetUpgradeSignal, UNSTARTED_TASK_STATUSES } from '@/lib/fleet-upgrades';
 
 type ReleaseBody = {
   releaseId?: string;
@@ -129,7 +129,7 @@ export async function PATCH(req: Request) {
       .from('store_upgrade_tasks')
       .update({ status: 'cancelled', phase: 'cancelled', error_code: 'release_withdrawn', updated_at: nowIso })
       .eq('target_release_id', releaseId)
-      .in('status', ['queued', 'downloading', 'staged'])
+      .in('status', [...UNSTARTED_TASK_STATUSES])
       .select('id'),
     admin
       .from('fleet_rollouts')

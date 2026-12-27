@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
-import { releaseBlockReason } from '@/lib/fleet-release-target';
+import { releaseBlockReason, upgradeBlockReason } from '@/lib/fleet-release-target';
 import { requirePlatformAdmin } from '@/lib/platform-auth';
 import { writePlatformAudit } from '@/lib/platform-audit';
 import {
   ACTIVE_TASK_STATUSES,
   bumpFleetUpgradeSignal,
+  loadReleases,
+  reconcileRolloutsAfterTask,
+  UNSTARTED_TASK_STATUSES,
 } from '@/lib/fleet-upgrades';
 
 type ActionBody = {
@@ -53,17 +56,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, idempotent: true, task: existingByReq });
   }
 
-  const [{ data: inst }, { data: release }, { data: activeTask }] = await Promise.all([
+  const [{ data: inst }, { data: activeTask }] = await Promise.all([
     admin
       .from('restaurant_installations')
       .select('id, status, current_release_id, desired_release_id')
       .eq('restaurant_id', restaurantId)
       .eq('status', 'claimed')
-      .maybeSingle(),
-    admin
-      .from('fleet_releases')
-      .select('release_id, signed, withdrawn_at')
-      .eq('release_id', targetReleaseId)
       .maybeSingle(),
     admin
       .from('store_upgrade_tasks')
@@ -79,13 +77,18 @@ export async function POST(req: Request) {
       { status: 409 },
     );
   }
+  const releases = await loadReleases(admin, [targetReleaseId, inst.current_release_id]);
+  const release = releases.get(targetReleaseId);
   if (!release) {
     return NextResponse.json(
       { error: 'release_not_found', detail: `未登记的版本：${targetReleaseId}` },
       { status: 404 },
     );
   }
-  const blocked = releaseBlockReason({ signed: release.signed, withdrawnAt: release.withdrawn_at });
+  const blocked =
+    kind === 'upgrade'
+      ? upgradeBlockReason(releases.get(inst.current_release_id ?? ''), release)
+      : releaseBlockReason(release);
   if (blocked) {
     return NextResponse.json({ error: 'release_blocked', detail: blocked }, { status: 409 });
   }
@@ -201,62 +204,58 @@ export async function POST(req: Request) {
 }
 
 /**
- * Promote an already queued/downloading/staged task to force_apply=true
- * without creating a second task (preserves L1 single-active-task lock).
+ * Change a task that has not started switching: `promote` stops it waiting for closing time, `cancel`
+ * ends it so another can be sent.
  */
 export async function PATCH(req: Request) {
   const { ctx, error, admin } = await requirePlatformAdmin();
   if (error || !ctx || !admin) return error!;
 
-  let body: { taskId?: string; forceApply?: boolean };
-  try {
-    body = (await req.json()) as { taskId?: string; forceApply?: boolean };
-  } catch {
-    return NextResponse.json({ error: 'invalid_json' }, { status: 400 });
+  const body = (await req.json().catch(() => null)) as { taskId?: unknown; action?: unknown } | null;
+  const taskId = typeof body?.taskId === 'string' ? body.taskId.trim() : '';
+  const action = body?.action;
+  if (!taskId || (action !== 'promote' && action !== 'cancel')) {
+    return NextResponse.json({ error: 'invalid_request' }, { status: 400 });
   }
 
-  const taskId = typeof body.taskId === 'string' ? body.taskId.trim() : '';
-  if (!taskId) {
-    return NextResponse.json({ error: 'task_id_required' }, { status: 400 });
-  }
-
-  const { data: task, error: fetchErr } = await admin
+  const { data: task, error: updErr } = await admin
     .from('store_upgrade_tasks')
-    .select('id, restaurant_id, status, target_release_id')
+    .update({
+      ...(action === 'cancel'
+        ? { status: 'cancelled', phase: 'cancelled', error_code: 'cancelled_by_operator' }
+        : { force_apply: true }),
+      updated_at: new Date().toISOString(),
+    })
     .eq('id', taskId)
+    .in('status', [...UNSTARTED_TASK_STATUSES])
+    .select('id, restaurant_id, kind, target_release_id')
     .maybeSingle();
-  if (fetchErr || !task) {
-    return NextResponse.json({ error: 'task_not_found' }, { status: 404 });
+  if (updErr) {
+    return NextResponse.json({ error: 'update_failed', detail: updErr.message }, { status: 500 });
   }
-  if (!['queued', 'downloading', 'staged'].includes(task.status)) {
+  if (!task) {
     return NextResponse.json(
-      { error: 'task_not_promotable', detail: '仅排队/下载/已预拉任务可切换为立即升级' },
+      { error: 'task_already_started', detail: '任务已开始切换或已结束，不能再修改' },
       { status: 409 },
     );
   }
 
-  const { data: updated, error: updErr } = await admin
-    .from('store_upgrade_tasks')
-    .update({
-      force_apply: body.forceApply !== false,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', taskId)
-    .select('*')
-    .single();
-  if (updErr) {
-    return NextResponse.json({ error: 'update_failed', detail: updErr.message }, { status: 500 });
-  }
-
   await writePlatformAudit(admin, {
     actorUserId: ctx.userId,
-    action: 'fleet_upgrade.upgrade',
+    action: `fleet_upgrade.${action}`,
     targetType: 'store_upgrade_task',
     targetId: taskId,
     restaurantId: task.restaurant_id,
-    metadata: { taskId, targetReleaseId: task.target_release_id, forceApply: true },
+    metadata: { taskId, targetReleaseId: task.target_release_id },
   });
 
+  if (action === 'cancel') {
+    await reconcileRolloutsAfterTask(admin, {
+      restaurantId: task.restaurant_id,
+      kind: task.kind,
+      status: 'cancelled',
+    });
+  }
   await bumpFleetUpgradeSignal(admin);
-  return NextResponse.json({ ok: true, task: updated });
+  return NextResponse.json({ ok: true });
 }

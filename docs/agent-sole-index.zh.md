@@ -657,6 +657,8 @@ one collection = one `checkout_invoice_tickets` row = at most one invoice: sole 
 
 门店不收 zip、不编译：推标签 → CI 发布 → Ops 升级；新店用 `init-store-machine.sh` + `install-mesa.sh`；回滚用 `rollback.sh`。读写版本信息只经 `deploy/on-prem/scripts/lib/release.sh`；发布前检查只在 `scripts/check-on-prem-release.sh`（写进文档不算数）。说明书 `docs/technical/on-prem-pack-install-upgrade.zh.md`。需要 `sudo` 的命令由用户执行，agent 给一行 `ssh -t`；`scp` 本地路径写绝对路径。
 
+能否升级只看 `upgradeBlockReason`（页面、批量、接口同一条）；分批发布只由 `advanceRollout` 推进，完成与否看门店实际版本（`hasReachedRelease`），禁止数成功任务。接口回归：`scripts/test-ops-upgrades.mjs`。
+
 ### 字体与 CI 构建
 
 `--font-jost` 只用 `next/font/local` + `apps/web/src/app/fonts/jost/`（CI 构建不得去 Google 下载）。`adjustFontFallback` 只能是 `false|'Arial'|'Times New Roman'`。

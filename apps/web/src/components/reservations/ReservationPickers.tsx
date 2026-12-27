@@ -188,6 +188,7 @@ export function ReservationDateStrip({
   }, [today, last, selected]);
 
   useEffect(() => {
+    // `offsetLeft` counts from the strip itself, which is why the strip is `relative`.
     const strip = ref.current;
     const on = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (!strip || !on) return;
@@ -199,7 +200,7 @@ export function ReservationDateStrip({
   return (
     <div
       ref={ref}
-      className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]"
+      className="relative -mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]"
       role="group"
       aria-label={t.date}
       data-testid="reservation-date-strip"

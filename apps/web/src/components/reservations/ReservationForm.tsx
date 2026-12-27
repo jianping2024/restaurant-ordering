@@ -193,16 +193,18 @@ export function ReservationForm(props: Props) {
   const partyText = fillTemplate(t.partyValue, { count: picks.party });
   const isOpenDay = (ymd: string) => reservationSlots(hours, timeZone, settings, ymd, now).length > 0;
 
+  /** Guest changes party / day / time: a refusal of the old picks no longer applies; field errors stay. */
+  const editPicks = (patch: Partial<Picks>) => {
+    setPicks({ ...picks, ...patch });
+    if (!invalidField) setError(null);
+  };
+
   const pickDate = (date: string) => {
     const daySlots = reservationSlots(hours, timeZone, settings, date, now);
-    setPicks(
-      (p) =>
-        p && {
-          ...p,
-          date,
-          time: p.time && daySlots.includes(p.time) ? p.time : closestReservationSlot(daySlots),
-        },
-    );
+    editPicks({
+      date,
+      time: picks.time && daySlots.includes(picks.time) ? picks.time : closestReservationSlot(daySlots),
+    });
     setSheet(null);
   };
 
@@ -324,7 +326,7 @@ export function ReservationForm(props: Props) {
         <ReservationPartySelector
           party={picks.party}
           minParty={minParty}
-          onParty={(party) => setPicks({ ...picks, party })}
+          onParty={(party) => editPicks({ party })}
           onOpenMore={() => setSheet('party')}
           label={t.party}
         />
@@ -374,7 +376,7 @@ export function ReservationForm(props: Props) {
           <ReservationTimeGrid
             groups={groups}
             selected={picks.time}
-            onPick={(time) => setPicks({ ...picks, time })}
+            onPick={(time) => editPicks({ time })}
             label={t.time}
           />
           <p className="mt-2.5 text-xs leading-relaxed text-brand-text-muted">{t.timeNote}</p>
@@ -539,7 +541,7 @@ export function ReservationForm(props: Props) {
         onClose={() => setSheet(null)}
         party={picks.party}
         minParty={minParty}
-        onParty={(party) => setPicks({ ...picks, party })}
+        onParty={(party) => editPicks({ party })}
         largePartyHintSize={settings.largePartyHintSize}
         t={t}
       />

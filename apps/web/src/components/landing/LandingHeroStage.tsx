@@ -1,5 +1,6 @@
 'use client';
 
+import { LANDING_DEMO_DISHES } from '@/lib/landing/demo-dishes';
 import { useLandingCopy } from '@/lib/landing/use-landing-copy';
 
 const REVENUE_THIS = 'M0 74 L27 66 L54 70 L82 52 L109 58 L136 40 L163 46 L190 28 L218 36 L245 18 L272 24 L300 10';
@@ -10,11 +11,8 @@ const GUEST_BARS: readonly (readonly [number, number])[] = [
 ];
 const RANK_WIDTHS = ['100%', '75%', '65%', '56%'] as const;
 const RANK_QTY = ['1,286', '964', '842', '715'] as const;
-const DISH_TILES = [
-  { emoji: '🍣', tile: 'from-[#fde5d4] to-[#f8c9a8]', price: '€ 6.50', qty: '2' },
-  { emoji: '🥩', tile: 'from-[#ffe9b8] to-[#f2c36b]', price: '€ 12.80', qty: null },
-  { emoji: '🥬', tile: 'from-[#d9eccf] to-[#a9d39a]', price: '€ 7.20', qty: null },
-] as const;
+/** Cart quantity per demo dish; null shows the add button. */
+const CART_QTY = ['2', null, null] as const;
 
 const FLOAT_CLASS =
   'absolute z-[3] flex items-center gap-2.5 rounded-[14px] border border-brand-border/50 bg-brand-card px-3.5 py-2.5 shadow-[0_16px_36px_-12px_rgba(22,34,43,0.4)]';
@@ -22,7 +20,8 @@ const MINI_CARD_CLASS = 'min-w-0 rounded-lg border border-brand-border/50 bg-bra
 
 /** Sole hero product proof: value-analytics dashboard + guest phone, drawn from demo data (not real customer numbers). */
 export function LandingHeroStage() {
-  const { stage } = useLandingCopy().hero;
+  const copy = useLandingCopy();
+  const { stage } = copy.hero;
   const a = stage.analytics;
 
   return (
@@ -189,7 +188,7 @@ export function LandingHeroStage() {
             ))}
           </div>
           {stage.phone.dishes.map((dish, i) => {
-            const tile = DISH_TILES[i]!;
+            const tile = LANDING_DEMO_DISHES[i]!;
             return (
               <div
                 key={dish.name}
@@ -204,7 +203,7 @@ export function LandingHeroStage() {
                   <p className="mt-1 text-[13px] font-bold text-brand-text">{tile.price}</p>
                 </div>
                 <span className="absolute bottom-2 right-2 grid h-7 w-7 place-items-center rounded-full bg-brand-gold text-[17px] font-bold leading-none text-brand-on-gold shadow-[0_4px_10px_-3px_rgba(139,101,48,0.7)]">
-                  {tile.qty ?? '+'}
+                  {CART_QTY[i] ?? '+'}
                 </span>
               </div>
             );
@@ -246,7 +245,7 @@ export function LandingHeroStage() {
         </div>
       </div>
 
-      <span className="absolute -bottom-[22px] right-1.5 text-[11px] text-brand-text-muted">{stage.demoNote}</span>
+      <span className="absolute -bottom-[22px] right-1.5 text-[11px] text-brand-text-muted">{copy.demoNote}</span>
     </div>
   );
 }

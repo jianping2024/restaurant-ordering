@@ -11,6 +11,20 @@ export type LandingTextItem = {
   desc: string;
 };
 
+export type LandingFeatureCard = LandingTextItem & {
+  tag: string;
+  chips: readonly string[];
+  /** Index of the highlighted chip, if any. */
+  activeChip?: number;
+};
+
+export type LandingBookingStep = {
+  lead: string;
+  title: string;
+  hint: string;
+  action: string;
+};
+
 export type LandingFounder = {
   name: string;
   role: string;
@@ -28,6 +42,10 @@ export type LandingCopy = {
     demo: string;
     login: string;
   };
+  /** Label on every drawn demo screen (hero, flow scenes, WeChat panel). */
+  demoNote: string;
+  /** Sole launch offer, shown in the hero and on the switch-offer bar. */
+  promo: { label: string; title: string; desc: string };
   hero: {
     tag: string;
     titleA: string;
@@ -35,6 +53,8 @@ export type LandingCopy = {
     desc: string;
     whatsappCta: string;
     wechatCta: string;
+    /** Trial line under the CTAs; only for restaurants switching from another system. */
+    offer: { lead: string; highlight: string };
     /** Exactly three capability chips under the primary CTAs. */
     proofs: readonly [string, string, string];
     /** Quiet channel lead before agentCta (below proofs, not between CTAs). */
@@ -43,7 +63,6 @@ export type LandingCopy = {
     /** Demo-data screens drawn by `LandingHeroStage` (not real customer data). */
     stage: {
       ariaLabel: string;
-      demoNote: string;
       offline: LandingTextItem;
       print: LandingTextItem;
       revenueLabel: string;
@@ -79,12 +98,21 @@ export type LandingCopy = {
     };
   };
   strip: readonly [LandingTextItem, LandingTextItem, LandingTextItem, LandingTextItem];
-  /** Sole problem→solution block after the trust strip. */
+  /** Zero-cost switch block after the trust strip (new restaurants are quoted separately). */
+  switchOffer: {
+    kicker: string;
+    title: string;
+    cta: string;
+    newStoreNote: string;
+    steps: readonly [LandingTextItem, LandingTextItem, LandingTextItem];
+  };
+  /** Sole problem→solution block after the switch offer. */
   pain: {
     kicker: string;
     title: string;
     subtitle: string;
     items: readonly [
+      LandingPainPoint,
       LandingPainPoint,
       LandingPainPoint,
       LandingPainPoint,
@@ -98,21 +126,50 @@ export type LandingCopy = {
     title: string;
     subtitle: string;
     steps: readonly [LandingTextItem, LandingTextItem, LandingTextItem, LandingTextItem];
+    /** Labels inside the drawn step scenes (`LandingFlowScene`). */
+    scenes: {
+      table: string;
+      open: { status: string; modes: readonly [string, string]; confirm: string };
+      kitchen: { station: string; pending: string; prepare: string; otherDishes: readonly [string, string] };
+      bill: { guests: string; modes: readonly [string, string, string]; guest: string; paid: string; unpaid: string };
+    };
   };
   features: {
     kicker: string;
     title: string;
     subtitle: string;
-    price: {
+    newBadge: string;
+    wechat: {
       tag: string;
       title: string;
       desc: string;
-      slots: readonly [string, string, string];
+      note: string;
+      panel: {
+        title: string;
+        scope: string;
+        guests: string;
+        tables: string;
+        average: string;
+        store: string;
+        /** Use `{share}`, `{guests}` and `{tables}`. */
+        storeLine: string;
+      };
     };
-    language: { tag: string; title: string; desc: string };
-    collab: { tag: string; title: string; desc: string };
-    insights: { tag: string; title: string; desc: string };
-    printing: { tag: string; title: string; desc: string };
+    booking: {
+      tag: string;
+      title: string;
+      desc: string;
+      note: string;
+      steps: readonly [LandingBookingStep, LandingBookingStep, LandingBookingStep];
+    };
+    cards: readonly [
+      LandingFeatureCard,
+      LandingFeatureCard,
+      LandingFeatureCard,
+      LandingFeatureCard,
+      LandingFeatureCard,
+      LandingFeatureCard,
+    ];
   };
   team: {
     kicker: string;

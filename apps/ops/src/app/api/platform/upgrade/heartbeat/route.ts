@@ -7,7 +7,7 @@ import {
   bumpFleetUpgradeSignal,
   isTerminalTaskStatus,
   isUpgradeTransitionAllowed,
-  reconcileRolloutAfterTaskTerminal,
+  reconcileRolloutsAfterTask,
   type UpgradeTaskStatus,
 } from '@/lib/fleet-upgrades';
 
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
   if (tr && tr.taskId && typeof tr.seq === 'number' && tr.status) {
     const { data: task } = await admin
       .from('store_upgrade_tasks')
-      .select('id, restaurant_id, rollout_id, ring, status, seq, attempt_id, target_release_id')
+      .select('id, kind, status, seq, attempt_id, target_release_id')
       .eq('id', tr.taskId)
       .eq('restaurant_id', authRes.restaurantId)
       .maybeSingle();
@@ -136,9 +136,9 @@ export async function POST(req: Request) {
           .eq('seq', task.seq ?? 0);
 
         if (tr.status === 'committed' || tr.status === 'rolled_back') {
-          const donePatch: Record<string, unknown> = {
-            current_release_id: task.target_release_id,
-          };
+          const donePatch: Record<string, unknown> = {};
+          // After an automatic rollback the store still runs the version it reported above.
+          if (tr.status === 'committed') donePatch.current_release_id = task.target_release_id;
           if (typeof tr.elapsedSeconds === 'number' && Number.isFinite(tr.elapsedSeconds)) {
             donePatch.last_upgrade_elapsed_seconds = Math.max(0, Math.round(tr.elapsedSeconds));
           }
@@ -149,11 +149,10 @@ export async function POST(req: Request) {
         }
 
         if (isTerminalTaskStatus(tr.status)) {
-          await reconcileRolloutAfterTaskTerminal(admin, {
-            rollout_id: (task.rollout_id as string | null) ?? null,
-            ring: (task.ring as number | null) ?? null,
+          await reconcileRolloutsAfterTask(admin, {
+            restaurantId: authRes.restaurantId,
+            kind: task.kind,
             status: tr.status,
-            target_release_id: task.target_release_id,
           });
         }
 

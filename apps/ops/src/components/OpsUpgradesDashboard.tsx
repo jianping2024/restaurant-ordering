@@ -2,13 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NativeSelect } from '@mesa/ui';
-import { newestDispatchableReleaseId, releaseBlockReason, resolveTargetReleaseId } from '@/lib/fleet-release-target';
+import {
+  newestDispatchableReleaseId,
+  releaseBlockReason,
+  resolveTargetReleaseId,
+  upgradeBlockReason,
+} from '@/lib/fleet-release-target';
 import { subscribeFleetUpgradeSignals } from '@/lib/fleet-upgrade-realtime';
 import { createClient } from '@/lib/supabase/client';
-import type {
-  FleetReleaseDto,
-  FleetStoreRow,
-  FleetUpgradesOverview,
+import {
+  UNSTARTED_TASK_STATUSES,
+  type FleetReleaseDto,
+  type FleetStoreRow,
+  type FleetUpgradesOverview,
 } from '@/lib/fleet-upgrades';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -134,30 +140,34 @@ function VersionCell({ store }: { store: FleetStoreRow }) {
 function StoreActions({
   store,
   targetReleaseId,
+  upgradeBlocked,
   busyKey,
   buttonClassName,
   onPromote,
+  onCancel,
   onConfirm,
   onDetail,
 }: {
   store: FleetStoreRow;
   targetReleaseId: string;
+  /** Why this store cannot be upgraded to the target; null when it can. */
+  upgradeBlocked: string | null;
   busyKey: string | null;
   buttonClassName: string;
   onPromote: (store: FleetStoreRow) => void;
+  onCancel: (store: FleetStoreRow) => void;
   onConfirm: (action: PendingAction) => void;
   onDetail: (store: FleetStoreRow) => void;
 }) {
   const active = store.activeTask;
   const claimed = store.installStatus === 'claimed';
-  const promotable =
-    active && ['queued', 'downloading', 'staged'].includes(active.status) && !active.forceApply;
+  const unstarted = UNSTARTED_TASK_STATUSES.some((status) => status === active?.status);
   const rollbackTarget = store.rollbackCompatible ? store.rollbackTargetReleaseId : null;
   // Wide enough for the longest label, so 升级 / 执行中 / 立即升级 never resize it.
   const primaryClassName = `min-w-[4.5rem] ${buttonClassName}`;
   return (
     <>
-      {promotable ? (
+      {unstarted && !active?.forceApply ? (
         <Button
           type="button"
           size="xs"
@@ -173,24 +183,38 @@ function StoreActions({
           type="button"
           size="xs"
           className={primaryClassName}
-          disabled={!claimed || Boolean(active) || !targetReleaseId}
+          disabled={!claimed || Boolean(active) || upgradeBlocked !== null}
+          title={active ? undefined : (upgradeBlocked ?? undefined)}
           onClick={() => onConfirm({ store, kind: 'upgrade', target: targetReleaseId })}
         >
           {active ? '执行中' : '升级'}
         </Button>
       )}
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        className={buttonClassName}
-        disabled={!claimed || Boolean(active) || !rollbackTarget}
-        onClick={() => {
-          if (rollbackTarget) onConfirm({ store, kind: 'rollback', target: rollbackTarget });
-        }}
-      >
-        回滚
-      </Button>
+      {unstarted ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className={buttonClassName}
+          disabled={busyKey !== null}
+          onClick={() => onCancel(store)}
+        >
+          取消
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className={buttonClassName}
+          disabled={!claimed || Boolean(active) || !rollbackTarget}
+          onClick={() => {
+            if (rollbackTarget) onConfirm({ store, kind: 'rollback', target: rollbackTarget });
+          }}
+        >
+          回滚
+        </Button>
+      )}
       <Button
         type="button"
         variant="outline"
@@ -225,6 +249,7 @@ export function OpsUpgradesDashboard({
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [batchPlan, setBatchPlan] = useState<BatchPlan | null>(null);
   const [withdrawReleaseId, setWithdrawReleaseId] = useState<string | null>(null);
+  const [cancelStore, setCancelStore] = useState<FleetStoreRow | null>(null);
   const [abortRolloutId, setAbortRolloutId] = useState<string | null>(null);
   /** The one mutation in flight; only its own button spins. */
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -239,6 +264,16 @@ export function OpsUpgradesDashboard({
     rollbackCompatibleTo: '',
     notes: '',
   });
+
+  /** Why a store cannot be upgraded to the chosen version; null when it can. */
+  const storeUpgradeBlock = (store: FleetStoreRow): string | null => {
+    const target = overview.releases.find((r) => r.releaseId === targetReleaseId);
+    if (!target) return '没有可下发的版本';
+    return upgradeBlockReason(
+      overview.releases.find((r) => r.releaseId === store.currentReleaseId),
+      target,
+    );
+  };
 
   const refreshSeq = useRef(0);
   const refresh = useCallback(async () => {
@@ -365,18 +400,35 @@ export function OpsUpgradesDashboard({
       `promote:${store.restaurantId}`,
       '/api/ops/upgrades/actions',
       'PATCH',
-      { taskId: store.activeTask.id, forceApply: true },
+      { taskId: store.activeTask.id, action: 'promote' },
       '切换失败',
       () => showToast(`已切换为立即升级（不等打烊）：${store.name}`, 'success'),
     );
   };
 
+  const cancelTask = async (store: FleetStoreRow) => {
+    if (!store.activeTask) return;
+    await mutate(
+      'cancel',
+      '/api/ops/upgrades/actions',
+      'PATCH',
+      { taskId: store.activeTask.id, action: 'cancel' },
+      '取消失败',
+      () => showToast(`已取消任务：${store.name}`, 'success'),
+    );
+    setCancelStore(null);
+  };
+
   const planBatchUpgrade = () => {
     const stores = overview.stores.filter(
-      (s) => selectedIds.has(s.restaurantId) && s.installStatus === 'claimed' && !s.activeTask,
+      (s) =>
+        selectedIds.has(s.restaurantId) &&
+        s.installStatus === 'claimed' &&
+        !s.activeTask &&
+        storeUpgradeBlock(s) === null,
     );
     if (stores.length === 0) {
-      showToast('没有可下发的门店（请勾选已认领、无活跃任务的店）', 'error');
+      showToast('选中的门店都不需要升级到该版本，或已有任务在进行', 'error');
       return;
     }
     setBatchPlan({ stores, target: targetReleaseId });
@@ -805,9 +857,11 @@ export function OpsUpgradesDashboard({
                             <StoreActions
                               store={s}
                               targetReleaseId={targetReleaseId}
+                              upgradeBlocked={storeUpgradeBlock(s)}
                               busyKey={busyKey}
                               buttonClassName="whitespace-nowrap"
                               onPromote={(store) => void promoteForceApply(store)}
+                              onCancel={setCancelStore}
                               onConfirm={setPendingAction}
                               onDetail={setDetailStore}
                             />
@@ -862,9 +916,11 @@ export function OpsUpgradesDashboard({
                       <StoreActions
                         store={s}
                         targetReleaseId={targetReleaseId}
+                        upgradeBlocked={storeUpgradeBlock(s)}
                         busyKey={busyKey}
                         buttonClassName="min-h-[40px] w-full whitespace-nowrap"
                         onPromote={(store) => void promoteForceApply(store)}
+                        onCancel={setCancelStore}
                         onConfirm={setPendingAction}
                         onDetail={setDetailStore}
                       />
@@ -1025,13 +1081,13 @@ export function OpsUpgradesDashboard({
                 ) : null}
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {ro.rings.map((ring) => {
-                    const pct = ring.total > 0 ? Math.round((ring.committed / ring.total) * 100) : 0;
+                    const pct = ring.total > 0 ? Math.round((ring.done / ring.total) * 100) : 0;
                     return (
                       <div key={ring.ring} className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-medium text-white">{ring.label}</span>
                           <span className="font-mono text-zinc-400">
-                            {ring.committed}/{ring.total} 成功
+                            {ring.done}/{ring.total} 完成
                             {ring.failed > 0 ? ` · ${ring.failed} 异常` : ''}
                           </span>
                         </div>
@@ -1184,6 +1240,24 @@ export function OpsUpgradesDashboard({
         confirming={busyKey === 'batch'}
         onConfirm={async () => {
           if (batchPlan) await batchUpgrade(batchPlan);
+        }}
+      />
+
+      <ConfirmModal
+        open={cancelStore !== null}
+        onClose={() => setCancelStore(null)}
+        title={`取消任务：${cancelStore?.name ?? ''}`}
+        message={`取消切换到 ${cancelStore?.activeTask?.targetReleaseId ?? ''}。${
+          cancelStore?.activeTask?.status === 'queued'
+            ? ''
+            : '\n\n店机已经开始处理这个任务，取消后仍有可能装上。请过几分钟核对门店的当前版本。'
+        }`}
+        confirmLabel="取消任务"
+        cancelLabel="返回"
+        variant="danger"
+        confirming={busyKey === 'cancel'}
+        onConfirm={async () => {
+          if (cancelStore) await cancelTask(cancelStore);
         }}
       />
 

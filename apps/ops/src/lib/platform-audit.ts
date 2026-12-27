@@ -41,6 +41,8 @@ export const PLATFORM_AUDIT_ACTION_LABELS: Record<string, string> = {
   'staff.unlink': '解除员工账号本店关联',
   'fleet_upgrade.upgrade': '下发店机升级',
   'fleet_upgrade.rollback': '下发店机回滚',
+  'fleet_upgrade.promote': '店机任务改为立即升级',
+  'fleet_upgrade.cancel': '取消店机任务',
   'fleet_release.register': '登记店机签名版本',
   'fleet_rollout.create': '创建店机分批发布',
   'fleet_rollout.pause': '暂停店机分批发布',

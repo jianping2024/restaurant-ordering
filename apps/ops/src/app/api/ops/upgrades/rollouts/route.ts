@@ -3,9 +3,12 @@ import { releaseBlockReason } from '@/lib/fleet-release-target';
 import { requirePlatformAdmin } from '@/lib/platform-auth';
 import { writePlatformAudit } from '@/lib/platform-audit';
 import {
+  advanceRollout,
   bumpFleetUpgradeSignal,
-  enqueueRingTasks,
+  loadReleases,
+  loadStoresBehindRelease,
   type FleetRolloutRing,
+  type FleetRolloutStatus,
 } from '@/lib/fleet-upgrades';
 
 type CreateRolloutBody = {
@@ -17,6 +20,15 @@ type CreateRolloutBody = {
 type PatchRolloutBody = {
   rolloutId?: string;
   action?: 'pause' | 'resume' | 'abort';
+};
+
+const ROLLOUT_ACTIONS: Record<
+  'pause' | 'resume' | 'abort',
+  { from: FleetRolloutStatus[]; to: FleetRolloutStatus; pauseReason: string | null }
+> = {
+  pause: { from: ['active'], to: 'paused', pauseReason: '管理员手动暂停' },
+  resume: { from: ['paused'], to: 'active', pauseReason: null },
+  abort: { from: ['active', 'paused'], to: 'aborted', pauseReason: null },
 };
 
 export async function POST(req: Request) {
@@ -51,16 +63,17 @@ export async function POST(req: Request) {
     );
   }
 
-  const { data: release } = await admin
-    .from('fleet_releases')
-    .select('release_id, signed, withdrawn_at')
-    .eq('release_id', targetReleaseId)
-    .maybeSingle();
-  const blocked = release
-    ? releaseBlockReason({ signed: release.signed, withdrawnAt: release.withdrawn_at })
-    : `未登记的版本：${targetReleaseId}`;
+  const release = (await loadReleases(admin, [targetReleaseId])).get(targetReleaseId);
+  const blocked = release ? releaseBlockReason(release) : `未登记的版本：${targetReleaseId}`;
   if (blocked) {
     return NextResponse.json({ error: 'release_blocked', detail: blocked }, { status: 409 });
+  }
+  const behind = await loadStoresBehindRelease(admin, [...pilotIds, ...restIds], targetReleaseId);
+  if (behind.length === 0) {
+    return NextResponse.json(
+      { error: 'nothing_to_upgrade', detail: '所有门店都已是该版本或更新的版本' },
+      { status: 409 },
+    );
   }
 
   const rings: FleetRolloutRing[] = [{ ring: 0, label: 'Ring 0 · 样板店', restaurantIds: pilotIds }];
@@ -84,13 +97,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'rollout_create_failed', detail: insErr.message }, { status: 500 });
   }
 
-  const ring0Result = await enqueueRingTasks(admin, {
-    rolloutId: rollout.id,
-    ringIndex: 0,
-    restaurantIds: pilotIds,
-    targetReleaseId,
-    actorUserId: ctx.userId,
-  });
+  const enqueued = await advanceRollout(admin, rollout.id);
 
   await writePlatformAudit(admin, {
     actorUserId: ctx.userId,
@@ -101,14 +108,13 @@ export async function POST(req: Request) {
       targetReleaseId,
       pilotCount: pilotIds.length,
       restCount: restIds.length,
-      ring0Enqueued: ring0Result.enqueued,
-      ring0Skipped: ring0Result.skipped,
+      enqueued,
     },
   });
 
   await bumpFleetUpgradeSignal(admin);
 
-  return NextResponse.json({ ok: true, rollout, ring0Result }, { status: 201 });
+  return NextResponse.json({ ok: true, rollout }, { status: 201 });
 }
 
 export async function PATCH(req: Request) {
@@ -128,38 +134,25 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: 'invalid_request' }, { status: 400 });
   }
 
-  const { data: rollout } = await admin
+  const { from, to, pauseReason } = ROLLOUT_ACTIONS[action];
+  const { data: rollout, error: updErr } = await admin
     .from('fleet_rollouts')
-    .select('id, status, current_ring, rings, target_release_id')
+    .update({ status: to, pause_reason: pauseReason, updated_at: new Date().toISOString() })
     .eq('id', rolloutId)
+    .in('status', from)
+    .select('id')
     .maybeSingle();
+  if (updErr) {
+    return NextResponse.json({ error: 'update_failed', detail: updErr.message }, { status: 500 });
+  }
   if (!rollout) {
-    return NextResponse.json({ error: 'not_found' }, { status: 404 });
+    return NextResponse.json(
+      { error: 'rollout_state_changed', detail: '这次发布的状态已变化，请刷新后重试' },
+      { status: 409 },
+    );
   }
 
-  const nextStatus = action === 'pause' ? 'paused' : action === 'resume' ? 'active' : 'aborted';
-  const patch: Record<string, unknown> = {
-    status: nextStatus,
-    updated_at: new Date().toISOString(),
-  };
-  if (action === 'resume') patch.pause_reason = null;
-  if (action === 'pause') patch.pause_reason = '管理员手动暂停';
-
-  await admin.from('fleet_rollouts').update(patch).eq('id', rolloutId);
-
-  if (action === 'resume') {
-    const rings = Array.isArray(rollout.rings) ? (rollout.rings as FleetRolloutRing[]) : [];
-    const currentDef = rings.find((r) => r.ring === rollout.current_ring);
-    if (currentDef) {
-      await enqueueRingTasks(admin, {
-        rolloutId,
-        ringIndex: currentDef.ring,
-        restaurantIds: currentDef.restaurantIds,
-        targetReleaseId: rollout.target_release_id,
-        actorUserId: ctx.userId,
-      });
-    }
-  }
+  if (action === 'resume') await advanceRollout(admin, rolloutId);
 
   await writePlatformAudit(admin, {
     actorUserId: ctx.userId,
@@ -170,5 +163,5 @@ export async function PATCH(req: Request) {
 
   await bumpFleetUpgradeSignal(admin);
 
-  return NextResponse.json({ ok: true, status: nextStatus });
+  return NextResponse.json({ ok: true, status: to });
 }

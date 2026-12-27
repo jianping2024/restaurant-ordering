@@ -1,4 +1,4 @@
-import { releaseBlockReason } from '@/lib/fleet-release-target';
+import { hasReachedRelease, releaseBlockReason, type Release } from '@/lib/fleet-release-target';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /** Online/offline heartbeat threshold: >=15 minutes without heartbeat => offline (R12). */
@@ -7,6 +7,8 @@ export const FLEET_CLOCK_SKEW_WARN_SECONDS = 120;
 export const FLEET_MIN_DISK_FREE_MB = 10 * 1024;
 
 export const ACTIVE_TASK_STATUSES = ['queued', 'downloading', 'staged', 'applying'] as const;
+/** Not switching yet: can still be cancelled or told not to wait for closing time. */
+export const UNSTARTED_TASK_STATUSES = ['queued', 'downloading', 'staged'] as const satisfies readonly ActiveTaskStatus[];
 export type ActiveTaskStatus = (typeof ACTIVE_TASK_STATUSES)[number];
 export type TerminalTaskStatus = 'committed' | 'rolled_back' | 'failed' | 'cancelled';
 export type UpgradeTaskStatus = ActiveTaskStatus | TerminalTaskStatus;
@@ -21,9 +23,10 @@ export type FleetRolloutRing = {
 
 export type FleetRolloutRingProgress = FleetRolloutRing & {
   total: number;
-  committed: number;
+  /** Stores already on the target version, however they got there. */
+  done: number;
+  /** Stores behind it whose last try in this rollout did not succeed. */
   failed: number;
-  active: number;
 };
 
 export type FleetRolloutDto = {
@@ -400,25 +403,30 @@ export async function loadFleetUpgradesOverview(
     ).length,
   };
 
-  const tasksByRolloutRing = new Map<string, Array<{ status: string }>>();
-  for (const row of (tasksRes.data || []) as Array<{ rollout_id?: string | null; ring?: number | null; status: string }>) {
-    if (!row.rollout_id || typeof row.ring !== 'number') continue;
-    const key = `${row.rollout_id}:${row.ring}`;
-    const list = tasksByRolloutRing.get(key) ?? [];
-    list.push({ status: row.status });
-    tasksByRolloutRing.set(key, list);
+  // Newest first, so the first task seen for a store is its last try.
+  const lastTryStatus = new Map<string, string>();
+  for (const row of (tasksRes.data || []) as Array<{ rollout_id: string | null; restaurant_id: string; status: string }>) {
+    const key = `${row.rollout_id}:${row.restaurant_id}`;
+    if (row.rollout_id && !lastTryStatus.has(key)) lastTryStatus.set(key, row.status);
   }
+  const currentReleaseByRestaurant = new Map(
+    stores.map((s) => [s.restaurantId, releaseById.get(s.currentReleaseId ?? '')]),
+  );
 
   const rollouts: FleetRolloutDto[] = (rolloutsRes.data || []).map((r) => {
     const rawRings = Array.isArray(r.rings) ? (r.rings as FleetRolloutRing[]) : [];
+    const target = releaseById.get(r.target_release_id as string);
     const rings: FleetRolloutRingProgress[] = rawRings.map((ring) => {
-      const tlist = tasksByRolloutRing.get(`${r.id}:${ring.ring}`) ?? [];
+      const behind = ring.restaurantIds.filter(
+        (id) => !target || !hasReachedRelease(currentReleaseByRestaurant.get(id), target),
+      );
       return {
         ...ring,
         total: ring.restaurantIds.length,
-        committed: tlist.filter((t) => t.status === 'committed').length,
-        failed: tlist.filter((t) => t.status === 'failed' || t.status === 'rolled_back').length,
-        active: tlist.filter((t) => !isTerminalTaskStatus(t.status)).length,
+        done: ring.restaurantIds.length - behind.length,
+        failed: behind.filter((id) =>
+          ['failed', 'rolled_back'].includes(lastTryStatus.get(`${r.id}:${id}`) ?? ''),
+        ).length,
       };
     });
     return {
@@ -442,148 +450,162 @@ export async function loadFleetUpgradesOverview(
   };
 }
 
-/**
- * Enqueue upgrade tasks for one canary ring, respecting L1 (single active task).
- * Skips stores that already have one.
- */
-export async function enqueueRingTasks(
+/** The registered releases among `releaseIds`, by id. */
+export async function loadReleases(
   admin: SupabaseClient,
-  input: {
-    rolloutId: string;
-    ringIndex: number;
-    restaurantIds: string[];
-    targetReleaseId: string;
-    actorUserId: string | null;
-  },
-): Promise<{ enqueued: number; skipped: number }> {
-  const { data: release } = await admin
+  releaseIds: Array<string | null>,
+): Promise<Map<string, Release>> {
+  const { data, error } = await admin
     .from('fleet_releases')
-    .select('signed, withdrawn_at')
-    .eq('release_id', input.targetReleaseId)
-    .maybeSingle();
-  if (!release || releaseBlockReason({ signed: release.signed, withdrawnAt: release.withdrawn_at }))
-    return { enqueued: 0, skipped: input.restaurantIds.length };
+    .select('release_id, signed, withdrawn_at, created_at')
+    .in('release_id', releaseIds.filter((id) => id !== null));
+  if (error) throw new Error(`load releases: ${error.message}`);
+  return new Map(
+    data.map((r) => [
+      r.release_id,
+      { releaseId: r.release_id, signed: r.signed, withdrawnAt: r.withdrawn_at, createdAt: r.created_at },
+    ]),
+  );
+}
 
-  let enqueued = 0;
-  let skipped = 0;
+type RingInstallation = { id: string; restaurant_id: string; current_release_id: string | null };
 
-  for (const restaurantId of input.restaurantIds) {
-    const [{ data: inst }, { data: active }] = await Promise.all([
-      admin
-        .from('restaurant_installations')
-        .select('id, current_release_id')
-        .eq('restaurant_id', restaurantId)
-        .eq('status', 'claimed')
-        .maybeSingle(),
-      admin
-        .from('store_upgrade_tasks')
-        .select('id')
-        .eq('restaurant_id', restaurantId)
-        .in('status', [...ACTIVE_TASK_STATUSES])
-        .maybeSingle(),
-    ]);
-
-    if (!inst || active) {
-      skipped += 1;
-      continue;
-    }
-
-    const reqId = `rollout:${input.rolloutId}:r${input.ringIndex}:${restaurantId}`;
-    const { error: insErr } = await admin.from('store_upgrade_tasks').insert({
-      restaurant_id: restaurantId,
-      installation_id: inst.id,
-      rollout_id: input.rolloutId,
-      ring: input.ringIndex,
-      kind: 'upgrade',
-      target_release_id: input.targetReleaseId,
-      from_release_id: inst.current_release_id ?? null,
-      status: 'queued',
-      phase: 'queued',
-      progress_pct: 0,
-      seq: 0,
-      request_id: reqId,
-      created_by: input.actorUserId,
-    });
-
-    if (insErr) {
-      skipped += 1;
-      continue;
-    }
-    await admin
-      .from('restaurant_installations')
-      .update({ desired_release_id: input.targetReleaseId })
-      .eq('id', inst.id);
-    enqueued += 1;
-  }
-
-  return { enqueued, skipped };
+/**
+ * Of these stores, the ones a rollout still has to bring to `targetReleaseId`. Judged by the version
+ * each store runs, so one that got there another way counts as done.
+ */
+export async function loadStoresBehindRelease(
+  admin: SupabaseClient,
+  restaurantIds: string[],
+  targetReleaseId: string,
+): Promise<{ restaurantId: string; installation: RingInstallation | null }[]> {
+  const { data, error } = await admin
+    .from('restaurant_installations')
+    .select('id, restaurant_id, current_release_id')
+    .in('restaurant_id', restaurantIds)
+    .eq('status', 'claimed');
+  if (error) throw new Error(`load installations: ${error.message}`);
+  const byRestaurant = new Map((data as RingInstallation[]).map((i) => [i.restaurant_id, i]));
+  const releases = await loadReleases(admin, [
+    targetReleaseId,
+    ...data.map((i) => i.current_release_id as string | null),
+  ]);
+  const target = releases.get(targetReleaseId);
+  return restaurantIds
+    .map((restaurantId) => ({ restaurantId, installation: byRestaurant.get(restaurantId) ?? null }))
+    .filter(
+      ({ installation }) =>
+        !target || !hasReachedRelease(releases.get(installation?.current_release_id ?? ''), target),
+    );
 }
 
 /**
- * Called after a rollout task reaches a terminal status.
- * Any failure/rollback pauses the rollout automatically; all committed advances to next ring.
+ * Sole driver of a rollout: gives every store of the current ring that is behind a task, and moves to
+ * the next ring once none is. Safe to call at any time; returns how many tasks it created.
  */
-export async function reconcileRolloutAfterTaskTerminal(
+export async function advanceRollout(admin: SupabaseClient, rolloutId: string): Promise<number> {
+  for (;;) {
+    const { data: rollout, error } = await admin
+      .from('fleet_rollouts')
+      .select('current_ring, rings, target_release_id, created_by')
+      .eq('id', rolloutId)
+      .eq('status', 'active')
+      .maybeSingle();
+    if (error) throw new Error(`load rollout: ${error.message}`);
+    if (!rollout) return 0;
+
+    const rings = rollout.rings as FleetRolloutRing[];
+    const ring = rings.find((r) => r.ring === rollout.current_ring);
+    const behind = await loadStoresBehindRelease(
+      admin,
+      ring?.restaurantIds ?? [],
+      rollout.target_release_id,
+    );
+
+    if (behind.length > 0) {
+      let enqueued = 0;
+      for (const { restaurantId, installation } of behind) {
+        if (!installation) continue;
+        const { error: insErr } = await admin.from('store_upgrade_tasks').insert({
+          restaurant_id: restaurantId,
+          installation_id: installation.id,
+          rollout_id: rolloutId,
+          ring: rollout.current_ring,
+          kind: 'upgrade',
+          target_release_id: rollout.target_release_id,
+          from_release_id: installation.current_release_id,
+          status: 'queued',
+          phase: 'queued',
+          request_id: crypto.randomUUID(),
+          created_by: rollout.created_by,
+        });
+        // The store already has a task (one active per store); its end calls this again.
+        if (insErr?.code === '23505') continue;
+        if (insErr) throw new Error(`enqueue rollout task: ${insErr.message}`);
+        await admin
+          .from('restaurant_installations')
+          .update({ desired_release_id: rollout.target_release_id })
+          .eq('id', installation.id);
+        enqueued += 1;
+      }
+      return enqueued;
+    }
+
+    const next = rings.find((r) => r.ring === rollout.current_ring + 1);
+    const { data: moved, error: moveErr } = await admin
+      .from('fleet_rollouts')
+      .update({
+        ...(next ? { current_ring: next.ring } : { status: 'completed' }),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', rolloutId)
+      .eq('status', 'active')
+      .eq('current_ring', rollout.current_ring)
+      .select('id')
+      .maybeSingle();
+    if (moveErr) throw new Error(`advance rollout: ${moveErr.message}`);
+    if (!moved || !next) return 0;
+  }
+}
+
+const PAUSE_REASONS: Record<TerminalTaskStatus, string> = {
+  committed: '已回滚',
+  rolled_back: '升级失败，已自动退回',
+  failed: '升级失败',
+  cancelled: '的升级任务被取消',
+};
+
+/**
+ * Called when a store's task ends, whoever created it: an upgrade that succeeded moves the rollouts the
+ * store has been reached by; anything else pauses them until the operator continues.
+ */
+export async function reconcileRolloutsAfterTask(
   admin: SupabaseClient,
-  task: { rollout_id: string | null; ring: number | null; status: string; target_release_id: string },
+  task: { restaurantId: string; kind: UpgradeTaskKind; status: TerminalTaskStatus },
 ): Promise<void> {
-  if (!task.rollout_id || typeof task.ring !== 'number') return;
-
-  const { data: rollout } = await admin
+  const { data: rollouts, error } = await admin
     .from('fleet_rollouts')
-    .select('id, status, current_ring, rings, target_release_id, created_by')
-    .eq('id', task.rollout_id)
-    .maybeSingle();
+    .select('id, current_ring, rings')
+    .eq('status', 'active');
+  if (error) throw new Error(`load active rollouts: ${error.message}`);
 
-  if (!rollout || rollout.status !== 'active' || rollout.current_ring !== task.ring) return;
-
-  const nowIso = new Date().toISOString();
-  if (task.status === 'failed' || task.status === 'rolled_back') {
+  for (const rollout of rollouts) {
+    const reached = (rollout.rings as FleetRolloutRing[]).some(
+      (r) => r.ring <= rollout.current_ring && r.restaurantIds.includes(task.restaurantId),
+    );
+    if (!reached) continue;
+    if (task.kind === 'upgrade' && task.status === 'committed') {
+      await advanceRollout(admin, rollout.id);
+      continue;
+    }
     await admin
       .from('fleet_rollouts')
       .update({
         status: 'paused',
-        pause_reason: `Ring ${task.ring} 有门店${task.status === 'rolled_back' ? '已自动回滚' : '升级失败'}，已自动暂停后续环`,
-        updated_at: nowIso,
+        pause_reason: `Ring ${rollout.current_ring} 有门店${PAUSE_REASONS[task.status]}，已自动暂停`,
+        updated_at: new Date().toISOString(),
       })
-      .eq('id', rollout.id);
-    return;
+      .eq('id', rollout.id)
+      .eq('status', 'active');
   }
-
-  if (task.status !== 'committed') return;
-
-  const rings = Array.isArray(rollout.rings) ? (rollout.rings as FleetRolloutRing[]) : [];
-  const currentRingDef = rings.find((r) => r.ring === rollout.current_ring);
-  if (!currentRingDef) return;
-
-  const { data: ringTasks } = await admin
-    .from('store_upgrade_tasks')
-    .select('status')
-    .eq('rollout_id', rollout.id)
-    .eq('ring', rollout.current_ring);
-
-  const committedCount = (ringTasks || []).filter((t) => t.status === 'committed').length;
-  if (committedCount < currentRingDef.restaurantIds.length) return;
-
-  const nextRingDef = rings.find((r) => r.ring === rollout.current_ring + 1);
-  if (!nextRingDef) {
-    await admin
-      .from('fleet_rollouts')
-      .update({ status: 'completed', pause_reason: null, updated_at: nowIso })
-      .eq('id', rollout.id);
-    return;
-  }
-
-  await admin
-    .from('fleet_rollouts')
-    .update({ current_ring: nextRingDef.ring, updated_at: nowIso })
-    .eq('id', rollout.id);
-
-  await enqueueRingTasks(admin, {
-    rolloutId: rollout.id,
-    ringIndex: nextRingDef.ring,
-    restaurantIds: nextRingDef.restaurantIds,
-    targetReleaseId: rollout.target_release_id,
-    actorUserId: (rollout.created_by as string | null) ?? null,
-  });
 }

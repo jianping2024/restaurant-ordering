@@ -144,7 +144,6 @@ export async function POST(req: Request) {
       from_release_id: inst.current_release_id ?? null,
       status: 'queued',
       phase: 'queued',
-      progress_pct: 0,
       force_apply: Boolean(body.forceApply),
       seq: 0,
       request_id: requestId,

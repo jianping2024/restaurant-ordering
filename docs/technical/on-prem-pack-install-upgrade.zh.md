@@ -335,7 +335,7 @@ docker logs --since 30m mesa-on-prem-edge-1 2>&1 | grep '"duration"' | tail
 
 ### 3.1 从 Ops 升级
 
-[ops.oulin.eu/ops/upgrades](https://ops.oulin.eu/ops/upgrades) 选门店和版本，点「升级」。店机每 3 分钟查一次任务，然后自动：下载版本 → 验签 → 下载镜像 → 等没有开着的桌子（「立即升级」则不等）→ 向 Ops 确认任务仍有效 → 备份 → 同步文件（保留 `.env`、认领信息和数据）→ 只跑还没跑过的迁移 → 换镜像 → 健康检查 → 回报 Ops。
+[ops.oulin.eu/ops/upgrades](https://ops.oulin.eu/ops/upgrades) 选门店和版本，点「升级」。店机每 30 秒查一次任务，然后自动：下载版本 → 验签 → 下载镜像 → 等没有开着的桌子（「立即升级」则不等）→ 向 Ops 确认任务仍有效 → 备份 → 同步文件（保留 `.env`、认领信息和数据）→ 只跑还没跑过的迁移 → 换镜像 → 健康检查 → 回报 Ops。
 
 - 执行升级的是店机**当前已装版本**的 `upgrade.sh`。对升级脚本的修改，要到再下一次升级才生效。
 - 换镜像时网关会留住请求，正在用的页面不会断。

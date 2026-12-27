@@ -18,10 +18,13 @@ while [[ $# -gt 0 ]]; do [[ "$1" != --data ]] || data="$2"; shift; done
 status="$(grep -oE '"status": "[a-z_]+"' <<<"$data" | cut -d'"' -f4)"
 [[ -z "$status" || "$status" != "${LOSE:-}" ]] || exit 7
 echo "$data" >>"$CASE_DIR/reports"
+# $FORCE_FROM: 立即升级 is clicked just before this status is reported; unset = from the start.
+force=true; [[ -z "${FORCE_FROM:-}" ]] || grep -q "\"status\": \"$FORCE_FROM\"" "$CASE_DIR/reports" || force=false
 accepted=true; [[ -z "$status" || "$status" != "${REFUSE:-}" ]] || accepted=false
-echo '{"taskUpdateAccepted":'$accepted',"activeTask":{"id":"t1","kind":"'"${KIND:-upgrade}"'","attempt_id":"a1","seq":0,"status":"'"$TASK_STATUS"'","target_release_id":"v2","force_apply":true}}'
+echo '{"taskUpdateAccepted":'$accepted',"activeTask":{"id":"t1","kind":"'"${KIND:-upgrade}"'","attempt_id":"a1","seq":0,"status":"'"$TASK_STATUS"'","target_release_id":"v2","force_apply":'"$force"'}}'
 STUB
-printf '#!/bin/sh\necho "docker $*" >>"$CASE_DIR/calls"\n' >"$TMP/bin/docker"
+# Its database has one open table session.
+printf '#!/bin/sh\necho "docker $*" >>"$CASE_DIR/calls"\ncase "$*" in *table_sessions*) echo 1 ;; esac\n' >"$TMP/bin/docker"
 printf '#!/bin/sh\nexit 0\n' >"$TMP/bin/sleep"
 openssl ecparam -name prime256v1 -genkey -noout -out "$TMP/key.pem" 2>/dev/null
 # Registry stub: every pull yields a signed release that names itself $SERVED_ID; empty = pull fails.
@@ -106,6 +109,18 @@ check "release is in releases/v2" "[[ -f '$RELEASE_DIR/manifest.json' && ! -e '$
 assert_called "upgrade $RELEASE_DIR"
 assert_reports committed
 check "tells Ops what it can return to" "head -1 '$CASE_DIR/reports' | grep -q '\"rollback\": {\"releaseId\": \"v0\", \"block\": null}'"
+
+echo "== tables open: waits; 立即升级 clicked during the download is seen at once =="
+make_case waits
+echo POSTGRES_PASSWORD=db-secret >"$MESA_HOME/current/deploy/on-prem/.env"
+FORCE_FROM=never run_agent queued
+assert_reports staged
+assert_not_called upgrade
+check "password is not in the arguments" "grep -q table_sessions '$CASE_DIR/calls' && ! grep -q db-secret '$CASE_DIR/calls'"
+make_case clicked
+echo POSTGRES_PASSWORD=db-secret >"$MESA_HOME/current/deploy/on-prem/.env"
+FORCE_FROM=staged run_agent queued
+assert_reports committed
 
 echo "== registry serves another release =="
 make_case wrong

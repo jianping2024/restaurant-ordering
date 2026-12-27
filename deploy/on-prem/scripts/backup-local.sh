@@ -79,7 +79,7 @@ if ! docker exec supabase-db pg_isready -U postgres -h localhost >/dev/null 2>&1
 fi
 
 echo "Dumping postgres → ${PARTIAL}/postgres.dump"
-docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" supabase-db \
+PGPASSWORD="$POSTGRES_PASSWORD" docker exec -e PGPASSWORD supabase-db \
   pg_dump -U supabase_admin -d "$POSTGRES_DB" -Fc -f /tmp/mesa-backup.dump
 docker cp supabase-db:/tmp/mesa-backup.dump "${PARTIAL}/postgres.dump"
 docker exec supabase-db rm -f /tmp/mesa-backup.dump

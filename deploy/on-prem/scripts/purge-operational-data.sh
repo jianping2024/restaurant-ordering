@@ -99,7 +99,7 @@ count_ops() {
   for t in $OPS_TABLES; do
     query+="${query:+ UNION ALL }SELECT '${t}' AS tbl, count(*)::bigint AS n FROM public.${t}"
   done
-  docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$MESA_DB_CONTAINER" \
+  PGPASSWORD="$POSTGRES_PASSWORD" docker exec -e PGPASSWORD "$MESA_DB_CONTAINER" \
     psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -P pager=off -c "${query} ORDER BY 1;"
 }
 
@@ -109,7 +109,7 @@ count_ops
 if [[ "$DRY_RUN" == "1" ]]; then
   echo "Dry-run only; no truncate."
   echo "Keep-alive spot-check (should stay non-zero if configured):"
-  docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" "$MESA_DB_CONTAINER" \
+  PGPASSWORD="$POSTGRES_PASSWORD" docker exec -i -e PGPASSWORD "$MESA_DB_CONTAINER" \
     psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -P pager=off <<'SQL'
 SELECT 'restaurants' AS tbl, count(*)::bigint AS n FROM public.restaurants
 UNION ALL SELECT 'restaurant_tables', count(*) FROM public.restaurant_tables
@@ -128,7 +128,7 @@ echo "=== Ops tables AFTER (expect all 0) ==="
 count_ops
 
 echo "=== Config still present (spot-check) ==="
-docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" "$MESA_DB_CONTAINER" \
+PGPASSWORD="$POSTGRES_PASSWORD" docker exec -i -e PGPASSWORD "$MESA_DB_CONTAINER" \
   psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -P pager=off <<'SQL'
 SELECT 'restaurants' AS tbl, count(*)::bigint AS n FROM public.restaurants
 UNION ALL SELECT 'restaurant_tables', count(*) FROM public.restaurant_tables

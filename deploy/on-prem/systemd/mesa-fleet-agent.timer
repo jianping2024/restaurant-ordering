@@ -1,11 +1,11 @@
 [Unit]
-Description=Mesa on-prem fleet upgrade agent timer (every 3 min)
+Description=Mesa on-prem fleet upgrade agent timer (every 30 s)
 
 [Timer]
 OnBootSec=1min
-OnUnitActiveSec=3min
-RandomizedDelaySec=20s
-AccuracySec=15s
+OnUnitActiveSec=30s
+RandomizedDelaySec=5s
+AccuracySec=1s
 Persistent=true
 Unit=mesa-fleet-agent.service
 

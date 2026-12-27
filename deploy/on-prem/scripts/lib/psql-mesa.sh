@@ -4,6 +4,9 @@
 #
 # sql_exec   — run SQL; never use its stdout as data (discarded).
 # sql_scalar — one trimmed scalar; never feed heredoc/file through this path.
+# sql_rows   — a one-column query, one value per line.
+#
+# The password reaches docker through its environment: arguments are visible in `ps`.
 #
 # Do not mix: capturing sql_exec stdout as a file list is forbidden.
 
@@ -16,7 +19,7 @@ sql_exec() {
   # Usage: sql_exec                 < file.sql
   #        sql_exec -f -            < stream
   #        args are passed to psql (e.g. -f /path is NOT used — host paths differ).
-  docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" "$MESA_DB_CONTAINER" \
+  PGPASSWORD="$POSTGRES_PASSWORD" docker exec -i -e PGPASSWORD "$MESA_DB_CONTAINER" \
     psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q "$@" >/dev/null
 }
 
@@ -26,7 +29,7 @@ sql_exec_file() {
     echo "ERROR: SQL file not found: ${host_file}" >&2
     return 1
   fi
-  docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" "$MESA_DB_CONTAINER" \
+  PGPASSWORD="$POSTGRES_PASSWORD" docker exec -i -e PGPASSWORD "$MESA_DB_CONTAINER" \
     psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q <"$host_file" >/dev/null
 }
 
@@ -42,7 +45,7 @@ sql_exec_migration_tx() {
   {
     cat "$host_file"
     printf "\nINSERT INTO public.mesa_schema_migrations (filename) VALUES ('%s') ON CONFLICT DO NOTHING;\n" "$escaped_name"
-  } | docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" "$MESA_DB_CONTAINER" \
+  } | PGPASSWORD="$POSTGRES_PASSWORD" docker exec -i -e PGPASSWORD "$MESA_DB_CONTAINER" \
     psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -1 -q >/dev/null
 }
 
@@ -53,14 +56,19 @@ sql_report_file() {
     echo "ERROR: SQL file not found: ${host_file}" >&2
     return 1
   fi
-  docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" "$MESA_DB_CONTAINER" \
+  PGPASSWORD="$POSTGRES_PASSWORD" docker exec -i -e PGPASSWORD "$MESA_DB_CONTAINER" \
     psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -tA -F '|' <"$host_file"
 }
 
 sql_scalar() {
   local query="$1"
   # No -i: attached empty stdin breaks -tAc batches on some Docker setups.
-  docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$MESA_DB_CONTAINER" \
+  PGPASSWORD="$POSTGRES_PASSWORD" docker exec -e PGPASSWORD "$MESA_DB_CONTAINER" \
     psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -tAc "$query" \
     | tr -d '[:space:]'
+}
+
+sql_rows() {
+  PGPASSWORD="$POSTGRES_PASSWORD" docker exec -e PGPASSWORD "$MESA_DB_CONTAINER" \
+    psql -U postgres -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -tAc "$1"
 }

@@ -694,6 +694,7 @@ pack ships URL only; store `leaseSecret`/`checkinCredential` come from Ops claim
 - **店机换 web 不断请求**：edge 对 web 设 `lb_try_duration`，容器替换期间留住请求（只重发没送达的）；`upgrade.sh` 只 `up` 一次；`MESA_WEB_VERSION` 只烤进镜像，`compose.yaml` 不得在运行时再设（2026-12-26：旧镜像挂新版本号，已打开的页面停在旧代码）。客人购物车有菜时 `holdWebAppReload`。
 - **店机数据库权限**：唯一来源是迁移 → `baseline_public.sql`（导出必须带权限）；安装脚本不得再 `GRANT … TO anon`。新函数写 `REVOKE ALL … FROM PUBLIC, anon, authenticated` 再按需授权——只写 `FROM PUBLIC` 时登录用户仍能调用。
 - **平台升级前置**：`oras` 由 `init-store-machine.sh` 装；检查任务和发布仓库地址由 `fleet-agent.sh install-timer`（unit 模板）设好，不在店机手工加 systemd override。
+- **店机领任务与耗时**：店机只靠 `mesa-fleet-agent.timer`（30 秒）领任务，间隔不进网页代码；Ops「耗时」唯一算法 `fleetTaskDuration`（服务器记的各步时间），不用店机上报的秒数或百分比。没有任务变化的心跳最多 3 分钟刷新一次 Ops 页面（`bumpFleetUpgradeSignal` 第二个参数）。
 - **历史包清理与 CI**：`install-central.sh` 成功后自动清理旧 `mesa-central-*`（保留最近 3 份）；GitHub Actions 步骤禁止在 `if:` 里直接读 `secrets.*`（一律经 `env:` 传进 shell 判断）；新增店机侧任务开关（如 `force_apply`）时须同步升级店机 `fleet-agent.sh`。
 
 ## 平台 / Realtime / PWA / 其它

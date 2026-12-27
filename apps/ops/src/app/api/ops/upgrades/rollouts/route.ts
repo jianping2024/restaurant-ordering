@@ -71,7 +71,7 @@ export async function POST(req: Request) {
   const behind = await loadStoresBehindRelease(admin, [...pilotIds, ...restIds], targetReleaseId);
   if (behind.length === 0) {
     return NextResponse.json(
-      { error: 'nothing_to_upgrade', detail: '所有门店都已是该版本或更新的版本' },
+      { error: 'nothing_to_upgrade', detail: '没有需要升级的门店：都已是该版本或更新的版本，或已暂停升级' },
       { status: 409 },
     );
   }

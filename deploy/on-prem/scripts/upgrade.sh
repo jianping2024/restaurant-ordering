@@ -69,6 +69,7 @@ write_upgrade running started "upgrade begun"
 trap 'write_upgrade failed aborted "upgrade aborted"' ERR
 
 if [[ "$ROLLBACK" != 1 ]]; then
+  verify_release "$SOURCE" || abort verify "release signature is not valid"
   echo "== backup =="
   write_upgrade running backup "running local backup"
   (cd "$CURRENT_ONPREM" && MESA_HOME="$MESA_HOME" ./scripts/backup-local.sh)
@@ -124,7 +125,7 @@ trap - ERR
 [[ ! "$PREV_RELEASE" -ef "$STAGE" ]] || PREV_RELEASE=""
 write_upgrade ok done "upgrade succeeded"
 
-# Keep only the running release and the one rollback.sh returns to. After a rollback or a re-install
+# Keep only the running release and the one rollback.sh returns to, files and web image. After a rollback or a re-install
 # of the same version there is none, so nothing is removed then.
 prune_releases() {
   if [[ ! -d "$PREV_RELEASE" ]]; then
@@ -140,9 +141,16 @@ prune_releases() {
     rm -rf -- "$dir" || return 1
     removed=$((removed + 1))
   done
-  echo "Releases pruned → removed ${removed}, kept $(basename "$STAGE") and $(basename "$PREV_RELEASE")"
+  local image keep
+  keep="$(json_field "$PREV_RELEASE/manifest.json" imageRef)"
+  while read -r image; do
+    [[ "$image" == *@sha256:* && "$image" != "$RELEASE_IMAGE" && "$image" != "$keep" ]] || continue
+    docker rmi "$image" >/dev/null || return 1
+    removed=$((removed + 1))
+  done < <(docker image ls --digests --format '{{.Repository}}@{{.Digest}}' "${RELEASE_IMAGE%@*}")
+  echo "Old releases and images pruned → removed ${removed}, kept $(basename "$STAGE") and $(basename "$PREV_RELEASE")"
 }
-prune_releases || echo "WARN: could not remove old releases under ${RELEASES_DIR}" >&2
+prune_releases || echo "WARN: could not remove all old releases and images" >&2
 
 install_timers
 

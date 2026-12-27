@@ -1,4 +1,4 @@
-import { hasReachedRelease, releaseBlockReason, type Release } from '@/lib/fleet-release-target';
+import { hasReachedRelease, type Release } from '@/lib/fleet-release-target';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /** Online/offline heartbeat threshold: >=15 minutes without heartbeat => offline (R12). */
@@ -27,6 +27,8 @@ export type FleetRolloutRingProgress = FleetRolloutRing & {
   done: number;
   /** Stores behind it whose last try in this rollout did not succeed. */
   failed: number;
+  /** Stores behind it that are left out because their upgrades are on hold. */
+  held: number;
 };
 
 export type FleetRolloutDto = {
@@ -92,7 +94,6 @@ export type FleetReleaseDto = {
   webDigest: string | null;
   releaseDigest: string | null;
   migrationsHead: string | null;
-  rollbackCompatibleTo: string | null;
   signed: boolean;
   withdrawnAt: string | null;
   notes: string | null;
@@ -141,8 +142,9 @@ export type FleetStoreRow = {
   backupOk: boolean | null;
   activeTask: FleetTaskDto | null;
   latestTask: FleetTaskDto | null;
-  rollbackCompatible: boolean;
-  rollbackTargetReleaseId: string | null;
+  previousReleaseId: string | null;
+  rollbackBlock: string | null;
+  upgradesHeld: boolean;
 };
 
 export type FleetOverviewSummary = {
@@ -240,7 +242,7 @@ export async function loadFleetUpgradesOverview(
     admin
       .from('fleet_releases')
       .select(
-        'release_id, web_digest, release_digest, migrations_head, rollback_compatible_to, signed, withdrawn_at, notes, created_at',
+        'release_id, web_digest, release_digest, migrations_head, signed, withdrawn_at, notes, created_at',
       )
       .order('created_at', { ascending: false })
       .limit(50),
@@ -282,6 +284,9 @@ export async function loadFleetUpgradesOverview(
       clock_skew_seconds: number | null;
       backup_verified_at: string | null;
       backup_ok: boolean | null;
+      previous_release_id: string | null;
+      rollback_block: string | null;
+      upgrades_held_at: string | null;
     }
   >();
 
@@ -289,7 +294,7 @@ export async function loadFleetUpgradesOverview(
     const instRes = await admin
       .from('restaurant_installations')
       .select(
-        'id, restaurant_id, status, last_seen_at, last_checkin_at, host_label, current_release_id, desired_release_id, migrations_head, supabase_vendor_commit, last_upgrade_elapsed_seconds, disk_free_mb, clock_skew_seconds, backup_verified_at, backup_ok',
+        'id, restaurant_id, status, last_seen_at, last_checkin_at, host_label, current_release_id, desired_release_id, migrations_head, supabase_vendor_commit, last_upgrade_elapsed_seconds, disk_free_mb, clock_skew_seconds, backup_verified_at, backup_ok, previous_release_id, rollback_block, upgrades_held_at',
       )
       .in('restaurant_id', restaurantIds)
       .in('status', ['claimed', 'pending'])
@@ -315,6 +320,9 @@ export async function loadFleetUpgradesOverview(
           clock_skew_seconds: (row.clock_skew_seconds as number | null) ?? null,
           backup_verified_at: (row.backup_verified_at as string | null) ?? null,
           backup_ok: (row.backup_ok as boolean | null) ?? null,
+          previous_release_id: (row.previous_release_id as string | null) ?? null,
+          rollback_block: (row.rollback_block as string | null) ?? null,
+          upgrades_held_at: (row.upgrades_held_at as string | null) ?? null,
         });
       }
     }
@@ -325,7 +333,6 @@ export async function loadFleetUpgradesOverview(
     webDigest: (r.web_digest as string | null) ?? null,
     releaseDigest: (r.release_digest as string | null) ?? null,
     migrationsHead: (r.migrations_head as string | null) ?? null,
-    rollbackCompatibleTo: (r.rollback_compatible_to as string | null) ?? null,
     signed: Boolean(r.signed),
     withdrawnAt: (r.withdrawn_at as string | null) ?? null,
     notes: (r.notes as string | null) ?? null,
@@ -354,17 +361,6 @@ export async function loadFleetUpgradesOverview(
     const activeTask = activeTaskByRestaurant.get(r.id) ?? null;
     const latestTask = latestTaskByRestaurant.get(r.id) ?? null;
 
-    const currentRelease = inst?.current_release_id
-      ? releaseById.get(inst.current_release_id) ?? null
-      : null;
-    const rollbackTarget = currentRelease?.rollbackCompatibleTo ?? null;
-    const rollbackRelease = rollbackTarget ? releaseById.get(rollbackTarget) ?? null : null;
-    const rollbackCompatible = Boolean(
-      rollbackRelease &&
-        rollbackTarget !== inst?.current_release_id &&
-        !releaseBlockReason(rollbackRelease),
-    );
-
     return {
       restaurantId: r.id,
       name: r.name,
@@ -385,8 +381,9 @@ export async function loadFleetUpgradesOverview(
       backupOk: inst?.backup_ok ?? null,
       activeTask,
       latestTask,
-      rollbackCompatible,
-      rollbackTargetReleaseId: rollbackCompatible ? rollbackTarget : null,
+      previousReleaseId: inst?.previous_release_id ?? null,
+      rollbackBlock: inst?.rollback_block ?? null,
+      upgradesHeld: Boolean(inst?.upgrades_held_at),
     };
   });
 
@@ -413,6 +410,8 @@ export async function loadFleetUpgradesOverview(
     stores.map((s) => [s.restaurantId, releaseById.get(s.currentReleaseId ?? '')]),
   );
 
+  const heldRestaurantIds = new Set(stores.filter((s) => s.upgradesHeld).map((s) => s.restaurantId));
+
   const rollouts: FleetRolloutDto[] = (rolloutsRes.data || []).map((r) => {
     const rawRings = Array.isArray(r.rings) ? (r.rings as FleetRolloutRing[]) : [];
     const target = releaseById.get(r.target_release_id as string);
@@ -424,6 +423,7 @@ export async function loadFleetUpgradesOverview(
         ...ring,
         total: ring.restaurantIds.length,
         done: ring.restaurantIds.length - behind.length,
+        held: behind.filter((id) => heldRestaurantIds.has(id)).length,
         failed: behind.filter((id) =>
           ['failed', 'rolled_back'].includes(lastTryStatus.get(`${r.id}:${id}`) ?? ''),
         ).length,
@@ -468,11 +468,16 @@ export async function loadReleases(
   );
 }
 
-type RingInstallation = { id: string; restaurant_id: string; current_release_id: string | null };
+type RingInstallation = {
+  id: string;
+  restaurant_id: string;
+  current_release_id: string | null;
+  upgrades_held_at: string | null;
+};
 
 /**
  * Of these stores, the ones a rollout still has to bring to `targetReleaseId`. Judged by the version
- * each store runs, so one that got there another way counts as done.
+ * each store runs, so one that got there another way counts as done. Stores on hold are left out.
  */
 export async function loadStoresBehindRelease(
   admin: SupabaseClient,
@@ -481,7 +486,7 @@ export async function loadStoresBehindRelease(
 ): Promise<{ restaurantId: string; installation: RingInstallation | null }[]> {
   const { data, error } = await admin
     .from('restaurant_installations')
-    .select('id, restaurant_id, current_release_id')
+    .select('id, restaurant_id, current_release_id, upgrades_held_at')
     .in('restaurant_id', restaurantIds)
     .eq('status', 'claimed');
   if (error) throw new Error(`load installations: ${error.message}`);
@@ -495,7 +500,8 @@ export async function loadStoresBehindRelease(
     .map((restaurantId) => ({ restaurantId, installation: byRestaurant.get(restaurantId) ?? null }))
     .filter(
       ({ installation }) =>
-        !target || !hasReachedRelease(releases.get(installation?.current_release_id ?? ''), target),
+        !installation?.upgrades_held_at &&
+        (!target || !hasReachedRelease(releases.get(installation?.current_release_id ?? ''), target)),
     );
 }
 

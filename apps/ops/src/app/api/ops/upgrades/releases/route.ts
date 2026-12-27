@@ -10,7 +10,6 @@ type ReleaseBody = {
   webDigest?: string | null;
   releaseDigest?: string | null;
   migrationsHead?: string | null;
-  rollbackCompatibleTo?: string | null;
   signed?: boolean;
   notes?: string | null;
 };
@@ -62,7 +61,6 @@ export async function POST(req: Request) {
         web_digest: body.webDigest?.trim() || null,
         release_digest: body.releaseDigest?.trim() || null,
         migrations_head: body.migrationsHead?.trim() || null,
-        rollback_compatible_to: body.rollbackCompatibleTo?.trim() || null,
         signed: body.signed !== false,
         notes: body.notes?.trim() || null,
         created_by: actorUserId,

@@ -655,9 +655,9 @@ one collection = one `checkout_invoice_tickets` row = at most one invoice: sole 
 
 ### 门店发版与升级（唯一流程）
 
-门店不收 zip、不编译：推标签 → CI 发布 → Ops 升级；新店用 `init-store-machine.sh` + `install-mesa.sh`；回滚用 `rollback.sh`。读写版本信息只经 `deploy/on-prem/scripts/lib/release.sh`；发布前检查只在 `scripts/check-on-prem-release.sh`（写进文档不算数）。说明书 `docs/technical/on-prem-pack-install-upgrade.zh.md`。需要 `sudo` 的命令由用户执行，agent 给一行 `ssh -t`；`scp` 本地路径写绝对路径。
+门店不收 zip、不编译：推标签 → CI 发布 → Ops 升级；新店用 `init-store-machine.sh` + `install-mesa.sh`；回滚从 Ops 下发，店机执行 `rollback.sh`。读写版本信息只经 `deploy/on-prem/scripts/lib/release.sh`；发布前检查只在 `scripts/check-on-prem-release.sh`（写进文档不算数）。说明书 `docs/technical/on-prem-pack-install-upgrade.zh.md`。需要 `sudo` 的命令由用户执行，agent 给一行 `ssh -t`；`scp` 本地路径写绝对路径。
 
-能否升级只看 `upgradeBlockReason`（页面、批量、接口同一条）；分批发布只由 `advanceRollout` 推进，完成与否看门店实际版本（`hasReachedRelease`），禁止数成功任务。接口回归：`scripts/test-ops-upgrades.mjs`。
+能否升级只看 `upgradeBlockReason`（页面、批量、接口同一条）；分批发布只由 `advanceRollout` 推进，完成与否看门店实际版本（`hasReachedRelease`），禁止数成功任务。能否回滚只由店机 `rollback.sh --check` 判断（文件、镜像、迁移账本），Ops 只显示（`rollbackBlockReason`），禁止在发布信息里另填兼容版本。店机切换前必须得到 Ops 确认（`progress`），结果只经 `finish` 上报；安装只收 `verify_release` 通过的发布包。接口回归：`scripts/test-ops-upgrades.mjs`。
 
 ### 字体与 CI 构建
 

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { releaseBlockReason, upgradeBlockReason } from '@/lib/fleet-release-target';
+import { rollbackBlockReason, upgradeBlockReason } from '@/lib/fleet-release-target';
 import { requirePlatformAdmin } from '@/lib/platform-auth';
 import { writePlatformAudit } from '@/lib/platform-audit';
 import {
@@ -59,7 +59,9 @@ export async function POST(req: Request) {
   const [{ data: inst }, { data: activeTask }] = await Promise.all([
     admin
       .from('restaurant_installations')
-      .select('id, status, current_release_id, desired_release_id')
+      .select(
+        'id, current_release_id, desired_release_id, previous_release_id, rollback_block, upgrades_held_at',
+      )
       .eq('restaurant_id', restaurantId)
       .eq('status', 'claimed')
       .maybeSingle(),
@@ -87,8 +89,19 @@ export async function POST(req: Request) {
   }
   const blocked =
     kind === 'upgrade'
-      ? upgradeBlockReason(releases.get(inst.current_release_id ?? ''), release)
-      : releaseBlockReason(release);
+      ? upgradeBlockReason(
+          {
+            current: releases.get(inst.current_release_id ?? ''),
+            upgradesHeld: inst.upgrades_held_at !== null,
+          },
+          release,
+        )
+      : targetReleaseId !== inst.previous_release_id && !inst.rollback_block
+        ? '门店能退回的版本已变化，请刷新页面后重试'
+        : rollbackBlockReason(
+            { previousReleaseId: inst.previous_release_id, rollbackBlock: inst.rollback_block },
+            release,
+          );
   if (blocked) {
     return NextResponse.json({ error: 'release_blocked', detail: blocked }, { status: 409 });
   }
@@ -115,31 +128,6 @@ export async function POST(req: Request) {
           error: 'desired_release_conflict',
           detail: '目标版本已被其他操作修改，请刷新页面后重试',
           currentDesiredReleaseId: currentDesired,
-        },
-        { status: 409 },
-      );
-    }
-  }
-
-  // Rollback compatibility gate.
-  if (kind === 'rollback') {
-    const currentId = inst.current_release_id as string | null;
-    if (!currentId) {
-      return NextResponse.json(
-        { error: 'rollback_unavailable', detail: '店机尚未上报当前版本，无法校验兼容窗口' },
-        { status: 409 },
-      );
-    }
-    const { data: currentRelease } = await admin
-      .from('fleet_releases')
-      .select('rollback_compatible_to')
-      .eq('release_id', currentId)
-      .maybeSingle();
-    if (!currentRelease?.rollback_compatible_to || currentRelease.rollback_compatible_to !== targetReleaseId) {
-      return NextResponse.json(
-        {
-          error: 'rollback_incompatible',
-          detail: '目标版本超出数据库兼容窗口，建议使用修复版本向前修（fix-forward）',
         },
         { status: 409 },
       );

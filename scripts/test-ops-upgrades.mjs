@@ -115,11 +115,11 @@ async function run({ stores, email, password }) {
   };
   const upgrade = (store, target) =>
     ops('POST', '/actions', { restaurantId: store.id, kind: 'upgrade', targetReleaseId: target, requestId: randomUUID() });
-  const beat = async (store, taskReport) => {
+  const beat = async (store, taskReport, rollback) => {
     const res = await fetch(`${BASE}/api/platform/upgrade/heartbeat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${store.secret}` },
-      body: JSON.stringify({ currentReleaseId: store.version, taskReport }),
+      body: JSON.stringify({ currentReleaseId: store.version, taskReport, rollback }),
     });
     return res.json();
   };
@@ -155,7 +155,7 @@ async function run({ stores, email, password }) {
   check('store has no task', await task(a), null);
   check('cancel again refused', (await ops('PATCH', '/actions', { taskId, action: 'cancel' })).status, 409);
   const late = await beat(a, { taskId, seq: 50, status: 'applying' });
-  check('late report cannot revive it', late.taskUpdateAccepted, false);
+  check('late report is refused, so the store does not switch', late.taskUpdateAccepted, false);
   check('can be sent again', (await upgrade(a, V2)).status, 201);
   const again = (await beat(a)).activeTask;
   await beat(a, { taskId: again.id, attemptId: again.attempt_id, seq: 1, status: 'applying' });
@@ -195,6 +195,50 @@ async function run({ stores, email, password }) {
   await ops('PATCH', '/actions', { taskId: (await beat(a)).activeTask.id, action: 'cancel' });
   check('pauses the rollout', (await rollout(id2))[0], 'paused');
   check('and does not send it again', await task(a), null);
+
+  console.log('== rollback ==');
+  const rollback = (store, target) =>
+    ops('POST', '/actions', { restaurantId: store.id, kind: 'rollback', targetReleaseId: target, requestId: randomUUID() });
+  const hold = (store) => ops('PATCH', '/stores', { restaurantId: store.id, action: 'release_hold' });
+  const row = async (store) => {
+    const s = (await ops('GET', '')).body.stores.find((x) => x.restaurantId === store.id);
+    return [s.currentReleaseId, s.previousReleaseId, s.rollbackBlock, s.upgradesHeld];
+  };
+  await ops('PATCH', '/rollouts', { rolloutId: id2, action: 'abort' });
+  check('refused before the store reports a version', (await rollback(b, V1)).status, 409);
+  await beat(b, undefined, { releaseId: null, block: 'new_migrations' });
+  check('refused when the database does not allow it', (await rollback(b, V1)).body.detail, '数据库已更新，上一版不兼容；请发布修复版本');
+  await beat(b, undefined, { releaseId: V1, block: null });
+  check('store offers v1', await row(b), [V2, V1, null, false]);
+  check('any other version refused', (await rollback(b, V2)).status, 409);
+  check('accepted', (await rollback(b, V1)).status, 201);
+  check('store is told it is a rollback', (await beat(b)).activeTask.kind, 'rollback');
+  await finish(b, 'committed');
+  check('runs v1, on hold', await row(b), [V1, null, null, true]);
+
+  console.log('== upgrades on hold ==');
+  check('upgrade refused', (await upgrade(b, V2)).body.detail, '门店回滚后已暂停升级，先恢复升级');
+  const id3 = (await ops('POST', '/rollouts', { targetReleaseId: V2, pilotRestaurantIds: [b.id, a.id], restRestaurantIds: [] })).body.rollout.id;
+  check('rollout leaves it out', await task(b), null);
+  await finish(a, 'committed');
+  check('and does not wait for it', (await rollout(id3))[0], 'completed');
+  check('released', (await hold(b)).status, 200);
+  check('released twice refused', (await hold(b)).status, 409);
+  check('can be upgraded again', (await upgrade(b, V2)).status, 201);
+
+  console.log('== cancel and "switching" arrive together ==');
+  for (let i = 0; i < 5; i += 1) {
+    const t = (await beat(b)).activeTask;
+    const [cancelled, report] = await Promise.all([
+      ops('PATCH', '/actions', { taskId: t.id, action: 'cancel' }),
+      beat(b, { taskId: t.id, attemptId: t.attempt_id, seq: t.seq + 1, status: 'applying' }),
+    ]);
+    check('exactly one wins', (cancelled.status === 200) !== report.taskUpdateAccepted, true);
+    if (report.taskUpdateAccepted) {
+      await beat(b, { taskId: t.id, attemptId: t.attempt_id, seq: t.seq + 2, status: 'failed' });
+    }
+    await upgrade(b, V2);
+  }
 }
 
 if (process.argv.includes('--clean')) {

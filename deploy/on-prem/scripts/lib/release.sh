@@ -5,6 +5,7 @@
 #   manifest.json          releaseId, imageRef (web image pinned by digest), migrationsHead
 #   supabase/migrations/   every migration of that version
 #   deploy/on-prem/        compose files and scripts
+#   SHA256SUMS(.sig)       every file above, signed by CI (scripts/sign-on-prem-release.sh)
 
 MESA_HOME="${MESA_HOME:-/opt/mesa}"
 CURRENT_ONPREM="${MESA_HOME}/current/deploy/on-prem"
@@ -34,6 +35,22 @@ load_release() {
     echo "ERROR: ${dir} is not a complete release (manifest.json with releaseId + imageRef, supabase/migrations, deploy/on-prem)." >&2
     return 1
   fi
+}
+
+# verify_release <dir>: exactly the files CI signed, checked with the key of the installed version.
+# The manifest pins the web image by digest, so this covers the image too.
+verify_release() {
+  local dir="$1" sig rc=0
+  sig="$(mktemp)"
+  { base64 -d <"$dir/SHA256SUMS.sig" >"$sig" \
+    && openssl dgst -sha256 -verify "$CURRENT_ONPREM/release-signing.pub" -signature "$sig" "$dir/SHA256SUMS" \
+    && (cd "$dir" && sha256sum --quiet -c SHA256SUMS) \
+    && diff <(cut -c67- "$dir/SHA256SUMS" | LC_ALL=C sort) \
+      <(cd "$dir" && find . ! -type d ! -path ./SHA256SUMS ! -path ./SHA256SUMS.sig | cut -c3- | LC_ALL=C sort)
+  } >/dev/null 2>&1 || rc=1
+  rm -f "$sig"
+  [[ "$rc" == 0 ]] || echo "ERROR: ${dir} is not signed by us, or was changed after signing." >&2
+  return "$rc"
 }
 
 # stage_release <source> <dir>: keep a copy under releases/. Owned by root, whoever downloaded it.

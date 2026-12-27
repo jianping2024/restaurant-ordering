@@ -12,8 +12,18 @@ mkdir -p "$TMP/bin"
 for tool in chown systemctl sleep; do printf '#!/bin/sh\nexit 0\n' >"$TMP/bin/$tool"; done
 # Health: fails while $MESA_HOME/unhealthy exists.
 printf '#!/bin/sh\n[ ! -e "$MESA_HOME/unhealthy" ]\n' >"$TMP/bin/curl"
-# The only docker call that needs an answer is the migration ledger.
-printf '#!/bin/sh\n[ "$1" != exec ] || cat "$MESA_HOME/ledger"\n' >"$TMP/bin/docker"
+# Answers: the migration ledger, and which web images are here ($MESA_HOME/images, one per line).
+cat >"$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+case "$1 ${2:-}" in
+  exec*) cat "$MESA_HOME/ledger" ;;
+  "image inspect") [[ ! -f "$MESA_HOME/images" ]] || grep -qxF "$3" "$MESA_HOME/images" ;;
+  "image ls") cat "$MESA_HOME/images" 2>/dev/null || true ;;
+  rmi*) grep -vxF "$2" "$MESA_HOME/images" >"$MESA_HOME/i"; mv "$MESA_HOME/i" "$MESA_HOME/images" ;;
+esac
+STUB
+openssl ecparam -name prime256v1 -genkey -noout -out "$TMP/key.pem" 2>/dev/null
+openssl ec -in "$TMP/key.pem" -pubout -out "$TMP/key.pub" 2>/dev/null
 chmod +x "$TMP/bin/"*
 export PATH="$TMP/bin:$PATH"
 
@@ -37,7 +47,15 @@ make_release() {
     >"$scripts/apply-migrations.sh"
   chmod +x "$scripts/"*.sh
   for m in "$@"; do echo "select 1;" >"$dir/supabase/migrations/$m"; done
-  echo "{\"releaseId\":\"$id\",\"imageRef\":\"img@$id\"}" >"$dir/manifest.json"
+  echo "{\"releaseId\":\"$id\",\"imageRef\":\"img@sha256:$id\"}" >"$dir/manifest.json"
+  cp "$TMP/key.pub" "$dir/deploy/on-prem/release-signing.pub"
+  sign_release "$dir"
+}
+
+# sign_release <dir>: as scripts/sign-on-prem-release.sh does, with a throwaway key.
+sign_release() {
+  (cd "$1" && find manifest.json supabase/migrations deploy/on-prem ! -type d -print0 | xargs -0 sha256sum >SHA256SUMS \
+    && openssl dgst -sha256 -sign "$TMP/key.pem" SHA256SUMS | base64 >SHA256SUMS.sig)
 }
 
 # make_store <name>: v1 installed. The ledger also names a migration no release has any more.
@@ -47,7 +65,7 @@ make_store() {
   make_release "$MESA_HOME/releases/v1" v1 001.sql
   make_release "$MESA_HOME/current" v1 001.sql
   mkdir -p "$MESA_HOME/config" "$MESA_HOME/logs" "$ONPREM/license-state"
-  printf 'SECRET=keep\nMESA_WEB_IMAGE=img@v1\n' >"$ONPREM/.env"
+  printf 'SECRET=keep\nMESA_WEB_IMAGE=img@sha256:v1\n' >"$ONPREM/.env"
   echo claimed >"$ONPREM/license-state/platform.json"
   printf '000_gone.sql\n001.sql\n' >"$MESA_HOME/ledger"
   echo "{\"version\":\"v1\",\"releaseDir\":\"$MESA_HOME/releases/v1\"}" >"$MESA_HOME/config/current.json"
@@ -69,7 +87,7 @@ run() {
 # assert_running <id>: files, image and recorded version all agree; settings and licence are kept.
 assert_running() {
   check "files, image and current.json are $1" \
-    "grep -qx $1 '$ONPREM/compose.yaml' && grep -qx 'MESA_WEB_IMAGE=img@$1' '$ONPREM/.env' && grep -q '\"version\": \"$1\"' '$MESA_HOME/config/current.json'"
+    "grep -qx $1 '$ONPREM/compose.yaml' && grep -qx 'MESA_WEB_IMAGE=img@sha256:$1' '$ONPREM/.env' && grep -q '\"version\": \"$1\"' '$MESA_HOME/config/current.json'"
   check ".env and licence kept" "grep -qx SECRET=keep '$ONPREM/.env' && grep -qx claimed '$ONPREM/license-state/platform.json'"
 }
 
@@ -125,8 +143,47 @@ make_release "$MESA_HOME/releases/v2" v2 001.sql
 make_release "$MESA_HOME/releases/v3" v3 001.sql
 run 0 upgrade "$MESA_HOME/releases/v2"
 make_release "$MESA_HOME/releases/v3" v3 001.sql
+printf 'img@sha256:v1\nimg@sha256:v2\nimg@sha256:v3\ncaddy:test\n' >"$MESA_HOME/images"
 run 0 upgrade "$MESA_HOME/releases/v3"
+check "image v1 removed, v2 and v3 kept" "[[ \$(grep -c . '$MESA_HOME/images') == 3 ]] && ! grep -q v1 '$MESA_HOME/images'"
 check "v1 removed, v2 and v3 kept" "[[ \$(ls '$MESA_HOME/releases' | tr '\n' ' ') == 'v2 v3 ' ]]"
+
+# assert_offer <json>: what rollback.sh --check tells Ops.
+assert_offer() {
+  run 0 rollback --check
+  check "offers $1" "[[ \"\$(cat '$TMP/out.log')\" == '$1' ]]"
+}
+
+echo "== what Ops is told about rolling back =="
+make_store offer
+assert_offer '{"releaseId": null, "block": "no_previous"}'
+make_release "$MESA_HOME/releases/v2" v2 001.sql
+run 0 upgrade "$MESA_HOME/releases/v2"
+assert_offer '{"releaseId": "v1", "block": null}'
+echo img@sha256:v2 >"$MESA_HOME/images"
+assert_offer '{"releaseId": null, "block": "image_missing"}'
+rm "$MESA_HOME/images"
+make_release "$MESA_HOME/releases/v3" v3 001.sql 003.sql
+run 0 upgrade "$MESA_HOME/releases/v3"
+assert_offer '{"releaseId": null, "block": "new_migrations"}'
+assert_running v3
+mv "$MESA_HOME/ledger" "$MESA_HOME/ledger.off"
+assert_offer '{"releaseId": null, "block": "db_unreadable"}'
+mv "$MESA_HOME/ledger.off" "$MESA_HOME/ledger"
+
+echo "== only releases we signed are installed =="
+make_store signature
+refused() {
+  run 1 upgrade "$TMP/$1"
+  check "$1: nothing changed" "grep -qx v1 '$ONPREM/compose.yaml' && [[ ! -e '$MESA_HOME/backups' ]]"
+}
+for bad in changed added removed unsigned other-key; do make_release "$TMP/$bad" v2 001.sql; done
+echo "echo pwned" >>"$TMP/changed/deploy/on-prem/scripts/stack.sh"
+echo "drop table x;" >"$TMP/added/supabase/migrations/999.sql"
+rm "$TMP/removed/deploy/on-prem/scripts/stack.sh"
+rm "$TMP/unsigned/SHA256SUMS.sig"
+openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl dgst -sha256 -sign /dev/stdin "$TMP/other-key/SHA256SUMS" | base64 >"$TMP/other-key/SHA256SUMS.sig"
+for bad in changed added removed unsigned other-key; do refused "$bad"; done
 
 echo "== files cannot be copied =="
 make_store no-copy

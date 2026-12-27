@@ -17,7 +17,7 @@
 #   Each pending *.sql uses psql -1 (single transaction), same as supabase CLI —
 #   otherwise TEMP … ON COMMIT DROP dies after the CREATE statement (Pirata 2026-10-31).
 #
-# Pending is a bash path array from glob + sql_scalar checks — never from psql stdout.
+# Pending is a bash path array from glob minus the ledger, which is read once — never from psql stdout.
 #
 # Data prechecks: before ANY pending file runs, if a migration with a data precheck is
 # pending, run that read-only precheck; any row → print it and exit 3 (nothing applied,
@@ -187,13 +187,19 @@ collect_pending_paths() {
   _pending=()
   ensure_ledger
   shopt -s nullglob
-  local f base
+  local f name ledger
+  local -A applied=()
+  # An unreadable ledger must stop here: taken as empty, every migration would run again.
+  ledger="$(sql_rows "SELECT filename FROM public.mesa_schema_migrations")" || {
+    echo "ERROR: cannot read the migration ledger; nothing applied." >&2
+    exit 1
+  }
+  while IFS= read -r name; do
+    [[ -z "$name" ]] || applied["$name"]=1
+  done <<<"$ledger"
   for f in "${MIG_DIR}"/*.sql; do
     [[ -f "$f" ]] || continue
-    base=$(basename "$f")
-    if [[ "$(sql_scalar "SELECT 1 FROM public.mesa_schema_migrations WHERE filename = '$(sql_escape "$base")'")" != "1" ]]; then
-      _pending+=("$f")
-    fi
+    [[ -n "${applied["$(basename "$f")"]:-}" ]] || _pending+=("$f")
   done
 }
 

@@ -161,6 +161,33 @@ async function run({ stores, email, password }) {
   await beat(a, { taskId: again.id, attemptId: again.attempt_id, seq: 1, status: 'applying' });
   check('cannot cancel once switching', (await ops('PATCH', '/actions', { taskId: again.id, action: 'cancel' })).status, 409);
 
+  console.log('== step times and page refreshes ==');
+  const lastBump = async () =>
+    (await must(sb.from('fleet_upgrade_signals').select('bumped_at').eq('id', 1).single())).bumped_at;
+  await upgrade(c, V2);
+  const timed = (await beat(c)).activeTask;
+  const step = async (seq, status) => {
+    const before = await lastBump();
+    await beat(c, { taskId: timed.id, attemptId: timed.attempt_id, seq, status });
+    check(`'${status}' refreshes open pages at once`, (await lastBump()) > before, true);
+    const t = (await ops('GET', '')).body.stores.find((x) => x.restaurantId === c.id).latestTask;
+    return [t.claimedAt, t.stagedAt, t.applyingAt];
+  };
+  const [claimed, ...notYet] = await step(1, 'downloading');
+  check('download started, later steps not', [claimed !== null, ...notYet], [true, null, null]);
+  check('a repeated report keeps the time', (await step(2, 'downloading'))[0], claimed);
+  await step(3, 'staged');
+  const times = await step(4, 'applying');
+  check('steps are in order', times, [...times].sort());
+  check('the result keeps them', await step(5, 'failed'), times);
+  const quiet = await lastBump();
+  await beat(c);
+  check('a heartbeat without news does not', await lastBump(), quiet);
+  await must(sb.from('fleet_upgrade_signals').update({ bumped_at: new Date(Date.now() - 200e3).toISOString() }).eq('id', 1));
+  const old = await lastBump();
+  await beat(c);
+  check('except once every 3 minutes', (await lastBump()) > old, true);
+
   console.log('== version after an automatic rollback ==');
   await beat(a, { taskId: again.id, attemptId: again.attempt_id, seq: 2, status: 'rolled_back' });
   check('store stays on the old version', await version(a), V1);

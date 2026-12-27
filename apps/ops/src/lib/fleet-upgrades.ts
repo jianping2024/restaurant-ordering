@@ -3,6 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 /** Online/offline heartbeat threshold: >=15 minutes without heartbeat => offline (R12). */
 export const FLEET_OFFLINE_THRESHOLD_MS = 15 * 60 * 1000;
+/** How often heartbeats that changed no task refresh open Ops pages. */
+export const FLEET_IDLE_SIGNAL_INTERVAL_MS = 3 * 60 * 1000;
 export const FLEET_CLOCK_SKEW_WARN_SECONDS = 120;
 export const FLEET_MIN_DISK_FREE_MB = 10 * 1024;
 
@@ -108,15 +110,17 @@ export type FleetTaskDto = {
   fromReleaseId: string | null;
   status: UpgradeTaskStatus;
   phase: string | null;
-  progressPct: number;
   forceApply: boolean;
   attemptId: string;
   seq: number;
-  elapsedSeconds: number | null;
   migrationsApplied: boolean;
   errorCode: string | null;
   errorDetail: string | null;
   lastReportAt: string | null;
+  /** When the store reached each step; null when it has not, or was not recorded. */
+  claimedAt: string | null;
+  stagedAt: string | null;
+  applyingAt: string | null;
   staleApplying: boolean;
   updatedAt: string;
   createdAt: string;
@@ -135,7 +139,6 @@ export type FleetStoreRow = {
   desiredReleaseId: string | null;
   migrationsHead: string | null;
   supabaseVendorCommit: string | null;
-  lastUpgradeElapsedSeconds: number | null;
   diskFreeMb: number | null;
   clockSkewSeconds: number | null;
   backupVerifiedAt: string | null;
@@ -172,15 +175,16 @@ type RawTaskRow = {
   from_release_id: string | null;
   status: UpgradeTaskStatus;
   phase: string | null;
-  progress_pct: number;
   force_apply?: boolean | null;
   attempt_id: string;
   seq: number;
-  elapsed_seconds: number | null;
   migrations_applied: boolean;
   error_code: string | null;
   error_detail: string | null;
   last_report_at: string | null;
+  claimed_at: string | null;
+  staged_at: string | null;
+  applying_at: string | null;
   updated_at: string;
   created_at: string;
 };
@@ -194,15 +198,16 @@ function mapTask(row: RawTaskRow, nowMs: number): FleetTaskDto {
     fromReleaseId: row.from_release_id,
     status: row.status,
     phase: row.phase,
-    progressPct: row.progress_pct ?? 0,
     forceApply: Boolean(row.force_apply),
     attemptId: row.attempt_id,
     seq: row.seq ?? 0,
-    elapsedSeconds: row.elapsed_seconds,
     migrationsApplied: Boolean(row.migrations_applied),
     errorCode: row.error_code,
     errorDetail: row.error_detail,
     lastReportAt: row.last_report_at,
+    claimedAt: row.claimed_at,
+    stagedAt: row.staged_at,
+    applyingAt: row.applying_at,
     staleApplying: false,
     updatedAt: row.updated_at,
     createdAt: row.created_at,
@@ -214,15 +219,16 @@ function mapTask(row: RawTaskRow, nowMs: number): FleetTaskDto {
 /**
  * Ring the zero-PII Realtime doorbell so open Ops /ops/upgrades tabs re-fetch
  * via GET /api/ops/upgrades without polling. Never throws into the caller path.
+ * With `minIntervalMs` it stays silent when it rang less than that ago.
  */
-export async function bumpFleetUpgradeSignal(admin: SupabaseClient): Promise<void> {
+export async function bumpFleetUpgradeSignal(admin: SupabaseClient, minIntervalMs = 0): Promise<void> {
+  const nowMs = Date.now();
   try {
     await admin
       .from('fleet_upgrade_signals')
-      .upsert(
-        { id: 1, bumped_at: new Date().toISOString() },
-        { onConflict: 'id' },
-      );
+      .update({ bumped_at: new Date(nowMs).toISOString() })
+      .eq('id', 1)
+      .lte('bumped_at', new Date(nowMs - minIntervalMs).toISOString());
   } catch {
     // Non-fatal: manual refresh remains available if doorbell write fails.
   }
@@ -249,7 +255,7 @@ export async function loadFleetUpgradesOverview(
     admin
       .from('store_upgrade_tasks')
       .select(
-        'id, restaurant_id, rollout_id, ring, kind, target_release_id, from_release_id, status, phase, progress_pct, force_apply, attempt_id, seq, elapsed_seconds, migrations_applied, error_code, error_detail, last_report_at, updated_at, created_at',
+        'id, restaurant_id, rollout_id, ring, kind, target_release_id, from_release_id, status, phase, force_apply, attempt_id, seq, migrations_applied, error_code, error_detail, last_report_at, claimed_at, staged_at, applying_at, updated_at, created_at',
       )
       .order('created_at', { ascending: false })
       .limit(300),
@@ -279,7 +285,6 @@ export async function loadFleetUpgradesOverview(
       desired_release_id: string | null;
       migrations_head: string | null;
       supabase_vendor_commit: string | null;
-      last_upgrade_elapsed_seconds: number | null;
       disk_free_mb: number | null;
       clock_skew_seconds: number | null;
       backup_verified_at: string | null;
@@ -294,7 +299,7 @@ export async function loadFleetUpgradesOverview(
     const instRes = await admin
       .from('restaurant_installations')
       .select(
-        'id, restaurant_id, status, last_seen_at, last_checkin_at, host_label, current_release_id, desired_release_id, migrations_head, supabase_vendor_commit, last_upgrade_elapsed_seconds, disk_free_mb, clock_skew_seconds, backup_verified_at, backup_ok, previous_release_id, rollback_block, upgrades_held_at',
+        'id, restaurant_id, status, last_seen_at, last_checkin_at, host_label, current_release_id, desired_release_id, migrations_head, supabase_vendor_commit, disk_free_mb, clock_skew_seconds, backup_verified_at, backup_ok, previous_release_id, rollback_block, upgrades_held_at',
       )
       .in('restaurant_id', restaurantIds)
       .in('status', ['claimed', 'pending'])
@@ -315,7 +320,6 @@ export async function loadFleetUpgradesOverview(
           desired_release_id: (row.desired_release_id as string | null) ?? null,
           migrations_head: (row.migrations_head as string | null) ?? null,
           supabase_vendor_commit: (row.supabase_vendor_commit as string | null) ?? null,
-          last_upgrade_elapsed_seconds: (row.last_upgrade_elapsed_seconds as number | null) ?? null,
           disk_free_mb: (row.disk_free_mb as number | null) ?? null,
           clock_skew_seconds: (row.clock_skew_seconds as number | null) ?? null,
           backup_verified_at: (row.backup_verified_at as string | null) ?? null,
@@ -374,7 +378,6 @@ export async function loadFleetUpgradesOverview(
       desiredReleaseId: inst?.desired_release_id ?? null,
       migrationsHead: inst?.migrations_head ?? null,
       supabaseVendorCommit: inst?.supabase_vendor_commit ?? null,
-      lastUpgradeElapsedSeconds: inst?.last_upgrade_elapsed_seconds ?? null,
       diskFreeMb: inst?.disk_free_mb ?? null,
       clockSkewSeconds: inst?.clock_skew_seconds ?? null,
       backupVerifiedAt: inst?.backup_verified_at ?? null,

@@ -9,6 +9,7 @@ import {
   rollbackBlockReason,
   upgradeBlockReason,
 } from '@/lib/fleet-release-target';
+import { fleetTaskDuration } from '@/lib/fleet-task-duration';
 import { subscribeFleetUpgradeSignals } from '@/lib/fleet-upgrade-realtime';
 import { createClient } from '@/lib/supabase/client';
 import {
@@ -47,8 +48,8 @@ function formatRelative(iso: string | null): string {
   return `${Math.round(diffHr / 24)} 天前`;
 }
 
-function formatElapsed(sec: number | null): string {
-  if (sec === null || sec === undefined) return '—';
+function formatElapsed(sec: number): string {
+  if (sec >= 3600) return `${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m`;
   if (sec >= 60) return `${Math.floor(sec / 60)}m ${sec % 60}s`;
   return `${sec}s`;
 }
@@ -57,6 +58,31 @@ function formatDisk(mb: number | null): string {
   if (mb === null || mb === undefined) return '—';
   if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
   return `${mb} MB`;
+}
+
+/** Time the store's task takes, or its last one took. `steps`: the current step, or every step. */
+function TaskElapsed({ store, steps }: { store: FleetStoreRow; steps: 'last' | 'all' }) {
+  const running = store.activeTask !== null;
+  // Unknown until mounted: the server's clock would not match the browser's.
+  const [nowMs, setNowMs] = useState<number | null>(null);
+  useEffect(() => {
+    setNowMs(Date.now());
+    if (!running) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+  const duration = nowMs === null ? null : fleetTaskDuration(store.activeTask ?? store.latestTask, nowMs);
+  const shown = duration?.steps.slice(steps === 'last' ? -1 : 0) ?? [];
+  return (
+    <div className="tabular-nums">
+      <div className={running ? 'text-sky-400' : undefined}>
+        {duration ? formatElapsed(duration.totalSeconds) : '—'}
+      </div>
+      <div className="mt-0.5 min-h-4 text-zinc-500">
+        {shown.map((step) => `${step.label} ${formatElapsed(step.seconds)}`).join(' · ')}
+      </div>
+    </div>
+  );
 }
 
 /** Every state fills the same two lines, so rows keep their height while an upgrade progresses. */
@@ -71,17 +97,15 @@ function TaskStatusCell({ store, newestReleaseId }: { store: FleetStoreRow; newe
     detail = '恢复后自动对账';
   } else if (active?.status === 'applying') {
     tone = 'text-sky-400';
-    label = `◐ 升级中 ${active.progressPct}%`;
-    detail = (
-      <span className="block h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
-        <span className="block h-full bg-sky-400" style={{ width: `${active.progressPct}%` }} />
-      </span>
-    );
+    label = '◐ 切换中';
+    detail = '收银会短暂中断';
   } else if (active) {
     tone = 'text-amber-300';
     label =
       active.status === 'staged'
-        ? '◐ 已下载，待切换'
+        ? active.forceApply
+          ? '◐ 已下载，即将切换'
+          : '◐ 已下载，待切换'
         : active.status === 'downloading'
           ? '◐ 店机下载中'
           : '◐ 等待店机领取';
@@ -265,7 +289,8 @@ export function OpsUpgradesDashboard({
   const [pickedReleaseId, setPickedReleaseId] = useState<string | null>(null);
   const newestReleaseId = newestDispatchableReleaseId(overview.releases);
   const targetReleaseId = resolveTargetReleaseId(overview.releases, pickedReleaseId);
-  const [detailStore, setDetailStore] = useState<FleetStoreRow | null>(null);
+  const [detailStoreId, setDetailStoreId] = useState<string | null>(null);
+  const detailStore = overview.stores.find((s) => s.restaurantId === detailStoreId) ?? null;
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [batchPlan, setBatchPlan] = useState<BatchPlan | null>(null);
   const [withdrawReleaseId, setWithdrawReleaseId] = useState<string | null>(null);
@@ -826,7 +851,7 @@ export function OpsUpgradesDashboard({
                   <col className="w-[88px]" />
                   <col className="w-[172px]" />
                   <col className="w-[136px]" />
-                  <col className="w-[88px]" />
+                  <col className="w-[116px]" />
                   <col className="w-[96px]" />
                   <col className="w-[208px]" />
                 </colgroup>
@@ -886,8 +911,8 @@ export function OpsUpgradesDashboard({
                         <td className="px-3">
                           <TaskStatusCell store={s} newestReleaseId={newestReleaseId} />
                         </td>
-                        <td className="whitespace-nowrap px-3 text-right font-mono tabular-nums text-zinc-400">
-                          {formatElapsed(s.activeTask?.elapsedSeconds ?? s.lastUpgradeElapsedSeconds)}
+                        <td className="px-3 text-right text-zinc-200">
+                          <TaskElapsed store={s} steps="last" />
                         </td>
                         <td className="whitespace-nowrap px-3 text-right tabular-nums text-zinc-200">
                           {formatDisk(s.diskFreeMb)}
@@ -905,7 +930,7 @@ export function OpsUpgradesDashboard({
                               onCancel={setCancelStore}
                               onReleaseHold={setHoldStore}
                               onConfirm={setPendingAction}
-                              onDetail={setDetailStore}
+                              onDetail={(store) => setDetailStoreId(store.restaurantId)}
                             />
                           </div>
                         </td>
@@ -946,12 +971,11 @@ export function OpsUpgradesDashboard({
                         <VersionCell store={s} />
                       </div>
                       <TaskStatusCell store={s} newestReleaseId={newestReleaseId} />
-                      <div className="whitespace-nowrap text-right tabular-nums">
-                        <div className="text-zinc-200">磁盘 {formatDisk(s.diskFreeMb)}</div>
-                        <div className="mt-0.5 text-zinc-500">
-                          耗时 {formatElapsed(s.activeTask?.elapsedSeconds ?? s.lastUpgradeElapsedSeconds)}
-                        </div>
+                      <div className="flex justify-end gap-1.5 text-right text-zinc-200">
+                        <span className="text-zinc-500">耗时</span>
+                        <TaskElapsed store={s} steps="last" />
                       </div>
+                      <div className="col-span-2 tabular-nums text-zinc-500">磁盘 {formatDisk(s.diskFreeMb)}</div>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2">
@@ -966,7 +990,7 @@ export function OpsUpgradesDashboard({
                         onCancel={setCancelStore}
                         onReleaseHold={setHoldStore}
                         onConfirm={setPendingAction}
-                        onDetail={setDetailStore}
+                        onDetail={(store) => setDetailStoreId(store.restaurantId)}
                       />
                     </div>
                   </div>
@@ -1223,8 +1247,8 @@ export function OpsUpgradesDashboard({
             </p>
             <p className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-xs text-zinc-400">
               {pendingAction.kind === 'rollback'
-                ? '用店机上保留的上一版切回去，不下载、不动数据库，订单不会丢。店机约 3 分钟内领取；「等打烊回滚」会等没有开台，「立即回滚」会短暂中断收银。回滚后这家店会暂停升级，直到你点「恢复升级」。'
-                : '下发后店机会在约 3 分钟内自动领取并下载，无需到店操作。「安全升级」会等打烊且无开台后切换；「立即升级」会跳过开台检查直接切换（可能短暂中断收银约 10–30 秒）。'}
+                ? '用店机上保留的上一版切回去，不下载、不动数据库，订单不会丢。店机通常 30 秒内领取；「等打烊回滚」会等没有开台，「立即回滚」会短暂中断收银。回滚后这家店会暂停升级，直到你点「恢复升级」。'
+                : '下发后店机通常 30 秒内自动领取并下载，无需到店操作。「安全升级」会等打烊且无开台后切换；「立即升级」下载完就切换，收银会短暂中断，而且只有开始切换前的几十秒可以取消。'}
             </p>
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" size="xs" onClick={() => setPendingAction(null)}>
@@ -1271,7 +1295,7 @@ export function OpsUpgradesDashboard({
         open={promoteStore !== null}
         onClose={() => setPromoteStore(null)}
         title={`${promoteStore?.activeTask?.kind === 'rollback' ? '立即回滚' : '立即升级'}：${promoteStore?.name ?? ''}`}
-        message={`不等打烊，店机约 3 分钟内切换到 ${promoteStore?.activeTask?.targetReleaseId ?? ''}，会短暂中断收银。`}
+        message={`不等打烊，店机通常 30 秒内就会切换到 ${promoteStore?.activeTask?.targetReleaseId ?? ''}，会短暂中断收银。开始切换后不能取消。`}
         confirmLabel={promoteStore?.activeTask?.kind === 'rollback' ? '立即回滚' : '立即升级'}
         cancelLabel="返回"
         confirming={busyKey === 'promote'}
@@ -1342,25 +1366,25 @@ export function OpsUpgradesDashboard({
       {/* Store Detail Modal */}
       <Modal
         open={Boolean(detailStore)}
-        onClose={() => setDetailStore(null)}
+        onClose={() => setDetailStoreId(null)}
         title={detailStore?.name}
         size="md"
       >
         {detailStore ? (
           <div className="space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-2.5">
-              {[
+              {([
                 ['主机', detailStore.hostLabel || detailStore.slug],
                 ['在线状态', `${detailStore.online ? '在线' : '离线'}（${formatRelative(detailStore.lastSeenAt)}）`],
                 ['当前版本', detailStore.currentReleaseId || '未上报'],
                 ['上一版', detailStore.previousReleaseId || '—'],
                 ['回滚', storeRollbackBlock(detailStore) ?? '可以回滚'],
                 ['上次下发版本', detailStore.desiredReleaseId || '未下发过'],
-                ['上次耗时', formatElapsed(detailStore.lastUpgradeElapsedSeconds)],
+                [detailStore.activeTask ? '本次耗时' : '上次耗时', <TaskElapsed key="elapsed" store={detailStore} steps="all" />],
                 ['剩余磁盘', formatDisk(detailStore.diskFreeMb)],
                 ['时钟偏差', detailStore.clockSkewSeconds !== null ? `${detailStore.clockSkewSeconds}s` : '—'],
                 ['备份校验', detailStore.backupOk === null ? '—' : detailStore.backupOk ? '通过' : '异常'],
-              ].map(([k, v]) => (
+              ] satisfies [string, React.ReactNode][]).map(([k, v]) => (
                 <div key={k} className="rounded-lg border border-zinc-800 bg-zinc-950 p-2.5">
                   <div className="text-zinc-500">{k}</div>
                   <div className="mt-0.5 break-all font-medium text-zinc-100">{v}</div>

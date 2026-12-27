@@ -3,6 +3,7 @@ import { authenticateOnPremInstallation } from '@/lib/license-control';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
   ACTIVE_TASK_STATUSES,
+  FLEET_IDLE_SIGNAL_INTERVAL_MS,
   bumpFleetUpgradeSignal,
   isTerminalTaskStatus,
   isUpgradeTransitionAllowed,
@@ -15,7 +16,6 @@ type HeartbeatBody = {
   currentReleaseId?: string | null;
   migrationsHead?: string | null;
   supabaseVendorCommit?: string | null;
-  lastUpgradeElapsedSeconds?: number | null;
   diskFreeMb?: number | null;
   agentUtc?: string | null;
   backupVerifiedAt?: string | null;
@@ -28,8 +28,6 @@ type HeartbeatBody = {
     seq: number;
     status: UpgradeTaskStatus;
     phase?: string | null;
-    progressPct?: number;
-    elapsedSeconds?: number | null;
     migrationsApplied?: boolean;
     errorCode?: string | null;
     errorDetail?: string | null;
@@ -76,9 +74,6 @@ export async function POST(req: Request) {
   if (body.currentReleaseId !== undefined) instPatch.current_release_id = body.currentReleaseId?.trim() || null;
   if (body.migrationsHead !== undefined) instPatch.migrations_head = body.migrationsHead?.trim() || null;
   if (body.supabaseVendorCommit !== undefined) instPatch.supabase_vendor_commit = body.supabaseVendorCommit?.trim() || null;
-  if (typeof body.lastUpgradeElapsedSeconds === 'number' && Number.isFinite(body.lastUpgradeElapsedSeconds)) {
-    instPatch.last_upgrade_elapsed_seconds = Math.max(0, Math.round(body.lastUpgradeElapsedSeconds));
-  }
   if (typeof body.diskFreeMb === 'number' && Number.isFinite(body.diskFreeMb)) {
     instPatch.disk_free_mb = Math.max(0, Math.round(body.diskFreeMb));
   }
@@ -101,7 +96,7 @@ export async function POST(req: Request) {
   if (tr && tr.taskId && typeof tr.seq === 'number' && tr.status) {
     const { data: task } = await admin
       .from('store_upgrade_tasks')
-      .select('id, kind, status, seq, attempt_id, target_release_id')
+      .select('id, kind, status, seq, attempt_id, target_release_id, claimed_at, staged_at, applying_at')
       .eq('id', tr.taskId)
       .eq('restaurant_id', authRes.restaurantId)
       .maybeSingle();
@@ -114,25 +109,17 @@ export async function POST(req: Request) {
         isUpgradeTransitionAllowed(task.status as UpgradeTaskStatus, tr.status);
 
       if (attemptMatches && seqValid && transitionValid) {
-        const pct =
-          typeof tr.progressPct === 'number' && Number.isFinite(tr.progressPct)
-            ? Math.max(0, Math.min(100, Math.round(tr.progressPct)))
-            : tr.status === 'committed' || tr.status === 'rolled_back'
-              ? 100
-              : 0;
-
         // Conditional on what was read above: a cancel in between wins, and the store is told so.
         const { data: updated } = await admin
           .from('store_upgrade_tasks')
           .update({
             status: tr.status,
             phase: tr.phase ?? tr.status,
-            progress_pct: pct,
             seq: tr.seq,
-            elapsed_seconds:
-              typeof tr.elapsedSeconds === 'number' && Number.isFinite(tr.elapsedSeconds)
-                ? Math.max(0, Math.round(tr.elapsedSeconds))
-                : null,
+            // The first report of each step counts; a repeated one does not restart its clock.
+            ...(tr.status === 'downloading' && { claimed_at: task.claimed_at ?? nowIso }),
+            ...(tr.status === 'staged' && { staged_at: task.staged_at ?? nowIso }),
+            ...(tr.status === 'applying' && { applying_at: task.applying_at ?? nowIso }),
             migrations_applied: Boolean(tr.migrationsApplied),
             error_code: tr.errorCode ?? null,
             error_detail: tr.errorDetail ?? null,
@@ -148,22 +135,17 @@ export async function POST(req: Request) {
       }
 
       if (taskUpdateAccepted) {
-        if (tr.status === 'committed' || tr.status === 'rolled_back') {
-          const donePatch: Record<string, unknown> = {};
-          // After an automatic rollback the store still runs the version it reported above.
-          if (tr.status === 'committed') {
-            donePatch.current_release_id = task.target_release_id;
-            // Described the version before; the store reports it anew with its next heartbeat.
-            donePatch.previous_release_id = null;
-            donePatch.rollback_block = null;
-            if (task.kind === 'rollback') donePatch.upgrades_held_at = nowIso;
-          }
-          if (typeof tr.elapsedSeconds === 'number' && Number.isFinite(tr.elapsedSeconds)) {
-            donePatch.last_upgrade_elapsed_seconds = Math.max(0, Math.round(tr.elapsedSeconds));
-          }
+        // After an automatic rollback the store still runs the version it reported above.
+        if (tr.status === 'committed') {
           await admin
             .from('restaurant_installations')
-            .update(donePatch)
+            .update({
+              current_release_id: task.target_release_id,
+              // Described the version before; the store reports it anew with its next heartbeat.
+              previous_release_id: null,
+              rollback_block: null,
+              ...(task.kind === 'rollback' && { upgrades_held_at: nowIso }),
+            })
             .eq('id', authRes.installationId);
         }
 
@@ -192,7 +174,8 @@ export async function POST(req: Request) {
       .maybeSingle(),
   ]);
 
-  await bumpFleetUpgradeSignal(admin);
+  // Most heartbeats only say "still here"; those refresh open Ops pages at a slower pace.
+  await bumpFleetUpgradeSignal(admin, taskUpdateAccepted ? 0 : FLEET_IDLE_SIGNAL_INTERVAL_MS);
 
   return NextResponse.json({
     ok: true,

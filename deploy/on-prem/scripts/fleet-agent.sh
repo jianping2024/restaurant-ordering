@@ -36,8 +36,10 @@ install_timer() {
   cp "${ONPREM_DIR}/systemd/mesa-fleet-agent.timer" "$tmr"
   chmod +x "${ONPREM_DIR}/scripts/fleet-agent.sh"
   systemctl daemon-reload
-  systemctl enable --now mesa-fleet-agent.timer
-  echo "Enabled mesa-fleet-agent.timer (every 3 min)."
+  systemctl enable mesa-fleet-agent.timer
+  # restart: a timer that is already running must take over a changed interval.
+  systemctl restart mesa-fleet-agent.timer
+  echo "Enabled mesa-fleet-agent.timer (every 30 s)."
 }
 
 if [[ "${1:-}" == "install-timer" ]]; then
@@ -86,11 +88,6 @@ if [[ -f "$CURRENT_JSON" ]]; then
   VENDOR_COMMIT="$(json_field "$CURRENT_JSON" "supabaseVendorCommit")"
 fi
 
-LAST_ELAPSED=""
-if [[ -f "$LAST_UPGRADE" ]]; then
-  LAST_ELAPSED="$(json_field "$LAST_UPGRADE" "elapsedSeconds")"
-fi
-
 # Judged here, from this store's own files, image and database; Ops only shows it.
 read_rollback_info() { ROLLBACK_INFO="$("${ONPREM_DIR}/scripts/rollback.sh" --check 2>/dev/null)" || ROLLBACK_INFO=null; }
 read_rollback_info
@@ -101,8 +98,9 @@ AGENT_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 post_heartbeat() {
   local payload="$1"
+  # The credential goes through a pipe: arguments are visible to every user of the machine.
   curl -fsS -m 15 -X POST "$HEARTBEAT_URL" \
-    -H "Authorization: Bearer ${CREDENTIAL}" \
+    -H @<(printf 'Authorization: Bearer %s\n' "$CREDENTIAL") \
     -H "Content-Type: application/json" \
     --data "$payload"
 }
@@ -116,18 +114,17 @@ body = {
     "currentReleaseId": sys.argv[2] or None,
     "migrationsHead": sys.argv[3] or None,
     "supabaseVendorCommit": sys.argv[4] or None,
-    "lastUpgradeElapsedSeconds": int(sys.argv[5]) if sys.argv[5].isdigit() else None,
-    "diskFreeMb": int(sys.argv[6]) if sys.argv[6].isdigit() else None,
-    "agentUtc": sys.argv[7],
+    "diskFreeMb": int(sys.argv[5]) if sys.argv[5].isdigit() else None,
+    "agentUtc": sys.argv[6],
 }
-rollback = json.loads(sys.argv[9])
+rollback = json.loads(sys.argv[8])
 if rollback is not None:
     body["rollback"] = rollback
-tr = json.loads(sys.argv[8])
+tr = json.loads(sys.argv[7])
 if tr is not None:
     body["taskReport"] = tr
 print(json.dumps(body))
-' "$HOST_LABEL" "$CURRENT_VER" "$MIG_HEAD" "$VENDOR_COMMIT" "$LAST_ELAPSED" "$DISK_FREE_MB" "$AGENT_UTC" "$task_report_json" "$ROLLBACK_INFO"
+' "$HOST_LABEL" "$CURRENT_VER" "$MIG_HEAD" "$VENDOR_COMMIT" "$DISK_FREE_MB" "$AGENT_UTC" "$task_report_json" "$ROLLBACK_INFO"
 }
 
 has_active_sessions() {
@@ -138,7 +135,7 @@ has_active_sessions() {
   pg_db=$(grep -E '^POSTGRES_DB=' "$env_file" | head -1 | cut -d= -f2- || true)
   pg_db=${pg_db:-postgres}
   [[ -n "$pg_pass" ]] || return 1
-  count=$(docker exec -e PGPASSWORD="$pg_pass" "${MESA_DB_CONTAINER:-supabase-db}" \
+  count=$(PGPASSWORD="$pg_pass" docker exec -e PGPASSWORD "${MESA_DB_CONTAINER:-supabase-db}" \
     psql -U postgres -d "$pg_db" -v ON_ERROR_STOP=1 -q -tAc \
     "SELECT count(*) FROM public.table_sessions WHERE status IN ('open','billing');" 2>/dev/null | tr -d '[:space:]' || echo "1")
   [[ "$count" != "0" ]]
@@ -256,7 +253,7 @@ if [[ "$TASK_STATUS" == applying ]]; then
   done
   read_rollback_info
   if [[ "$CURRENT_VER" == "$TARGET_VER" ]] && wait_web_ready; then
-    finish committed reconciled_after_restart 100 "${LAST_ELAPSED:-null}" "$(json_field "$LAST_UPGRADE" migrationsApplied)"
+    finish committed reconciled_after_restart 100 "$(json_field "$LAST_UPGRADE" elapsedSeconds)" "$(json_field "$LAST_UPGRADE" migrationsApplied)"
   fi
   if [[ "$TASK_KIND" != rollback ]] && worked_on_target && [[ "$(json_field "$LAST_UPGRADE" status)" == running ]]; then
     recover applying_interrupted
@@ -303,6 +300,8 @@ if [[ "$TASK_STATUS" == queued || "$TASK_STATUS" == downloading ]]; then
   docker pull "$RELEASE_IMAGE" >/dev/null 2>&1 \
     || finish failed download 35 null false image_pull_failed "failed to pull ${RELEASE_IMAGE}"
   progress staged awaiting_window 50
+  # Ops' answer to that report: 立即升级 may have been clicked during the download.
+  FORCE_APPLY="$(response_field activeTask.force_apply)"
 fi
 
 # Apply only when no open/billing table sessions exist — unless Ops explicitly

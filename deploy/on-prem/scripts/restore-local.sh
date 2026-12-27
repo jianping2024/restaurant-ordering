@@ -62,7 +62,7 @@ for i in $(seq 1 30); do
   sleep 2
 done
 
-count=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" supabase-db \
+count=$(PGPASSWORD="$POSTGRES_PASSWORD" docker exec -e PGPASSWORD supabase-db \
   psql -U postgres -d "$POSTGRES_DB" -tAc \
   "SELECT CASE WHEN to_regclass('public.restaurants') IS NULL THEN 0 ELSE (SELECT count(*)::int FROM public.restaurants) END" \
   | tr -d '[:space:]')
@@ -72,7 +72,7 @@ if [[ "$count" != "0" && "$FORCE" != "1" ]]; then
   exit 3
 fi
 
-count=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" supabase-db \
+count=$(PGPASSWORD="$POSTGRES_PASSWORD" docker exec -e PGPASSWORD supabase-db \
   psql -U supabase_admin -d "$POSTGRES_DB" -tAc \
   "SELECT CASE WHEN to_regclass('public.restaurants') IS NULL THEN 0 ELSE (SELECT count(*)::int FROM public.restaurants) END" \
   | tr -d '[:space:]')
@@ -85,14 +85,14 @@ fi
 echo "Restoring postgres from ${DUMP} (role=supabase_admin) ..."
 docker cp "$DUMP" supabase-db:/tmp/mesa-restore.dump
 set +e
-docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" supabase-db \
+PGPASSWORD="$POSTGRES_PASSWORD" docker exec -e PGPASSWORD supabase-db \
   pg_restore -U supabase_admin -d "$POSTGRES_DB" --clean --if-exists --no-owner --no-acl \
   /tmp/mesa-restore.dump
 restore_rc=$?
 set -e
 docker exec supabase-db rm -f /tmp/mesa-restore.dump
 # pg_restore returns 1 when some objects warn; only fail hard on crash (rc>=2) if data missing.
-after=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" supabase-db \
+after=$(PGPASSWORD="$POSTGRES_PASSWORD" docker exec -e PGPASSWORD supabase-db \
   psql -U supabase_admin -d "$POSTGRES_DB" -tAc \
   "SELECT CASE WHEN to_regclass('public.restaurants') IS NULL THEN 0 ELSE (SELECT count(*)::int FROM public.restaurants) END" \
   | tr -d '[:space:]')

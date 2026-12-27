@@ -220,3 +220,4 @@
 20261226230000_replace_restaurant_pro_feature_grants.sql
 20261226233000_close_anon_privileges_on_installed_stores.sql
 20261227120000_store_rollback_state.sql
+20261227180000_store_upgrade_task_step_times.sql

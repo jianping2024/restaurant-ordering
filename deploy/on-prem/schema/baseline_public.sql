@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict FPDuOgFzPmc7HePGp0FDkuOjbM7qjme0s1lRqeHKcc3gGfYpUprZ1RokEcngKlG
+\restrict DVMZC8lecAvdAZo7CFZnrYE64hRFe3QZbEwL5TdUaTg0YJzJZhVdTPzRWKE4dmn
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -8968,6 +8968,9 @@ CREATE TABLE public.store_upgrade_tasks (
     rollout_id uuid,
     ring integer,
     force_apply boolean DEFAULT false NOT NULL,
+    claimed_at timestamp with time zone,
+    staged_at timestamp with time zone,
+    applying_at timestamp with time zone,
     CONSTRAINT store_upgrade_tasks_kind_check CHECK ((kind = ANY (ARRAY['upgrade'::text, 'rollback'::text, 'restore_backup'::text]))),
     CONSTRAINT store_upgrade_tasks_progress_pct_check CHECK (((progress_pct >= 0) AND (progress_pct <= 100))),
     CONSTRAINT store_upgrade_tasks_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'downloading'::text, 'staged'::text, 'applying'::text, 'committed'::text, 'rolled_back'::text, 'failed'::text, 'cancelled'::text])))
@@ -15211,7 +15214,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES 
 -- PostgreSQL database dump complete
 --
 
-\unrestrict FPDuOgFzPmc7HePGp0FDkuOjbM7qjme0s1lRqeHKcc3gGfYpUprZ1RokEcngKlG
+\unrestrict DVMZC8lecAvdAZo7CFZnrYE64hRFe3QZbEwL5TdUaTg0YJzJZhVdTPzRWKE4dmn
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

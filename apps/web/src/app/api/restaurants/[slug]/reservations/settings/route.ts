@@ -4,6 +4,7 @@ import { requireStoreRestaurantId } from '@/lib/restaurant-api-store';
 import { parseReservationSettingsBody } from '@/lib/reservations/reservation-rules';
 import { saveReservationSettings } from '@/lib/reservations/reservations-server';
 import { loadReservationStaffContext } from '@/lib/reservations/staff-context';
+import { calendarDateInTimezone } from '@/lib/zoned-time';
 
 export const runtime = 'nodejs';
 
@@ -22,7 +23,7 @@ export async function PUT(req: Request, { params }: { params: { slug: string } }
   } catch {
     return NextResponse.json({ error: 'invalid_json' }, { status: 400 });
   }
-  const parsed = parseReservationSettingsBody(body);
+  const parsed = parseReservationSettingsBody(body, calendarDateInTimezone(new Date(), ctx.timeZone));
   if (!parsed.ok) {
     return NextResponse.json({ error: 'invalid_reservation_settings', field: parsed.field }, { status: 400 });
   }

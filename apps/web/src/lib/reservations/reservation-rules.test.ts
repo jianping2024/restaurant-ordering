@@ -30,6 +30,7 @@ const S = RESERVATION_SETTINGS_DEFAULT; // 30 min · last 60 before close · 90 
 const LISBON = 'Europe/Lisbon';
 /** Saturday 2026-12-19 13:10 in Lisbon (WET = UTC). */
 const SAT_LUNCH = new Date('2026-12-19T13:10:00Z');
+const TODAY = '2026-12-19';
 
 describe('reservation slots', () => {
   it('today: only times still ahead, one group per business window', () => {
@@ -70,6 +71,14 @@ describe('reservation slots', () => {
     assert.equal(reservationDateRange(LISBON, S, now).first, '2026-12-19');
   });
 
+  it('a closed date has no times and the first bookable day skips it', () => {
+    const closed = { ...S, closedDates: ['2026-12-19', '2026-12-20', '2026-12-22'] };
+    assert.deepEqual(reservationSlots(hours, LISBON, closed, '2026-12-22', SAT_LUNCH), []);
+    assert.equal(reservationSlots(hours, LISBON, closed, '2026-12-23', SAT_LUNCH).length, 12);
+    // 19th + 20th closed, 21st is Monday, 22nd closed
+    assert.equal(firstBookableReservationDate(hours, LISBON, closed, SAT_LUNCH), '2026-12-23');
+  });
+
   it('closest slot to 19:30, ties go earlier', () => {
     assert.equal(closestReservationSlot(reservationSlots(hours, LISBON, S, '2026-12-19', SAT_LUNCH)), '19:30');
     assert.equal(closestReservationSlot(['19:00', '20:00']), '19:00');
@@ -86,12 +95,13 @@ describe('reservation slots', () => {
 
 describe('reservation settings', () => {
   it('normalize keeps valid snake_case keys and defaults the rest', () => {
-    assert.deepEqual(normalizeReservationSettings({ slot_interval_minutes: 15, booking_window_days: 0 }), {
+    assert.deepEqual(normalizeReservationSettings({ slot_interval_minutes: 15, booking_window_days: 0 }, TODAY), {
       ...S,
       slotIntervalMinutes: 15,
     });
-    assert.deepEqual(normalizeReservationSettings(null), S);
+    assert.deepEqual(normalizeReservationSettings(null, TODAY), S);
     assert.deepEqual(reservationSettingsToDbJson(S), {
+      closed_dates: [],
       slot_interval_minutes: 30,
       last_slot_before_close_minutes: 60,
       booking_window_days: 90,
@@ -102,20 +112,38 @@ describe('reservation settings', () => {
 
   it('settings body needs every key in range', () => {
     assert.deepEqual(
-      parseReservationSettingsBody({ slotIntervalMinutes: 20, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, minPartySize: 4, largePartyHintSize: 8 }),
-      { ok: true, settings: { slotIntervalMinutes: 20, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, minPartySize: 4, largePartyHintSize: 8 } },
+      parseReservationSettingsBody({ slotIntervalMinutes: 20, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, minPartySize: 4, largePartyHintSize: 8, closedDates: [] }, TODAY),
+      { ok: true, settings: { slotIntervalMinutes: 20, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, minPartySize: 4, largePartyHintSize: 8, closedDates: [] } },
     );
-    assert.deepEqual(parseReservationSettingsBody({ slotIntervalMinutes: 20 }), { ok: false, field: 'lastSlotBeforeCloseMinutes' });
+    assert.deepEqual(parseReservationSettingsBody({ slotIntervalMinutes: 20 }, TODAY), { ok: false, field: 'lastSlotBeforeCloseMinutes' });
     assert.deepEqual(
-      parseReservationSettingsBody({ slotIntervalMinutes: 4, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, minPartySize: 4, largePartyHintSize: 8 }),
+      parseReservationSettingsBody({ slotIntervalMinutes: 4, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, minPartySize: 4, largePartyHintSize: 8, closedDates: [] }, TODAY),
       { ok: false, field: 'slotIntervalMinutes' },
     );
     for (const minPartySize of [0, 21, 2.5, undefined]) {
-      assert.deepEqual(parseReservationSettingsBody({ ...S, minPartySize }), { ok: false, field: 'minPartySize' });
+      assert.deepEqual(parseReservationSettingsBody({ ...S, minPartySize }, TODAY), { ok: false, field: 'minPartySize' });
     }
     for (const minPartySize of [1, 20]) {
-      assert.deepEqual(parseReservationSettingsBody({ ...S, minPartySize }), { ok: true, settings: { ...S, minPartySize } });
+      assert.deepEqual(parseReservationSettingsBody({ ...S, minPartySize }, TODAY), { ok: true, settings: { ...S, minPartySize } });
     }
+  });
+
+  it('closed dates: sorted, unique, past dropped; body rejects bad days', () => {
+    const dates = ['2027-01-01', '2026-12-31', '2026-12-18', '2026-12-31', TODAY];
+    const kept = [TODAY, '2026-12-31', '2027-01-01'];
+    assert.deepEqual(parseReservationSettingsBody({ ...S, closedDates: dates }, TODAY), {
+      ok: true,
+      settings: { ...S, closedDates: kept },
+    });
+    assert.deepEqual(normalizeReservationSettings({ closed_dates: [...dates, '2027-02-30', 5] }, TODAY).closedDates, kept);
+    assert.deepEqual(
+      normalizeReservationSettings(reservationSettingsToDbJson({ ...S, closedDates: kept }), TODAY).closedDates,
+      kept,
+    );
+    for (const closedDates of [undefined, '2026-12-31', ['2027-02-30'], ['31/12/2026'], [5], ['2027-12-20']]) {
+      assert.deepEqual(parseReservationSettingsBody({ ...S, closedDates }, TODAY), { ok: false, field: 'closedDates' });
+    }
+    assert.equal(parseReservationSettingsBody({ ...S, closedDates: ['2027-12-19'] }, TODAY).ok, true);
   });
 });
 

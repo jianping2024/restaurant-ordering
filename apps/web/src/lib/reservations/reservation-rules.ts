@@ -18,7 +18,7 @@ import {
 
 // ---- settings (restaurants.reservation_settings) --------------------------------------------
 
-export type ReservationSettings = {
+export type ReservationNumberSettings = {
   slotIntervalMinutes: number;
   lastSlotBeforeCloseMinutes: number;
   bookingWindowDays: number;
@@ -28,18 +28,24 @@ export type ReservationSettings = {
   largePartyHintSize: number;
 };
 
+export type ReservationSettings = ReservationNumberSettings & {
+  /** Store-local `YYYY-MM-DD` days without online booking (sorted, from today on). */
+  closedDates: string[];
+};
+
 export const RESERVATION_SETTINGS_DEFAULT: ReservationSettings = {
   slotIntervalMinutes: 30,
   lastSlotBeforeCloseMinutes: 60,
   bookingWindowDays: 90,
   minPartySize: 1,
   largePartyHintSize: 9,
+  closedDates: [],
 };
 
 const RESERVATION_PARTY_MIN = 1;
 export const RESERVATION_PARTY_MAX = 99;
 
-export const RESERVATION_SETTINGS_BOUNDS: Record<keyof ReservationSettings, { min: number; max: number }> = {
+export const RESERVATION_SETTINGS_BOUNDS: Record<keyof ReservationNumberSettings, { min: number; max: number }> = {
   slotIntervalMinutes: { min: 5, max: 240 },
   lastSlotBeforeCloseMinutes: { min: 0, max: 600 },
   bookingWindowDays: { min: 1, max: 365 },
@@ -47,7 +53,7 @@ export const RESERVATION_SETTINGS_BOUNDS: Record<keyof ReservationSettings, { mi
   largePartyHintSize: { min: 2, max: RESERVATION_PARTY_MAX },
 };
 
-const SETTINGS_DB_KEY: Record<keyof ReservationSettings, string> = {
+const SETTINGS_DB_KEY: Record<keyof ReservationNumberSettings, string> = {
   slotIntervalMinutes: 'slot_interval_minutes',
   lastSlotBeforeCloseMinutes: 'last_slot_before_close_minutes',
   bookingWindowDays: 'booking_window_days',
@@ -55,35 +61,58 @@ const SETTINGS_DB_KEY: Record<keyof ReservationSettings, string> = {
   largePartyHintSize: 'large_party_hint_size',
 };
 
-const SETTINGS_KEYS = Object.keys(SETTINGS_DB_KEY) as Array<keyof ReservationSettings>;
+const SETTINGS_KEYS = Object.keys(SETTINGS_DB_KEY) as Array<keyof ReservationNumberSettings>;
 
-function boundedInt(raw: unknown, key: keyof ReservationSettings): number | null {
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A real calendar day (`2026-02-30` is not). */
+function isCalendarDate(raw: unknown): raw is string {
+  if (typeof raw !== 'string' || !YMD_RE.test(raw)) return false;
+  const at = new Date(`${raw}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === raw;
+}
+
+/** Last day that can be closed: as far ahead as the longest booking window. */
+export function reservationClosedDatesLast(today: string): string {
+  return addCalendarDays(today, RESERVATION_SETTINGS_BOUNDS.bookingWindowDays.max);
+}
+
+/** Sorted, unique, past days dropped. */
+function upcomingClosedDates(dates: readonly string[], today: string): string[] {
+  return Array.from(new Set(dates)).filter((d) => d >= today).sort();
+}
+
+function boundedInt(raw: unknown, key: keyof ReservationNumberSettings): number | null {
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
   if (!Number.isInteger(n)) return null;
   const { min, max } = RESERVATION_SETTINGS_BOUNDS[key];
   return n >= min && n <= max ? n : null;
 }
 
-/** DB jsonb (snake_case) → settings; invalid / missing keys fall back to defaults. */
-export function normalizeReservationSettings(raw: unknown): ReservationSettings {
+/** DB jsonb (snake_case) → settings on store-local `today`; invalid / missing keys fall back to defaults. */
+export function normalizeReservationSettings(raw: unknown, today: string): ReservationSettings {
   const row = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const out = { ...RESERVATION_SETTINGS_DEFAULT };
   for (const key of SETTINGS_KEYS) {
     const n = boundedInt(row[SETTINGS_DB_KEY[key]], key);
     if (n != null) out[key] = n;
   }
+  if (Array.isArray(row.closed_dates)) {
+    out.closedDates = upcomingClosedDates(row.closed_dates.filter(isCalendarDate), today);
+  }
   return out;
 }
 
-export function reservationSettingsToDbJson(settings: ReservationSettings): Record<string, number> {
-  const out: Record<string, number> = {};
+export function reservationSettingsToDbJson(settings: ReservationSettings): Record<string, number | string[]> {
+  const out: Record<string, number | string[]> = { closed_dates: settings.closedDates };
   for (const key of SETTINGS_KEYS) out[SETTINGS_DB_KEY[key]] = settings[key];
   return out;
 }
 
-/** Settings PATCH body (camelCase, every key) → settings or the first bad field. */
+/** Settings PUT body (camelCase, every key) on store-local `today` → settings or the first bad field. */
 export function parseReservationSettingsBody(
   raw: unknown,
+  today: string,
 ): { ok: true; settings: ReservationSettings } | { ok: false; field: keyof ReservationSettings } {
   const row = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const out = { ...RESERVATION_SETTINGS_DEFAULT };
@@ -92,6 +121,12 @@ export function parseReservationSettingsBody(
     if (n == null) return { ok: false, field: key };
     out[key] = n;
   }
+  const last = reservationClosedDatesLast(today);
+  const closed = row.closedDates;
+  if (!Array.isArray(closed) || !closed.every((d) => isCalendarDate(d) && d <= last)) {
+    return { ok: false, field: 'closedDates' };
+  }
+  out.closedDates = upcomingClosedDates(closed, today);
   return { ok: true, settings: out };
 }
 
@@ -101,7 +136,6 @@ export function parseReservationSettingsBody(
 const RESERVATION_PREFERRED_TIME = '19:30';
 
 const HM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function toMinutes(hm: string): number {
   return Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
@@ -131,7 +165,7 @@ export function reservationDateRange(
  * Bookable times on `date`, one group per business window of that weekday: from opening every
  * `slotIntervalMinutes` up to close − `lastSlotBeforeCloseMinutes` (an overnight window stops at
  * 23:59 — the date picked is the date of the visit). On store-today only times still ahead.
- * Empty list = not bookable (closed, past, outside the window).
+ * Empty list = not bookable (closed weekday, closed date, past, outside the window).
  */
 export function reservationSlotGroups(
   hours: RestaurantBusinessHours,
@@ -142,7 +176,7 @@ export function reservationSlotGroups(
 ): string[][] {
   if (!YMD_RE.test(date)) return [];
   const { first, last } = reservationDateRange(timeZone, settings, now);
-  if (date < first || date > last) return [];
+  if (date < first || date > last || settings.closedDates.includes(date)) return [];
   const after = date === first ? zonedWeekdayMinutes(now, timeZone).minutes : -1;
   const groups: string[][] = [];
   for (const window of restaurantDayWindows(hours, reservationWeekdayKey(date))) {
@@ -286,8 +320,8 @@ export function parseReservationSubmitBody(
   raw: unknown,
 ): { ok: true; input: ReservationSubmitInput } | { ok: false; field: ReservationSubmitField } {
   const b = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  const date = typeof b.date === 'string' ? b.date : '';
-  if (!YMD_RE.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { ok: false, field: 'date' };
+  const date = b.date;
+  if (!isCalendarDate(date)) return { ok: false, field: 'date' };
   const slotTime = typeof b.slot_time === 'string' ? b.slot_time : '';
   if (!HM_RE.test(slotTime)) return { ok: false, field: 'slot' };
   const partySize = b.party_size;

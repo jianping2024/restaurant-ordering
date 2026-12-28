@@ -1,20 +1,14 @@
 import {
   restaurantDayWindows,
   type RestaurantBusinessHours,
+  type RestaurantHoursWindow,
+  type RestaurantNextOpen,
   type RestaurantWeekdayKey,
 } from '@/lib/restaurant-business-hours';
 import {
-  calendarDateInTimezone,
-  getZonedCalendarParts,
+  zonedWeekdayMinutes,
   type RestaurantTimeZone,
 } from '@/lib/zoned-time';
-
-function weekdayKeyFromYmd(ymd: string): RestaurantWeekdayKey {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const dt = new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1, 12, 0, 0));
-  const keys: RestaurantWeekdayKey[] = ['7', '1', '2', '3', '4', '5', '6'];
-  return keys[dt.getUTCDay()] ?? '1';
-}
 
 export type DeliveryProviderPreference = 'cheapest' | 'uber_direct' | 'glovo';
 
@@ -29,6 +23,16 @@ export type OnlineTakeawaySettings = {
   deliveryProviderPreference: DeliveryProviderPreference;
   whatsappPhone: string | null;
 };
+
+export const ONLINE_TAKEAWAY_SETTINGS_BOUNDS = {
+  prepMinutes: { min: 5, max: 120 },
+  cutoffBeforeCloseMinutes: { min: 0, max: 180 },
+  minDeliveryOrderEur: { min: 0, max: 500 },
+  maxDeliveryDistanceKm: { min: 1, max: 50 },
+  packagingFeeEur: { min: 0, max: 50 },
+} as const;
+
+export const ONLINE_TAKEAWAY_CUTOFF_PRESETS = [0, 15, 30, 45, 60] as const;
 
 export const DEFAULT_ONLINE_TAKEAWAY_SETTINGS: OnlineTakeawaySettings = {
   pickupEnabled: true,
@@ -52,12 +56,26 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
   return Math.round(clampNumber(value, min, max, fallback));
 }
 
+function readBoundedNumber(
+  raw: unknown,
+  min: number,
+  max: number,
+  integer: boolean,
+): number | null {
+  if (raw === '' || raw === null || raw === undefined || typeof raw === 'boolean') return null;
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  if (integer && !Number.isInteger(n)) return null;
+  return n;
+}
+
 export function normalizeOnlineTakeawaySettings(raw: unknown): OnlineTakeawaySettings {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_ONLINE_TAKEAWAY_SETTINGS };
   const r = raw as Record<string, unknown>;
   const pref = r.delivery_provider_preference ?? r.deliveryProviderPreference;
   const deliveryProviderPreference: DeliveryProviderPreference =
     pref === 'uber_direct' || pref === 'glovo' || pref === 'cheapest' ? pref : 'cheapest';
+  const b = ONLINE_TAKEAWAY_SETTINGS_BOUNDS;
 
   return {
     pickupEnabled:
@@ -70,37 +88,37 @@ export function normalizeOnlineTakeawaySettings(raw: unknown): OnlineTakeawaySet
         : DEFAULT_ONLINE_TAKEAWAY_SETTINGS.deliveryEnabled,
     prepMinutes: clampInt(
       r.prep_minutes ?? r.prepMinutes,
-      5,
-      120,
+      b.prepMinutes.min,
+      b.prepMinutes.max,
       DEFAULT_ONLINE_TAKEAWAY_SETTINGS.prepMinutes,
     ),
     cutoffBeforeCloseMinutes: clampInt(
       r.cutoff_before_close_minutes ?? r.cutoffBeforeCloseMinutes,
-      0,
-      180,
+      b.cutoffBeforeCloseMinutes.min,
+      b.cutoffBeforeCloseMinutes.max,
       DEFAULT_ONLINE_TAKEAWAY_SETTINGS.cutoffBeforeCloseMinutes,
     ),
     minDeliveryOrderEur: Number(
       clampNumber(
         r.min_delivery_order_eur ?? r.minDeliveryOrderEur,
-        0,
-        500,
+        b.minDeliveryOrderEur.min,
+        b.minDeliveryOrderEur.max,
         DEFAULT_ONLINE_TAKEAWAY_SETTINGS.minDeliveryOrderEur,
       ).toFixed(2),
     ),
     maxDeliveryDistanceKm: Number(
       clampNumber(
         r.max_delivery_distance_km ?? r.maxDeliveryDistanceKm,
-        1,
-        50,
+        b.maxDeliveryDistanceKm.min,
+        b.maxDeliveryDistanceKm.max,
         DEFAULT_ONLINE_TAKEAWAY_SETTINGS.maxDeliveryDistanceKm,
       ).toFixed(1),
     ),
     packagingFeeEur: Number(
       clampNumber(
         r.packaging_fee_eur ?? r.packagingFeeEur,
-        0,
-        50,
+        b.packagingFeeEur.min,
+        b.packagingFeeEur.max,
         DEFAULT_ONLINE_TAKEAWAY_SETTINGS.packagingFeeEur,
       ).toFixed(2),
     ),
@@ -111,6 +129,93 @@ export function normalizeOnlineTakeawaySettings(raw: unknown): OnlineTakeawaySet
         ? String(r.whatsapp_phone ?? r.whatsappPhone).trim().slice(0, 32)
         : null,
   };
+}
+
+export type OnlineTakeawaySettingsField = keyof typeof ONLINE_TAKEAWAY_SETTINGS_BOUNDS | 'whatsappPhone';
+
+/** Strict PATCH body parser: rejects invalid or out-of-range values instead of silently clamping. */
+export function parseOnlineTakeawaySettingsBody(
+  raw: unknown,
+  current: OnlineTakeawaySettings,
+): { ok: true; settings: OnlineTakeawaySettings } | { ok: false; field: OnlineTakeawaySettingsField } {
+  const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const b = ONLINE_TAKEAWAY_SETTINGS_BOUNDS;
+  const next: OnlineTakeawaySettings = { ...current };
+
+  const pickupRaw = r.pickupEnabled ?? r.pickup_enabled;
+  if (typeof pickupRaw === 'boolean') next.pickupEnabled = pickupRaw;
+
+  const deliveryRaw = r.deliveryEnabled ?? r.delivery_enabled;
+  if (typeof deliveryRaw === 'boolean') next.deliveryEnabled = deliveryRaw;
+
+  const prepRaw = r.prepMinutes ?? r.prep_minutes;
+  if (prepRaw !== undefined) {
+    const n = readBoundedNumber(prepRaw, b.prepMinutes.min, b.prepMinutes.max, true);
+    if (n === null) return { ok: false, field: 'prepMinutes' };
+    next.prepMinutes = n;
+  }
+
+  const cutoffRaw = r.cutoffBeforeCloseMinutes ?? r.cutoff_before_close_minutes;
+  if (cutoffRaw !== undefined) {
+    const n = readBoundedNumber(
+      cutoffRaw,
+      b.cutoffBeforeCloseMinutes.min,
+      b.cutoffBeforeCloseMinutes.max,
+      true,
+    );
+    if (n === null) return { ok: false, field: 'cutoffBeforeCloseMinutes' };
+    next.cutoffBeforeCloseMinutes = n;
+  }
+
+  const minOrderRaw = r.minDeliveryOrderEur ?? r.min_delivery_order_eur;
+  if (minOrderRaw !== undefined) {
+    const n = readBoundedNumber(
+      minOrderRaw,
+      b.minDeliveryOrderEur.min,
+      b.minDeliveryOrderEur.max,
+      false,
+    );
+    if (n === null) return { ok: false, field: 'minDeliveryOrderEur' };
+    next.minDeliveryOrderEur = Number(n.toFixed(2));
+  }
+
+  const maxDistRaw = r.maxDeliveryDistanceKm ?? r.max_delivery_distance_km;
+  if (maxDistRaw !== undefined) {
+    const n = readBoundedNumber(
+      maxDistRaw,
+      b.maxDeliveryDistanceKm.min,
+      b.maxDeliveryDistanceKm.max,
+      false,
+    );
+    if (n === null) return { ok: false, field: 'maxDeliveryDistanceKm' };
+    next.maxDeliveryDistanceKm = Number(n.toFixed(1));
+  }
+
+  const feeRaw = r.packagingFeeEur ?? r.packaging_fee_eur;
+  if (feeRaw !== undefined) {
+    const n = readBoundedNumber(feeRaw, b.packagingFeeEur.min, b.packagingFeeEur.max, false);
+    if (n === null) return { ok: false, field: 'packagingFeeEur' };
+    next.packagingFeeEur = Number(n.toFixed(2));
+  }
+
+  const prefRaw = r.deliveryProviderPreference ?? r.delivery_provider_preference;
+  if (prefRaw === 'cheapest' || prefRaw === 'uber_direct' || prefRaw === 'glovo') {
+    next.deliveryProviderPreference = prefRaw;
+  }
+
+  if ('whatsappPhone' in r || 'whatsapp_phone' in r) {
+    const phoneRaw = 'whatsappPhone' in r ? r.whatsappPhone : r.whatsapp_phone;
+    if (phoneRaw === null || phoneRaw === undefined || phoneRaw === '') {
+      next.whatsappPhone = null;
+    } else if (typeof phoneRaw === 'string') {
+      const trimmed = phoneRaw.trim();
+      next.whatsappPhone = trimmed ? trimmed.slice(0, 32) : null;
+    } else {
+      return { ok: false, field: 'whatsappPhone' };
+    }
+  }
+
+  return { ok: true, settings: next };
 }
 
 export function onlineTakeawaySettingsToDbJson(s: OnlineTakeawaySettings): Record<string, unknown> {
@@ -149,55 +254,159 @@ function toMinutes(hhmm: string): number {
 }
 
 function fromMinutes(total: number): string {
-  const h = Math.floor(total / 60) % 24;
-  const m = total % 60;
+  const normalized = ((total % 1440) + 1440) % 1440;
+  const h = Math.floor(normalized / 60);
+  const m = normalized % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+type WindowSpan = {
+  startMin: number;
+  endMin: number;
+  open: string;
+  close: string;
+};
+
+function toWindowSpan(window: RestaurantHoursWindow, dayOffsetMinutes = 0): WindowSpan {
+  const start = toMinutes(window.open);
+  const rawEnd = toMinutes(window.close);
+  const end = rawEnd > start ? rawEnd : rawEnd + 1440;
+  return {
+    startMin: start + dayOffsetMinutes,
+    endMin: end + dayOffsetMinutes,
+    open: window.open,
+    close: window.close,
+  };
+}
+
+/** Last order HH:mm for one business window (`close - cutoffBeforeCloseMinutes`). */
+export function onlineTakeawayWindowCutoffTime(
+  window: RestaurantHoursWindow,
+  cutoffBeforeCloseMinutes: number,
+): string {
+  const span = toWindowSpan(window);
+  const cutoffMin = Math.max(span.startMin, span.endMin - cutoffBeforeCloseMinutes);
+  return fromMinutes(cutoffMin);
+}
+
+function findActiveTakeawaySpan(
+  hours: RestaurantBusinessHours,
+  weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7,
+  nowMinutes: number,
+): WindowSpan | null {
+  const yesterday = (weekday === 1 ? 7 : weekday - 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  const spans: WindowSpan[] = [
+    ...restaurantDayWindows(hours, String(yesterday) as RestaurantWeekdayKey)
+      .map((w) => toWindowSpan(w, -1440))
+      .filter((s) => s.endMin > 0),
+    ...restaurantDayWindows(hours, String(weekday) as RestaurantWeekdayKey).map((w) =>
+      toWindowSpan(w, 0),
+    ),
+  ];
+  return spans.find((s) => nowMinutes >= s.startMin && nowMinutes < s.endMin) ?? null;
+}
+
+function findNextTakeawayOpen(
+  hours: RestaurantBusinessHours,
+  weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7,
+  nowMinutes: number,
+): RestaurantNextOpen | null {
+  for (let offset = 0; offset < 7; offset++) {
+    const targetDay = (((weekday - 1 + offset) % 7) + 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
+    const windows = [...restaurantDayWindows(hours, String(targetDay) as RestaurantWeekdayKey)].sort(
+      (a, b) => toMinutes(a.open) - toMinutes(b.open),
+    );
+    for (const w of windows) {
+      if (offset === 0 && toMinutes(w.open) <= nowMinutes) continue;
+      return {
+        weekday: targetDay,
+        open: w.open,
+        isToday: offset === 0,
+        isTomorrow: offset === 1,
+      };
+    }
+  }
+  return null;
+}
+
+export type OnlineTakeawayWindowState =
+  | { open: true; cutoffTime: string; closeTime: string; openTime: string }
+  | {
+      open: false;
+      reason: 'disabled' | 'cutoff' | 'closed';
+      cutoffTime: string | null;
+      nextOpen: RestaurantNextOpen | null;
+    };
+
 /**
- * Available pickup slots for today in the store's timezone.
- * Respects `prepMinutes` lead time and `cutoffBeforeCloseMinutes`.
+ * Sole online takeaway open check: follows business hours directly.
+ * Open iff `open <= now < close - cutoffBeforeCloseMinutes`.
  */
+export function resolveOnlineTakeawayWindowState(
+  hours: RestaurantBusinessHours,
+  timeZone: RestaurantTimeZone,
+  settings: Pick<OnlineTakeawaySettings, 'pickupEnabled' | 'deliveryEnabled' | 'cutoffBeforeCloseMinutes'>,
+  now = new Date(),
+): OnlineTakeawayWindowState {
+  if (!settings.pickupEnabled && !settings.deliveryEnabled) {
+    return { open: false, reason: 'disabled', cutoffTime: null, nextOpen: null };
+  }
+
+  const { weekday, minutes: nowMinutes } = zonedWeekdayMinutes(now, timeZone);
+  const active = findActiveTakeawaySpan(hours, weekday, nowMinutes);
+  if (!active) {
+    return {
+      open: false,
+      reason: 'closed',
+      cutoffTime: null,
+      nextOpen: findNextTakeawayOpen(hours, weekday, nowMinutes),
+    };
+  }
+
+  const cutoffMin = Math.max(active.startMin, active.endMin - settings.cutoffBeforeCloseMinutes);
+  const cutoffTime = fromMinutes(cutoffMin);
+  if (nowMinutes >= cutoffMin) {
+    return {
+      open: false,
+      reason: 'cutoff',
+      cutoffTime,
+      nextOpen: findNextTakeawayOpen(hours, weekday, nowMinutes),
+    };
+  }
+
+  return {
+    open: true,
+    openTime: active.open,
+    closeTime: active.close,
+    cutoffTime,
+  };
+}
+
+/** Optional scheduled pickup slots inside the active window (from now + prep up to close). */
 export function onlineTakeawayTodayPickupSlots(
   hours: RestaurantBusinessHours,
   timeZone: RestaurantTimeZone,
-  settings: OnlineTakeawaySettings,
+  settings: Pick<
+    OnlineTakeawaySettings,
+    'pickupEnabled' | 'deliveryEnabled' | 'prepMinutes' | 'cutoffBeforeCloseMinutes'
+  >,
   now = new Date(),
 ): string[] {
-  const dateStr = calendarDateInTimezone(now, timeZone);
-  const windows = restaurantDayWindows(hours, weekdayKeyFromYmd(dateStr));
-  if (windows.length === 0) return [];
+  const state = resolveOnlineTakeawayWindowState(hours, timeZone, settings, now);
+  if (!state.open) return [];
 
-  const parts = getZonedCalendarParts(now, timeZone);
-  const nowMinutes = parts.hour * 60 + parts.minute;
-  const earliest = nowMinutes + settings.prepMinutes;
+  const { weekday, minutes: nowMinutes } = zonedWeekdayMinutes(now, timeZone);
+  const active = findActiveTakeawaySpan(hours, weekday, nowMinutes);
+  if (!active) return [];
+
+  const earliest = Math.max(active.startMin + settings.prepMinutes, nowMinutes + settings.prepMinutes);
+  let cursor = Math.ceil(earliest / 15) * 15;
   const slots: string[] = [];
-
-  for (const w of windows) {
-    const startMin = toMinutes(w.open);
-    const endMin = toMinutes(w.close);
-    const lastOrderMin = endMin - settings.cutoffBeforeCloseMinutes;
-    if (lastOrderMin < startMin) continue;
-
-    // Round first candidate up to a 15-min boundary
-    let cursor = Math.max(startMin + settings.prepMinutes, Math.ceil(earliest / 15) * 15);
-    while (cursor <= lastOrderMin) {
-      slots.push(fromMinutes(cursor));
-      cursor += 15;
-    }
+  while (cursor <= active.endMin) {
+    slots.push(fromMinutes(cursor));
+    cursor += 15;
   }
   return slots;
-}
-
-/** Whether the store is currently accepting online takeaway orders (open window minus cutoff). */
-export function isStoreOpenForOnlineTakeaway(
-  hours: RestaurantBusinessHours,
-  timeZone: RestaurantTimeZone,
-  settings: OnlineTakeawaySettings,
-  now = new Date(),
-): boolean {
-  if (!settings.pickupEnabled && !settings.deliveryEnabled) return false;
-  return onlineTakeawayTodayPickupSlots(hours, timeZone, settings, now).length > 0;
 }
 
 export type OnlineTakeawayOrderStatus =

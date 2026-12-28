@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { normalizeOnlineTakeawaySettings } from '@/lib/online-takeaway/online-takeaway-rules';
-import { updateOnlineTakeawayStoreSettings } from '@/lib/online-takeaway/online-takeaway-server';
+import { parseOnlineTakeawaySettingsBody } from '@/lib/online-takeaway/online-takeaway-rules';
+import {
+  loadOnlineTakeawayStore,
+  updateOnlineTakeawayStoreSettings,
+} from '@/lib/online-takeaway/online-takeaway-server';
 import { loadOnlineTakeawayStaffContext } from '@/lib/online-takeaway/staff-context';
 
 export async function PATCH(
@@ -25,7 +28,19 @@ export async function PATCH(
     return NextResponse.json({ error: 'invalid_json' }, { status: 400 });
   }
 
-  const normalized = normalizeOnlineTakeawaySettings(body);
-  const saved = await updateOnlineTakeawayStoreSettings(ctx.admin, ctx.restaurantId, normalized);
+  const store = await loadOnlineTakeawayStore(ctx.admin, ctx.restaurantId);
+  if (!store) {
+    return NextResponse.json({ error: 'store_not_found' }, { status: 404 });
+  }
+
+  const parsed = parseOnlineTakeawaySettingsBody(body, store.settings);
+  if (!parsed.ok) {
+    return NextResponse.json(
+      { error: 'invalid_setting', field: parsed.field },
+      { status: 422 },
+    );
+  }
+
+  const saved = await updateOnlineTakeawayStoreSettings(ctx.admin, ctx.restaurantId, parsed.settings);
   return NextResponse.json({ settings: saved });
 }

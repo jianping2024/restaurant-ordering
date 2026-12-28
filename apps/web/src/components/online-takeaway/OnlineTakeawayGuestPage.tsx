@@ -7,11 +7,19 @@ import {
   CustomerStorefrontWeekHoursList,
   formatCustomerStorefrontNextOpen,
 } from '@/components/menu/CustomerStorefrontBand';
-import { MenuItemListThumb } from '@/components/dashboard/MenuItemListThumb';
+import { CustomerMenuItemDetailSheet } from '@/components/menu/CustomerMenuItemDetailSheet';
+import { CustomerRecommendedRail } from '@/components/menu/CustomerRecommendedRail';
+import { MenuItemCard } from '@/components/menu/MenuItemCard';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { AppearanceChromeGroup } from '@/components/ui/AppearanceChromeGroup';
 import { Button } from '@/components/ui/Button';
 import { customerMenuShellRootClass } from '@/lib/customer-menu-chrome-layout';
+import {
+  CUSTOMER_MENU_ITEM_LIST_CLASS,
+  CUSTOMER_MENU_ITEM_LIST_HOST_CLASS,
+} from '@/lib/menu-item-card-layout';
+import type { MenuNotePresetCatalog } from '@/lib/menu-note-presets';
+import { MENU_PAGE_MESSAGES } from '@/lib/i18n/menu-page-messages';
 import {
   buildCustomerStorefrontBandModel,
   type CustomerStorefrontRestaurantFields,
@@ -34,7 +42,9 @@ import {
 } from '@/lib/online-takeaway/whatsapp-order';
 import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
 import type { RestaurantTimeZone } from '@/lib/zoned-time';
-import type { MenuCategory, MenuItem } from '@/types';
+import type { Language, MenuCategory, MenuItem } from '@/types';
+
+const EMPTY_NOTE_PRESET_CATALOG: MenuNotePresetCatalog = { groups: [] };
 
 type Props = {
   slug: string;
@@ -44,6 +54,8 @@ type Props = {
   settings: OnlineTakeawaySettings;
   categories: MenuCategory[];
   items: MenuItem[];
+  recommendedItemIds?: string[];
+  listMotionEnabled?: boolean;
   source: string | null;
   initialTrackId: string | null;
   initialTrackToken: string | null;
@@ -64,11 +76,15 @@ export function OnlineTakeawayGuestPage({
   settings,
   categories,
   items,
+  recommendedItemIds = [],
+  listMotionEnabled = false,
   source,
   initialTrackId,
   initialTrackToken,
 }: Props) {
   const { lang } = useLanguage();
+  const menuLang: Language = lang === 'zh' || lang === 'en' ? lang : 'pt';
+  const menuT = MENU_PAGE_MESSAGES[menuLang];
   const t = getOnlineTakeawayMessages(lang).guest;
   const model = buildCustomerStorefrontBandModel(restaurant);
 
@@ -131,6 +147,8 @@ export function OnlineTakeawayGuestPage({
   const [pickupSlot, setPickupSlot] = useState<string>('');
   const [activeCatId, setActiveCatId] = useState<string>('all');
   const [cart, setCart] = useState<Record<string, CartEntry>>({});
+  const [itemNotes, setItemNotes] = useState<Record<string, string>>({});
+  const [detailItemId, setDetailItemId] = useState<string | null>(null);
   const cartHasItems = Object.keys(cart).length > 0;
   // The cart lives only in this page: do not let a new build reload it away.
   useEffect(() => (cartHasItems ? holdWebAppReload() : undefined), [cartHasItems]);
@@ -163,20 +181,40 @@ export function OnlineTakeawayGuestPage({
     }
   }, [pickupSlots, pickupSlot]);
 
+  const pricedItems = useMemo<MenuItem[]>(
+    () =>
+      items.map((item) => ({
+        ...item,
+        price: Number(item.takeaway_price ?? item.price ?? 0),
+      })),
+    [items],
+  );
+
+  const recommendedItems = useMemo(() => {
+    if (recommendedItemIds.length === 0) return [];
+    const byId = new Map(pricedItems.map((i) => [i.id, i]));
+    return recommendedItemIds.map((id) => byId.get(id)).filter((i): i is MenuItem => Boolean(i));
+  }, [pricedItems, recommendedItemIds]);
+
   const topCategories = useMemo(() => {
-    const catIdsWithItems = new Set(items.map((i) => i.category_id).filter(Boolean));
+    const catIdsWithItems = new Set(pricedItems.map((i) => i.category_id).filter(Boolean));
     return categories.filter((c) => !c.parent_id && catIdsWithItems.has(c.id));
-  }, [categories, items]);
+  }, [categories, pricedItems]);
 
   const visibleItems = useMemo(() => {
-    if (activeCatId === 'all') return items;
+    if (activeCatId === 'all') return pricedItems;
     const childIds = new Set(
       categories.filter((c) => c.parent_id === activeCatId).map((c) => c.id),
     );
-    return items.filter(
+    return pricedItems.filter(
       (i) => i.category_id === activeCatId || (i.category_id && childIds.has(i.category_id)),
     );
-  }, [items, categories, activeCatId]);
+  }, [pricedItems, categories, activeCatId]);
+
+  const detailItem = useMemo(
+    () => (detailItemId ? pricedItems.find((i) => i.id === detailItemId) ?? null : null),
+    [detailItemId, pricedItems],
+  );
 
   const cartList = useMemo(() => Object.values(cart).filter((e) => e.qty > 0), [cart]);
   const cartCount = useMemo(() => cartList.reduce((sum, e) => sum + e.qty, 0), [cartList]);
@@ -244,6 +282,7 @@ export function OnlineTakeawayGuestPage({
             items: cartList.map((entry) => ({
               menuItemId: entry.item.id,
               qty: entry.qty,
+              note: itemNotes[entry.item.id]?.trim() || null,
             })),
           }),
         },
@@ -552,67 +591,37 @@ export function OnlineTakeawayGuestPage({
                 ))}
               </div>
 
-              {/* Responsive menu grid */}
-              <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {visibleItems.map((item) => {
-                  const title = resolveMenuItemLocalizedName(item, lang);
-                  const price = Number(item.takeaway_price ?? item.price ?? 0);
-                  const qty = cart[item.id]?.qty ?? 0;
-                  return (
-                    <article
+              {/* Recommended rail (same component as dine-in menu) */}
+              {recommendedItems.length > 0 && activeCatId === 'all' ? (
+                <CustomerRecommendedRail
+                  items={recommendedItems}
+                  lang={menuLang}
+                  title={menuT.recommended}
+                  onOpenDetail={(id) => setDetailItemId(id)}
+                />
+              ) : null}
+
+              {/* Responsive menu grid (reuses dine-in MenuItemCard & container grid) */}
+              <section className={CUSTOMER_MENU_ITEM_LIST_HOST_CLASS}>
+                <div className={CUSTOMER_MENU_ITEM_LIST_CLASS}>
+                  {visibleItems.map((item) => (
+                    <MenuItemCard
                       key={item.id}
-                      className={`flex items-center gap-3 rounded-2xl border bg-brand-card p-3 transition-shadow ${
-                        qty > 0
-                          ? 'border-brand-gold/60 ring-1 ring-brand-gold/25'
-                          : 'border-brand-border'
-                      }`}
-                    >
-                      <MenuItemListThumb item={item} size={56} />
-                      <div className="min-w-0 flex-1">
-                        <h3 className="line-clamp-2 text-sm font-semibold text-brand-ink">
-                          {title}
-                        </h3>
-                        <p className="mt-1 text-sm font-bold tabular-nums text-brand-gold">
-                          €{price.toFixed(2)}
-                        </p>
-                      </div>
-                      {!orderingAllowed ? (
-                        <span className="shrink-0 rounded-full bg-brand-bg px-2.5 py-1 text-[11px] font-medium text-brand-text-muted">
-                          {t.closedShort}
-                        </span>
-                      ) : qty === 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => updateQty(item, 1)}
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-gold text-base font-bold text-brand-on-ink shadow-sm"
-                          aria-label={t.addToCart}
-                        >
-                          +
-                        </button>
-                      ) : (
-                        <div className="flex shrink-0 items-center gap-1 rounded-full border border-brand-border bg-brand-bg px-1.5 py-1">
-                          <button
-                            type="button"
-                            onClick={() => updateQty(item, -1)}
-                            className="flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold text-brand-ink"
-                          >
-                            −
-                          </button>
-                          <span className="min-w-5 text-center text-sm font-semibold tabular-nums text-brand-ink">
-                            {qty}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateQty(item, 1)}
-                            className="flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold text-brand-ink"
-                          >
-                            +
-                          </button>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
+                      item={item}
+                      lang={menuLang}
+                      cartQty={cart[item.id]?.qty ?? 0}
+                      incrementDisabled={!orderingAllowed}
+                      listMotionEnabled={listMotionEnabled}
+                      onOpenDetail={() => setDetailItemId(item.id)}
+                      onIncrement={() => {
+                        if (orderingAllowed) updateQty(item, 1);
+                      }}
+                      onDecrement={() => {
+                        if (orderingAllowed) updateQty(item, -1);
+                      }}
+                    />
+                  ))}
+                </div>
               </section>
             </div>
 
@@ -850,6 +859,32 @@ export function OnlineTakeawayGuestPage({
               </form>
             </div>
           ) : null}
+
+          <CustomerMenuItemDetailSheet
+            open={Boolean(detailItem)}
+            item={detailItem}
+            items={visibleItems}
+            onSelectItem={(id) => setDetailItemId(id)}
+            lang={menuLang}
+            cartQty={detailItem ? cart[detailItem.id]?.qty ?? 0 : 0}
+            treatZeroAsFree={false}
+            incrementDisabled={!orderingAllowed}
+            notePresetCatalog={EMPTY_NOTE_PRESET_CATALOG}
+            note={detailItem ? itemNotes[detailItem.id] ?? '' : ''}
+            selectedNotePresetIds={[]}
+            onUpdateNote={(note) => {
+              if (!detailItem) return;
+              setItemNotes((prev) => ({ ...prev, [detailItem.id]: note }));
+            }}
+            onToggleNotePreset={() => {}}
+            onClose={() => setDetailItemId(null)}
+            onIncrement={() => {
+              if (detailItem && orderingAllowed) updateQty(detailItem, 1);
+            }}
+            onDecrement={() => {
+              if (detailItem && orderingAllowed) updateQty(detailItem, -1);
+            }}
+          />
         </div>
       )}
     </main>

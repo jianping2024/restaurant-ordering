@@ -90,6 +90,51 @@ export function isPrintLocale(value: string | null | undefined): value is PrintL
   return !!value && SUPPORTED_PRINT_LOCALES.includes(value as PrintLocale);
 }
 
+/**
+ * Pick the best visible UI language from an HTTP `Accept-Language` header.
+ * Uses only `UI_LANGUAGE_PICKER_OPTIONS` so hidden catalog entries are never auto-selected.
+ * Falls back to `DEFAULT_UI_LANG` (`pt`) when empty or unmatched.
+ */
+export function resolveUiLanguageFromAcceptLanguage(
+  header: string | null | undefined,
+): UILanguage {
+  if (!header || !header.trim()) return DEFAULT_UI_LANG;
+
+  const visibleIds = new Set(UI_LANGUAGE_PICKER_OPTIONS.map((o) => o.id));
+  const candidates: { lang: string; q: number; order: number }[] = [];
+
+  header.split(',').forEach((rawPart, order) => {
+    const part = rawPart.trim();
+    if (!part) return;
+    const [tagPart, ...params] = part.split(';');
+    const tag = (tagPart || '').trim().toLowerCase();
+    if (!tag || tag === '*') return;
+
+    let q = 1;
+    for (const p of params) {
+      const m = p.trim().match(/^q=([0-9.]+)$/i);
+      if (m) {
+        const parsed = Number(m[1]);
+        if (Number.isFinite(parsed)) q = Math.min(1, Math.max(0, parsed));
+      }
+    }
+    if (q <= 0) return;
+
+    const primary = tag.split('-')[0];
+    if (primary) {
+      candidates.push({ lang: primary, q, order });
+    }
+  });
+
+  candidates.sort((a, b) => b.q - a.q || a.order - b.order);
+  for (const c of candidates) {
+    if (visibleIds.has(c.lang as UILanguage)) {
+      return c.lang as UILanguage;
+    }
+  }
+  return DEFAULT_UI_LANG;
+}
+
 export function normalizePrintLocale(value: string | null | undefined): PrintLocale {
   return isPrintLocale(value) ? value : 'pt';
 }

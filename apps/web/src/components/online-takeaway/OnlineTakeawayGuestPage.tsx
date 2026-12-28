@@ -24,10 +24,14 @@ import {
   isValidPortugueseNif,
   isValidPortuguesePhone,
   onlineTakeawayTodayPickupSlots,
-  type FulfillmentType,
   type OnlineTakeawayOrderRow,
   type OnlineTakeawaySettings,
 } from '@/lib/online-takeaway/online-takeaway-rules';
+import {
+  buildWhatsAppOrderUrl,
+  formatWhatsAppTakeawayMessage,
+  resolveStoreWhatsAppPhone,
+} from '@/lib/online-takeaway/whatsapp-order';
 import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
 import type { RestaurantTimeZone } from '@/lib/zoned-time';
 import type { MenuCategory, MenuItem } from '@/types';
@@ -49,13 +53,6 @@ type CartEntry = {
   item: MenuItem;
   qty: number;
 };
-
-type DeliveryQuoteState = {
-  provider: 'uber_direct' | 'glovo' | 'mock';
-  quoteId: string;
-  feeEur: number;
-  etaMinutes: number;
-} | null;
 
 const TRACK_STORAGE_KEY_PREFIX = 'mesa-online-takeaway-track:';
 
@@ -129,9 +126,7 @@ export function OnlineTakeawayGuestPage({
     void fetchTrackedOrder();
   }, [fetchTrackedOrder]);
 
-  // Ordering state
-  const defaultFulfillment: FulfillmentType = settings.pickupEnabled ? 'pickup' : 'delivery';
-  const [fulfillment, setFulfillment] = useState<FulfillmentType>(defaultFulfillment);
+  // Ordering state (pickup-only while on WhatsApp flow)
   const [pickupTimeMode, setPickupTimeMode] = useState<'asap' | 'scheduled'>('asap');
   const [pickupSlot, setPickupSlot] = useState<string>('');
   const [activeCatId, setActiveCatId] = useState<string>('all');
@@ -141,21 +136,13 @@ export function OnlineTakeawayGuestPage({
   useEffect(() => (cartHasItems ? holdWebAppReload() : undefined), [cartHasItems]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
 
-  // Delivery address + quote
-  const [addressFormatted, setAddressFormatted] = useState('');
-  const [addressPostal, setAddressPostal] = useState('');
-  const [addressInstructions, setAddressInstructions] = useState('');
-  const [quote, setQuote] = useState<DeliveryQuoteState>(null);
-  const [quoting, setQuoting] = useState(false);
-  const [quoteError, setQuoteError] = useState<string | null>(null);
-
   // Checkout form
   const [guestName, setGuestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('+351');
   const [guestEmail, setGuestEmail] = useState('');
   const [guestNif, setGuestNif] = useState('');
   const [guestNote, setGuestNote] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'mbway' | 'card'>('mbway');
+  const [copiedOrder, setCopiedOrder] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [clientRequestId, setClientRequestId] = useState(() => mintBrowserUuid());
@@ -206,10 +193,7 @@ export function OnlineTakeawayGuestPage({
     [cartList],
   );
 
-  const deliveryFeeEur = fulfillment === 'delivery' && quote ? quote.feeEur : 0;
-  const totalEur = Number(
-    (subtotalEur + settings.packagingFeeEur + deliveryFeeEur).toFixed(2),
-  );
+  const totalEur = Number((subtotalEur + settings.packagingFeeEur).toFixed(2));
 
   function updateQty(item: MenuItem, delta: number) {
     setCart((prev) => {
@@ -224,40 +208,6 @@ export function OnlineTakeawayGuestPage({
     });
   }
 
-  async function handleEstimateDelivery() {
-    setQuoteError(null);
-    if (addressFormatted.trim().length < 4) {
-      setQuoteError(t.deliveryAddressPlaceholder);
-      return;
-    }
-    setQuoting(true);
-    try {
-      const res = await fetch(
-        `/api/restaurants/${encodeURIComponent(slug)}/customer/online-takeaway/quote`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            address: {
-              formatted: addressFormatted.trim(),
-              postalCode: addressPostal.trim() || null,
-              instructions: addressInstructions.trim() || null,
-            },
-            subtotalEur,
-          }),
-        },
-      );
-      const data = (await res.json()) as { quote?: DeliveryQuoteState; error?: string };
-      if (!res.ok || !data.quote) {
-        setQuoteError(data.error ?? 'Failed to estimate delivery');
-        return;
-      }
-      setQuote(data.quote);
-    } finally {
-      setQuoting(false);
-    }
-  }
-
   async function handleSubmitOrder(e: React.FormEvent) {
     e.preventDefault();
     setSubmitError(null);
@@ -270,18 +220,6 @@ export function OnlineTakeawayGuestPage({
       setSubmitError(t.nifLabel);
       return;
     }
-    if (fulfillment === 'delivery') {
-      if (!addressFormatted.trim()) {
-        setSubmitError(t.deliveryAddressLabel);
-        return;
-      }
-      if (subtotalEur < settings.minDeliveryOrderEur) {
-        setSubmitError(
-          fillTemplate(t.minOrderHint, { min: settings.minDeliveryOrderEur.toFixed(2) }),
-        );
-        return;
-      }
-    }
 
     setSubmitting(true);
     try {
@@ -292,7 +230,7 @@ export function OnlineTakeawayGuestPage({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             clientRequestId,
-            fulfillmentType: fulfillment,
+            fulfillmentType: 'pickup',
             pickupTimeMode,
             pickupSlotTime: pickupTimeMode === 'scheduled' ? pickupSlot : null,
             guestName: guestName.trim(),
@@ -301,15 +239,7 @@ export function OnlineTakeawayGuestPage({
             guestNif: guestNif.trim() || null,
             guestLocale: lang,
             guestNote: guestNote.trim() || null,
-            deliveryAddress:
-              fulfillment === 'delivery'
-                ? {
-                    formatted: addressFormatted.trim(),
-                    postalCode: addressPostal.trim() || null,
-                    instructions: addressInstructions.trim() || null,
-                  }
-                : null,
-            paymentMethod,
+            deliveryAddress: null,
             source,
             items: cartList.map((entry) => ({
               menuItemId: entry.item.id,
@@ -358,6 +288,8 @@ export function OnlineTakeawayGuestPage({
 
   function statusLabel(status: OnlineTakeawayOrderRow['status']): string {
     switch (status) {
+      case 'pending_payment':
+        return t.trackStatusPending;
       case 'paid':
         return t.trackStatusPaid;
       case 'accepted':
@@ -382,6 +314,29 @@ export function OnlineTakeawayGuestPage({
     openGate.reason === 'closed' ? formatCustomerStorefrontNextOpen(model.nextOpen, lang) : null;
   const orderingAllowed = openGate.open;
 
+  const storeWhatsAppPhone = resolveStoreWhatsAppPhone(settings, restaurant.phone);
+  const whatsappMessage = trackedOrder
+    ? formatWhatsAppTakeawayMessage(trackedOrder, {
+        storeName: restaurant.name,
+        locale: trackedOrder.guest_locale ?? lang,
+      })
+    : '';
+  const whatsappUrl =
+    trackedOrder && storeWhatsAppPhone
+      ? buildWhatsAppOrderUrl(storeWhatsAppPhone, whatsappMessage)
+      : null;
+
+  async function handleCopyOrderMessage() {
+    if (!whatsappMessage) return;
+    try {
+      await navigator.clipboard.writeText(whatsappMessage);
+      setCopiedOrder(true);
+      setTimeout(() => setCopiedOrder(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
+
   return (
     <main className={`${customerMenuShellRootClass} min-h-dvh bg-brand-bg pb-28 lg:pb-12`}>
       <div className="relative">
@@ -405,17 +360,43 @@ export function OnlineTakeawayGuestPage({
 
           <div className="mt-4 rounded-xl bg-brand-bg p-4">
             <p className="text-sm font-semibold text-brand-text">{statusLabel(trackedOrder.status)}</p>
-            {trackedOrder.delivery_tracking_url ? (
-              <a
-                href={trackedOrder.delivery_tracking_url}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-2 inline-block text-xs font-medium text-brand-gold underline"
-              >
-                {trackedOrder.delivery_provider} tracking
-              </a>
-            ) : null}
           </div>
+
+          {trackedOrder.status === 'pending_payment' ? (
+            <div className="mt-4 rounded-xl border border-brand-gold/40 bg-brand-gold/10 p-4">
+              <p className="text-xs font-medium text-brand-ink">
+                {whatsappUrl ? t.whatsappHint : t.whatsappNoPhone}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {whatsappUrl ? (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-10 flex-1 items-center justify-center rounded-xl bg-brand-ink px-4 text-sm font-semibold text-brand-on-ink"
+                  >
+                    {t.whatsappSendBtn}
+                  </a>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={whatsappUrl ? '' : 'flex-1'}
+                  onClick={() => void handleCopyOrderMessage()}
+                >
+                  {copiedOrder ? t.whatsappCopied : t.whatsappCopyBtn}
+                </Button>
+              </div>
+              <details className="mt-3">
+                <summary className="cursor-pointer text-xs text-brand-text-muted">
+                  {t.whatsappPreviewLabel}
+                </summary>
+                <pre className="mt-2 whitespace-pre-wrap rounded-lg bg-brand-card p-3 font-sans text-xs text-brand-text">
+                  {whatsappMessage}
+                </pre>
+              </details>
+            </div>
+          ) : null}
 
           <div className="mt-4 space-y-2 border-t border-brand-border pt-3 text-sm">
             {trackedOrder.items_snapshot.map((line, idx) => (
@@ -502,120 +483,39 @@ export function OnlineTakeawayGuestPage({
             <div className="min-w-0 space-y-4">
               {orderingAllowed ? (
                 <section className="rounded-2xl border border-brand-border bg-brand-card p-4 shadow-sm">
-                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-brand-bg p-1">
-                    {settings.pickupEnabled ? (
-                      <button
-                        type="button"
-                        onClick={() => setFulfillment('pickup')}
-                        className={`min-h-10 rounded-lg text-sm font-semibold transition-colors ${
-                          fulfillment === 'pickup'
-                            ? 'bg-brand-ink text-brand-on-ink'
-                            : 'text-brand-text-muted hover:text-brand-ink'
-                        }`}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-brand-ink">🛍️ {t.pickup}</span>
+                    <button
+                      type="button"
+                      onClick={() => setPickupTimeMode('asap')}
+                      className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
+                        pickupTimeMode === 'asap'
+                          ? 'border-brand-gold bg-brand-gold/15 text-brand-ink'
+                          : 'border-brand-border text-brand-text-muted'
+                      }`}
+                    >
+                      {fillTemplate(t.pickupTimeAsap, { min: String(settings.prepMinutes) })}
+                    </button>
+                    {pickupSlots.length > 0 ? (
+                      <select
+                        value={pickupTimeMode === 'scheduled' ? pickupSlot : ''}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            setPickupTimeMode('scheduled');
+                            setPickupSlot(e.target.value);
+                          }
+                        }}
+                        className="rounded-full border border-brand-border bg-brand-bg px-3 py-1.5 text-xs text-brand-text"
                       >
-                        🛍️ {t.pickup}
-                      </button>
-                    ) : null}
-                    {settings.deliveryEnabled ? (
-                      <button
-                        type="button"
-                        onClick={() => setFulfillment('delivery')}
-                        className={`min-h-10 rounded-lg text-sm font-semibold transition-colors ${
-                          fulfillment === 'delivery'
-                            ? 'bg-brand-ink text-brand-on-ink'
-                            : 'text-brand-text-muted hover:text-brand-ink'
-                        }`}
-                      >
-                        🛵 {t.delivery}
-                      </button>
+                        <option value="">{t.pickupTimeScheduled}</option>
+                        {pickupSlots.map((slot) => (
+                          <option key={slot} value={slot}>
+                            {slot}
+                          </option>
+                        ))}
+                      </select>
                     ) : null}
                   </div>
-
-                  {fulfillment === 'pickup' ? (
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPickupTimeMode('asap')}
-                        className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
-                          pickupTimeMode === 'asap'
-                            ? 'border-brand-gold bg-brand-gold/15 text-brand-ink'
-                            : 'border-brand-border text-brand-text-muted'
-                        }`}
-                      >
-                        {fillTemplate(t.pickupTimeAsap, { min: String(settings.prepMinutes) })}
-                      </button>
-                      {pickupSlots.length > 0 ? (
-                        <select
-                          value={pickupTimeMode === 'scheduled' ? pickupSlot : ''}
-                          onChange={(e) => {
-                            if (e.target.value) {
-                              setPickupTimeMode('scheduled');
-                              setPickupSlot(e.target.value);
-                            }
-                          }}
-                          className="rounded-full border border-brand-border bg-brand-bg px-3 py-1.5 text-xs text-brand-text"
-                        >
-                          <option value="">{t.pickupTimeScheduled}</option>
-                          {pickupSlots.map((slot) => (
-                            <option key={slot} value={slot}>
-                              {slot}
-                            </option>
-                          ))}
-                        </select>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <div className="mt-3 space-y-2">
-                      <input
-                        type="text"
-                        value={addressFormatted}
-                        onChange={(e) => {
-                          setAddressFormatted(e.target.value);
-                          setQuote(null);
-                        }}
-                        placeholder={t.deliveryAddressPlaceholder}
-                        className="w-full rounded-xl border border-brand-border bg-brand-bg px-3 py-2 text-sm text-brand-text"
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <input
-                          type="text"
-                          value={addressPostal}
-                          onChange={(e) => setAddressPostal(e.target.value)}
-                          placeholder={t.deliveryPostalPlaceholder}
-                          className="rounded-xl border border-brand-border bg-brand-bg px-3 py-2 text-sm text-brand-text"
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => void handleEstimateDelivery()}
-                          disabled={quoting}
-                        >
-                          {quoting ? t.estimating : t.estimateDelivery}
-                        </Button>
-                      </div>
-                      <input
-                        type="text"
-                        value={addressInstructions}
-                        onChange={(e) => setAddressInstructions(e.target.value)}
-                        placeholder={t.deliveryInstructionsPlaceholder}
-                        className="w-full rounded-xl border border-brand-border bg-brand-bg px-3 py-2 text-sm text-brand-text"
-                      />
-                      {quote ? (
-                        <p className="text-xs font-medium text-brand-gold">
-                          {t.deliveryFeeLabel}: €{quote.feeEur.toFixed(2)} ·{' '}
-                          {fillTemplate(t.etaLabel, { min: String(quote.etaMinutes) })}
-                        </p>
-                      ) : null}
-                      {quoteError ? <p className="text-xs text-red-500">{quoteError}</p> : null}
-                      {settings.minDeliveryOrderEur > 0 ? (
-                        <p className="text-xs text-brand-text-muted">
-                          {fillTemplate(t.minOrderHint, {
-                            min: settings.minDeliveryOrderEur.toFixed(2),
-                          })}
-                        </p>
-                      ) : null}
-                    </div>
-                  )}
                 </section>
               ) : null}
 
@@ -762,14 +662,6 @@ export function OnlineTakeawayGuestPage({
                             <span>{t.packagingFee}</span>
                             <span className="tabular-nums text-brand-text">
                               €{settings.packagingFeeEur.toFixed(2)}
-                            </span>
-                          </div>
-                        ) : null}
-                        {fulfillment === 'delivery' && quote ? (
-                          <div className="flex justify-between">
-                            <span>{t.deliveryFee}</span>
-                            <span className="tabular-nums text-brand-text">
-                              €{deliveryFeeEur.toFixed(2)}
                             </span>
                           </div>
                         ) : null}
@@ -926,35 +818,8 @@ export function OnlineTakeawayGuestPage({
                     />
                   </div>
 
-                  <div>
-                    <label className="text-xs font-medium text-brand-text-muted">
-                      {t.paymentMethodLabel}
-                    </label>
-                    <div className="mt-1 grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod('mbway')}
-                        className={`rounded-xl border py-2 text-sm font-semibold ${
-                          paymentMethod === 'mbway'
-                            ? 'border-brand-gold bg-brand-gold/15 text-brand-ink'
-                            : 'border-brand-border text-brand-text-muted'
-                        }`}
-                      >
-                        {t.paymentMbway}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod('card')}
-                        className={`rounded-xl border py-2 text-sm font-semibold ${
-                          paymentMethod === 'card'
-                            ? 'border-brand-gold bg-brand-gold/15 text-brand-ink'
-                            : 'border-brand-border text-brand-text-muted'
-                        }`}
-                      >
-                        {t.paymentCard}
-                      </button>
-                    </div>
-                    <p className="mt-1.5 text-[11px] text-brand-text-muted">{t.paymentMockHint}</p>
+                  <div className="rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-3 py-2.5">
+                    <p className="text-xs text-brand-ink">{t.whatsappPaymentHint}</p>
                   </div>
                 </div>
 
@@ -969,12 +834,6 @@ export function OnlineTakeawayGuestPage({
                       <span>€{settings.packagingFeeEur.toFixed(2)}</span>
                     </div>
                   ) : null}
-                  {fulfillment === 'delivery' ? (
-                    <div className="flex justify-between text-brand-text-muted">
-                      <span>{t.deliveryFee}</span>
-                      <span>€{deliveryFeeEur.toFixed(2)}</span>
-                    </div>
-                  ) : null}
                   <div className="flex justify-between pt-1 text-base font-bold text-brand-ink">
                     <span>{t.total}</span>
                     <span>€{totalEur.toFixed(2)}</span>
@@ -986,7 +845,7 @@ export function OnlineTakeawayGuestPage({
                 <Button type="submit" className="mt-4 w-full" disabled={submitting}>
                   {submitting
                     ? t.submitting
-                    : fillTemplate(t.payAndOrder, { total: totalEur.toFixed(2) })}
+                    : fillTemplate(t.submitOrder, { total: totalEur.toFixed(2) })}
                 </Button>
               </form>
             </div>

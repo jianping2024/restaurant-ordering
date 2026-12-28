@@ -25,11 +25,30 @@ type OnlineTakeawayStaffContext =
   | { error: string; status: number; premiumKey?: PremiumKey };
 
 export async function loadOnlineTakeawayStaffContext(
-  restaurantId: string,
+  restaurantSlug: string,
   permission: PermissionKey,
   options?: { requireWritable?: boolean },
 ): Promise<OnlineTakeawayStaffContext> {
-  const access = await getDashboardAccess(restaurantId);
+  let admin: SupabaseClient;
+  try {
+    admin = createAdminClient();
+  } catch {
+    return { error: 'server_misconfigured', status: 503 };
+  }
+
+  const slug = restaurantSlug.trim();
+  if (!slug) return { error: 'restaurant_not_found', status: 404 };
+
+  const { data: restaurantRow, error: lookupError } = await admin
+    .from('restaurants')
+    .select('id')
+    .eq('slug', slug)
+    .maybeSingle();
+  if (lookupError || !restaurantRow?.id) {
+    return { error: 'restaurant_not_found', status: 404 };
+  }
+
+  const access = await getDashboardAccess(restaurantRow.id as string);
   const loaded = dashboardAccessPrincipal(access);
   const gate = resolveDashboardCapabilityAccess(access, loaded?.capabilities ?? null, permission);
   if (!gate.ok) return { error: gate.error, status: gate.status };
@@ -47,13 +66,6 @@ export async function loadOnlineTakeawayStaffContext(
 
   const premiumBlock = await premiumLoaderCheck(access.restaurant, ONLINE_TAKEAWAY_PREMIUM_KEY);
   if (premiumBlock) return premiumBlock;
-
-  let admin: SupabaseClient;
-  try {
-    admin = createAdminClient();
-  } catch {
-    return { error: 'server_misconfigured', status: 503 };
-  }
 
   const base = {
     admin,

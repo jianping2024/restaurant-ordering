@@ -244,22 +244,6 @@ export function reservationGuestLocale(lang: UILanguage): ReservationGuestLocale
 /** International number in E.164 (`+` country code + digits). */
 const RESERVATION_GUEST_PHONE_RE = /^\+[1-9]\d{7,14}$/;
 
-export const RESERVATION_DEFAULT_DIAL = '351';
-
-/**
- * Sole guest-phone composer (dial code + typed number → E.164): a number typed with `+` / `00`
- * wins over the dial code; the national trunk `0` is dropped (not for Italy, where the leading
- * 0 belongs to landline numbers).
- */
-export function composeReservationGuestPhone(dial: string, typed: string): string {
-  const t = typed.trim();
-  const digits = t.replace(/\D/g, '');
-  if (t.startsWith('+')) return `+${digits}`;
-  if (t.startsWith('00')) return `+${digits.slice(2)}`;
-  const dialDigits = dial.replace(/\D/g, '');
-  return `+${dialDigits}${dialDigits === '39' ? digits : digits.replace(/^0+/, '')}`;
-}
-
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SOURCE_RE = /^[a-z0-9_-]{1,32}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

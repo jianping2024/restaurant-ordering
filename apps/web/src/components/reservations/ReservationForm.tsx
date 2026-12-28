@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { PhoneInput } from '@/components/ui/PhoneInput';
 import {
   RESERVATION_SECTION_CLASS,
   ReservationPausedView,
@@ -26,12 +27,11 @@ import {
   mesaSelectionChipSoftClass,
 } from '@/lib/mesa-selection-chip';
 import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
+import { composeE164Phone, DEFAULT_PHONE_DIAL } from '@/lib/phone-input';
 import {
   closestReservationSlot,
-  composeReservationGuestPhone,
   firstBookableReservationDate,
   parseReservationSubmitBody,
-  RESERVATION_DEFAULT_DIAL,
   RESERVATION_GUEST_NOTE_MAX,
   reservationDateRange,
   reservationGuestLocale,
@@ -141,7 +141,7 @@ export function ReservationForm(props: Props) {
   const [view, setView] = useState('');
   const [contact, setContact] = useState<Contact>({
     name: '',
-    dial: RESERVATION_DEFAULT_DIAL,
+    dial: DEFAULT_PHONE_DIAL,
     phone: '',
     email: '',
     note: '',
@@ -250,7 +250,7 @@ export function ReservationForm(props: Props) {
       slot_time: picks.time,
       party_size: picks.party,
       guest_name: contact.name,
-      guest_phone: composeReservationGuestPhone(contact.dial, contact.phone),
+      guest_phone: composeE164Phone(contact.dial, contact.phone),
       guest_email: contact.email,
       guest_note: contact.note,
       locale: reservationGuestLocale(lang),
@@ -411,37 +411,18 @@ export function ReservationForm(props: Props) {
             <label className={LABEL_CLASS} htmlFor="reservation-phone">
               {t.phone} <span className="mesa-text-danger">*</span>
             </label>
-            <div className="mt-1.5 flex gap-2">
-              <div className="relative w-24 shrink-0">
-                <span className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-brand-text-muted">
-                  +
-                </span>
-                <Input
-                  aria-label={t.dialCode}
-                  inputMode="numeric"
-                  autoComplete="tel-country-code"
-                  className="min-h-12 pl-6 tabular-nums"
-                  value={contact.dial}
-                  onChange={(event) =>
-                    editContact({ dial: event.target.value.replace(/\D/g, '').slice(0, 4) }, 'phone')
-                  }
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <Input
-                  ref={phoneRef}
-                  id="reservation-phone"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel-national"
-                  aria-invalid={invalidField === 'phone' || undefined}
-                  className={`min-h-12 w-full tabular-nums ${invalidField === 'phone' ? 'border-rose-500 ring-1 ring-rose-500/30' : ''}`}
-                  placeholder={t.phonePlaceholder}
-                  value={contact.phone}
-                  onChange={(event) => editContact({ phone: event.target.value }, 'phone')}
-                />
-              </div>
-            </div>
+            <PhoneInput
+              ref={phoneRef}
+              id="reservation-phone"
+              size="lg"
+              className="mt-1.5"
+              dial={contact.dial}
+              national={contact.phone}
+              dialCodeAriaLabel={t.dialCode}
+              placeholder={t.phonePlaceholder}
+              invalid={invalidField === 'phone'}
+              onChange={({ dial, national }) => editContact({ dial, phone: national }, 'phone')}
+            />
             <p className="mt-1.5 text-xs text-brand-text-muted">{t.phoneHint}</p>
             {invalidField === 'phone' && error ? (
               <p role="alert" className="mt-1 text-xs font-medium mesa-text-danger">

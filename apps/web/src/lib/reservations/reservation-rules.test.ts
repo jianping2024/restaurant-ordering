@@ -6,7 +6,6 @@ import {
   RESERVATION_SETTINGS_DEFAULT,
   buildReservationSourceLink,
   closestReservationSlot,
-  composeReservationGuestPhone,
   firstBookableReservationDate,
   normalizeReservationSettings,
   parseReservationSettingsBody,
@@ -148,14 +147,6 @@ describe('reservation settings', () => {
 });
 
 describe('reservation guest input', () => {
-  it('composes E.164 from dial code + typed number', () => {
-    assert.equal(composeReservationGuestPhone('351', '912 345 678'), '+351912345678');
-    assert.equal(composeReservationGuestPhone('351', '0912345678'), '+351912345678');
-    assert.equal(composeReservationGuestPhone('351', '+44 7700 900123'), '+447700900123');
-    assert.equal(composeReservationGuestPhone('351', '0044 7700900123'), '+447700900123');
-    assert.equal(composeReservationGuestPhone('39', '06 1234 5678'), '+390612345678');
-  });
-
   const valid = {
     date: '2026-12-20',
     slot_time: '19:30',

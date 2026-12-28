@@ -6,8 +6,9 @@ import { OnlineTakeawayLinkCard } from '@/components/dashboard/online-takeaway/O
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { DecimalInput } from '@/components/ui/DecimalInput';
-import { Input } from '@/components/ui/Input';
 import { IntegerInput } from '@/components/ui/IntegerInput';
+import { PhoneInput } from '@/components/ui/PhoneInput';
+import { composeE164Phone, splitE164Phone } from '@/lib/phone-input';
 import { dashboardStoreHref, restaurantApiPath } from '@/lib/dashboard-store-routes';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
@@ -72,6 +73,9 @@ export function OnlineTakeawaySettingsClient({
   );
   const [form, setForm] = useState<OnlineTakeawaySettings>(
     initialSettings ?? DEFAULT_ONLINE_TAKEAWAY_SETTINGS,
+  );
+  const [whatsappDraft, setWhatsappDraft] = useState(() =>
+    splitE164Phone(initialSettings?.whatsappPhone ?? null),
   );
   const [saving, setSaving] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' });
@@ -168,6 +172,7 @@ export function OnlineTakeawaySettingsClient({
       }
       setBaseline(data.settings);
       setForm(data.settings);
+      setWhatsappDraft(splitE164Phone(data.settings.whatsappPhone));
       setSaveState({ kind: 'saved' });
       timerRef.current = window.setTimeout(() => setSaveState({ kind: 'idle' }), 2500);
     } catch {
@@ -185,7 +190,7 @@ export function OnlineTakeawaySettingsClient({
 
       <form
         onSubmit={handleSave}
-        className="divide-y divide-brand-border overflow-hidden rounded-2xl border border-brand-border bg-brand-card shadow-sm"
+        className="divide-y divide-brand-border rounded-2xl border border-brand-border bg-brand-card shadow-sm"
       >
         {/* 1. Channels */}
         <section className="p-5 sm:p-6">
@@ -399,27 +404,38 @@ export function OnlineTakeawaySettingsClient({
             </div>
 
             <div>
-              <Input
-                label={t.whatsappPhoneLabel}
-                type="tel"
+              <label
+                htmlFor="takeaway-whatsapp-phone"
+                className="block text-sm font-medium text-brand-text"
+              >
+                {t.whatsappPhoneLabel}
+              </label>
+              <PhoneInput
+                id="takeaway-whatsapp-phone"
+                className="mt-1.5"
+                dial={whatsappDraft.dial}
+                national={whatsappDraft.national}
                 clearable
                 clearLabel={t.whatsappClearLabel}
-                value={form.whatsappPhone ?? ''}
-                onChange={(e) =>
+                placeholder="912 345 678"
+                onChange={(next) => {
+                  setWhatsappDraft(next);
+                  const composed = composeE164Phone(next.dial, next.national);
                   setForm((prev) => ({
                     ...prev,
-                    whatsappPhone: e.target.value.trim() ? e.target.value : null,
-                  }))
-                }
-                placeholder={t.whatsappPhonePlaceholder}
-                className="rounded-xl"
+                    whatsappPhone: composed || null,
+                  }));
+                }}
               />
+              <p className="mt-1.5 text-xs text-brand-text-muted">
+                {t.whatsappPhonePlaceholder}
+              </p>
             </div>
           </div>
         </section>
 
         {/* Footer actions */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-brand-bg/30 px-5 py-4 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-2xl bg-brand-bg/30 px-5 py-4 sm:px-6">
           <div className="min-h-5 text-xs">
             {saveState.kind === 'error' ? (
               <p role="alert" className="mesa-alert-danger px-3 py-1.5 text-xs">

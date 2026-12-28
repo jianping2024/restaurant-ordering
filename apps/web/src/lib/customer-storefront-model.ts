@@ -1,11 +1,13 @@
 import type { CustomerStorefrontBandModel } from '@/components/menu/CustomerStorefrontBand';
 import {
   isRestaurantOpenNow,
+  nextRestaurantOpen,
   normalizeRestaurantBusinessHours,
   restaurantOpenUntilLabel,
   restaurantTodayWindows,
   type RestaurantBusinessHours,
 } from '@/lib/restaurant-business-hours';
+import { zonedWeekdayMinutes } from '@/lib/zoned-time';
 import { resolveMenuImageDisplayUrl } from '@/lib/menu-image';
 import { resolveStorefrontCoverUrl } from '@/lib/restaurant-storefront-image';
 import {
@@ -60,10 +62,11 @@ export function buildCustomerStorefrontBandModel(
   const hours: RestaurantBusinessHours = normalizeRestaurantBusinessHours(r.business_hours);
   const intro: StorefrontIntroI18n = normalizeStorefrontIntro(r.storefront_intro);
   const openNow = Object.keys(hours.week).length > 0 ? isRestaurantOpenNow(hours, r.timezone, now) : false;
+  const { weekday } = zonedWeekdayMinutes(now, r.timezone);
 
-  const weekHours = ([1, 2, 3, 4, 5, 6, 7] as const).map((weekday) => ({
-    weekday,
-    windows: hours.week[String(weekday) as '1'] ?? [],
+  const weekHours = ([1, 2, 3, 4, 5, 6, 7] as const).map((d) => ({
+    weekday: d,
+    windows: hours.week[String(d) as '1'] ?? [],
   }));
 
   return {
@@ -74,9 +77,11 @@ export function buildCustomerStorefrontBandModel(
     address: (r.address ?? '').trim(),
     phone: (r.phone ?? '').trim(),
     mapsUrl: mapsUrlFromRestaurant(r),
+    todayWeekday: weekday as 1 | 2 | 3 | 4 | 5 | 6 | 7,
     todayWindows: restaurantTodayWindows(hours, r.timezone, now),
     weekHours,
     openNow,
     openUntilLabel: restaurantOpenUntilLabel(hours, r.timezone, now),
+    nextOpen: nextRestaurantOpen(hours, r.timezone, now),
   };
 }

@@ -172,6 +172,46 @@ export function restaurantTodayWindows(
   return hours.week[String(weekday) as keyof typeof hours.week] ?? [];
 }
 
+export type RestaurantNextOpen = {
+  /** ISO weekday: 1=Mon … 7=Sun */
+  weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  open: string;
+  isToday: boolean;
+  isTomorrow: boolean;
+};
+
+/**
+ * Next upcoming opening time relative to `now` in `timeZone`, or null when already open
+ * or when no opening windows are configured.
+ */
+export function nextRestaurantOpen(
+  hours: RestaurantBusinessHours,
+  timeZone: string,
+  now: Date = new Date(),
+): RestaurantNextOpen | null {
+  if (Object.keys(hours.week).length === 0) return null;
+  if (isRestaurantOpenNow(hours, timeZone, now)) return null;
+
+  const { weekday, minutes } = zonedWeekdayMinutes(now, timeZone);
+  for (let offset = 0; offset < 7; offset++) {
+    const targetDay = (((weekday - 1 + offset) % 7) + 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
+    const windows = hours.week[String(targetDay) as RestaurantWeekdayKey] ?? [];
+    if (!windows.length) continue;
+
+    const sorted = [...windows].sort((a, b) => minutesOfDay(a.open) - minutesOfDay(b.open));
+    for (const w of sorted) {
+      if (offset === 0 && minutesOfDay(w.open) <= minutes) continue;
+      return {
+        weekday: targetDay,
+        open: w.open,
+        isToday: offset === 0,
+        isTomorrow: offset === 1,
+      };
+    }
+  }
+  return null;
+}
+
 /** Windows for one weekday in the settings editor (empty = closed). */
 export function restaurantDayWindows(
   hours: RestaurantBusinessHours,

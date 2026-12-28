@@ -3,8 +3,8 @@
 import Image from 'next/image';
 import { useId, useState } from 'react';
 import type { Language } from '@/types';
-import { CUSTOMER_MENU_SHELL_WIDTH_CLASS } from '@/lib/customer-menu-chrome-layout';
 import { MENU_IMAGE_UNOPTIMIZED } from '@/lib/menu-image';
+import type { RestaurantNextOpen } from '@/lib/restaurant-business-hours';
 import { storefrontDefaultCoverMotionClass } from '@/lib/restaurant-storefront-image';
 
 /** Display cover height — locked product range 150–180px. */
@@ -36,17 +36,26 @@ export type CustomerStorefrontBandModel = {
   phone: string;
   /** Maps deep link or empty → caller builds from geo/address. */
   mapsUrl: string;
+  /** ISO weekday of “today” in the restaurant timezone (1=Mon … 7=Sun). */
+  todayWeekday: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   /** Today’s windows for the compact toolbar + “open until”. */
   todayWindows: CustomerStorefrontHoursWindow[];
   weekHours: CustomerStorefrontDayHours[];
   openNow: boolean;
   openUntilLabel: string | null;
+  /** Next upcoming opening time when closed, or null when open / unconfigured. */
+  nextOpen: RestaurantNextOpen | null;
 };
 
 type Copy = {
   openNow: string;
   closedNow: string;
+  closedDay: string;
+  todayTag: string;
   openUntil: string;
+  nextOpenToday: string;
+  nextOpenTomorrow: string;
+  nextOpenDay: string;
   hours: string;
   navigate: string;
   call: string;
@@ -61,7 +70,12 @@ const COPY: Record<Language, Copy> = {
   zh: {
     openNow: '营业中',
     closedNow: '休息中',
+    closedDay: '休息',
+    todayTag: '今天',
     openUntil: '营业至 {time}',
+    nextOpenToday: '今日 {time} 开始',
+    nextOpenTomorrow: '明天 {time} 开始',
+    nextOpenDay: '{day} {time} 开始',
     hours: '营业时间',
     navigate: '导航',
     call: '电话',
@@ -82,7 +96,12 @@ const COPY: Record<Language, Copy> = {
   en: {
     openNow: 'Open',
     closedNow: 'Closed',
+    closedDay: 'Closed',
+    todayTag: 'Today',
     openUntil: 'Until {time}',
+    nextOpenToday: 'Opens today at {time}',
+    nextOpenTomorrow: 'Opens tomorrow at {time}',
+    nextOpenDay: 'Opens {day} at {time}',
     hours: 'Hours',
     navigate: 'Map',
     call: 'Call',
@@ -103,7 +122,12 @@ const COPY: Record<Language, Copy> = {
   pt: {
     openNow: 'Aberto',
     closedNow: 'Fechado',
+    closedDay: 'Fechado',
+    todayTag: 'Hoje',
     openUntil: 'Até {time}',
+    nextOpenToday: 'Abre hoje às {time}',
+    nextOpenTomorrow: 'Abre amanhã às {time}',
+    nextOpenDay: 'Abre {day} às {time}',
     hours: 'Horário',
     navigate: 'Mapa',
     call: 'Telefone',
@@ -124,7 +148,12 @@ const COPY: Record<Language, Copy> = {
   es: {
     openNow: 'Abierto',
     closedNow: 'Cerrado',
+    closedDay: 'Cerrado',
+    todayTag: 'Hoy',
     openUntil: 'Hasta {time}',
+    nextOpenToday: 'Abre hoy a las {time}',
+    nextOpenTomorrow: 'Abre mañana a las {time}',
+    nextOpenDay: 'Abre {day} a las {time}',
     hours: 'Horario',
     navigate: 'Mapa',
     call: 'Llamar',
@@ -145,7 +174,12 @@ const COPY: Record<Language, Copy> = {
   fr: {
     openNow: 'Ouvert',
     closedNow: 'Fermé',
+    closedDay: 'Fermé',
+    todayTag: "Aujourd'hui",
     openUntil: "Jusqu'à {time}",
+    nextOpenToday: "Ouvre aujourd'hui à {time}",
+    nextOpenTomorrow: 'Ouvre demain à {time}',
+    nextOpenDay: 'Ouvre {day} à {time}',
     hours: 'Horaires',
     navigate: 'Carte',
     call: 'Appeler',
@@ -166,7 +200,12 @@ const COPY: Record<Language, Copy> = {
   de: {
     openNow: 'Geöffnet',
     closedNow: 'Geschlossen',
+    closedDay: 'Ruhetag',
+    todayTag: 'Heute',
     openUntil: 'Bis {time}',
+    nextOpenToday: 'Öffnet heute um {time}',
+    nextOpenTomorrow: 'Öffnet morgen um {time}',
+    nextOpenDay: 'Öffnet {day} um {time}',
     hours: 'Zeiten',
     navigate: 'Karte',
     call: 'Anrufen',
@@ -185,6 +224,62 @@ const COPY: Record<Language, Copy> = {
     },
   },
 };
+
+export function formatCustomerStorefrontNextOpen(
+  nextOpen: RestaurantNextOpen | null,
+  lang: Language,
+): string | null {
+  if (!nextOpen) return null;
+  const copy = COPY[lang] ?? COPY.zh;
+  if (nextOpen.isToday) return copy.nextOpenToday.replace('{time}', nextOpen.open);
+  if (nextOpen.isTomorrow) return copy.nextOpenTomorrow.replace('{time}', nextOpen.open);
+  return copy.nextOpenDay
+    .replace('{day}', copy.weekdayLabels[nextOpen.weekday])
+    .replace('{time}', nextOpen.open);
+}
+
+/** Sole reusable weekly hours list (modal & online-takeaway closed sidebar). */
+export function CustomerStorefrontWeekHoursList({
+  weekHours,
+  todayWeekday,
+  lang,
+}: {
+  weekHours: CustomerStorefrontDayHours[];
+  todayWeekday: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  lang: Language;
+}) {
+  const copy = COPY[lang] ?? COPY.zh;
+  return (
+    <ul className="space-y-1 text-[13px]">
+      {weekHours.map((day) => {
+        const isToday = day.weekday === todayWeekday;
+        const closed = day.windows.length === 0;
+        return (
+          <li
+            key={day.weekday}
+            className={`flex items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 ${
+              isToday
+                ? 'bg-brand-gold/12 font-semibold text-brand-ink'
+                : 'text-brand-text'
+            }`}
+          >
+            <span className={isToday ? 'text-brand-ink' : 'text-brand-text-muted'}>
+              {copy.weekdayLabels[day.weekday]}
+              {isToday ? ` · ${copy.todayTag}` : ''}
+            </span>
+            <span
+              className={`text-right tabular-nums ${
+                closed ? (isToday ? 'text-brand-gold' : 'text-brand-text-muted') : ''
+              }`}
+            >
+              {closed ? copy.closedDay : formatWindows(day.windows)}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 function pickIntro(intro: CustomerStorefrontIntroI18n, lang: Language): string {
   if (lang === 'zh' && intro.zh.trim()) return intro.zh.trim();
@@ -214,10 +309,11 @@ export function CustomerStorefrontBand({ model, lang }: Props) {
   const detailTitleId = useId();
 
   const statusLabel = model.openNow ? copy.openNow : copy.closedNow;
-  const until =
-    model.openUntilLabel && model.openNow
+  const secondaryStatus = model.openNow
+    ? model.openUntilLabel
       ? copy.openUntil.replace('{time}', model.openUntilLabel)
-      : null;
+      : null
+    : formatCustomerStorefrontNextOpen(model.nextOpen, lang);
 
   return (
     <section className="relative w-full bg-brand-bg" aria-label={model.name}>
@@ -261,9 +357,9 @@ export function CustomerStorefrontBand({ model, lang }: Props) {
               <h2 className="font-heading text-lg leading-tight text-brand-ink truncate">
                 {model.name}
               </h2>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                     model.openNow
                       ? 'border-emerald-600/35 text-emerald-700 dark:text-emerald-400'
                       : 'border-brand-border text-brand-text-muted'
@@ -277,13 +373,13 @@ export function CustomerStorefrontBand({ model, lang }: Props) {
                   />
                   {statusLabel}
                 </span>
-                {until ? (
+                {secondaryStatus ? (
                   <button
                     type="button"
                     onClick={() => setDetailOpen(true)}
-                    className="text-[12px] text-brand-text-muted"
+                    className="whitespace-nowrap text-[12px] text-brand-text-muted hover:text-brand-ink"
                   >
-                    {until}
+                    {secondaryStatus}
                     <span aria-hidden className="ml-0.5">
                       ›
                     </span>
@@ -352,10 +448,10 @@ export function CustomerStorefrontBand({ model, lang }: Props) {
       </div>
 
       {detailOpen ? (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center">
+        <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-4">
           <button
             type="button"
-            className="absolute inset-0 bg-black/40"
+            className="absolute inset-0 bg-black/45 backdrop-blur-[1px]"
             aria-label="close"
             onClick={() => setDetailOpen(false)}
           />
@@ -363,38 +459,65 @@ export function CustomerStorefrontBand({ model, lang }: Props) {
             role="dialog"
             aria-modal="true"
             aria-labelledby={detailTitleId}
-            className={`relative z-[1] ${CUSTOMER_MENU_SHELL_WIDTH_CLASS} rounded-t-2xl bg-brand-card px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-xl`}
+            className="relative z-[1] w-full rounded-t-2xl border border-brand-border/80 bg-brand-card px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 shadow-2xl sm:max-w-[25rem] sm:rounded-2xl sm:pb-5"
           >
-            <div className="mb-2 flex items-center justify-between">
-              <h3 id={detailTitleId} className="text-sm font-semibold text-brand-ink">
-                {copy.weekTitle}
-              </h3>
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div>
+                <h3 id={detailTitleId} className="text-base font-bold text-brand-ink">
+                  {copy.weekTitle}
+                </h3>
+                {secondaryStatus ? (
+                  <p className="mt-0.5 text-xs font-medium text-brand-gold">{secondaryStatus}</p>
+                ) : null}
+              </div>
               <button
                 type="button"
-                className="flex h-8 w-8 items-center justify-center rounded-full text-brand-text-muted hover:bg-brand-bg"
+                aria-label="close"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-bg text-brand-text-muted hover:text-brand-ink"
                 onClick={() => setDetailOpen(false)}
               >
                 ×
               </button>
             </div>
-            <ul className="space-y-2 text-[13px]">
-              {model.weekHours.map((day) => (
-                <li key={day.weekday} className="flex justify-between gap-3">
-                  <span className="text-brand-text-muted">
-                    {copy.weekdayLabels[day.weekday]}
-                  </span>
-                  <span className="text-right text-brand-text">
-                    {day.windows.length ? formatWindows(day.windows) : '—'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {model.address ? (
-              <div className="mt-4 border-t border-brand-border/70 pt-3">
-                <p className="text-[11px] font-semibold text-brand-text-muted">
-                  {copy.addressTitle}
-                </p>
-                <p className="mt-1 text-[13px] text-brand-text">{model.address}</p>
+            <CustomerStorefrontWeekHoursList
+              weekHours={model.weekHours}
+              todayWeekday={model.todayWeekday}
+              lang={lang}
+            />
+            {model.address || model.mapsUrl || model.phone ? (
+              <div className="mt-4 border-t border-brand-border/70 pt-3.5">
+                {model.address ? (
+                  <>
+                    <p className="text-[11px] font-semibold text-brand-text-muted">
+                      {copy.addressTitle}
+                    </p>
+                    <p className="mt-1 text-[13px] text-brand-text">{model.address}</p>
+                  </>
+                ) : null}
+                {model.mapsUrl || model.phone ? (
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    {model.mapsUrl ? (
+                      <a
+                        href={model.mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-brand-bg text-xs font-semibold text-brand-text hover:text-brand-ink"
+                      >
+                        <span aria-hidden>⌖</span>
+                        {copy.navigate}
+                      </a>
+                    ) : null}
+                    {model.phone ? (
+                      <a
+                        href={`tel:${model.phone.replace(/\s+/g, '')}`}
+                        className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-brand-ink text-xs font-semibold text-brand-on-ink"
+                      >
+                        <span aria-hidden>☎</span>
+                        {copy.call}
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>

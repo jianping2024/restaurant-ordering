@@ -43,6 +43,8 @@ interface Props {
   tables?: RestaurantTableRow[];
   restaurantSlug: string;
   billSyncToFiscal?: boolean;
+  /** Store on signed bills: no unsigned bill or receipt can be printed. */
+  consultaViaFiscal?: boolean;
   capabilities?: CapabilitiesPayload;
 }
 
@@ -57,6 +59,7 @@ export function OrdersHistoryManager({
   tables = [],
   restaurantSlug,
   billSyncToFiscal = false,
+  consultaViaFiscal = false,
   capabilities,
 }: Props) {
   const { lang } = useLanguage();
@@ -138,7 +141,7 @@ export function OrdersHistoryManager({
       ? isPrintBillBusy(splitId)
       : isPrintSessionBillBusy(entry.sessionId);
     const onCooldown = isOnCooldown(billCooldownKey);
-    const canPrint = entry.settlement.canPrintBill;
+    const canPrint = entry.settlement.canPrintBill && !consultaViaFiscal;
     const label = resolveBillPrintButtonLabel(
       checkoutT,
       busy,
@@ -278,6 +281,7 @@ export function OrdersHistoryManager({
         itemCodeByMenuId={itemCodeByMenuId}
         restaurantSlug={restaurantSlug}
         billSyncToFiscal={billSyncToFiscal}
+        consultaViaFiscal={consultaViaFiscal}
         capabilities={capabilities}
         onClose={() => setSelectedEntry(null)}
         onSelectEntry={setSelectedEntry}

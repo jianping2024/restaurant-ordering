@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { enqueueInvoiceTicketJob } from './bill-sync-enqueue';
+import { enqueueConsultaJob, enqueueInvoiceTicketJob, loadConsultaFailure } from './bill-sync-enqueue';
 
 const REST = '11111111-1111-4111-8111-111111111111';
 const TICKET = '22222222-2222-4222-8222-222222222222';
@@ -39,7 +39,7 @@ function fakeAdmin(tables: Tables) {
         update: (patch: Record<string, unknown>) => (updates.push({ table, patch }), chain),
         insert: (row: Record<string, unknown>) => {
           const busy = (tables[table] ?? []).some(
-            (r) => r.ticket_id === row.ticket_id && ['pending', 'processing'].includes(String(r.status)),
+            (r) => row.ticket_id != null && r.ticket_id === row.ticket_id && ['pending', 'processing'].includes(String(r.status)),
           );
           if (busy) {
             rows = [];
@@ -76,6 +76,7 @@ describe('enqueueInvoiceTicketJob', () => {
       source_sale_id: 'split-1', table_display_name: 'A-02', document_type: 'FT',
       customer_nif: '501964843', customer_name: 'ACME', lines: [wireLine],
       gross_before_discount: '50.00', discount_total: '5.00', gross_total: '45.00',
+      table_session_ids: ['s1'],
       payment_method: 'MULTIBANCO', payment_lines: [{ method: 'MULTIBANCO', amount: '45.00' }],
     });
     assert.equal(db.jobs()[0]!.ticket_id, TICKET);
@@ -140,5 +141,148 @@ describe('enqueueInvoiceTicketJob', () => {
     assert.equal(out.ok ? null : out.error, 'invoice_fields_missing');
     assert.deepEqual(out.ok ? null : out.missing, [{ name: 'Bacalhau', item_code: true, vat_rate: true }]);
     assert.equal(db.jobs().length, 0);
+  });
+});
+
+/** Table rows that behave: updates change the rows the filters picked. */
+function liveAdmin(tables: Tables) {
+  return {
+    from: (table: string) => {
+      const all = (tables[table] ??= []);
+      let rows = [...all];
+      let patch: Record<string, unknown> | null = null;
+      const done = () => {
+        if (patch) for (const row of rows) Object.assign(row, structuredClone(patch));
+        return rows;
+      };
+      const chain = {
+        select: () => chain,
+        limit: (n: number) => ((rows = rows.slice(0, n)), chain),
+        order: (key: string, opts?: { ascending?: boolean }) => {
+          const sign = opts?.ascending === false ? -1 : 1;
+          rows.sort((a, b) => sign * String(a[key]).localeCompare(String(b[key])));
+          return chain;
+        },
+        eq: (key: string, value: unknown) => ((rows = rows.filter((r) => r[key] === value)), chain),
+        in: (key: string, values: unknown[]) => ((rows = rows.filter((r) => values.includes(r[key]))), chain),
+        update: (next: Record<string, unknown>) => ((patch = next), chain),
+        insert: (row: Record<string, unknown>) => {
+          const saved = { id: `job-${all.length + 1}`, ...structuredClone(row) };
+          all.push(saved);
+          rows = [saved];
+          return chain;
+        },
+        maybeSingle: async () => ({ data: done()[0] ?? null, error: null }),
+        single: async () => ({ data: done()[0] ?? null, error: null }),
+        then: (resolve: (v: unknown) => unknown) =>
+          Promise.resolve({ data: done(), error: null }).then(resolve),
+      };
+      return chain;
+    },
+  } as unknown as SupabaseClient;
+}
+
+describe('enqueueConsultaJob', () => {
+  const dish = (over: object = {}) => ({
+    id: DISH, name: 'Bacalhau', name_pt: 'Bacalhau', qty: 1, price: 50, emoji: '',
+    item_code: '006', vat_rate: 13, ...over,
+  });
+  const meal = (items: object[]): Tables => ({
+    orders: [{
+      id: 'o1', restaurant_id: REST, session_id: 's1', status: 'done', total_amount: 50,
+      created_at: '2026-12-28T12:00:00Z', items,
+    }],
+    menu_items: [{
+      id: DISH, restaurant_id: REST, item_code: '006', category_id: 'c1', vat_rate: 13,
+    }],
+    menu_categories: [{ id: 'c1', restaurant_id: REST, vat_rate: 13 }],
+    bill_splits: [{
+      id: 'split-1', restaurant_id: REST, session_id: 's1', status: 'requested',
+      discount_rate: 10, created_at: '2026-12-28T12:00:00Z',
+    }],
+    table_sessions: [
+      { id: 's2', restaurant_id: REST, merge_into_session_id: 's1', opened_at: '1' },
+      { id: 's3', restaurant_id: REST, merge_into_session_id: 's2', opened_at: '2' },
+      { id: 's9', restaurant_id: REST, merge_into_session_id: 'other', opened_at: '3' },
+    ],
+  });
+  const ask = (tables: Tables, skipUnchanged = false) =>
+    enqueueConsultaJob({
+      admin: liveAdmin(tables), restaurantId: REST, sessionId: 's1',
+      tableDisplayName: 'A-02', skipUnchanged,
+    });
+  const add = (tables: Tables) =>
+    (tables.orders![0]!.items as object[]).push(dish({ qty: 1 }));
+
+  it('sends the whole meal after discount, every merged session, and no payment', async () => {
+    const tables = meal([dish()]);
+    assert.equal((await ask(tables)).ok, true);
+    const [job] = tables.bill_sync_jobs!;
+    const payload = job!.payload as Record<string, unknown>;
+    assert.deepEqual(payload, {
+      contract_version: 2, request_id: job!.request_id, ticket_id: job!.request_id,
+      source_system: 'farvoo', source_sale_id: 's1', table_display_name: 'A-02',
+      document_type: 'CM', lines: [wireLine], gross_before_discount: '50.00',
+      discount_total: '5.00', gross_total: '45.00', table_session_ids: ['s1', 's2', 's3'],
+    });
+    assert.deepEqual([job!.status, job!.consulta_session_id, job!.ticket_id], ['pending', 's1', undefined]);
+  });
+
+  it('asked again while waiting: the one job carries the newest bill', async () => {
+    const tables = meal([dish()]);
+    await ask(tables);
+    add(tables);
+    await ask(tables);
+    assert.equal(tables.bill_sync_jobs!.length, 1);
+    assert.equal((tables.bill_sync_jobs![0]!.payload as { gross_total: string }).gross_total, '90.00');
+  });
+
+  it('guest calls again: same bill gives nothing more, a changed bill comes out', async () => {
+    const tables = meal([dish()]);
+    await ask(tables, true);
+    tables.bill_sync_jobs![0]!.status = 'succeeded';
+    assert.deepEqual(await ask(tables, true), { ok: true, skipped: true });
+    add(tables);
+    assert.equal('job_id' in (await ask(tables, true)), true);
+    assert.equal(tables.bill_sync_jobs!.length, 2);
+  });
+
+  it('staff asking again always gets paper; so does a guest after a failure', async () => {
+    const tables = meal([dish()]);
+    await ask(tables);
+    tables.bill_sync_jobs![0]!.status = 'succeeded';
+    await ask(tables);
+    assert.equal(tables.bill_sync_jobs!.length, 2);
+    tables.bill_sync_jobs![0]!.status = 'failed';
+    tables.bill_sync_jobs![1]!.status = 'failed';
+    assert.equal('job_id' in (await ask(tables, true)), true);
+  });
+
+  it('a dish without code or VAT rate: nothing to print, staff can read which one', async () => {
+    const tables = meal([dish({ item_code: null })]);
+    tables.menu_items = [];
+    const out = await ask(tables);
+    assert.deepEqual(out.ok ? null : [out.status, out.code], [409, 'invoice_fields_missing']);
+    assert.equal(tables.bill_sync_jobs![0]!.status, 'failed');
+    const failure = await loadConsultaFailure(liveAdmin(tables), REST, 's1');
+    assert.equal(failure?.code, 'invoice_fields_missing');
+    assert.deepEqual(failure?.missing?.map((row) => [row.name, row.item_code]), [['Bacalhau', true]]);
+  });
+
+  it('fiscal agent off for over 10 minutes: staff are told, and calling again prints afresh', async () => {
+    const tables = meal([dish()]);
+    await ask(tables, true);
+    const [job] = tables.bill_sync_jobs!;
+    assert.equal(await loadConsultaFailure(liveAdmin(tables), REST, 's1'), null);
+    job!.created_at = new Date(Date.now() - 11 * 60_000).toISOString();
+    assert.equal((await loadConsultaFailure(liveAdmin(tables), REST, 's1'))?.code, 'consulta_expired');
+    assert.equal('job_id' in (await ask(tables, true)), true);
+    assert.equal(tables.bill_sync_jobs!.length, 1);
+    assert.equal(await loadConsultaFailure(liveAdmin(tables), REST, 's1'), null);
+  });
+
+  it('an empty table has no bill', async () => {
+    const out = await ask(meal([]));
+    assert.equal(out.ok ? null : out.code, 'nothing_due');
   });
 });

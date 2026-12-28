@@ -779,6 +779,8 @@ export const MESSAGES_ES = {
     "menuFlavorHintsDesc": "Activado: la edición del menú puede marcar sabores y el cliente ve chips de texto bajo el nombre y en la foto. Desactivado: se ocultan; los códigos guardados se conservan. Desactivado por defecto.",
     "billReceiptPrint": "Imprimir cuentas",
     "billReceiptPrintDesc": "Si está activado, al pedir la cuenta se imprime automáticamente una precuenta; las cuentas divididas y el cobro total imprimen automáticamente los recibos de cada parte y la cuenta final. Si está desactivado, se omiten esos trabajos automáticos (los tiques de cocina no se ven afectados); la impresión manual de la cuenta durante el cobro sigue funcionando.",
+    "consultaViaFiscal": "Precuentas con el programa de facturación",
+    "consultaViaFiscalDesc": "Primero actualice el programa de facturación y registre en él una serie CM. Activado: la precuenta antes del pago la numera, firma e imprime el programa de facturación; después del pago solo se imprimen facturas, sin cuentas ni tiques. Requiere Imprimir factura. Desactivado por defecto.",
     "openTableReceiptPrint": "Imprimir al abrir mesa",
     "openTableReceiptPrintDesc": "Activado: al confirmar abrir mesa se imprime un tique de apertura (formato de cocina, una línea con el total, impresora de recibos). Desactivado: no se imprime; cambiar comensales no reimprime. Desactivado por defecto.",
     "billSyncToFiscal": "Imprimir factura",
@@ -1410,6 +1412,7 @@ export const MESSAGES_ES = {
     "maintenanceUnavailable": "Este restaurante no está disponible temporalmente. Inténtalo de nuevo más tarde."
   },
   "bill": {
+    "notInvoiceNotice": "Solo para comprobar. No sirve como factura.",
     "guest": "Comensal",
     "wholeTable": "Mesa completa",
     "actionFailed": "La acción ha fallado, inténtalo de nuevo",

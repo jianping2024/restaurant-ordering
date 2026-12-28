@@ -5,6 +5,7 @@
  * {@link buildCheckoutSeatGrossLines} = what one seat ate, before discount (receipt + history).
  * {@link buildCheckoutInvoiceTicket} = the same lines minus earlier tickets, with the discount
  * spread per line and every total proven equal to the amount collected.
+ * {@link buildConsultaBill} = the whole meal before payment, priced by the same line step.
  */
 import {
   allocateByItemShareAmounts,
@@ -32,6 +33,7 @@ import {
 } from '@/lib/billable-session-lines';
 import { coerceCartPrice } from '@/lib/cart-totals';
 import type { SessionCollectedPayment } from '@/lib/checkout-session-payments';
+import { discountedObligationAmount } from '@/lib/checkout-split-math';
 import { resolveCheckoutSeatDues } from '@/lib/checkout-split-settlement';
 import { TAKEAWAY_ITEM_CODE } from '@/lib/checkout-takeaway';
 import { resolveMenuItemCode } from '@/lib/menu-item-code';
@@ -81,13 +83,17 @@ export type CheckoutInvoiceTicketLine = {
   line_gross: string;
 };
 
-export type CheckoutInvoiceTicket = {
-  /** Null for whole-table and for several seats collected at once. */
-  party_id: string | null;
+/** Dishes and totals, whether paid (ticket) or not yet (pre-bill). */
+export type CheckoutBillContent = {
   lines: CheckoutInvoiceTicketLine[];
   gross_before_discount: string;
   discount_total: string;
   gross_total: string;
+};
+
+export type CheckoutInvoiceTicket = CheckoutBillContent & {
+  /** Null for whole-table and for several seats collected at once. */
+  party_id: string | null;
   payment_method: BillSyncPaymentMethod;
   payment_lines: BillSyncPaymentLine[];
 };
@@ -382,6 +388,71 @@ function paymentLinesMatch(
   return validatePaymentLinesForMethod(method, lines, centsToEuros(dueCents)) === null;
 }
 
+/** Buffet lines whose adult / child bands do not add up to what the bill charges for them. */
+function buffetPricesAddUp(orders: Order[], billLines: readonly CheckoutGrossLine[]): boolean {
+  return buildByItemSplitOrderLines(orders)
+    .filter(isBuffetBaseItem)
+    .every((catalogLine) => {
+      const bands = billLines.filter((line) => line.catalogLine.key === catalogLine.key);
+      const amount = billableLineAmount(billableRowFromCatalogLine(catalogLine));
+      return sumCents(bands) === eurosToCents(amount);
+    });
+}
+
+/** Sole lines → document content: spreads the discount per dish and writes code, VAT and amounts. */
+function billContent(
+  lines: readonly TicketGrossLine[],
+  dueCents: number,
+  catalog: InvoiceItemCatalog,
+): CheckoutBillContent {
+  const beforeCents = sumCents(lines);
+  const discountCents = beforeCents - dueCents;
+  const discounts = allocateProportionalCents(
+    discountCents,
+    lines.map((line) => line.cents),
+    (index) => lines[index]!.lineKey,
+  );
+  return {
+    lines: lines.map((line, index) => {
+      const { item_code, vat_rate } = invoiceFieldsOf(line, catalog);
+      return {
+        line_key: line.lineKey,
+        item_code,
+        name: resolveMenuItemLocalizedName(line.catalogLine, 'pt'),
+        vat_rate,
+        qty: formatScaledQty(line.scaledQty),
+        unit_price_gross: formatCents(eurosToCents(line.unitPrice)),
+        line_before_discount: formatCents(line.cents),
+        discount_amount: formatCents(discounts[index]!),
+        line_gross: formatCents(line.cents - discounts[index]!),
+      };
+    }),
+    gross_before_discount: formatCents(beforeCents),
+    discount_total: formatCents(discountCents),
+    gross_total: formatCents(dueCents),
+  };
+}
+
+/** The whole meal as it stands now, before payment. Payments already taken do not shorten it. */
+export function buildConsultaBill(
+  input: { orders: Order[]; discountRate: number } & InvoiceItemCatalog,
+):
+  | { ok: true; bill: CheckoutBillContent }
+  | { ok: false; error: 'nothing_due' | 'buffet_price_mismatch' } {
+  const billLines = buildBillGrossLines(input.orders);
+  if (!buffetPricesAddUp(input.orders, billLines)) {
+    return { ok: false, error: 'buffet_price_mismatch' };
+  }
+  const charged = billLines
+    .filter((line) => line.cents > 0)
+    .map(({ qty, ...line }) => ({ ...line, scaledQty: scaledQty(qty) }));
+  const dueCents = eurosToCents(
+    discountedObligationAmount(centsToEuros(sumCents(charged)), input.discountRate),
+  );
+  if (dueCents <= 0) return { ok: false, error: 'nothing_due' };
+  return { ok: true, bill: billContent(charged, dueCents, input) };
+}
+
 /** Sole ticket builder. Any amount that does not add up is an error, never adjusted to fit. */
 export function buildCheckoutInvoiceTicket(
   input: BuildCheckoutInvoiceTicketInput,
@@ -400,11 +471,7 @@ export function buildCheckoutInvoiceTicket(
   const seats = seatIndexes.map((index) => split.result[index]!);
 
   const billLines = buildBillGrossLines(orders);
-  for (const catalogLine of buildByItemSplitOrderLines(orders).filter(isBuffetBaseItem)) {
-    const bands = billLines.filter((line) => line.catalogLine.key === catalogLine.key);
-    const amount = billableLineAmount(billableRowFromCatalogLine(catalogLine));
-    if (sumCents(bands) !== eurosToCents(amount)) return fail('buffet_price_mismatch');
-  }
+  if (!buffetPricesAddUp(orders, billLines)) return fail('buffet_price_mismatch');
   const billCents = sumCents(billLines);
   if (billCents !== eurosToCents(split.total_amount)) return fail('bill_total_mismatch');
 
@@ -439,37 +506,13 @@ export function buildCheckoutInvoiceTicket(
 
   const ticketLines = subtractPriorTickets(seatLines, priorTickets);
   if (!ticketLines) return fail('prior_tickets_mismatch');
-  const beforeCents = sumCents(ticketLines);
-  if (beforeCents !== sumDues('unpaidGross')) return fail('prior_tickets_mismatch');
-  const discountCents = beforeCents - dueCents;
-
-  const discounts = allocateProportionalCents(
-    discountCents,
-    ticketLines.map((line) => line.cents),
-    (index) => ticketLines[index]!.lineKey,
-  );
+  if (sumCents(ticketLines) !== sumDues('unpaidGross')) return fail('prior_tickets_mismatch');
 
   return {
     ok: true,
     ticket: {
       party_id: split.split_mode !== 'whole_table' && seats.length === 1 ? partyIds[0]! : null,
-      lines: ticketLines.map((line, index) => {
-        const { item_code, vat_rate } = invoiceFieldsOf(line, input);
-        return {
-          line_key: line.lineKey,
-          item_code,
-          name: resolveMenuItemLocalizedName(line.catalogLine, 'pt'),
-          vat_rate,
-          qty: formatScaledQty(line.scaledQty),
-          unit_price_gross: formatCents(eurosToCents(line.unitPrice)),
-          line_before_discount: formatCents(line.cents),
-          discount_amount: formatCents(discounts[index]!),
-          line_gross: formatCents(line.cents - discounts[index]!),
-        };
-      }),
-      gross_before_discount: formatCents(beforeCents),
-      discount_total: formatCents(discountCents),
-      gross_total: formatCents(dueCents),
+      ...billContent(ticketLines, dueCents, input),
       payment_method: input.paymentMethod,
       payment_lines: input.paymentLines,
     },

@@ -960,4 +960,35 @@ describe('enqueueReceiptPrint', () => {
       code: 'invalid_receipt_printer',
     });
   });
+
+  for (const variant of ['checkout_bill', 'split_payment', 'final'] as const) {
+    it(`store on signed bills: ${variant} is refused, no print job`, async () => {
+      const tables: string[] = [];
+      const admin = {
+        from(table: string) {
+          tables.push(table);
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: {
+                    feature_flags: {
+                      bill_receipt_print: true, bill_sync_to_fiscal: true, consulta_via_fiscal: true,
+                    },
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        },
+      } as unknown as SupabaseClient;
+      const out = await enqueueReceiptPrint({
+        admin, restaurantId: RESTAURANT_ID, printLocale: 'pt', sessionId: 'sess-1',
+        tableId: 'table-1', tableDisplayName: 'A-01', variant,
+      });
+      assert.deepEqual(out, { ok: false, status: 409, code: 'unsigned_bill_disabled' });
+      assert.deepEqual(tables, ['restaurants']);
+    });
+  }
 });

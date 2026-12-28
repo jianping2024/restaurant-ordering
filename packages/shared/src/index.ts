@@ -243,7 +243,7 @@ export {
   PRINT_SETTINGS_FEATURE_MODULE_IDS,
   RESTAURANT_FEATURE_DEFINITIONS,
   RESTAURANT_FEATURE_MODULES,
-  applyBillingCheckoutModeExclusions,
+  toggleRestaurantFeature,
   featureFlagsPatchTouchesNonPrintSettings,
   featureFlagsPatchTouchesPrintSettings,
   getRestaurantFeatureModule,

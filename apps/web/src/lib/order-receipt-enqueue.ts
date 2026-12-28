@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 import type { BillSplit, Order, OrderItem, PrintJobType } from '@/types';
+import { enqueueConsultaJob } from '@/lib/bill-sync-enqueue';
 import {
   formatBuffetReceiptQtyLabel,
 } from '@/lib/buffet-order';
@@ -308,6 +309,17 @@ export async function enqueueReceiptPrint(
     return { ok: true, skipped: true };
   }
 
+  // Store on signed bills: before payment the fiscal agent signs and prints; after it, only invoices.
+  if (isRestaurantFeatureEnabled(restaurantRow?.feature_flags, 'consulta_via_fiscal')) {
+    if (variant !== 'pre_bill') return { ok: false, status: 409, code: 'unsigned_bill_disabled' };
+    return enqueueConsultaJob({
+      admin,
+      restaurantId,
+      sessionId,
+      tableDisplayName,
+      skipUnchanged: printSource === 'automatic',
+    });
+  }
 
   const locale = normalizePrintLocale(printLocale);
   const jobType: PrintJobType = variant === 'pre_bill' ? 'pre_bill' : 'order_receipt';

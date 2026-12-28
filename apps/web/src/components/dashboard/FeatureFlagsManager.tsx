@@ -14,6 +14,7 @@ import { getMessages } from '@/lib/i18n/messages';
 import {
   groupRestaurantFeaturesForFeatureSettings,
   pickRestaurantFeatureFlagsForModules,
+  toggleRestaurantFeature,
   type RestaurantFeatureKey,
   type ResolvedRestaurantFeatureFlags,
 } from '@/lib/restaurant-features';
@@ -462,13 +463,7 @@ export function FeatureFlagsManager({
                               setTakeawayCloseConfirmOpen(true);
                               return;
                             }
-                            setFlags((prev) => {
-                              const next = { ...prev, [key]: checked };
-                              if (key === 'menu_dish_video_enabled' && !checked) {
-                                next.menu_dish_list_video_enabled = false;
-                              }
-                              return next;
-                            });
+                            setFlags((prev) => toggleRestaurantFeature(prev, key, checked));
                           }}
                           className="mt-0.5 rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
                         />

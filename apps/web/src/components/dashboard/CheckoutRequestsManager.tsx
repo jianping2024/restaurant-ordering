@@ -46,6 +46,8 @@ interface Props {
   restaurantSlug: string;
   capabilities: CapabilitiesPayload;
   billSyncToFiscal?: boolean;
+  /** Store on signed bills: no unsigned bill or receipt can be printed. */
+  consultaViaFiscal?: boolean;
   /** URL intent: auto-open this checkout request after queue is fresh. */
   initialFocus?: CheckoutQueueFocus;
 }
@@ -55,6 +57,7 @@ export function CheckoutRequestsManager({
   restaurantSlug,
   capabilities: capabilitiesPayload,
   billSyncToFiscal = false,
+  consultaViaFiscal = false,
   initialFocus,
 }: Props) {
   const capabilities = fromCapabilitiesPayload(capabilitiesPayload);
@@ -255,6 +258,7 @@ export function CheckoutRequestsManager({
                 restaurantSlug={restaurantSlug}
                 capabilities={capabilities}
                 billSyncToFiscal={billSyncToFiscal}
+                consultaViaFiscal={consultaViaFiscal}
                 showBackButton={!!selectedRequestId}
                 onBack={showList}
               />

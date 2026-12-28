@@ -24,6 +24,8 @@ type Props = {
   formatChargeableHint?: (qty: number, unitPrice: number) => string;
   /** Sole under-合计 collection rows from {@link resolveGuestBillCollectionFooter}. */
   collectionFooter?: BillDetailsCollectionFooter | null;
+  /** Says this page is not an invoice. */
+  notInvoiceNotice: string;
 };
 
 export function BillDetailsSection({
@@ -33,6 +35,7 @@ export function BillDetailsSection({
   total,
   formatChargeableHint,
   collectionFooter = null,
+  notInvoiceNotice,
 }: Props) {
   return (
     <div className="px-4 py-4">
@@ -98,6 +101,7 @@ export function BillDetailsSection({
           ) : null}
         </div>
       </div>
+      <p className="mt-2 text-xs text-brand-text-muted">{notInvoiceNotice}</p>
     </div>
   );
 }

@@ -20,7 +20,8 @@ import { isTableSessionOpen } from '@/lib/guest-table-ordering';
 import { isBuffetPackagesEditorReady } from '@/components/waiter/WaiterBuffetPackagesEditor';
 import { ordersForWaiterTableView } from '@/lib/waiter-table-orders';
 import { useLanguage } from '@/components/providers/LanguageProvider';
-import { UI_LOCALE_BY_LANG } from '@/lib/i18n/messages';
+import { UI_LOCALE_BY_LANG, getMessages } from '@/lib/i18n/messages';
+import { fiscalInvoiceOutcomeMessage } from '@/lib/fiscal-invoice-outcome-message';
 import { WaiterTableDetailHeader } from '@/components/waiter/WaiterTableDetailHeader';
 import { Modal } from '@/components/ui/Modal';
 import { NativeSelect } from '@/components/ui/NativeSelect';
@@ -494,6 +495,7 @@ function WaiterTableDetailInner({
     return model?.inTableParty === true;
   }, [isDemo, model?.inTableParty, tableId, waiterBoard]);
 
+  const consultaFailure = model?.detail.consultaFailure ?? null;
   const currentTableDetail = useCallback(
     (): WaiterTableDetailData => ({
       table: selectedTable,
@@ -501,8 +503,9 @@ function WaiterTableDetailInner({
       sessionMeta,
       checkoutRequested,
       checkoutRequestedAt,
+      consultaFailure,
     }),
-    [checkoutRequested, checkoutRequestedAt, orders, selectedTable, sessionMeta],
+    [checkoutRequested, checkoutRequestedAt, consultaFailure, orders, selectedTable, sessionMeta],
   );
 
   const demoActiveTableIds = useMemo(() => {
@@ -1360,6 +1363,16 @@ function WaiterTableDetailInner({
                   finishTableClose(selectedCard.tableId);
                 }}
               />
+            ) : null}
+
+            {consultaFailure ? (
+              <p className="mesa-alert-warning px-4 py-2.5 text-sm" role="alert">
+                {t.preBillNotPrinted}{' '}
+                {fiscalInvoiceOutcomeMessage(getMessages(lang).checkout, {
+                  ok: false,
+                  ...consultaFailure,
+                })}
+              </p>
             ) : null}
 
             {paintPhase === 'ready' ? (

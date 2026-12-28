@@ -11,6 +11,7 @@ export function normalizeWaiterTablePageModel(
       orders: raw.detail.orders ?? [],
       checkoutRequested: !!raw.detail.checkoutRequested,
       checkoutRequestedAt: raw.detail.checkoutRequestedAt ?? null,
+      consultaFailure: raw.detail.consultaFailure ?? null,
     },
     buffets: raw.buffets ?? [],
     buffetPricesByBuffetId: raw.buffetPricesByBuffetId ?? {},

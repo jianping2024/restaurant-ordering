@@ -6,6 +6,7 @@
  * (see docs/product/collect-payment-receipt-iva.zh.md).
  */
 import type {
+  CheckoutBillContent,
   CheckoutInvoiceTicket,
   CheckoutInvoiceTicketLine,
 } from '@/lib/checkout-invoice-ticket';
@@ -221,17 +222,28 @@ type InvoiceJobIdentity = {
   table_display_name: string;
 };
 
+/** What both a paid invoice and a pre-bill say: the dishes, the totals and the meals they are from. */
+type BillContentPayload = Pick<
+  CheckoutBillContent,
+  'gross_before_discount' | 'discount_total' | 'gross_total'
+> & {
+  lines: Array<Omit<CheckoutInvoiceTicketLine, 'line_key'>>;
+  /** The current meal first, then those merged into it; the fiscal agent links pre-bills by it. */
+  table_session_ids: string[];
+};
+
 /** Issue one invoice for one ticket. */
 export type InvoiceIssuePayload = InvoiceJobIdentity &
-  Pick<
-    CheckoutInvoiceTicket,
-    'gross_before_discount' | 'discount_total' | 'gross_total' | 'payment_method' | 'payment_lines'
-  > & {
+  BillContentPayload &
+  Pick<CheckoutInvoiceTicket, 'payment_method' | 'payment_lines'> & {
     document_type: BillSyncDocumentType;
     customer_nif: string;
     customer_name: string;
-    lines: Array<Omit<CheckoutInvoiceTicketLine, 'line_key'>>;
   };
+
+/** Sign and print the bill of a meal before payment (consulta de mesa). Never carries a tender. */
+export type ConsultaPayload = InvoiceJobIdentity &
+  BillContentPayload & { document_type: 'CM' };
 
 /** Print an invoice that already exists. */
 export type InvoiceReprintPayload = InvoiceJobIdentity & { reprint_document_id: string };
@@ -256,16 +268,12 @@ function invoiceJobIdentity({ requestId, ticket }: InvoiceJobInput): InvoiceJobI
   };
 }
 
-export function buildInvoiceIssuePayload(
-  input: InvoiceJobInput & { customerNif: string; customerName: string },
-): InvoiceIssuePayload {
-  const { ticket } = input;
+function billContentPayload(
+  bill: CheckoutBillContent,
+  tableSessionIds: string[],
+): BillContentPayload {
   return {
-    ...invoiceJobIdentity(input),
-    document_type: billSyncDocumentTypeForPayment(ticket.payment_method, Number(ticket.gross_total)),
-    customer_nif: input.customerNif,
-    customer_name: input.customerName,
-    lines: ticket.lines.map((line) => ({
+    lines: bill.lines.map((line) => ({
       item_code: line.item_code,
       name: line.name,
       vat_rate: line.vat_rate,
@@ -275,11 +283,47 @@ export function buildInvoiceIssuePayload(
       discount_amount: line.discount_amount,
       line_gross: line.line_gross,
     })),
-    gross_before_discount: ticket.gross_before_discount,
-    discount_total: ticket.discount_total,
-    gross_total: ticket.gross_total,
+    gross_before_discount: bill.gross_before_discount,
+    discount_total: bill.discount_total,
+    gross_total: bill.gross_total,
+    table_session_ids: tableSessionIds,
+  };
+}
+
+export function buildInvoiceIssuePayload(
+  input: InvoiceJobInput & { customerNif: string; customerName: string; tableSessionIds: string[] },
+): InvoiceIssuePayload {
+  const { ticket } = input;
+  return {
+    ...invoiceJobIdentity(input),
+    document_type: billSyncDocumentTypeForPayment(ticket.payment_method, Number(ticket.gross_total)),
+    customer_nif: input.customerNif,
+    customer_name: input.customerName,
+    ...billContentPayload(ticket, input.tableSessionIds),
     payment_method: ticket.payment_method,
     payment_lines: ticket.payment_lines,
+  };
+}
+
+/**
+ * One request to print a meal's bill. The request id doubles as ticket_id (a resend prints nothing
+ * more); the meal is the source_sale_id, so moving table or changing the split keeps it one bill.
+ */
+export function buildConsultaPayload(input: {
+  requestId: string;
+  tableDisplayName: string;
+  bill: CheckoutBillContent;
+  tableSessionIds: [string, ...string[]];
+}): ConsultaPayload {
+  return {
+    contract_version: 2,
+    request_id: input.requestId,
+    ticket_id: input.requestId,
+    source_system: 'farvoo',
+    source_sale_id: input.tableSessionIds[0],
+    table_display_name: input.tableDisplayName,
+    document_type: 'CM',
+    ...billContentPayload(input.bill, input.tableSessionIds),
   };
 }
 

@@ -779,6 +779,8 @@ export const MESSAGES_FR = {
     "menuFlavorHintsDesc": "Activé : l'édition du menu peut marquer des goûts et le client voit des pastilles sous le nom et sur la photo. Désactivé : masqué ; les codes enregistrés sont conservés. Désactivé par défaut.",
     "billReceiptPrint": "Imprimer les notes",
     "billReceiptPrintDesc": "Lorsque cette option est activée, une demande de note imprime automatiquement une pré-note ; les paiements partagés et l'encaissement complet impriment automatiquement les reçus partagés et la note finale. Lorsqu'elle est désactivée, ces impressions automatiques sont ignorées (les bons de cuisine ne sont pas concernés) ; l'impression manuelle de la note lors de l'encaissement reste disponible.",
+    "consultaViaFiscal": "Pré-additions par le programme de facturation",
+    "consultaViaFiscalDesc": "Mettez d'abord à jour le programme de facturation et enregistrez-y une série CM. Activé : la pré-addition avant paiement est numérotée, signée et imprimée par le programme de facturation ; après paiement, seules les factures s'impriment, ni additions ni tickets. Nécessite Imprimer la facture. Désactivé par défaut.",
     "openTableReceiptPrint": "Imprimer à l'ouverture de table",
     "openTableReceiptPrintDesc": "Activé : à la confirmation d'ouverture, un ticket d'ouverture est imprimé (mise en page type station, une ligne avec le total, imprimante de reçus). Désactivé : pas d'impression ; changer le nombre de convives ne réimprime pas. Désactivé par défaut.",
     "billSyncToFiscal": "Imprimer la facture",
@@ -1414,6 +1416,7 @@ export const MESSAGES_FR = {
     "maintenanceUnavailable": "Ce restaurant est momentanément indisponible. Veuillez réessayer plus tard."
   },
   "bill": {
+    "notInvoiceNotice": "Pour vérification uniquement. Ne tient pas lieu de facture.",
     "guest": "Convive",
     "wholeTable": "Table entière",
     "actionFailed": "Échec de l’action, veuillez réessayer",

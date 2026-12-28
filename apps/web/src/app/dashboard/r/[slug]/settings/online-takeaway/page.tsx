@@ -10,6 +10,7 @@ import {
 } from '@/lib/online-takeaway/online-takeaway-server';
 import { getPublicWebOrigin } from '@/lib/site-origin';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { RESTAURANT_TIMEZONE_DEFAULT } from '@/lib/zoned-time';
 import { OnlineTakeawaySettingsClient } from '@/components/dashboard/online-takeaway/OnlineTakeawaySettingsClient';
 
 export default async function OnlineTakeawaySettingsPage({
@@ -43,6 +44,9 @@ export default async function OnlineTakeawaySettingsPage({
       slug={store.restaurant.slug}
       publicLink={publicLink}
       initialSettings={takeawayStore?.settings ?? null}
+      hours={takeawayStore?.hours ?? { week: {} }}
+      timeZone={takeawayStore?.timeZone ?? RESTAURANT_TIMEZONE_DEFAULT}
+      initialNowIso={new Date().toISOString()}
     />
   );
 }

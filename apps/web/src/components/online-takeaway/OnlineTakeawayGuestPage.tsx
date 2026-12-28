@@ -41,6 +41,7 @@ import {
   resolveStoreWhatsAppPhone,
 } from '@/lib/online-takeaway/whatsapp-order';
 import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
+import type { GuestOnlineTakeawayOpenGate } from '@/lib/online-takeaway/online-takeaway-server';
 import type { RestaurantTimeZone } from '@/lib/zoned-time';
 import type { Language, MenuCategory, MenuItem } from '@/types';
 
@@ -49,7 +50,7 @@ const EMPTY_NOTE_PRESET_CATALOG: MenuNotePresetCatalog = { groups: [] };
 type Props = {
   slug: string;
   restaurant: CustomerStorefrontRestaurantFields;
-  openGate: { open: boolean; reason: 'ok' | 'paused' | 'pro_disabled' | 'closed' };
+  openGate: GuestOnlineTakeawayOpenGate;
   hours: RestaurantBusinessHours;
   settings: OnlineTakeawaySettings;
   categories: MenuCategory[];
@@ -349,8 +350,22 @@ export function OnlineTakeawayGuestPage({
     }
   }
 
+  const closedHeading =
+    openGate.reason === 'paused'
+      ? t.pausedTitle
+      : openGate.reason === 'cutoff'
+        ? fillTemplate(t.cutoffTitle, { time: openGate.cutoffTime ?? '' })
+        : openGate.reason === 'closed'
+          ? t.closedTitle
+          : t.unavailableTitle;
+  const closedBody =
+    openGate.reason === 'closed' || openGate.reason === 'cutoff'
+      ? t.closedBrowseBanner
+      : t.pausedBody;
   const nextOpenLabel =
-    openGate.reason === 'closed' ? formatCustomerStorefrontNextOpen(model.nextOpen, lang) : null;
+    openGate.reason === 'closed' || openGate.reason === 'cutoff'
+      ? formatCustomerStorefrontNextOpen(openGate.nextOpen, lang)
+      : null;
   const orderingAllowed = openGate.open;
 
   const storeWhatsAppPhone = resolveStoreWhatsAppPhone(settings, restaurant.phone);
@@ -487,12 +502,8 @@ export function OnlineTakeawayGuestPage({
                 </span>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <h2 className="whitespace-nowrap text-sm font-bold text-brand-ink">
-                      {openGate.reason === 'paused'
-                        ? t.pausedTitle
-                        : openGate.reason === 'closed'
-                          ? t.closedTitle
-                          : t.unavailableTitle}
+                    <h2 className="text-sm font-bold text-brand-ink">
+                      {closedHeading}
                     </h2>
                     {nextOpenLabel ? (
                       <span className="whitespace-nowrap text-xs font-semibold text-brand-gold">
@@ -501,7 +512,7 @@ export function OnlineTakeawayGuestPage({
                     ) : null}
                   </div>
                   <p className="mt-0.5 text-xs leading-snug text-brand-text-muted">
-                    {openGate.reason === 'closed' ? t.closedBrowseBanner : t.pausedBody}
+                    {closedBody}
                   </p>
                 </div>
               </div>
@@ -692,9 +703,7 @@ export function OnlineTakeawayGuestPage({
               ) : (
                 <div className="rounded-2xl border border-brand-border bg-brand-card p-5 shadow-sm">
                   <div className="mb-3">
-                    <h2 className="text-sm font-bold text-brand-ink">
-                      {openGate.reason === 'closed' ? t.closedTitle : t.pausedTitle}
-                    </h2>
+                    <h2 className="text-sm font-bold text-brand-ink">{closedHeading}</h2>
                     {nextOpenLabel ? (
                       <p className="mt-0.5 text-xs font-medium text-brand-gold">{nextOpenLabel}</p>
                     ) : null}

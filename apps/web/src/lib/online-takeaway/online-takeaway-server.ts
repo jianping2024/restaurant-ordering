@@ -6,6 +6,7 @@ import { loadRestaurantProEntitledKeys, resolvePremiumGate } from '@/lib/premium
 import {
   normalizeRestaurantBusinessHours,
   type RestaurantBusinessHours,
+  type RestaurantNextOpen,
 } from '@/lib/restaurant-business-hours';
 import { isOnPremInstallHost } from '@/lib/license-on-prem-host';
 import { parseRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-time';
@@ -15,11 +16,11 @@ import { dispatchOnlineTakeawayToTable } from '@/lib/online-takeaway/online-take
 import {
   ONLINE_TAKEAWAY_PENDING_STATUSES,
   isOnlineTakeawayOrderPending,
-  isStoreOpenForOnlineTakeaway,
   isValidPortugueseNif,
   isValidPortuguesePhone,
   normalizeOnlineTakeawaySettings,
   onlineTakeawaySettingsToDbJson,
+  resolveOnlineTakeawayWindowState,
   type FulfillmentType,
   type OnlineTakeawayDeliveryAddress,
   type OnlineTakeawayOrderItemSnapshot,
@@ -96,20 +97,40 @@ export async function onlineTakeawayProEnabled(store: OnlineTakeawayStore): Prom
   return resolvePremiumGate(store, ONLINE_TAKEAWAY_PREMIUM_KEY, entitled).ok;
 }
 
+export type GuestOnlineTakeawayOpenGate =
+  | { open: true; reason: 'ok'; cutoffTime: string; nextOpen: null }
+  | {
+      open: false;
+      reason: 'paused' | 'pro_disabled' | 'disabled' | 'cutoff' | 'closed';
+      cutoffTime: string | null;
+      nextOpen: RestaurantNextOpen | null;
+    };
+
 export async function resolveGuestOnlineTakeawayOpen(
   store: OnlineTakeawayStore,
   now = new Date(),
-): Promise<{ open: boolean; reason: 'ok' | 'paused' | 'pro_disabled' | 'closed' }> {
+): Promise<GuestOnlineTakeawayOpenGate> {
   if (!(await onlineTakeawayProEnabled(store))) {
-    return { open: false, reason: 'pro_disabled' };
+    return { open: false, reason: 'pro_disabled', cutoffTime: null, nextOpen: null };
   }
   if (store.onlinePaused) {
-    return { open: false, reason: 'paused' };
+    return { open: false, reason: 'paused', cutoffTime: null, nextOpen: null };
   }
-  if (!isStoreOpenForOnlineTakeaway(store.hours, store.timeZone, store.settings, now)) {
-    return { open: false, reason: 'closed' };
+  const windowState = resolveOnlineTakeawayWindowState(
+    store.hours,
+    store.timeZone,
+    store.settings,
+    now,
+  );
+  if (!windowState.open) {
+    return {
+      open: false,
+      reason: windowState.reason,
+      cutoffTime: windowState.cutoffTime,
+      nextOpen: windowState.nextOpen,
+    };
   }
-  return { open: true, reason: 'ok' };
+  return { open: true, reason: 'ok', cutoffTime: windowState.cutoffTime, nextOpen: null };
 }
 
 export type GuestCartItemInput = {

@@ -4,6 +4,7 @@ import type { PremiumKey } from './premium-tier';
 export type RestaurantFeatureKey =
   | 'bill_receipt_print'
   | 'bill_sync_to_fiscal'
+  | 'consulta_via_fiscal'
   | 'guest_order_stop_enabled'
   | 'kitchen_serve_to_table'
   | 'menu_dish_list_video_enabled'
@@ -34,6 +35,7 @@ export type RestaurantFeatureDefinition = {
   labelKey:
     | 'billReceiptPrint'
     | 'billSyncToFiscal'
+    | 'consultaViaFiscal'
     | 'guestOrderStop'
     | 'kitchenServeToTable'
     | 'menuDishListVideo'
@@ -46,6 +48,7 @@ export type RestaurantFeatureDefinition = {
   descKey:
     | 'billReceiptPrintDesc'
     | 'billSyncToFiscalDesc'
+    | 'consultaViaFiscalDesc'
     | 'guestOrderStopDesc'
     | 'kitchenServeToTableDesc'
     | 'menuDishListVideoDesc'
@@ -104,6 +107,14 @@ export const RESTAURANT_FEATURE_DEFINITIONS: readonly RestaurantFeatureDefinitio
     defaultEnabled: false,
     labelKey: 'billSyncToFiscal',
     descKey: 'billSyncToFiscalDesc',
+  },
+  {
+    key: 'consulta_via_fiscal',
+    moduleId: 'billing',
+    defaultEnabled: false,
+    labelKey: 'consultaViaFiscal',
+    descKey: 'consultaViaFiscalDesc',
+    requiresFeatureKey: 'bill_sync_to_fiscal',
   },
   {
     key: 'quick_table_close',
@@ -287,6 +298,17 @@ export function applyBillingCheckoutModeExclusions(
     next.quick_table_close = false;
   }
   return next;
+}
+
+/** Sole result of ticking one switch on a settings page; the server applies the same two rules. */
+export function toggleRestaurantFeature(
+  flags: ResolvedRestaurantFeatureFlags,
+  key: RestaurantFeatureKey,
+  enabled: boolean,
+): ResolvedRestaurantFeatureFlags {
+  return applyFeatureFlagParentExclusions(
+    applyBillingCheckoutModeExclusions({ ...flags, [key]: enabled }, { [key]: enabled }),
+  );
 }
 
 /** Parent store flag off → dependent child flags forced off (e.g. list motion under dish video). */

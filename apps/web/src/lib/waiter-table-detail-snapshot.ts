@@ -2,6 +2,7 @@ import type { Buffet, Order } from '@/types';
 import type { ResolvedBuffetPriceRow } from '@/lib/buffet-order';
 import type { RestaurantTableRow } from '@/lib/restaurant-tables';
 import type { WaiterTableSessionMeta } from '@/lib/waiter-board-session';
+import type { ConsultaFailure } from '@/lib/bill-sync-enqueue';
 import type { WaiterTableDetailData, WaiterTablePageModel } from '@/lib/waiter-table-detail-types';
 
 export type WaiterTableDetailSnapshot =
@@ -19,6 +20,7 @@ export type WaiterTableDetailSnapshot =
       orders: Order[];
       checkoutRequested: boolean;
       checkoutRequestedAt: string | null;
+      consultaFailure: ConsultaFailure | null;
       buffetPricesByBuffetId: Record<string, ResolvedBuffetPriceRow | null>;
     };
 
@@ -30,6 +32,7 @@ export function snapshotToDetailData(snapshot: WaiterTableDetailSnapshot): Waite
       orders: [],
       checkoutRequested: false,
       checkoutRequestedAt: null,
+      consultaFailure: null,
     };
   }
   return {
@@ -38,6 +41,7 @@ export function snapshotToDetailData(snapshot: WaiterTableDetailSnapshot): Waite
     orders: snapshot.orders,
     checkoutRequested: snapshot.checkoutRequested,
     checkoutRequestedAt: snapshot.checkoutRequestedAt,
+    consultaFailure: snapshot.consultaFailure,
   };
 }
 

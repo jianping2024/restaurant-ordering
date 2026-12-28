@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Buffet, Order } from '@/types';
+import { loadConsultaFailure, type ConsultaFailure } from '@/lib/bill-sync-enqueue';
 import type { ResolvedBuffetPriceRow } from '@/lib/buffet-order';
 import { mergeBuffetPricesPreferLocked } from '@/lib/buffet-locked-prices';
 import { enrichKitchenOrdersWithStations } from '@/lib/kitchen-order-station-enrich';
@@ -133,6 +134,7 @@ export function buildActiveWaiterTableSnapshot(input: {
   orders: Order[];
   checkoutRequested: boolean;
   checkoutRequestedAt: string | null;
+  consultaFailure: ConsultaFailure | null;
   buffetPricesByBuffetId: Record<string, ResolvedBuffetPriceRow | null>;
 }): Extract<WaiterTableDetailSnapshot, { kind: 'active' }> {
   return { kind: 'active', ...input };
@@ -145,6 +147,7 @@ export function buildActiveWaiterTablePageModel(input: {
   orders: Order[];
   checkoutRequested: boolean;
   checkoutRequestedAt: string | null;
+  consultaFailure: ConsultaFailure | null;
   buffetPricesByBuffetId: Record<string, ResolvedBuffetPriceRow | null>;
 }): WaiterTablePageModel {
   return snapshotToPageModel(buildActiveWaiterTableSnapshot(input));
@@ -185,7 +188,10 @@ export async function loadWaiterTableDetailSnapshot(
     return { kind: 'idle', table, buffets, buffetPricesByBuffetId };
   }
 
-  const checkout = await fetchCheckoutRequestedForTable(admin, restaurantId, tableId);
+  const [checkout, consultaFailure] = await Promise.all([
+    fetchCheckoutRequestedForTable(admin, restaurantId, tableId),
+    loadConsultaFailure(admin, restaurantId, sessionMeta.sessionId),
+  ]);
 
   if (!includeOpenTableDefaults) {
     const orders = await loadTableOrdersForSession(admin, restaurantId, sessionMeta.sessionId);
@@ -196,6 +202,7 @@ export async function loadWaiterTableDetailSnapshot(
       orders,
       checkoutRequested: checkout.requested,
       checkoutRequestedAt: checkout.at,
+      consultaFailure,
       buffetPricesByBuffetId: {},
     });
   }
@@ -216,6 +223,7 @@ export async function loadWaiterTableDetailSnapshot(
     orders,
     checkoutRequested: checkout.requested,
     checkoutRequestedAt: checkout.at,
+    consultaFailure,
     buffetPricesByBuffetId,
   });
 }
@@ -247,6 +255,7 @@ export async function loadWaiterTableDetailData(
       orders: [],
       checkoutRequested: false,
       checkoutRequestedAt: null,
+      consultaFailure: null,
     };
   }
   return model.detail;

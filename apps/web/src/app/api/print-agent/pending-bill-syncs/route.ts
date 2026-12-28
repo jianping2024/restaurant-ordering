@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { expireStaleConsultaJobs } from '@/lib/bill-sync-enqueue';
 import { verifyActiveAgentBearer } from '@/lib/print-agent-auth';
 
 export const runtime = 'nodejs';
@@ -22,6 +23,12 @@ export async function GET(req: Request) {
   const ctx = await verifyActiveAgentBearer(req, admin);
   if (!ctx) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  }
+
+  try {
+    await expireStaleConsultaJobs(admin, ctx.restaurant_id);
+  } catch (err) {
+    return NextResponse.json({ error: 'query_failed', message: String(err) }, { status: 500 });
   }
 
   const claimable = `status.eq.pending,and(status.eq.processing,updated_at.lt.${new Date(

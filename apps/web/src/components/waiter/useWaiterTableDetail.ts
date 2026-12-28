@@ -253,6 +253,7 @@ export function useWaiterTableDetail(
   );
 
   const tableFilter = `table_id=eq.${tableId}`;
+  const activeSessionId = sessionMeta?.sessionId;
   useDebouncedPostgresRealtimeRefresh(
     supabase,
     `waiter-table-${restaurant.id}-${tableId}`,
@@ -261,6 +262,9 @@ export function useWaiterTableDetail(
       { table: 'orders', filter: tableFilter },
       { table: 'table_sessions', filter: tableFilter },
       { table: 'bill_splits', filter: tableFilter },
+      ...(activeSessionId
+        ? [{ table: 'bill_sync_jobs', filter: `consulta_session_id=eq.${activeSessionId}` }]
+        : []),
     ],
     () => {
       void refresh();

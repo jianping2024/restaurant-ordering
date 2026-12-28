@@ -63,10 +63,13 @@ GET  /api/restaurants/{slug}/bill-syncs?ticket_id=<uuid>
   "gross_before_discount": "50.00",
   "discount_total": "5.00",
   "gross_total": "45.00",
+  "table_session_ids": ["<本餐 table_sessions.id>", "<并进来的桌次 id>"],
   "payment_method": "MULTIBANCO",
   "payment_lines": [{ "method": "MULTIBANCO", "amount": "45.00" }]
 }
 ```
+
+`table_session_ids`：当前桌次在前，后面是并进来的全部桌次（多次并桌一层层找全），唯一取法 `loadMealSessionIds`。发票程序靠它把发票和这一餐的预结单关联起来。
 
 重打只带前六个身份字段加 `reprint_document_id`。
 
@@ -94,7 +97,7 @@ GET  /api/restaurants/{slug}/bill-syncs?ticket_id=<uuid>
 { "status": "failed", "error_code": "saft_text_invalid", "error_message": "…" }
 ```
 
-发票程序的 `error_code`：`unsupported_contract`、`validation_failed`、`item_code_conflict`（同编号但名称或税率不同）、`invalid_vat_rate`、`empty_item_code`、`saft_text_invalid`（名称含税务文件不支持的文字，如只有中文名）、`persist_failed`。收银端按代码显示店员语言的提示，未知代码显示通用提示。
+发票程序的 `error_code`：`unsupported_contract`、`validation_failed`、`item_code_conflict`（同编号但名称或税率不同）、`invalid_vat_rate`、`empty_item_code`、`saft_text_invalid`（名称含税务文件不支持的文字，如只有中文名）、`persist_failed`、`clock_unverified`（主机日期或时间可能不对）、`clock_rollback`（已有日期更晚的单据）、`series_missing`（没有注册这种单据的系列）。收银端按代码显示店员语言的提示，未知代码显示通用提示。
 
 ## 6. 管道规则
 
@@ -102,3 +105,16 @@ GET  /api/restaurants/{slug}/bill-syncs?ticket_id=<uuid>
 - 不另起第二套 Realtime 或轮询，不把开票任务放进 `print_jobs`，浏览器不直连发票程序。
 - `pending` → `processing` → `succeeded` | `failed`；开票成功后才能回 `succeeded`。
 - 退款、贷记单（NC）等只在发票程序本地办理。
+
+## 7. 预结单（consulta de mesa，CM）
+
+付款前给客人看的账单。开关 `consulta_via_fiscal`（默认关闭，须先开 `bill_sync_to_fiscal`）打开后，由发票程序编号、签名、打印；关闭时仍走 `print_jobs`。两条路只在 `enqueueReceiptPrint` 一处分开。
+
+- 只有付款前的 `pre_bill` 变成 CM，且只有整桌一种。付款后的 `checkout_bill` / `split_payment` / `final` 一律拒绝：409 `unsigned_bill_disabled`；付款后只能打印发票。
+- 内容按打印时的订单现算（`buildConsultaBill`），与票据共用折扣分摊和写行的算法，因此与随后整桌付款的发票逐行一致。已有人付款时仍显示整桌总额。
+- 载荷同 §3，区别：`document_type` 为 `CM`；没有 `customer_nif`、`customer_name`、`payment_method`、`payment_lines`；`source_sale_id` = 当前桌次 id；`ticket_id` = `request_id`（每次请求一个新的，不指向票据，数据库列 `ticket_id` 为空）。
+- 任务行用 `consulta_session_id` 标明是哪一餐。同一餐同时只有一个 `pending`：发票程序还没取走时再次请求，直接换成最新内容，只出一张。
+- 自动打印（呼叫结账）：内容和上一张相同就不再打；店员手动打印每次都出纸。内容没变时重打原单、变了时开新单，由发票程序决定。
+- `pending` 超过 10 分钟不再打印，标为失败 `consulta_expired`（发票程序来取任务时写入；它一直没来时，读取最近一次任务也按过期算，所以店员照样看得到）。发票任务永不过期。
+- 菜品缺编号或税率：任务直接存为失败 `invoice_fields_missing`，不下发。
+- 失败原因显示在桌台详情页（最近一次预结单失败时），唯一读取 `loadConsultaFailure`；页面经 Realtime 更新，不轮询。

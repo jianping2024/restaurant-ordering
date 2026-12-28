@@ -13,9 +13,9 @@ import {
   PRINT_AGENT_CREDENTIAL_TTL_DAYS_MAX,
   PRINT_AGENT_CREDENTIAL_TTL_DAYS_MIN,
   PRINT_SETTINGS_FEATURE_MODULE_IDS,
-  applyBillingCheckoutModeExclusions,
   groupRestaurantFeaturesForPrintSettings,
   pickRestaurantFeatureFlagsForModules,
+  toggleRestaurantFeature,
   type RestaurantFeatureKey,
   type ResolvedRestaurantFeatureFlags,
 } from '@/lib/restaurant-features';
@@ -111,23 +111,23 @@ export function RestaurantPrintSettingsSection({
         <section key={module.id}>
           <h2 className="text-sm font-medium text-brand-text mb-2">{t[module.labelKey]}</h2>
           <div className="bg-brand-card border border-brand-border rounded-xl divide-y divide-brand-border">
-            {features.map((def) => (
+            {features.map((def) => {
+              const parentOff = def.requiresFeatureKey != null && !flags[def.requiresFeatureKey];
+              return (
               <label
                 key={def.key}
-                className="flex items-start gap-3 px-4 py-4 cursor-pointer select-none hover:bg-brand-border/20 transition-colors"
+                className={`flex items-start gap-3 px-4 py-4 select-none transition-colors ${
+                  def.requiresFeatureKey ? 'pl-8' : ''
+                } ${parentOff ? 'cursor-default opacity-75' : 'cursor-pointer hover:bg-brand-border/20'}`}
               >
                 <input
                   type="checkbox"
+                  disabled={parentOff}
                   checked={flags[def.key]}
                   onChange={(e) => {
                     const key = def.key as RestaurantFeatureKey;
                     const checked = e.target.checked;
-                    setFlags((prev) =>
-                      applyBillingCheckoutModeExclusions(
-                        { ...prev, [key]: checked },
-                        { [key]: checked },
-                      ),
-                    );
+                    setFlags((prev) => toggleRestaurantFeature(prev, key, checked));
                   }}
                   className="mt-0.5 rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
                 />
@@ -140,7 +140,8 @@ export function RestaurantPrintSettingsSection({
                   </span>
                 </span>
               </label>
-            ))}
+              );
+            })}
           </div>
         </section>
       ))}

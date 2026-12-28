@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyBillingCheckoutModeExclusions,
+  toggleRestaurantFeature,
   featureFlagsPatchTouchesNonPrintSettings,
   featureFlagsPatchTouchesPrintSettings,
   groupRestaurantFeaturesForFeatureSettings,
@@ -140,6 +141,7 @@ describe('print settings feature host split', () => {
       bill_receipt_print: true,
       open_table_receipt_print: false,
       bill_sync_to_fiscal: false,
+      consulta_via_fiscal: false,
       quick_table_close: false,
     });
     assert.deepEqual(pickRestaurantFeatureFlagsForModules(flags, ['kitchen', 'menuDisplay']), {
@@ -169,5 +171,30 @@ describe('print settings feature host split', () => {
     assert.ok(featureIds.includes('kitchen'));
     assert.ok(featureIds.includes('menuDisplay'));
     assert.ok(!featureIds.includes('billing'));
+  });
+});
+
+describe('toggleRestaurantFeature', () => {
+  const on = normalizeRestaurantFeatureFlags({
+    bill_sync_to_fiscal: true,
+    consulta_via_fiscal: true,
+    menu_dish_video_enabled: true,
+    menu_dish_list_video_enabled: true,
+  });
+
+  it('turning the parent off turns off what needs it', () => {
+    assert.equal(toggleRestaurantFeature(on, 'bill_sync_to_fiscal', false).consulta_via_fiscal, false);
+    assert.equal(
+      toggleRestaurantFeature(on, 'menu_dish_video_enabled', false).menu_dish_list_video_enabled,
+      false,
+    );
+  });
+
+  it('quick close excludes invoices, and with them signed pre-bills', () => {
+    const next = toggleRestaurantFeature(on, 'quick_table_close', true);
+    assert.deepEqual(
+      [next.quick_table_close, next.bill_sync_to_fiscal, next.consulta_via_fiscal],
+      [true, false, false],
+    );
   });
 });

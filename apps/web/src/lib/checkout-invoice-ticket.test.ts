@@ -17,6 +17,7 @@ import type { BillSyncPaymentLine, BillSyncPaymentMethod } from './bill-sync-pay
 import { sumBillableSessionTotal } from './billable-session-lines';
 import {
   buildCheckoutInvoiceTicket,
+  buildConsultaBill,
   fillInvoiceTicketLines,
   type CheckoutInvoiceTicket,
   type CheckoutTicketSplit,
@@ -775,5 +776,38 @@ describe('buildCheckoutInvoiceTicket random bills', () => {
       if (moreRounds === 0 && after.every((due) => due === 0)) break;
     }
     assert.equal(sum(payments.map((p) => eurosToCents(p.amount))), discounted(split), `#${seed}`);
+  });
+});
+
+describe('buildConsultaBill', () => {
+  const orders = ordersOf(
+    [buffet(2, 1, 15.9, 8.95), dish(1, 3, 3.33)],
+    [dish(2, 1, 7.77), takeaway(0.5, 2)],
+  );
+  const catalog = { itemCodeByMenuId: {}, vatRates };
+
+  for (const discountRate of [0, 10, 33.33]) {
+    it(`${discountRate}% off: the pre-bill says exactly what the whole-table invoice will say`, () => {
+      const total = sumBillableSessionTotal(orders);
+      const split: CheckoutTicketSplit = {
+        split_mode: 'whole_table', persons: [], total_amount: total, discount_rate: discountRate,
+        result: [{ name: 'Total', amount: total, party_id: partyId(1) }],
+      };
+      const due = checkoutPayableAmount(split as never, discountRate);
+      const paid = buildCheckoutInvoiceTicket({
+        split, orders, partyIds: [partyId(1)], collectedPayments: [], collectedAmount: due,
+        paymentMethod: 'CASH', paymentLines: [{ method: 'CASH', amount: due.toFixed(2) }], ...catalog,
+      });
+      const before = buildConsultaBill({ orders, discountRate, ...catalog });
+      assert.ok(paid.ok && before.ok);
+      const { lines, gross_before_discount, discount_total, gross_total } = paid.ticket;
+      assert.deepEqual(before.bill, { lines, gross_before_discount, discount_total, gross_total });
+    });
+  }
+
+  it('buffet price that does not add up is refused, not printed', () => {
+    const wrong = ordersOf([{ ...buffet(2, 1, 15.9, 8.95), price: 1 }]);
+    const out = buildConsultaBill({ orders: wrong, discountRate: 0, ...catalog });
+    assert.equal(out.ok ? null : out.error, 'buffet_price_mismatch');
   });
 });

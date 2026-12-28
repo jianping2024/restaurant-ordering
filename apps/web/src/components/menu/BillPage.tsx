@@ -183,6 +183,7 @@ function StaffBillDetailsView({
       />
       <BillDetailsSection
         title={t.details}
+        notInvoiceNotice={t.notInvoiceNotice}
         totalLabel={t.total}
         lines={detailLines}
         total={total}
@@ -893,6 +894,7 @@ function GuestBillPage({
 
       <BillDetailsSection
         title={t.details}
+        notInvoiceNotice={t.notInvoiceNotice}
         totalLabel={t.total}
         lines={detailLines}
         total={total}

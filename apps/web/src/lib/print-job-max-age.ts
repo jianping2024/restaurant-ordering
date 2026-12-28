@@ -1,4 +1,4 @@
-/** Max age for print_jobs the agent may claim (station tickets and receipts). */
+/** Max age for paper the agent may still print: print_jobs and pre-bill jobs. Never invoices. */
 export const PRINT_JOB_MAX_AGE_MS = 10 * 60 * 1000;
 
 export const PRINT_JOB_EXPIRED_ERROR_MESSAGE =

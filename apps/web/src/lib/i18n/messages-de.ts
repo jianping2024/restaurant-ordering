@@ -779,6 +779,8 @@ export const MESSAGES_DE = {
     "menuFlavorHintsDesc": "Aktiv: Menübearbeitung kann Geschmack markieren; Gäste sehen Text-Chips unter dem Namen und am Fotocord. Aus: ausgeblendet; gespeicherte Codes bleiben. Standard aus.",
     "billReceiptPrint": "Rechnungen drucken",
     "billReceiptPrintDesc": "Wenn aktiviert, wird bei einer Rechnungsanforderung automatisch eine Zwischenrechnung gedruckt; bei Teil- und Gesamtabrechnung werden Teilbelege und die Endrechnung automatisch gedruckt. Wenn deaktiviert, entfallen diese automatischen Aufträge (Küchenbons sind nicht betroffen); der manuelle Rechnungsdruck in der Abrechnung funktioniert weiterhin.",
+    "consultaViaFiscal": "Vorabrechnungen über das Rechnungsprogramm",
+    "consultaViaFiscalDesc": "Aktualisieren Sie zuerst das Rechnungsprogramm und registrieren Sie darin eine CM-Serie. Aktiviert: Die Vorabrechnung vor der Zahlung wird vom Rechnungsprogramm nummeriert, signiert und gedruckt; nach der Zahlung werden nur Rechnungen gedruckt, keine Bons. Erfordert den Rechnungsdruck. Standardmäßig aus.",
     "openTableReceiptPrint": "Bei Tischöffnung drucken",
     "openTableReceiptPrintDesc": "Aktiv: Nach Bestätigung der Tischöffnung wird ein Öffnungsbon gedruckt (Stationsbon-Layout, eine Zeile mit Gesamtbetrag, Standard-Bondrucker). Inaktiv: kein Bon; Personenänderung druckt nicht erneut. Standard aus.",
     "stationSlipShowCategoryGroup": "Kategoriegruppen auf Küchenbons",
@@ -1412,6 +1414,7 @@ export const MESSAGES_DE = {
     "maintenanceUnavailable": "Das Restaurant ist vorübergehend nicht erreichbar. Bitte später erneut versuchen."
   },
   "bill": {
+    "notInvoiceNotice": "Nur zur Kontrolle. Gilt nicht als Rechnung.",
     "guest": "Gast",
     "wholeTable": "Ganzer Tisch",
     "actionFailed": "Vorgang fehlgeschlagen, bitte erneut versuchen",

@@ -100,6 +100,8 @@ type Props = {
   restaurantSlug: string;
   capabilities: Capabilities;
   billSyncToFiscal?: boolean;
+  /** Store on signed bills: after payment there is an invoice or nothing on paper. */
+  consultaViaFiscal?: boolean;
   showBackButton?: boolean;
   onBack: () => void;
   /** Sticky shell for SettlementBar — default under staff top bar; board sheet overrides. */
@@ -112,12 +114,14 @@ export function CheckoutRequestDetailHost({
   restaurantSlug,
   capabilities,
   billSyncToFiscal = false,
+  consultaViaFiscal = false,
   showBackButton = true,
   onBack,
   stickyShellClass,
 }: Props) {
   const canPrintFiscalInvoice =
     billSyncToFiscal && mayFiscalBillQueue(capabilities);
+  const asksForPaper = canPrintFiscalInvoice || !consultaViaFiscal;
   const [collectAttempts] = useState(() => createCollectAttemptIds());
   const [collectPending, setCollectPending] = useState<
     | {
@@ -912,26 +916,28 @@ export function CheckoutRequestDetailHost({
         );
         return;
       }
-      const printAsk = {
-        billSplitId,
-        sessionId: row.session_id ?? '',
-        tableId: row.table_id,
-        discountRate: row.discount_rate ?? 0,
-        fiscal: canPrintFiscalInvoice,
-        wholeTable: pending.wholeTable,
-        allPaid: outcome.all_paid,
-        obligation: amount,
-        paymentMethod: input.paymentMethod,
-        customerNif: input.customerNif,
-        customerName: input.customerName,
-        cashTendered: input.cashTendered,
-        collection: outcome.collection,
-        autoIssueFiscal: shouldAutoIssueFiscalAfterCollect({
-          fiscal: canPrintFiscalInvoice,
-          paymentMethod: input.paymentMethod,
-          customerNif: input.customerNif,
-        }),
-      };
+      const printAsk = asksForPaper
+        ? {
+            billSplitId,
+            sessionId: row.session_id ?? '',
+            tableId: row.table_id,
+            discountRate: row.discount_rate ?? 0,
+            fiscal: canPrintFiscalInvoice,
+            wholeTable: pending.wholeTable,
+            allPaid: outcome.all_paid,
+            obligation: amount,
+            paymentMethod: input.paymentMethod,
+            customerNif: input.customerNif,
+            customerName: input.customerName,
+            cashTendered: input.cashTendered,
+            collection: outcome.collection,
+            autoIssueFiscal: shouldAutoIssueFiscalAfterCollect({
+              fiscal: canPrintFiscalInvoice,
+              paymentMethod: input.paymentMethod,
+              customerNif: input.customerNif,
+            }),
+          }
+        : null;
       // Persist before React state so RSC remount / Fast Refresh cannot drop the ask.
       writePendingCheckoutPrintAsk(printAsk);
       setCollectPending(null);
@@ -1013,26 +1019,28 @@ export function CheckoutRequestDetailHost({
         );
         return;
       }
-      const printAsk = {
-        billSplitId,
-        sessionId: row.session_id ?? '',
-        tableId: row.table_id,
-        discountRate: row.discount_rate ?? 0,
-        fiscal: canPrintFiscalInvoice,
-        wholeTable: !pending.hasPriorCollected,
-        allPaid: outcome.all_paid,
-        obligation: outcome.collected_total,
-        paymentMethod: input.paymentMethod,
-        customerNif: input.customerNif,
-        customerName: input.customerName,
-        cashTendered: input.cashTendered,
-        collection: outcome.collection,
-        autoIssueFiscal: shouldAutoIssueFiscalAfterCollect({
-          fiscal: canPrintFiscalInvoice,
-          paymentMethod: input.paymentMethod,
-          customerNif: input.customerNif,
-        }),
-      };
+      const printAsk = asksForPaper
+        ? {
+            billSplitId,
+            sessionId: row.session_id ?? '',
+            tableId: row.table_id,
+            discountRate: row.discount_rate ?? 0,
+            fiscal: canPrintFiscalInvoice,
+            wholeTable: !pending.hasPriorCollected,
+            allPaid: outcome.all_paid,
+            obligation: outcome.collected_total,
+            paymentMethod: input.paymentMethod,
+            customerNif: input.customerNif,
+            customerName: input.customerName,
+            cashTendered: input.cashTendered,
+            collection: outcome.collection,
+            autoIssueFiscal: shouldAutoIssueFiscalAfterCollect({
+              fiscal: canPrintFiscalInvoice,
+              paymentMethod: input.paymentMethod,
+              customerNif: input.customerNif,
+            }),
+          }
+        : null;
       writePendingCheckoutPrintAsk(printAsk);
       setCollectPending(null);
       setPrintAsk(printAsk);

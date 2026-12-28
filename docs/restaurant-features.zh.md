@@ -17,6 +17,7 @@
 | `bill_receipt_print` | **关闭** | 勾选后自动入队预账单；未勾选时跳过自动预账单（厨房单不受影响）。确认收款后的账单/发票由结账页询问决定，走手动入队，不受此开关限制 |
 | `open_table_receipt_print`（设置页名称「开台打印小票」） | **关闭** | 勾选后：服务员确认开台成功（冷开台 `sessionOpened`）时自动入队一张开台小票（`receipt_variant=open_table`，只印大人/小孩人数，不印份数和应付，收银默认打印机）。未勾选跳过；改人数不重打。唯一入队：`lib/open-table-receipt-enqueue.ts`；出纸在 **farvoo-fatura** Fiscal Agent |
 | `bill_sync_to_fiscal`（设置页名称「打印发票」） | **关闭** | 勾选后：确认收款界面填写税号/客户名。收款后：有效 NIF 或付款方式为 Multibanco/混合时**直接**开发票（不弹「是否打印发票」）；其余（现金且无有效 NIF）仍问「是否打印发票」（成功即开票，不关台；选否则不打）。未勾选时不问发票，改为问「是否打印账单」。与「快速关台」**互斥**（打开本项会关掉快速关台）。契约见 [`technical/farvoo-fiscal-bill-sync-api.zh.md`](./technical/farvoo-fiscal-bill-sync-api.zh.md) |
+| `consulta_via_fiscal`（设置页名称「预结单由发票程序打印」） | **关闭** | 须先开启「打印发票」，并在发票程序里注册 CM 系列。勾选后：付款前的预结单由发票程序编号、签名、打印；付款后只能打印发票，收款后不再问「是否打印账单」，历史订单不显示打印账单和分单小票。关闭「打印发票」时本项一并关闭。上线过渡用，各店切换完后删除。契约见 [`technical/farvoo-fiscal-bill-sync-api.zh.md`](./technical/farvoo-fiscal-bill-sync-api.zh.md) §7 |
 | `quick_table_close`（设置页常称「关台结账」/「快速关台」） | **关闭** | 勾选后：员工桌台详情用「关台结账」代替「呼叫结账」（确认后 settled 关台并计入营业额，不记付款方式）；**顾客手机呼叫结账仍可用**；员工 `checkout/ensure-entry` 返回 `403 quick_table_close_enabled`。与「打印发票」**互斥**。默认关闭。 |
 | `menu_flavor_hints_enabled` | **关闭** | 勾选后：菜单编辑可标菜品风味，顾客菜单显示风味 chip。未勾选：编辑无风味区、顾客不显示（已写入的 `flavor_codes` 保留）。产品定稿见 [`product/menu-flavor-hints.zh.md`](./product/menu-flavor-hints.zh.md) |
 

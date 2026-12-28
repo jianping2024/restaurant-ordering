@@ -1,6 +1,7 @@
 import { loadCalledTicketKeys } from '@/lib/individual-checkout-reads';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BillSplit, Order, OrderItem } from '@/types';
+import { loadConsultaFailure } from '@/lib/bill-sync-enqueue';
 import {
   aggregateBuffetHeadcountForOrders,
   buildBuffetBaseLine,
@@ -399,6 +400,7 @@ export async function runBuffetWaiterOpenPipeline(
     orders,
     checkoutRequested: checkout.requested,
     checkoutRequestedAt: checkout.at,
+    consultaFailure: isColdOpen ? null : await loadConsultaFailure(admin, restaurantId, sessionId),
     buffetPricesByBuffetId,
   });
 

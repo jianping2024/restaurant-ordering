@@ -35,6 +35,10 @@ export default async function OrdersPage({ params }: { params: { slug: string } 
         access.restaurant.feature_flags,
         'bill_sync_to_fiscal',
       )}
+      consultaViaFiscal={isRestaurantFeatureEnabled(
+        access.restaurant.feature_flags,
+        'consulta_via_fiscal',
+      )}
       capabilities={toCapabilitiesPayload(principal.capabilities)}
     />
   );

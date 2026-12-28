@@ -9,6 +9,7 @@ import {
 } from '@/lib/bill-sync-payload';
 import {
   buildCheckoutInvoiceTicket,
+  buildConsultaBill,
   fillInvoiceTicketLines,
   isInvoiceLineIncomplete,
   type CheckoutInvoiceTicket,
@@ -16,6 +17,7 @@ import {
   type CheckoutTicketSplit,
   type InvoiceItemCatalog,
 } from '@/lib/checkout-invoice-ticket';
+import { loadActiveBillSplitForSession } from '@/lib/checkout-active-bill-split';
 import {
   SESSION_COLLECTED_PAYMENT_SELECT,
   parseSessionCollectedPayments,
@@ -170,8 +172,24 @@ export async function buildCollectionInvoiceTicket(
   return null;
 }
 
+/** A meal's bill as it stands now, for the pre-bill; the discount is the one set at checkout. */
+export async function buildSessionConsultaBill(
+  params: Scope & { sessionId: string },
+): Promise<ReturnType<typeof buildConsultaBill>> {
+  const [orders, split] = await Promise.all([
+    loadCustomerSessionOrders(params),
+    loadActiveBillSplitForSession(params),
+  ]);
+  return buildConsultaBill({
+    orders,
+    discountRate: Number(split?.discount_rate) || 0,
+    ...(await loadInvoiceItemCatalog(params, orders)),
+  });
+}
+
 export type StoredInvoiceTicket = Omit<CheckoutInvoiceTicket, 'party_id'> & {
   id: string;
+  session_id: string;
   bill_split_id: string;
   table_display_name: string;
 };
@@ -221,6 +239,7 @@ export async function loadInvoiceTicketForIssue(
   const split = data.bill_splits as unknown as { display_name: string | null } | null;
   return {
     id: data.id as string,
+    session_id: data.session_id as string,
     bill_split_id: data.bill_split_id as string,
     table_display_name: split?.display_name?.trim() || '—',
     lines,

@@ -29,6 +29,7 @@ export default async function CheckoutRequestsPage({
       restaurantSlug={restaurant.slug}
       capabilities={toCapabilitiesPayload(loaded.capabilities)}
       billSyncToFiscal={isRestaurantFeatureEnabled(restaurant.feature_flags, 'bill_sync_to_fiscal')}
+      consultaViaFiscal={isRestaurantFeatureEnabled(restaurant.feature_flags, 'consulta_via_fiscal')}
       initialFocus={initialFocus}
     />
   );

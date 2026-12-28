@@ -212,6 +212,7 @@ export function buildWaiterTableDetailBootFromBoard(
         tableId,
         board.checkoutRequestedAtByTableId,
       ),
+      consultaFailure: null,
     },
     inTableParty,
   );

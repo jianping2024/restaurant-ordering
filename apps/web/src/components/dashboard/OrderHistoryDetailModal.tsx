@@ -40,6 +40,8 @@ interface Props {
   restaurantSlug: string;
   /** When true + mayFiscalBillQueue, show print invoice. */
   billSyncToFiscal?: boolean;
+  /** Store on signed bills: no unsigned bill or receipt can be printed. */
+  consultaViaFiscal?: boolean;
   capabilities?: CapabilitiesPayload;
   onClose: () => void;
   onSelectEntry: (entry: OrderHistoryEntry) => void;
@@ -51,6 +53,7 @@ export function OrderHistoryDetailModal({
   itemCodeByMenuId,
   restaurantSlug,
   billSyncToFiscal = false,
+  consultaViaFiscal = false,
   capabilities: capabilitiesPayload,
   onClose,
   onSelectEntry,
@@ -156,8 +159,10 @@ export function OrderHistoryDetailModal({
 
   const tableTickets = canPrintInvoice ? detail.actions.invoiceTickets : [];
 
+  const canPrintBill = detail.actions.canPrintBill && !consultaViaFiscal;
+
   const printHandlers = {
-    showSplitReceiptActions: detail.actions.canPrintSplitReceipts,
+    showSplitReceiptActions: detail.actions.canPrintSplitReceipts && !consultaViaFiscal,
     onPrintInvoice: canPrintInvoice ? onPrintInvoice : undefined,
     printInvoiceBusy: invoiceBusy,
     onPrintReceipt: (payment: SessionCollectedPayment) => {
@@ -204,9 +209,9 @@ export function OrderHistoryDetailModal({
           printHandlers={printHandlers}
         />
 
-        {detail.actions.canPrintBill || tableTickets.length > 0 ? (
+        {canPrintBill || tableTickets.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-brand-border/50 pt-4">
-            {detail.actions.canPrintBill ? (
+            {canPrintBill ? (
             <button
               type="button"
               onClick={() => {

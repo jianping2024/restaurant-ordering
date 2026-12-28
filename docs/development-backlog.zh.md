@@ -257,4 +257,15 @@ flowchart LR
 
 ---
 
+## 8. 线上外卖（WhatsApp 自取）后续优化
+
+**已落地（2026-12-28，标签 `han17`–`han19`）**：仅到店自取 + 存后台 + WhatsApp 发送/复制、`togo-new.mp3` 新单语音提醒、接单自动挑空闲外卖桌开台并写打包费/推分档口打印、首次访问按 `Accept-Language` 自动匹配语言、复用大堂 `MenuItemCard` / `CustomerRecommendedRail` / `CustomerMenuItemDetailSheet`、设置页导航调整。
+
+| 优先级 | 工作项 | 说明 |
+|--------|--------|------|
+| **P1** | **真机浏览器全流程走查** | 门店升级到 `mesa-web-v2026.12.28-han19` 后，用手机实际走一遍：推荐栏 → 点开菜品详情加备注 → 选时间提交 → 跳 WhatsApp / 复制订单 → 后台响铃 → 接单开外卖桌打小单 |
+| **P2** | **拆分 `OnlineTakeawayGuestPage.tsx`** | 确认真机流程稳定后再拆成小组件（订单追踪 & WhatsApp 确认卡片、结算表单弹窗、自取时间栏），避免后续加规格/优惠码/重新接支付时单文件过长 |
+
+---
+
 *维护：完成某项工作后，请同步更新对应专文档 checklist，并修订本节与 §6 排期表。*

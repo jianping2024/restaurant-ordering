@@ -11,7 +11,10 @@ import { isOnPremInstallHost } from '@/lib/license-on-prem-host';
 import { parseRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-time';
 import { loadCustomerMenuCatalog } from '@/lib/customer-menu-catalog';
 import { filterMenuItemsForOrderingChannel } from '@/lib/instore-takeaway';
+import { dispatchOnlineTakeawayToTable } from '@/lib/online-takeaway/online-takeaway-to-table';
 import {
+  ONLINE_TAKEAWAY_PENDING_STATUSES,
+  isOnlineTakeawayOrderPending,
   isStoreOpenForOnlineTakeaway,
   isValidPortugueseNif,
   isValidPortuguesePhone,
@@ -21,17 +24,8 @@ import {
   type OnlineTakeawayDeliveryAddress,
   type OnlineTakeawayOrderItemSnapshot,
   type OnlineTakeawayOrderRow,
-  type OnlineTakeawayOrderStatus,
   type OnlineTakeawaySettings,
 } from '@/lib/online-takeaway/online-takeaway-rules';
-import {
-  resolveOnlinePaymentProvider,
-  type OnlinePaymentMethod,
-} from '@/lib/online-takeaway/providers/payment-adapter';
-import {
-  quoteBestDelivery,
-  resolveDeliveryProviderById,
-} from '@/lib/online-takeaway/providers/delivery-adapter';
 import {
   isMenuItemServedInAvailability,
   resolveMenuTimeSlotId,
@@ -137,7 +131,6 @@ export type GuestOnlineTakeawaySubmitInput = {
   guestLocale: 'pt' | 'en' | 'zh';
   guestNote: string | null;
   deliveryAddress: OnlineTakeawayDeliveryAddress | null;
-  paymentMethod: OnlinePaymentMethod;
   source: string | null;
   items: GuestCartItemInput[];
 };
@@ -156,7 +149,6 @@ export type GuestOnlineTakeawaySubmitResult =
       orderCode: string;
       trackingToken: string;
       paymentStatus: string;
-      redirectUrl?: string | null;
     }
   | { ok: false; status: number; error: string };
 
@@ -164,7 +156,6 @@ export async function submitGuestOnlineTakeawayOrder(
   admin: SupabaseClient,
   restaurantId: string,
   input: GuestOnlineTakeawaySubmitInput,
-  origin: string,
 ): Promise<GuestOnlineTakeawaySubmitResult> {
   const store = await loadOnlineTakeawayStore(admin, restaurantId);
   if (!store) return { ok: false, status: 404, error: 'store_not_found' };
@@ -174,11 +165,11 @@ export async function submitGuestOnlineTakeawayOrder(
     return { ok: false, status: 409, error: `online_takeaway_${gate.reason}` };
   }
 
-  if (input.fulfillmentType === 'pickup' && !store.settings.pickupEnabled) {
-    return { ok: false, status: 422, error: 'pickup_disabled' };
-  }
-  if (input.fulfillmentType === 'delivery' && !store.settings.deliveryEnabled) {
+  if (input.fulfillmentType !== 'pickup') {
     return { ok: false, status: 422, error: 'delivery_disabled' };
+  }
+  if (!store.settings.pickupEnabled) {
+    return { ok: false, status: 422, error: 'pickup_disabled' };
   }
 
   if (!input.guestName.trim() || !isValidPortuguesePhone(input.guestPhone)) {
@@ -264,69 +255,35 @@ export async function submitGuestOnlineTakeawayOrder(
     });
   }
 
-  let deliveryFeeEur = 0;
-  let deliveryProvider: 'none' | 'uber_direct' | 'glovo' | 'mock' = 'none';
-  let deliveryQuoteId: string | null = null;
-  let deliveryEtaMinutes: number | null = null;
-
-  if (input.fulfillmentType === 'delivery') {
-    if (!input.deliveryAddress?.formatted?.trim()) {
-      return { ok: false, status: 422, error: 'delivery_address_required' };
-    }
-    if (subtotalEur < store.settings.minDeliveryOrderEur) {
-      return { ok: false, status: 422, error: 'below_min_delivery_order' };
-    }
-    const quote = await quoteBestDelivery(
-      {
-        restaurantId,
-        pickupAddress: store.address ?? store.name,
-        pickupLat: store.geoLatitude,
-        pickupLng: store.geoLongitude,
-        dropoffAddress: input.deliveryAddress,
-        orderSubtotalEur: subtotalEur,
-      },
-      store.settings.deliveryProviderPreference,
-    );
-    deliveryFeeEur = quote.feeEur;
-    deliveryProvider = quote.provider;
-    deliveryQuoteId = quote.quoteId;
-    deliveryEtaMinutes = quote.etaMinutes;
-  }
-
   const packagingFeeEur = store.settings.packagingFeeEur;
-  const totalEur = Number((subtotalEur + packagingFeeEur + deliveryFeeEur).toFixed(2));
+  const totalEur = Number((subtotalEur + packagingFeeEur).toFixed(2));
   const orderCode = generateShortOrderCode();
-
-  const paymentAdapter = resolveOnlinePaymentProvider();
 
   const { data: inserted, error: insertError } = await admin
     .from('online_takeaway_orders')
     .insert({
       restaurant_id: restaurantId,
       order_code: orderCode,
-      fulfillment_type: input.fulfillmentType,
+      fulfillment_type: 'pickup',
       status: 'pending_payment',
-      pickup_time_mode: input.fulfillmentType === 'pickup' ? input.pickupTimeMode : 'asap',
-      pickup_slot_time:
-        input.fulfillmentType === 'pickup' && input.pickupTimeMode === 'scheduled'
-          ? input.pickupSlotTime
-          : null,
+      pickup_time_mode: input.pickupTimeMode,
+      pickup_slot_time: input.pickupTimeMode === 'scheduled' ? input.pickupSlotTime : null,
       guest_name: input.guestName.trim(),
       guest_phone: input.guestPhone.trim(),
       guest_email: input.guestEmail?.trim() || null,
       guest_nif: input.guestNif?.trim() || null,
       guest_locale: input.guestLocale,
       guest_note: input.guestNote?.trim().slice(0, 300) || null,
-      delivery_address: input.fulfillmentType === 'delivery' ? input.deliveryAddress : null,
-      delivery_provider: deliveryProvider,
-      delivery_quote_id: deliveryQuoteId,
-      delivery_eta_minutes: deliveryEtaMinutes,
-      payment_provider: paymentAdapter.id,
-      payment_method: paymentAdapter.id === 'mock' ? 'mock' : input.paymentMethod,
-      payment_status: 'pending',
+      delivery_address: null,
+      delivery_provider: 'none',
+      delivery_quote_id: null,
+      delivery_eta_minutes: null,
+      payment_provider: 'mock',
+      payment_method: 'mock',
+      payment_status: 'unpaid',
       subtotal_eur: subtotalEur,
       packaging_fee_eur: packagingFeeEur,
-      delivery_fee_eur: deliveryFeeEur,
+      delivery_fee_eur: 0,
       total_eur: totalEur,
       items_snapshot: snapshots,
       source: input.source,
@@ -339,41 +296,12 @@ export async function submitGuestOnlineTakeawayOrder(
     return { ok: false, status: 500, error: 'order_create_failed' };
   }
 
-  const orderId = inserted.id as string;
-  const trackingToken = inserted.tracking_token as string;
-  const returnUrl = `${origin}/${store.slug}/order?track=${encodeURIComponent(orderId)}&token=${encodeURIComponent(trackingToken)}`;
-
-  const payRes = await paymentAdapter.initiatePayment({
-    orderId,
-    orderCode,
-    amountEur: totalEur,
-    method: input.paymentMethod,
-    guestPhone: input.guestPhone.trim(),
-    guestEmail: input.guestEmail?.trim() || null,
-    returnUrl,
-  });
-
-  const nextOrderStatus: OnlineTakeawayOrderStatus =
-    payRes.status === 'paid' ? 'paid' : 'pending_payment';
-
-  await admin
-    .from('online_takeaway_orders')
-    .update({
-      payment_external_id: payRes.externalId,
-      payment_status: payRes.status,
-      status: nextOrderStatus,
-      paid_at: payRes.status === 'paid' ? new Date().toISOString() : null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', orderId);
-
   return {
     ok: true,
-    orderId,
-    orderCode,
-    trackingToken,
-    paymentStatus: payRes.status,
-    redirectUrl: payRes.redirectUrl ?? null,
+    orderId: inserted.id as string,
+    orderCode: inserted.order_code as string,
+    trackingToken: inserted.tracking_token as string,
+    paymentStatus: 'unpaid',
   };
 }
 
@@ -416,7 +344,7 @@ export async function countPendingOnlineTakeawayOrders(
     .from('online_takeaway_orders')
     .select('id', { count: 'exact', head: true })
     .eq('restaurant_id', restaurantId)
-    .eq('status', 'paid');
+    .in('status', [...ONLINE_TAKEAWAY_PENDING_STATUSES]);
   if (error || count == null) return 0;
   return count;
 }
@@ -462,40 +390,32 @@ export async function updateOnlineTakeawayOrderStatus(
   }
 
   if (params.action === 'accept') {
-    if (order.status !== 'paid') {
+    if (!isOnlineTakeawayOrderPending(order.status)) {
       return { ok: false, status: 409, error: 'invalid_state_transition' };
+    }
+    const dispatched = await dispatchOnlineTakeawayToTable(admin, {
+      restaurantId: params.restaurantId,
+      order,
+      actorUserId: params.actorUserId,
+    });
+    if (!dispatched.ok) {
+      return { ok: false, status: dispatched.status, error: dispatched.error };
     }
     patch.status = 'preparing';
     patch.accepted_at = nowIso;
-
-    if (order.fulfillment_type === 'delivery' && order.delivery_provider !== 'none') {
-      const store = await loadOnlineTakeawayStore(admin, params.restaurantId);
-      const deliveryProvider = resolveDeliveryProviderById(order.delivery_provider);
-      const dispatch = await deliveryProvider.createDelivery({
-        orderId: order.id,
-        orderCode: order.order_code,
-        quoteId: order.delivery_quote_id ?? '',
-        pickupName: store?.name ?? '',
-        pickupAddress: store?.address ?? store?.name ?? '',
-        pickupPhone: store?.phone ?? '',
-        dropoffName: order.guest_name,
-        dropoffPhone: order.guest_phone,
-        dropoffAddress: order.delivery_address ?? { formatted: '' },
-        itemsSummary: `${order.items_snapshot.length} items`,
-      });
-      patch.delivery_external_id = dispatch.externalId;
-      patch.delivery_tracking_url = dispatch.trackingUrl;
-      patch.delivery_status = dispatch.status;
-      patch.delivery_eta_minutes = dispatch.etaMinutes;
-    }
+    const tableTag = `[${dispatched.displayName}]`;
+    const baseNote =
+      params.merchantNote !== undefined
+        ? params.merchantNote?.trim() || ''
+        : order.merchant_note?.trim() || '';
+    patch.merchant_note = baseNote ? `${tableTag} ${baseNote}`.slice(0, 300) : tableTag;
   } else if (params.action === 'decline') {
-    if (order.status !== 'paid' && order.status !== 'accepted' && order.status !== 'preparing') {
+    if (
+      !isOnlineTakeawayOrderPending(order.status) &&
+      order.status !== 'accepted' &&
+      order.status !== 'preparing'
+    ) {
       return { ok: false, status: 409, error: 'invalid_state_transition' };
-    }
-    if (order.payment_status === 'paid') {
-      const payProvider = resolveOnlinePaymentProvider();
-      await payProvider.refundPayment(order.id, order.total_eur);
-      patch.payment_status = 'refunded';
     }
     patch.status = 'declined';
   } else if (params.action === 'mark_ready') {

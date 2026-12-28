@@ -27,6 +27,7 @@ export type OnlineTakeawaySettings = {
   maxDeliveryDistanceKm: number;
   packagingFeeEur: number;
   deliveryProviderPreference: DeliveryProviderPreference;
+  whatsappPhone: string | null;
 };
 
 export const DEFAULT_ONLINE_TAKEAWAY_SETTINGS: OnlineTakeawaySettings = {
@@ -38,6 +39,7 @@ export const DEFAULT_ONLINE_TAKEAWAY_SETTINGS: OnlineTakeawaySettings = {
   maxDeliveryDistanceKm: 8,
   packagingFeeEur: 0,
   deliveryProviderPreference: 'cheapest',
+  whatsappPhone: null,
 };
 
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
@@ -103,6 +105,11 @@ export function normalizeOnlineTakeawaySettings(raw: unknown): OnlineTakeawaySet
       ).toFixed(2),
     ),
     deliveryProviderPreference,
+    whatsappPhone:
+      typeof (r.whatsapp_phone ?? r.whatsappPhone) === 'string' &&
+      String(r.whatsapp_phone ?? r.whatsappPhone).trim()
+        ? String(r.whatsapp_phone ?? r.whatsappPhone).trim().slice(0, 32)
+        : null,
   };
 }
 
@@ -116,6 +123,7 @@ export function onlineTakeawaySettingsToDbJson(s: OnlineTakeawaySettings): Recor
     max_delivery_distance_km: s.maxDeliveryDistanceKm,
     packaging_fee_eur: s.packagingFeeEur,
     delivery_provider_preference: s.deliveryProviderPreference,
+    whatsapp_phone: s.whatsappPhone ?? null,
   };
 }
 
@@ -203,6 +211,16 @@ export type OnlineTakeawayOrderStatus =
   | 'declined'
   | 'cancelled'
   | 'refunded';
+
+export const ONLINE_TAKEAWAY_PENDING_STATUSES: readonly OnlineTakeawayOrderStatus[] = [
+  'pending_payment',
+  'paid',
+];
+
+/** Sole gate for whether a takeaway order awaits staff confirmation / acceptance. */
+export function isOnlineTakeawayOrderPending(status: OnlineTakeawayOrderStatus): boolean {
+  return status === 'pending_payment' || status === 'paid';
+}
 
 export type FulfillmentType = 'pickup' | 'delivery';
 

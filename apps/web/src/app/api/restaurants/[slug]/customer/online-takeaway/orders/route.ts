@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { loadCustomerRestaurantGate } from '@/lib/customer-restaurant-gate';
+import { onlineTakeawayRateLimitCheck } from '@/lib/online-takeaway/online-takeaway-rate-limit';
 import {
   submitGuestOnlineTakeawayOrder,
   type GuestOnlineTakeawaySubmitInput,
 } from '@/lib/online-takeaway/online-takeaway-server';
 import { parseOnlineTakeawaySource } from '@/lib/online-takeaway/online-takeaway-rules';
+import { clientIpFromRequest } from '@/lib/request-client-ip';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getPublicWebOrigin } from '@/lib/site-origin';
 
 export async function POST(
   req: NextRequest,
@@ -44,11 +45,17 @@ export async function POST(
   const guestLocale: 'pt' | 'en' | 'zh' =
     localeRaw === 'en' || localeRaw === 'pt' || localeRaw === 'zh' ? localeRaw : 'pt';
 
-  const paymentRaw = raw.paymentMethod;
-  const paymentMethod =
-    paymentRaw === 'mbway' || paymentRaw === 'card' || paymentRaw === 'mock'
-      ? paymentRaw
-      : 'mbway';
+  const guestPhone = typeof raw.guestPhone === 'string' ? raw.guestPhone : '';
+  const rateLimit = onlineTakeawayRateLimitCheck(
+    clientIpFromRequest(req),
+    guestPhone,
+  );
+  if (!rateLimit.ok) {
+    return NextResponse.json(
+      { error: 'rate_limited' },
+      { status: 429, headers: { 'Retry-After': String(rateLimit.retryAfterSec) } },
+    );
+  }
 
   const input: GuestOnlineTakeawaySubmitInput = {
     clientRequestId,
@@ -56,7 +63,7 @@ export async function POST(
     pickupTimeMode: raw.pickupTimeMode === 'scheduled' ? 'scheduled' : 'asap',
     pickupSlotTime: typeof raw.pickupSlotTime === 'string' ? raw.pickupSlotTime : null,
     guestName: typeof raw.guestName === 'string' ? raw.guestName : '',
-    guestPhone: typeof raw.guestPhone === 'string' ? raw.guestPhone : '',
+    guestPhone,
     guestEmail: typeof raw.guestEmail === 'string' ? raw.guestEmail : null,
     guestNif: typeof raw.guestNif === 'string' ? raw.guestNif : null,
     guestLocale,
@@ -65,13 +72,11 @@ export async function POST(
       raw.deliveryAddress && typeof raw.deliveryAddress === 'object'
         ? (raw.deliveryAddress as GuestOnlineTakeawaySubmitInput['deliveryAddress'])
         : null,
-    paymentMethod,
     source: parseOnlineTakeawaySource(typeof raw.source === 'string' ? raw.source : null),
     items: Array.isArray(raw.items) ? (raw.items as GuestOnlineTakeawaySubmitInput['items']) : [],
   };
 
-  const origin = getPublicWebOrigin(req.headers);
-  const result = await submitGuestOnlineTakeawayOrder(admin, gate.restaurant.id, input, origin);
+  const result = await submitGuestOnlineTakeawayOrder(admin, gate.restaurant.id, input);
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }

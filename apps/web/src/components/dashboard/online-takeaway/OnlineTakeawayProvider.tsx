@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -18,9 +19,16 @@ import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
 import {
   DEFAULT_ONLINE_TAKEAWAY_SETTINGS,
+  isOnlineTakeawayOrderPending,
   type OnlineTakeawayOrderRow,
   type OnlineTakeawaySettings,
 } from '@/lib/online-takeaway/online-takeaway-rules';
+import {
+  loadTakeawaySoundEnabled,
+  playTakeawayAlertSound,
+  saveTakeawaySoundEnabled,
+  unlockTakeawayAlertSound,
+} from '@/lib/online-takeaway/online-takeaway-alert-sound';
 import { useDebouncedPostgresRealtimeRefresh } from '@/lib/use-restaurant-realtime-refresh';
 import { createClient } from '@/lib/supabase/client';
 
@@ -29,6 +37,8 @@ type OnlineTakeawayContextValue = {
   onlinePaused: boolean;
   settings: OnlineTakeawaySettings;
   pendingCount: number;
+  soundEnabled: boolean;
+  setSoundEnabled: (enabled: boolean) => void;
   canManage: boolean;
   canToggleOnline: boolean;
   loading: boolean;
@@ -40,6 +50,8 @@ const OnlineTakeawayContext = createContext<OnlineTakeawayContextValue>({
   onlinePaused: false,
   settings: DEFAULT_ONLINE_TAKEAWAY_SETTINGS,
   pendingCount: 0,
+  soundEnabled: true,
+  setSoundEnabled: () => {},
   canManage: false,
   canToggleOnline: false,
   loading: false,
@@ -71,6 +83,33 @@ export function OnlineTakeawayProvider({
     DEFAULT_ONLINE_TAKEAWAY_SETTINGS,
   );
   const [loading, setLoading] = useState(false);
+  const [soundEnabled, setSoundEnabledState] = useState(true);
+  const knownPendingIdsRef = useRef<Set<string> | null>(null);
+  const soundEnabledRef = useRef(true);
+
+  useEffect(() => {
+    const initial = loadTakeawaySoundEnabled();
+    setSoundEnabledState(initial);
+    soundEnabledRef.current = initial;
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const unlock = () => unlockTakeawayAlertSound();
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('keydown', unlock, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [enabled]);
+
+  const setSoundEnabled = useCallback((next: boolean) => {
+    setSoundEnabledState(next);
+    soundEnabledRef.current = next;
+    saveTakeawaySoundEnabled(next);
+    if (next) unlockTakeawayAlertSound();
+  }, []);
 
   const reload = useCallback(async () => {
     if (!enabled) return;
@@ -85,7 +124,21 @@ export function OnlineTakeawayProvider({
         onlinePaused?: boolean;
         settings?: OnlineTakeawaySettings | null;
       };
-      if (Array.isArray(data.orders)) setOrders(data.orders);
+      if (Array.isArray(data.orders)) {
+        const nextPendingIds = new Set(
+          data.orders.filter((o) => isOnlineTakeawayOrderPending(o.status)).map((o) => o.id),
+        );
+        if (knownPendingIdsRef.current !== null && soundEnabledRef.current) {
+          const hasNewPending = Array.from(nextPendingIds).some(
+            (id) => !knownPendingIdsRef.current!.has(id),
+          );
+          if (hasNewPending) {
+            playTakeawayAlertSound();
+          }
+        }
+        knownPendingIdsRef.current = nextPendingIds;
+        setOrders(data.orders);
+      }
       if (typeof data.onlinePaused === 'boolean') setOnlinePaused(data.onlinePaused);
       if (data.settings) setSettings(data.settings);
     } finally {
@@ -108,7 +161,7 @@ export function OnlineTakeawayProvider({
   );
 
   const pendingCount = useMemo(
-    () => orders.filter((o) => o.status === 'paid').length,
+    () => orders.filter((o) => isOnlineTakeawayOrderPending(o.status)).length,
     [orders],
   );
 
@@ -118,12 +171,25 @@ export function OnlineTakeawayProvider({
       onlinePaused,
       settings,
       pendingCount,
+      soundEnabled,
+      setSoundEnabled,
       canManage,
       canToggleOnline,
       loading,
       reload,
     }),
-    [orders, onlinePaused, settings, pendingCount, canManage, canToggleOnline, loading, reload],
+    [
+      orders,
+      onlinePaused,
+      settings,
+      pendingCount,
+      soundEnabled,
+      setSoundEnabled,
+      canManage,
+      canToggleOnline,
+      loading,
+      reload,
+    ],
   );
 
   return (

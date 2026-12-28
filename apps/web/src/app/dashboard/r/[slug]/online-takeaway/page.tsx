@@ -7,25 +7,38 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
+import { isOnlineTakeawayOrderPending } from '@/lib/online-takeaway/online-takeaway-rules';
 import type { StaffOnlineTakeawayAction } from '@/lib/online-takeaway/online-takeaway-server';
 
 type TabKey = 'pending' | 'active' | 'done';
 
 export default function DashboardOnlineTakeawayPage() {
   const { slug } = useDashboardStore();
-  const { orders, onlinePaused, settings, canManage, canToggleOnline, reload } =
-    useOnlineTakeaway();
+  const {
+    orders,
+    onlinePaused,
+    settings,
+    soundEnabled,
+    setSoundEnabled,
+    canManage,
+    canToggleOnline,
+    reload,
+  } = useOnlineTakeaway();
   const { lang } = useLanguage();
   const t = getOnlineTakeawayMessages(lang).staff;
 
   const [tab, setTab] = useState<TabKey>('pending');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [togglingOnline, setTogglingOnline] = useState(false);
   const [feeInput, setFeeInput] = useState<string>(String(settings.packagingFeeEur));
   const [savingFee, setSavingFee] = useState(false);
   const [feeSaved, setFeeSaved] = useState(false);
 
-  const pendingOrders = useMemo(() => orders.filter((o) => o.status === 'paid'), [orders]);
+  const pendingOrders = useMemo(
+    () => orders.filter((o) => isOnlineTakeawayOrderPending(o.status)),
+    [orders],
+  );
   const activeOrders = useMemo(
     () =>
       orders.filter((o) =>
@@ -46,8 +59,9 @@ export default function DashboardOnlineTakeawayPage() {
 
   async function handleAction(orderId: string, action: StaffOnlineTakeawayAction) {
     setBusyId(orderId);
+    setActionError(null);
     try {
-      await fetch(
+      const res = await fetch(
         `/api/restaurants/${encodeURIComponent(slug)}/online-takeaway/${encodeURIComponent(orderId)}`,
         {
           method: 'PATCH',
@@ -55,6 +69,13 @@ export default function DashboardOnlineTakeawayPage() {
           body: JSON.stringify({ action }),
         },
       );
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setActionError(
+          data.error === 'no_free_takeaway_table' ? t.noFreeTakeawayTable : t.actionFailed,
+        );
+        return;
+      }
       await reload();
     } finally {
       setBusyId(null);
@@ -108,6 +129,14 @@ export default function DashboardOnlineTakeawayPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setSoundEnabled(!soundEnabled)}
+          >
+            {soundEnabled ? `🔔 ${t.soundOn}` : `🔕 ${t.soundOff}`}
+          </Button>
           {canManage ? (
             <form
               onSubmit={handleSavePackagingFee}
@@ -176,6 +205,12 @@ export default function DashboardOnlineTakeawayPage() {
         </button>
       </div>
 
+      {actionError ? (
+        <div className="mt-4 rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-2.5 text-sm font-medium text-red-600">
+          {actionError}
+        </div>
+      ) : null}
+
       {shown.length === 0 ? (
         <div className="mt-6 rounded-2xl border border-brand-border bg-brand-card p-8 text-center text-sm text-brand-text-muted">
           {t.noOrders}
@@ -198,7 +233,9 @@ export default function DashboardOnlineTakeawayPage() {
                       {order.pickup_slot_time ? ` (${order.pickup_slot_time})` : ''}
                     </span>
                     <span className="rounded-full border border-brand-border px-2 py-0.5 text-xs text-brand-text-muted">
-                      {order.status}
+                      {order.status === 'pending_payment'
+                        ? t.statusPendingWhatsapp
+                        : order.status}
                     </span>
                   </div>
                   <p className="mt-1.5 text-sm text-brand-text">
@@ -219,13 +256,20 @@ export default function DashboardOnlineTakeawayPage() {
                   {order.guest_note ? (
                     <p className="mt-1 text-xs text-brand-gold">📝 {order.guest_note}</p>
                   ) : null}
+                  {order.merchant_note ? (
+                    <p className="mt-1 text-xs font-medium text-brand-ink">
+                      🏷️ {order.merchant_note}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="text-right">
                   <p className="text-lg font-bold text-brand-ink">
                     €{Number(order.total_eur).toFixed(2)}
                   </p>
                   <p className="text-xs text-brand-text-muted">
-                    {order.payment_method.toUpperCase()} · {order.payment_status}
+                    {order.payment_status === 'paid'
+                      ? `${order.payment_method.toUpperCase()} · ${order.payment_status}`
+                      : t.statusPendingWhatsapp}
                   </p>
                 </div>
               </div>
@@ -243,7 +287,7 @@ export default function DashboardOnlineTakeawayPage() {
 
               {canManage ? (
                 <div className="mt-4 flex flex-wrap gap-2">
-                  {order.status === 'paid' ? (
+                  {isOnlineTakeawayOrderPending(order.status) ? (
                     <>
                       <Button
                         onClick={() => void handleAction(order.id, 'accept')}

@@ -23,6 +23,7 @@ export function buildCustomerStorefrontPreviewModel(): CustomerStorefrontBandMod
     address: 'Rua Augusta 120, Lisboa',
     phone: '+351 912 345 678',
     mapsUrl: 'https://maps.google.com/?q=Rua+Augusta+120,+Lisboa',
+    todayWeekday: 1,
     todayWindows: [
       { open: '12:00', close: '15:00' },
       { open: '18:00', close: '23:00' },
@@ -30,5 +31,6 @@ export function buildCustomerStorefrontPreviewModel(): CustomerStorefrontBandMod
     weekHours: [1, 2, 3, 4, 5, 6, 7].map((d) => DAY(d as 1 | 2 | 3 | 4 | 5 | 6 | 7)),
     openNow: true,
     openUntilLabel: '23:00',
+    nextOpen: null,
   };
 }

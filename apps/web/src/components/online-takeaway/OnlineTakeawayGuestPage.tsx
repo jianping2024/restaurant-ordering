@@ -13,6 +13,8 @@ import { MenuItemCard } from '@/components/menu/MenuItemCard';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { AppearanceChromeGroup } from '@/components/ui/AppearanceChromeGroup';
 import { Button } from '@/components/ui/Button';
+import { PhoneInput } from '@/components/ui/PhoneInput';
+import { composeE164Phone, DEFAULT_PHONE_DIAL } from '@/lib/phone-input';
 import { customerMenuShellRootClass } from '@/lib/customer-menu-chrome-layout';
 import {
   CUSTOMER_MENU_ITEM_LIST_CLASS,
@@ -157,7 +159,8 @@ export function OnlineTakeawayGuestPage({
 
   // Checkout form
   const [guestName, setGuestName] = useState('');
-  const [guestPhone, setGuestPhone] = useState('+351');
+  const [guestDial, setGuestDial] = useState(DEFAULT_PHONE_DIAL);
+  const [guestPhone, setGuestPhone] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
   const [guestNif, setGuestNif] = useState('');
   const [guestNote, setGuestNote] = useState('');
@@ -251,7 +254,8 @@ export function OnlineTakeawayGuestPage({
     e.preventDefault();
     setSubmitError(null);
 
-    if (!guestName.trim() || !isValidPortuguesePhone(guestPhone)) {
+    const composedPhone = composeE164Phone(guestDial, guestPhone);
+    if (!guestName.trim() || !isValidPortuguesePhone(composedPhone)) {
       setSubmitError(`${t.nameLabel} / ${t.phoneLabel}`);
       return;
     }
@@ -273,7 +277,7 @@ export function OnlineTakeawayGuestPage({
             pickupTimeMode,
             pickupSlotTime: pickupTimeMode === 'scheduled' ? pickupSlot : null,
             guestName: guestName.trim(),
-            guestPhone: guestPhone.trim(),
+            guestPhone: composedPhone,
             guestEmail: guestEmail.trim() || null,
             guestNif: guestNif.trim() || null,
             guestLocale: lang,
@@ -795,13 +799,22 @@ export function OnlineTakeawayGuestPage({
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-medium text-brand-text-muted">{t.phoneLabel}</label>
-                    <input
-                      type="tel"
+                    <label
+                      htmlFor="takeaway-guest-phone"
+                      className="text-xs font-medium text-brand-text-muted"
+                    >
+                      {t.phoneLabel}
+                    </label>
+                    <PhoneInput
+                      id="takeaway-guest-phone"
+                      className="mt-1"
+                      dial={guestDial}
+                      national={guestPhone}
                       required
-                      value={guestPhone}
-                      onChange={(e) => setGuestPhone(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-brand-border bg-brand-bg px-3 py-2 text-sm text-brand-text"
+                      onChange={({ dial, national }) => {
+                        setGuestDial(dial);
+                        setGuestPhone(national);
+                      }}
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">

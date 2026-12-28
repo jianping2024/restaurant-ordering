@@ -72,6 +72,8 @@ export default async function OnlineTakeawayPage({ params, searchParams }: Props
       settings={store.settings}
       categories={catalog.menuCategories}
       items={takeawayItems}
+      recommendedItemIds={catalog.recommendedItemIds ?? []}
+      listMotionEnabled={catalog.guestListMotionEnabled === true}
       source={parseOnlineTakeawaySource(src)}
       initialTrackId={track ?? null}
       initialTrackToken={token ?? null}

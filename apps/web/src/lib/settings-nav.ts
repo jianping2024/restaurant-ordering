@@ -129,15 +129,6 @@ export const SETTINGS_NAV_TABS: SettingsNavItem[] = [
     isActive: (pathname) => storePageUnder(pathname, '/settings/buffet'),
   },
   {
-    id: 'print-assistant',
-    page: '/settings/print-assistant',
-    labelKey: 'tabPrintAssistant',
-    hintKey: 'hintPrintAssistant',
-    icon: '🖨️',
-    permission: 'settings.print_assistant.manage',
-    isActive: (pathname) => storePageUnder(pathname, '/settings/print-assistant'),
-  },
-  {
     id: 'kitchen-screens',
     page: '/settings/kitchen-screens',
     labelKey: 'tabKitchenScreens',
@@ -145,6 +136,15 @@ export const SETTINGS_NAV_TABS: SettingsNavItem[] = [
     icon: '📺',
     permission: 'floor.kitchen_screens.manage',
     isActive: (pathname) => storePageUnder(pathname, '/settings/kitchen-screens'),
+  },
+  {
+    id: 'print-assistant',
+    page: '/settings/print-assistant',
+    labelKey: 'tabPrintAssistant',
+    hintKey: 'hintPrintAssistant',
+    icon: '🖨️',
+    permission: 'settings.print_assistant.manage',
+    isActive: (pathname) => storePageUnder(pathname, '/settings/print-assistant'),
   },
 ];
 

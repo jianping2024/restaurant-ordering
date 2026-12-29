@@ -431,6 +431,79 @@ export function isOnlineTakeawayOrderPending(status: OnlineTakeawayOrderStatus):
   return status === 'pending_payment' || status === 'paid';
 }
 
+/** Terminal statuses stop live tracking subscriptions so closed orders never hold sockets open. */
+export function isOnlineTakeawayOrderTerminal(status: OnlineTakeawayOrderStatus): boolean {
+  return (
+    status === 'completed' ||
+    status === 'declined' ||
+    status === 'cancelled' ||
+    status === 'refunded'
+  );
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isOnlineTakeawayUuid(raw: string | null | undefined): boolean {
+  return typeof raw === 'string' && UUID_RE.test(raw.trim());
+}
+
+const TRACKING_TERMINAL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const TRACKING_MAX_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Tracking links expire 7 days after completion/close (or 30 days after creation). */
+export function isOnlineTakeawayTrackingExpired(
+  order: {
+    status: OnlineTakeawayOrderStatus;
+    created_at: string;
+    completed_at?: string | null;
+    handled_at?: string | null;
+    updated_at?: string | null;
+  },
+  now: Date = new Date(),
+): boolean {
+  const nowMs = now.getTime();
+  const createdMs = Date.parse(order.created_at);
+  if (Number.isFinite(createdMs) && nowMs - createdMs > TRACKING_MAX_TTL_MS) {
+    return true;
+  }
+  if (isOnlineTakeawayOrderTerminal(order.status)) {
+    const endRaw = order.completed_at || order.handled_at || order.updated_at || order.created_at;
+    const endMs = Date.parse(endRaw);
+    if (Number.isFinite(endMs) && nowMs - endMs > TRACKING_TERMINAL_TTL_MS) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Strict public guest tracking projection returned by GET `/customer/online-takeaway/orders/[id]`.
+ * Excludes staff identifiers, internal notes, idempotency keys, emails, NIFs, phones, and raw addresses.
+ */
+export type GuestOnlineTakeawayOrderView = {
+  id: string;
+  order_code: string;
+  fulfillment_type: FulfillmentType;
+  status: OnlineTakeawayOrderStatus;
+  pickup_time_mode: 'asap' | 'scheduled';
+  pickup_slot_time: string | null;
+  guest_locale: 'pt' | 'en' | 'zh';
+  guest_note: string | null;
+  delivery_eta_minutes: number | null;
+  delivery_tracking_url: string | null;
+  subtotal_eur: number;
+  packaging_fee_eur: number;
+  delivery_fee_eur: number;
+  total_eur: number;
+  items_snapshot: OnlineTakeawayOrderItemSnapshot[];
+  created_at: string;
+  accepted_at: string | null;
+  ready_at: string | null;
+  completed_at: string | null;
+  /** Hashed opaque Broadcast topic (never exposes the raw tracking token over WebSocket). */
+  realtimeChannel: string;
+};
+
 export type FulfillmentType = 'pickup' | 'delivery';
 
 export type OnlineTakeawayDeliveryAddress = {

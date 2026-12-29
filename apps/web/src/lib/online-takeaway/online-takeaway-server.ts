@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PremiumKey } from '@mesa/shared';
 import { loadRestaurantProEntitledKeys, resolvePremiumGate } from '@/lib/premium/access';
@@ -16,12 +17,14 @@ import { dispatchOnlineTakeawayToTable } from '@/lib/online-takeaway/online-take
 import {
   ONLINE_TAKEAWAY_PENDING_STATUSES,
   isOnlineTakeawayOrderPending,
+  isOnlineTakeawayTrackingExpired,
   isValidPortugueseNif,
   isValidPortuguesePhone,
   normalizeOnlineTakeawaySettings,
   onlineTakeawaySettingsToDbJson,
   resolveOnlineTakeawayWindowState,
   type FulfillmentType,
+  type GuestOnlineTakeawayOrderView,
   type OnlineTakeawayDeliveryAddress,
   type OnlineTakeawayOrderItemSnapshot,
   type OnlineTakeawayOrderRow,
@@ -326,21 +329,95 @@ export async function submitGuestOnlineTakeawayOrder(
   };
 }
 
+const GUEST_ORDER_TRACKING_SELECT =
+  'id, order_code, fulfillment_type, status, pickup_time_mode, pickup_slot_time, guest_locale, guest_note, delivery_eta_minutes, delivery_tracking_url, subtotal_eur, packaging_fee_eur, delivery_fee_eur, total_eur, items_snapshot, created_at, updated_at, handled_at, accepted_at, ready_at, completed_at';
+
+/** Opaque Broadcast topic derived from tracking_token so the raw token never leaves HTTPS query/body. */
+export function deriveOnlineTakeawayTrackChannel(trackingToken: string): string {
+  const digest = createHash('sha256').update(trackingToken).digest('hex').slice(0, 32);
+  return `online-takeaway-track:${digest}`;
+}
+
+async function notifyOnlineTakeawayOrderChanged(
+  admin: SupabaseClient,
+  trackingToken: string | null | undefined,
+): Promise<void> {
+  if (!trackingToken) return;
+  const channel = admin.channel(deriveOnlineTakeawayTrackChannel(trackingToken));
+  try {
+    await channel.httpSend('status_changed', { at: new Date().toISOString() });
+  } catch {
+    // Best-effort doorbell: foreground catch-up covers transient Realtime failures.
+  } finally {
+    void admin.removeChannel(channel).catch(() => {});
+  }
+}
+
 export async function getGuestOnlineTakeawayOrderByToken(
   admin: SupabaseClient,
   restaurantId: string,
   orderId: string,
   token: string,
-): Promise<OnlineTakeawayOrderRow | null> {
+): Promise<GuestOnlineTakeawayOrderView | null> {
   const { data, error } = await admin
     .from('online_takeaway_orders')
-    .select('*')
+    .select(GUEST_ORDER_TRACKING_SELECT)
     .eq('restaurant_id', restaurantId)
     .eq('id', orderId)
     .eq('tracking_token', token)
     .maybeSingle();
   if (error || !data) return null;
-  return data as OnlineTakeawayOrderRow;
+
+  const row = data as {
+    id: string;
+    order_code: string;
+    fulfillment_type: FulfillmentType;
+    status: OnlineTakeawayOrderRow['status'];
+    pickup_time_mode: 'asap' | 'scheduled';
+    pickup_slot_time: string | null;
+    guest_locale: 'pt' | 'en' | 'zh';
+    guest_note: string | null;
+    delivery_eta_minutes: number | null;
+    delivery_tracking_url: string | null;
+    subtotal_eur: number;
+    packaging_fee_eur: number;
+    delivery_fee_eur: number;
+    total_eur: number;
+    items_snapshot: OnlineTakeawayOrderItemSnapshot[];
+    created_at: string;
+    updated_at: string;
+    handled_at: string | null;
+    accepted_at: string | null;
+    ready_at: string | null;
+    completed_at: string | null;
+  };
+
+  if (isOnlineTakeawayTrackingExpired(row)) {
+    return null;
+  }
+
+  return {
+    id: row.id,
+    order_code: row.order_code,
+    fulfillment_type: row.fulfillment_type,
+    status: row.status,
+    pickup_time_mode: row.pickup_time_mode,
+    pickup_slot_time: row.pickup_slot_time,
+    guest_locale: row.guest_locale,
+    guest_note: row.guest_note,
+    delivery_eta_minutes: row.delivery_eta_minutes,
+    delivery_tracking_url: row.delivery_tracking_url,
+    subtotal_eur: row.subtotal_eur,
+    packaging_fee_eur: row.packaging_fee_eur,
+    delivery_fee_eur: row.delivery_fee_eur,
+    total_eur: row.total_eur,
+    items_snapshot: row.items_snapshot,
+    created_at: row.created_at,
+    accepted_at: row.accepted_at,
+    ready_at: row.ready_at,
+    completed_at: row.completed_at,
+    realtimeChannel: deriveOnlineTakeawayTrackChannel(token),
+  };
 }
 
 export async function listOnlineTakeawayOrders(
@@ -464,6 +541,7 @@ export async function updateOnlineTakeawayOrderStatus(
   if (updateError || !updated) {
     return { ok: false, status: 500, error: 'update_failed' };
   }
+  await notifyOnlineTakeawayOrderChanged(admin, order.tracking_token);
   return { ok: true, order: updated as OnlineTakeawayOrderRow };
 }
 

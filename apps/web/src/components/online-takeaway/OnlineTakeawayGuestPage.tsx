@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { holdWebAppReload } from '@mesa/shared/web-app-build-reconcile';
 import {
   CustomerStorefrontBand,
@@ -31,12 +31,15 @@ import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
 import { resolveMenuItemLocalizedName } from '@/lib/menu-item-display';
 import { mintBrowserUuid } from '@/lib/browser-uuid';
 import {
+  isOnlineTakeawayOrderTerminal,
   isValidPortugueseNif,
   isValidPortuguesePhone,
   onlineTakeawayTodayPickupSlots,
-  type OnlineTakeawayOrderRow,
+  type GuestOnlineTakeawayOrderView,
+  type OnlineTakeawayOrderStatus,
   type OnlineTakeawaySettings,
 } from '@/lib/online-takeaway/online-takeaway-rules';
+import { createGuestClient } from '@/lib/supabase/guest-client';
 import {
   buildWhatsAppOrderUrl,
   formatWhatsAppTakeawayMessage,
@@ -71,6 +74,37 @@ type CartEntry = {
 
 const TRACK_STORAGE_KEY_PREFIX = 'mesa-online-takeaway-track:';
 
+type SubmittedContact = {
+  guest_name: string;
+  guest_phone: string;
+  guest_nif: string | null;
+};
+
+function syncTrackingUrlParams(ref: { id: string; token: string } | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    const url = new URL(window.location.href);
+    if (ref) {
+      url.searchParams.set('track', ref.id);
+      url.searchParams.set('token', ref.token);
+    } else {
+      url.searchParams.delete('track');
+      url.searchParams.delete('token');
+    }
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  } catch {
+    // ignore history API errors
+  }
+}
+
+function buildTrackingShareUrl(ref: { id: string; token: string } | null): string | null {
+  if (!ref || typeof window === 'undefined') return null;
+  const url = new URL(window.location.pathname, window.location.origin);
+  url.searchParams.set('track', ref.id);
+  url.searchParams.set('token', ref.token);
+  return url.toString();
+}
+
 export function OnlineTakeawayGuestPage({
   slug,
   restaurant,
@@ -96,8 +130,28 @@ export function OnlineTakeawayGuestPage({
       ? { id: initialTrackId, token: initialTrackToken }
       : null,
   );
-  const [trackedOrder, setTrackedOrder] = useState<OnlineTakeawayOrderRow | null>(null);
+  const [trackedOrder, setTrackedOrder] = useState<GuestOnlineTakeawayOrderView | null>(null);
+  const [submittedContact, setSubmittedContact] = useState<SubmittedContact | null>(null);
   const [trackLoading, setTrackLoading] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
+  const clearTrackingState = useCallback(() => {
+    try {
+      localStorage.removeItem(`${TRACK_STORAGE_KEY_PREFIX}${slug}`);
+    } catch {
+      // ignore
+    }
+    syncTrackingUrlParams(null);
+    setTrackRef(null);
+    setTrackedOrder(null);
+    setSubmittedContact(null);
+  }, [slug]);
 
   // Restore last active order from localStorage if not explicitly in URL
   useEffect(() => {
@@ -131,19 +185,61 @@ export function OnlineTakeawayGuestPage({
     try {
       const res = await fetch(
         `/api/restaurants/${encodeURIComponent(slug)}/customer/online-takeaway/orders/${encodeURIComponent(trackRef.id)}?token=${encodeURIComponent(trackRef.token)}`,
+        { cache: 'no-store' },
       );
+      if (res.status === 404 || res.status === 400) {
+        clearTrackingState();
+        return;
+      }
       if (res.ok) {
-        const data = (await res.json()) as { order?: OnlineTakeawayOrderRow };
+        const data = (await res.json()) as { order?: GuestOnlineTakeawayOrderView };
         if (data.order) setTrackedOrder(data.order);
       }
     } finally {
       setTrackLoading(false);
     }
-  }, [slug, trackRef]);
+  }, [slug, trackRef, clearTrackingState]);
 
   useEffect(() => {
     void fetchTrackedOrder();
   }, [fetchTrackedOrder]);
+
+  const isTrackingTerminal = trackedOrder
+    ? isOnlineTakeawayOrderTerminal(trackedOrder.status)
+    : false;
+  const activeRealtimeChannel =
+    trackRef && trackedOrder && !isTrackingTerminal ? trackedOrder.realtimeChannel : null;
+
+  // Live doorbell via opaque Broadcast channel; disconnects as soon as the order reaches a terminal status.
+  useEffect(() => {
+    if (!activeRealtimeChannel) return;
+    const supabase = createGuestClient();
+    const channel = supabase
+      .channel(activeRealtimeChannel)
+      .on('broadcast', { event: 'status_changed' }, () => {
+        void fetchTrackedOrder();
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [activeRealtimeChannel, fetchTrackedOrder]);
+
+  // Foreground catch-up (e.g. returning from WhatsApp or waking the phone after a drop).
+  useEffect(() => {
+    if (!trackRef || isTrackingTerminal) return;
+    const onResume = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchTrackedOrder();
+      }
+    };
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('focus', onResume);
+    return () => {
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('focus', onResume);
+    };
+  }, [trackRef, isTrackingTerminal, fetchTrackedOrder]);
 
   // Ordering state (pickup-only while on WhatsApp flow)
   const [pickupTimeMode, setPickupTimeMode] = useState<'asap' | 'scheduled'>('asap');
@@ -303,34 +399,32 @@ export function OnlineTakeawayGuestPage({
         return;
       }
 
+      const nextRef = { id: data.orderId, token: data.trackingToken };
       try {
-        localStorage.setItem(
-          `${TRACK_STORAGE_KEY_PREFIX}${slug}`,
-          JSON.stringify({ id: data.orderId, token: data.trackingToken }),
-        );
+        localStorage.setItem(`${TRACK_STORAGE_KEY_PREFIX}${slug}`, JSON.stringify(nextRef));
       } catch {
         // ignore
       }
+      syncTrackingUrlParams(nextRef);
+      setSubmittedContact({
+        guest_name: guestName.trim(),
+        guest_phone: composedPhone,
+        guest_nif: guestNif.trim() || null,
+      });
       setCart({});
       setCheckoutOpen(false);
       setClientRequestId(mintBrowserUuid());
-      setTrackRef({ id: data.orderId, token: data.trackingToken });
+      setTrackRef(nextRef);
     } finally {
       setSubmitting(false);
     }
   }
 
   function handleStartNewOrder() {
-    try {
-      localStorage.removeItem(`${TRACK_STORAGE_KEY_PREFIX}${slug}`);
-    } catch {
-      // ignore
-    }
-    setTrackRef(null);
-    setTrackedOrder(null);
+    clearTrackingState();
   }
 
-  function statusLabel(status: OnlineTakeawayOrderRow['status']): string {
+  function statusLabel(status: OnlineTakeawayOrderStatus): string {
     switch (status) {
       case 'pending_payment':
         return t.trackStatusPending;
@@ -373,11 +467,21 @@ export function OnlineTakeawayGuestPage({
   const orderingAllowed = openGate.open;
 
   const storeWhatsAppPhone = resolveStoreWhatsAppPhone(settings, restaurant.phone);
+  const trackingShareUrl = buildTrackingShareUrl(trackRef);
   const whatsappMessage = trackedOrder
-    ? formatWhatsAppTakeawayMessage(trackedOrder, {
-        storeName: restaurant.name,
-        locale: trackedOrder.guest_locale ?? lang,
-      })
+    ? formatWhatsAppTakeawayMessage(
+        {
+          ...trackedOrder,
+          guest_name: submittedContact?.guest_name,
+          guest_phone: submittedContact?.guest_phone,
+          guest_nif: submittedContact?.guest_nif,
+        },
+        {
+          storeName: restaurant.name,
+          locale: trackedOrder.guest_locale ?? lang,
+          trackingUrl: trackingShareUrl,
+        },
+      )
     : '';
   const whatsappUrl =
     trackedOrder && storeWhatsAppPhone
@@ -389,7 +493,8 @@ export function OnlineTakeawayGuestPage({
     try {
       await navigator.clipboard.writeText(whatsappMessage);
       setCopiedOrder(true);
-      setTimeout(() => setCopiedOrder(false), 2000);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopiedOrder(false), 2000);
     } catch {
       // ignore clipboard errors
     }

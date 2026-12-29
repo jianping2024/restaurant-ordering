@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   DEFAULT_ONLINE_TAKEAWAY_SETTINGS,
+  isOnlineTakeawayOrderTerminal,
+  isOnlineTakeawayTrackingExpired,
+  isOnlineTakeawayUuid,
   onlineTakeawayTodayPickupSlots,
   onlineTakeawayWindowCutoffTime,
   parseOnlineTakeawaySettingsBody,
   resolveOnlineTakeawayWindowState,
 } from './online-takeaway-rules';
+import { formatWhatsAppTakeawayMessage } from './whatsapp-order';
 import { normalizeRestaurantBusinessHours } from '@/lib/restaurant-business-hours';
 
 describe('online-takeaway cutoff rules', () => {
@@ -189,5 +193,85 @@ describe('online-takeaway cutoff rules', () => {
     if (withNullPhone.ok) {
       assert.equal(withNullPhone.settings.whatsappPhone, null);
     }
+  });
+
+  it('tracks terminal statuses, UUIDs, and tracking expiry', () => {
+    assert.equal(isOnlineTakeawayOrderTerminal('pending_payment'), false);
+    assert.equal(isOnlineTakeawayOrderTerminal('preparing'), false);
+    assert.equal(isOnlineTakeawayOrderTerminal('ready'), false);
+    assert.equal(isOnlineTakeawayOrderTerminal('completed'), true);
+    assert.equal(isOnlineTakeawayOrderTerminal('declined'), true);
+    assert.equal(isOnlineTakeawayOrderTerminal('cancelled'), true);
+    assert.equal(isOnlineTakeawayOrderTerminal('refunded'), true);
+
+    assert.equal(isOnlineTakeawayUuid('7c6d3b1a-86e5-41e7-8234-62c95ab084fe'), true);
+    assert.equal(isOnlineTakeawayUuid('not-a-uuid'), false);
+
+    const now = new Date('2026-12-29T18:00:00Z');
+    assert.equal(
+      isOnlineTakeawayTrackingExpired(
+        { status: 'preparing', created_at: '2026-12-29T17:00:00Z' },
+        now,
+      ),
+      false,
+    );
+    assert.equal(
+      isOnlineTakeawayTrackingExpired(
+        {
+          status: 'completed',
+          created_at: '2026-12-20T10:00:00Z',
+          completed_at: '2026-12-20T11:00:00Z',
+        },
+        now,
+      ),
+      true,
+    );
+    assert.equal(
+      isOnlineTakeawayTrackingExpired(
+        { status: 'pending_payment', created_at: '2026-11-20T10:00:00Z' },
+        now,
+      ),
+      true,
+    );
+  });
+
+  it('formats WhatsApp message with optional contact and tracking link', () => {
+    const msg = formatWhatsAppTakeawayMessage(
+      {
+        order_code: 'A123',
+        fulfillment_type: 'pickup',
+        pickup_time_mode: 'asap',
+        pickup_slot_time: null,
+        guest_locale: 'zh',
+        guest_note: null,
+        items_snapshot: [
+          {
+            menuItemId: 'm1',
+            name: 'Ramen',
+            namePt: 'Ramen',
+            nameEn: 'Ramen',
+            nameZh: '拉面',
+            qty: 2,
+            unitPriceEur: 12,
+            lineTotalEur: 24,
+            vatRate: 13,
+            selectedChoices: [],
+            note: null,
+          },
+        ],
+        subtotal_eur: 24,
+        packaging_fee_eur: 0,
+        total_eur: 24,
+      },
+      {
+        storeName: 'Grande',
+        locale: 'zh',
+        trackingUrl: 'https://grandefortuna.oulin.eu/order?track=abc&token=def',
+      },
+    );
+    assert.ok(msg.includes('#A123'));
+    assert.ok(msg.includes('拉面'));
+    assert.ok(msg.includes('查看订单进度: https://grandefortuna.oulin.eu/order?track=abc&token=def'));
+    assert.equal(msg.includes('undefined'), false);
   });
 });

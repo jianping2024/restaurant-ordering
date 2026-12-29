@@ -2,10 +2,13 @@ type Bucket = { count: number; windowStart: number };
 
 const ipBuckets = new Map<string, Bucket>();
 const phoneBuckets = new Map<string, Bucket>();
+const trackBuckets = new Map<string, Bucket>();
 
 const WINDOW_MS = 10 * 60_000;
 const IP_MAX_PER_WINDOW = 10;
 const PHONE_MAX_PER_WINDOW = 5;
+const TRACK_WINDOW_MS = 60_000;
+const TRACK_MAX_PER_WINDOW = 60;
 
 function touch(
   store: Map<string, Bucket>,
@@ -45,4 +48,11 @@ export function onlineTakeawayRateLimitCheck(
     return touch(phoneBuckets, phoneKey, WINDOW_MS, PHONE_MAX_PER_WINDOW);
   }
   return { ok: true };
+}
+
+/** Lightweight abuse guard for public order tracking reads (60 req/min per IP). */
+export function onlineTakeawayTrackRateLimitCheck(
+  ip: string,
+): { ok: true } | { ok: false; retryAfterSec: number } {
+  return touch(trackBuckets, ip || 'unknown', TRACK_WINDOW_MS, TRACK_MAX_PER_WINDOW);
 }

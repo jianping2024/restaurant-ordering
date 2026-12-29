@@ -39,6 +39,7 @@ type OrderMessageLabels = {
   nif: string;
   note: string;
   paymentPending: string;
+  trackLink: string;
 };
 
 function labelsForLocale(locale: UILanguage): OrderMessageLabels {
@@ -59,6 +60,7 @@ function labelsForLocale(locale: UILanguage): OrderMessageLabels {
       nif: 'NIF',
       note: 'Note',
       paymentPending: 'Payment pending confirmation on WhatsApp.',
+      trackLink: 'Track order',
     };
   }
   if (locale === 'pt') {
@@ -78,6 +80,7 @@ function labelsForLocale(locale: UILanguage): OrderMessageLabels {
       nif: 'NIF',
       note: 'Nota',
       paymentPending: 'Pagamento pendente de confirmação no WhatsApp.',
+      trackLink: 'Acompanhar pedido',
     };
   }
   return {
@@ -96,6 +99,7 @@ function labelsForLocale(locale: UILanguage): OrderMessageLabels {
     nif: 'NIF',
     note: '备注',
     paymentPending: '待通过 WhatsApp 确认并付款。',
+    trackLink: '查看订单进度',
   };
 }
 
@@ -110,18 +114,20 @@ export function formatWhatsAppTakeawayMessage(
     | 'fulfillment_type'
     | 'pickup_time_mode'
     | 'pickup_slot_time'
-    | 'guest_name'
-    | 'guest_phone'
-    | 'guest_nif'
     | 'guest_locale'
     | 'guest_note'
-    | 'delivery_address'
     | 'items_snapshot'
     | 'subtotal_eur'
     | 'packaging_fee_eur'
     | 'total_eur'
-  >,
-  opts: { storeName: string; locale?: UILanguage },
+  > &
+    Partial<
+      Pick<
+        OnlineTakeawayOrderRow,
+        'guest_name' | 'guest_phone' | 'guest_nif' | 'delivery_address'
+      >
+    >,
+  opts: { storeName: string; locale?: UILanguage; trackingUrl?: string | null },
 ): string {
   const locale = opts.locale ?? order.guest_locale ?? 'pt';
   const l = labelsForLocale(locale);
@@ -168,18 +174,19 @@ export function formatWhatsAppTakeawayMessage(
   }
   lines.push(`*${l.total}: €${Number(order.total_eur).toFixed(2)}*`);
 
-  lines.push('');
-  lines.push(`${l.customer}: ${order.guest_name}`);
-  lines.push(`${l.phone}: ${order.guest_phone}`);
-  if (order.guest_nif) {
-    lines.push(`${l.nif}: ${order.guest_nif}`);
-  }
-  if (order.guest_note) {
-    lines.push(`${l.note}: ${order.guest_note}`);
+  if (order.guest_name || order.guest_phone || order.guest_nif || order.guest_note) {
+    lines.push('');
+    if (order.guest_name) lines.push(`${l.customer}: ${order.guest_name}`);
+    if (order.guest_phone) lines.push(`${l.phone}: ${order.guest_phone}`);
+    if (order.guest_nif) lines.push(`${l.nif}: ${order.guest_nif}`);
+    if (order.guest_note) lines.push(`${l.note}: ${order.guest_note}`);
   }
 
   lines.push('');
   lines.push(l.paymentPending);
+  if (opts.trackingUrl) {
+    lines.push(`${l.trackLink}: ${opts.trackingUrl}`);
+  }
 
   return lines.join('\n');
 }

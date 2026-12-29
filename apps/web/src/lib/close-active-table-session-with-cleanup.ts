@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { purgeTablePartyMembership } from '@/lib/table-party-groups-server';
+import { notifyOnlineTakeawayOrdersForSession } from '@/lib/online-takeaway/online-takeaway-server';
 import type {
   OperationalCloseReason,
   SettledCloseActorReason,
@@ -86,6 +87,9 @@ export async function closeActiveTableSessionSettled(
   }
 
   await purgeTablePartyMembership(admin, restaurantId, tableId);
+  await notifyOnlineTakeawayOrdersForSession(admin, restaurantId, result.session_id).catch(
+    () => {},
+  );
   return result;
 }
 
@@ -123,5 +127,8 @@ export async function closeActiveTableSessionWithOperationalCleanup(
   }
 
   await purgeTablePartyMembership(admin, restaurantId, tableId);
+  await notifyOnlineTakeawayOrdersForSession(admin, restaurantId, payload.session_id).catch(
+    () => {},
+  );
   return { ok: true, session_id: payload.session_id };
 }

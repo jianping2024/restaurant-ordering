@@ -15,6 +15,7 @@ import {
 } from '@/lib/checkout-session-payments';
 import { AUDIT_EVENT, scheduleRecordAudit, type AuditActor } from '@/lib/audit';
 import { purgeTablePartyMembership } from '@/lib/table-party-groups-server';
+import { notifyOnlineTakeawayOrdersForSession } from '@/lib/online-takeaway/online-takeaway-server';
 import { enqueueCashDrawerOpen } from '@/lib/cash-drawer-enqueue';
 import {
   formatBillSyncMoney,
@@ -330,6 +331,9 @@ export async function confirmBillSplitPayment(params: {
 
   if (payload.should_close_session && typeof payload.table_id === 'string' && payload.table_id) {
     await purgeTablePartyMembership(admin, restaurantId, payload.table_id);
+    if (sessionId) {
+      await notifyOnlineTakeawayOrdersForSession(admin, restaurantId, sessionId).catch(() => {});
+    }
   }
 
   if (
@@ -511,6 +515,9 @@ export async function confirmBillSplitRemainingPayments(params: {
 
   if (payload.should_close_session && typeof payload.table_id === 'string' && payload.table_id) {
     await purgeTablePartyMembership(admin, restaurantId, payload.table_id);
+    if (sessionId) {
+      await notifyOnlineTakeawayOrdersForSession(admin, restaurantId, sessionId).catch(() => {});
+    }
   }
 
   if (payload.newly_paid && shouldOpenCashDrawerForTender(resolvedMethod, null)) {

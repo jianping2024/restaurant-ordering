@@ -559,6 +559,10 @@ export type OnlineTakeawayOrderRow = {
   items_snapshot: OnlineTakeawayOrderItemSnapshot[];
   tracking_token: string;
   source: string | null;
+  table_session_id: string | null;
+  /** Enriched live from `table_sessions` on staff reads (never stored as a stale copy). */
+  table_session_status?: 'open' | 'billing' | 'closed' | null;
+  table_display_name?: string | null;
   merchant_note: string | null;
   handled_by_name: string | null;
   handled_at: string | null;

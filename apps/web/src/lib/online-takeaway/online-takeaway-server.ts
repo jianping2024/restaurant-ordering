@@ -12,7 +12,8 @@ import {
 import { isOnPremInstallHost } from '@/lib/license-on-prem-host';
 import { parseRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-time';
 import { loadCustomerMenuCatalog } from '@/lib/customer-menu-catalog';
-import { filterMenuItemsForOrderingChannel } from '@/lib/instore-takeaway';
+import { filterMenuItemsForOrderingChannel, menuItemUnitPriceForChannel } from '@/lib/instore-takeaway';
+import { ensureStaffCheckoutEntryForTable } from '@/lib/checkout-request-server';
 import { dispatchOnlineTakeawayToTable } from '@/lib/online-takeaway/online-takeaway-to-table';
 import {
   ONLINE_TAKEAWAY_PENDING_STATUSES,
@@ -258,7 +259,12 @@ export async function submitGuestOnlineTakeawayOrder(
     }
     void activeTimeSlotId;
 
-    const basePrice = Number(item.takeaway_price ?? item.price ?? 0);
+    const basePrice = menuItemUnitPriceForChannel({
+      item,
+      channel: 'takeaway',
+      buffetId: null,
+      buffetPrices: {},
+    });
     const unitPriceEur = Number(basePrice.toFixed(2));
     const lineTotalEur = Number((unitPriceEur * qty).toFixed(2));
     subtotalEur = Number((subtotalEur + lineTotalEur).toFixed(2));
@@ -431,7 +437,50 @@ export async function listOnlineTakeawayOrders(
     .order('created_at', { ascending: false })
     .limit(200);
   if (error || !data) return [];
-  return data as OnlineTakeawayOrderRow[];
+
+  const rows = data as OnlineTakeawayOrderRow[];
+  const sessionIds = Array.from(
+    new Set(rows.map((r) => r.table_session_id).filter((id): id is string => Boolean(id))),
+  );
+  if (sessionIds.length === 0) return rows;
+
+  const { data: sessions } = await admin
+    .from('table_sessions')
+    .select('id, status, table_id')
+    .eq('restaurant_id', restaurantId)
+    .in('id', sessionIds);
+  const sessionById = new Map(
+    (sessions ?? []).map((s) => [
+      s.id as string,
+      {
+        status: s.status as 'open' | 'billing' | 'closed',
+        tableId: s.table_id as string,
+      },
+    ]),
+  );
+
+  const tableIds = Array.from(new Set(Array.from(sessionById.values()).map((s) => s.tableId)));
+  const { data: tables } = tableIds.length
+    ? await admin
+        .from('restaurant_tables')
+        .select('id, display_name')
+        .eq('restaurant_id', restaurantId)
+        .in('id', tableIds)
+    : { data: [] };
+  const tableNameById = new Map(
+    (tables ?? []).map((t) => [t.id as string, (t.display_name as string) || '—']),
+  );
+
+  return rows.map((row) => {
+    if (!row.table_session_id) return row;
+    const session = sessionById.get(row.table_session_id);
+    if (!session) return row;
+    return {
+      ...row,
+      table_session_status: session.status,
+      table_display_name: tableNameById.get(session.tableId) ?? null,
+    };
+  });
 }
 
 export async function countPendingOnlineTakeawayOrders(
@@ -451,7 +500,36 @@ export type StaffOnlineTakeawayAction =
   | 'accept'
   | 'decline'
   | 'mark_ready'
-  | 'complete';
+  | 'complete'
+  | 'start_checkout';
+
+export type StaffOnlineTakeawayUpdateResult =
+  | {
+      ok: true;
+      order: OnlineTakeawayOrderRow;
+      checkout?: { tableId: string; billSplitId: string };
+    }
+  | { ok: false; status: number; error: string };
+
+/** Notify any open guest tracking pages linked to a table session (fire-and-forget Broadcast). */
+export async function notifyOnlineTakeawayOrdersForSession(
+  admin: SupabaseClient,
+  restaurantId: string,
+  sessionId: string,
+): Promise<void> {
+  const { data } = await admin
+    .from('online_takeaway_orders')
+    .select('tracking_token')
+    .eq('restaurant_id', restaurantId)
+    .eq('table_session_id', sessionId);
+  if (!data || data.length === 0) return;
+  await Promise.all(
+    data
+      .map((row) => row.tracking_token as string | null)
+      .filter((token): token is string => Boolean(token))
+      .map((token) => notifyOnlineTakeawayOrderChanged(admin, token)),
+  );
+}
 
 export async function updateOnlineTakeawayOrderStatus(
   admin: SupabaseClient,
@@ -462,8 +540,9 @@ export async function updateOnlineTakeawayOrderStatus(
     merchantNote?: string | null;
     actorUserId: string;
     actorName: string;
+    canCheckout?: boolean;
   },
-): Promise<{ ok: true; order: OnlineTakeawayOrderRow } | { ok: false; status: number; error: string }> {
+): Promise<StaffOnlineTakeawayUpdateResult> {
   const { data: current, error: fetchError } = await admin
     .from('online_takeaway_orders')
     .select('*')
@@ -487,20 +566,93 @@ export async function updateOnlineTakeawayOrderStatus(
     patch.merchant_note = params.merchantNote?.trim().slice(0, 300) || null;
   }
 
-  if (params.action === 'accept') {
-    if (!isOnlineTakeawayOrderPending(order.status)) {
+  if (params.action === 'start_checkout') {
+    if (!params.canCheckout) {
+      return { ok: false, status: 403, error: 'forbidden' };
+    }
+    if (!['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status)) {
       return { ok: false, status: 409, error: 'invalid_state_transition' };
     }
+    if (!order.table_session_id) {
+      return { ok: false, status: 409, error: 'no_linked_table_session' };
+    }
+    const { data: session } = await admin
+      .from('table_sessions')
+      .select('id, table_id, status')
+      .eq('restaurant_id', params.restaurantId)
+      .eq('id', order.table_session_id)
+      .maybeSingle();
+    if (!session || session.status === 'closed') {
+      return { ok: false, status: 409, error: 'session_already_closed' };
+    }
+    const entered = await ensureStaffCheckoutEntryForTable(
+      admin,
+      params.restaurantId,
+      session.table_id as string,
+      { skipAutomaticPreBill: true },
+    );
+    if (!entered.ok) {
+      return { ok: false, status: entered.status, error: entered.error };
+    }
+    return {
+      ok: true,
+      order,
+      checkout: {
+        tableId: session.table_id as string,
+        billSplitId: entered.bill_split_id,
+      },
+    };
+  }
+
+  if (params.action === 'accept') {
+    if (!isOnlineTakeawayOrderPending(order.status) || order.table_session_id) {
+      return { ok: false, status: 409, error: 'invalid_state_transition' };
+    }
+    // Atomically claim the pending order first so concurrent double-clicks cannot open two tables.
+    const { data: claimed, error: claimError } = await admin
+      .from('online_takeaway_orders')
+      .update({
+        status: 'accepted',
+        accepted_at: nowIso,
+        handled_by_user_id: params.actorUserId,
+        handled_by_name: params.actorName,
+        handled_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq('id', params.orderId)
+      .eq('restaurant_id', params.restaurantId)
+      .is('table_session_id', null)
+      .in('status', [...ONLINE_TAKEAWAY_PENDING_STATUSES])
+      .select('*')
+      .maybeSingle();
+    if (claimError || !claimed) {
+      return { ok: false, status: 409, error: 'invalid_state_transition' };
+    }
+
     const dispatched = await dispatchOnlineTakeawayToTable(admin, {
       restaurantId: params.restaurantId,
       order,
       actorUserId: params.actorUserId,
     });
     if (!dispatched.ok) {
+      // Roll back the claim so staff can retry once a takeaway table is freed.
+      await admin
+        .from('online_takeaway_orders')
+        .update({
+          status: order.status,
+          accepted_at: order.accepted_at,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', params.orderId)
+        .eq('restaurant_id', params.restaurantId)
+        .eq('status', 'accepted')
+        .is('table_session_id', null);
       return { ok: false, status: dispatched.status, error: dispatched.error };
     }
+
     patch.status = 'preparing';
     patch.accepted_at = nowIso;
+    patch.table_session_id = dispatched.sessionId;
     const tableTag = `[${dispatched.displayName}]`;
     const baseNote =
       params.merchantNote !== undefined
@@ -515,6 +667,27 @@ export async function updateOnlineTakeawayOrderStatus(
     ) {
       return { ok: false, status: 409, error: 'invalid_state_transition' };
     }
+    if (order.table_session_id) {
+      const [{ data: session }, { count: paymentCount }] = await Promise.all([
+        admin
+          .from('table_sessions')
+          .select('status')
+          .eq('restaurant_id', params.restaurantId)
+          .eq('id', order.table_session_id)
+          .maybeSingle(),
+        admin
+          .from('session_collected_payments')
+          .select('id', { count: 'exact', head: true })
+          .eq('restaurant_id', params.restaurantId)
+          .eq('session_id', order.table_session_id),
+      ]);
+      if (session?.status === 'closed' || (paymentCount ?? 0) > 0) {
+        return { ok: false, status: 409, error: 'table_session_has_payment_or_closed' };
+      }
+      if (session && session.status !== 'closed') {
+        return { ok: false, status: 409, error: 'close_linked_table_first' };
+      }
+    }
     patch.status = 'declined';
   } else if (params.action === 'mark_ready') {
     if (order.status !== 'preparing' && order.status !== 'accepted') {
@@ -525,6 +698,18 @@ export async function updateOnlineTakeawayOrderStatus(
   } else if (params.action === 'complete') {
     if (order.status !== 'ready' && order.status !== 'out_for_delivery') {
       return { ok: false, status: 409, error: 'invalid_state_transition' };
+    }
+    // If linked to a live table session, completion must go through checkout/close (no ghost open tables).
+    if (order.table_session_id) {
+      const { data: session } = await admin
+        .from('table_sessions')
+        .select('status')
+        .eq('restaurant_id', params.restaurantId)
+        .eq('id', order.table_session_id)
+        .maybeSingle();
+      if (session && session.status !== 'closed') {
+        return { ok: false, status: 409, error: 'use_table_checkout_to_complete' };
+      }
     }
     patch.status = 'completed';
     patch.completed_at = nowIso;

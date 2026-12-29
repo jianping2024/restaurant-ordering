@@ -41,6 +41,7 @@ type OnlineTakeawayContextValue = {
   setSoundEnabled: (enabled: boolean) => void;
   canManage: boolean;
   canToggleOnline: boolean;
+  canCheckout: boolean;
   loading: boolean;
   reload: () => Promise<void>;
 };
@@ -54,6 +55,7 @@ const OnlineTakeawayContext = createContext<OnlineTakeawayContextValue>({
   setSoundEnabled: () => {},
   canManage: false,
   canToggleOnline: false,
+  canCheckout: false,
   loading: false,
   reload: async () => {},
 });
@@ -79,6 +81,7 @@ export function OnlineTakeawayProvider({
 }) {
   const [orders, setOrders] = useState<OnlineTakeawayOrderRow[]>([]);
   const [onlinePaused, setOnlinePaused] = useState(false);
+  const [canCheckout, setCanCheckout] = useState(false);
   const [settings, setSettings] = useState<OnlineTakeawaySettings>(
     DEFAULT_ONLINE_TAKEAWAY_SETTINGS,
   );
@@ -123,6 +126,7 @@ export function OnlineTakeawayProvider({
         orders?: OnlineTakeawayOrderRow[];
         onlinePaused?: boolean;
         settings?: OnlineTakeawaySettings | null;
+        canCheckout?: boolean;
       };
       if (Array.isArray(data.orders)) {
         const nextPendingIds = new Set(
@@ -140,6 +144,7 @@ export function OnlineTakeawayProvider({
         setOrders(data.orders);
       }
       if (typeof data.onlinePaused === 'boolean') setOnlinePaused(data.onlinePaused);
+      if (typeof data.canCheckout === 'boolean') setCanCheckout(data.canCheckout);
       if (data.settings) setSettings(data.settings);
     } finally {
       setLoading(false);
@@ -175,6 +180,7 @@ export function OnlineTakeawayProvider({
       setSoundEnabled,
       canManage,
       canToggleOnline,
+      canCheckout,
       loading,
       reload,
     }),
@@ -187,6 +193,7 @@ export function OnlineTakeawayProvider({
       setSoundEnabled,
       canManage,
       canToggleOnline,
+      canCheckout,
       loading,
       reload,
     ],

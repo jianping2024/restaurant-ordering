@@ -3,23 +3,44 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { holdWebAppReload } from '@mesa/shared/web-app-build-reconcile';
 import {
-  CustomerStorefrontBand,
   CustomerStorefrontWeekHoursList,
   formatCustomerStorefrontNextOpen,
 } from '@/components/menu/CustomerStorefrontBand';
+import {
+  CustomerMenuStorefrontScroll,
+  customerMenuCategoryScrollModeForStorefront,
+} from '@/components/menu/CustomerMenuStorefrontScroll';
+import { CustomerMenuCategoryNav } from '@/components/menu/CustomerMenuCategoryNav';
+import { CustomerMenuBottomSheet } from '@/components/menu/CustomerMenuBottomSheet';
 import { CustomerMenuItemDetailSheet } from '@/components/menu/CustomerMenuItemDetailSheet';
 import { CustomerRecommendedRail } from '@/components/menu/CustomerRecommendedRail';
 import { MenuItemCard } from '@/components/menu/MenuItemCard';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { AppearanceChromeGroup } from '@/components/ui/AppearanceChromeGroup';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClasses } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { NativeSelect } from '@/components/ui/NativeSelect';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { composeE164Phone, DEFAULT_PHONE_DIAL } from '@/lib/phone-input';
-import { customerMenuShellRootClass } from '@/lib/customer-menu-chrome-layout';
 import {
-  CUSTOMER_MENU_ITEM_LIST_CLASS,
-  CUSTOMER_MENU_ITEM_LIST_HOST_CLASS,
-} from '@/lib/menu-item-card-layout';
+  CUSTOMER_MENU_SHELL_WIDTH_CLASS,
+  customerMenuShellRootClass,
+} from '@/lib/customer-menu-chrome-layout';
+import { customerBottomDockSurfaceClass } from '@/lib/customer-menu-bottom-bar-layout';
+import { CUSTOMER_MENU_ITEM_LIST_CLASS } from '@/lib/menu-item-card-layout';
+import {
+  mesaSelectionChipShellClass,
+  mesaSelectionChipSoftClass,
+} from '@/lib/mesa-selection-chip';
+import {
+  menuItemWithChannelDisplayPrice,
+  type TablePriced,
+} from '@/lib/instore-takeaway';
+import {
+  customerMenuNavTopCategories,
+  resolveCustomerMenuCatalogView,
+} from '@/lib/menu-recommended';
+import { getMenuCategoryLabel } from '@/lib/menu-admin';
 import type { MenuNotePresetCatalog } from '@/lib/menu-note-presets';
 import { MENU_PAGE_MESSAGES } from '@/lib/i18n/menu-page-messages';
 import {
@@ -68,7 +89,7 @@ type Props = {
 };
 
 type CartEntry = {
-  item: MenuItem;
+  item: TablePriced<MenuItem>;
   qty: number;
 };
 
@@ -244,7 +265,8 @@ export function OnlineTakeawayGuestPage({
   // Ordering state (pickup-only while on WhatsApp flow)
   const [pickupTimeMode, setPickupTimeMode] = useState<'asap' | 'scheduled'>('asap');
   const [pickupSlot, setPickupSlot] = useState<string>('');
-  const [activeCatId, setActiveCatId] = useState<string>('all');
+  const [activeTopId, setActiveTopId] = useState<string>('');
+  const [activeSubpath, setActiveSubpath] = useState<string>('');
   const [cart, setCart] = useState<Record<string, CartEntry>>({});
   const [itemNotes, setItemNotes] = useState<Record<string, string>>({});
   const [detailItemId, setDetailItemId] = useState<string | null>(null);
@@ -281,68 +303,87 @@ export function OnlineTakeawayGuestPage({
     }
   }, [pickupSlots, pickupSlot]);
 
-  const pricedItems = useMemo<MenuItem[]>(
+  const pricedItems = useMemo<TablePriced<MenuItem>[]>(
     () =>
-      items.map((item) => ({
-        ...item,
-        price: Number(item.takeaway_price ?? item.price ?? 0),
-      })),
+      items.map((item) =>
+        menuItemWithChannelDisplayPrice(item, {
+          channel: 'takeaway',
+          buffetId: null,
+          buffetPrices: {},
+        }),
+      ),
     [items],
   );
+  const pricedItemById = useMemo(
+    () => new Map(pricedItems.map((item) => [item.id, item])),
+    [pricedItems],
+  );
 
-  const recommendedItems = useMemo(() => {
-    if (recommendedItemIds.length === 0) return [];
-    const byId = new Map(pricedItems.map((i) => [i.id, i]));
-    return recommendedItemIds.map((id) => byId.get(id)).filter((i): i is MenuItem => Boolean(i));
-  }, [pricedItems, recommendedItemIds]);
+  const catalogView = useMemo(
+    () =>
+      resolveCustomerMenuCatalogView({
+        menuCategories: categories,
+        menuItems: pricedItems,
+        recommendedItemIds,
+        menuAvailability: null,
+        activeTopId,
+        activeSubpath,
+        orderingChannel: 'takeaway',
+        tableBuffet: null,
+      }),
+    [categories, pricedItems, recommendedItemIds, activeTopId, activeSubpath],
+  );
 
-  const topCategories = useMemo(() => {
-    const catIdsWithItems = new Set(pricedItems.map((i) => i.category_id).filter(Boolean));
-    return categories.filter((c) => !c.parent_id && catIdsWithItems.has(c.id));
-  }, [categories, pricedItems]);
-
-  const visibleItems = useMemo(() => {
-    if (activeCatId === 'all') return pricedItems;
-    const childIds = new Set(
-      categories.filter((c) => c.parent_id === activeCatId).map((c) => c.id),
-    );
-    return pricedItems.filter(
-      (i) => i.category_id === activeCatId || (i.category_id && childIds.has(i.category_id)),
-    );
-  }, [pricedItems, categories, activeCatId]);
+  const cartList = useMemo(() => Object.values(cart).filter((e) => e.qty > 0), [cart]);
+  const cartCount = useMemo(() => cartList.reduce((sum, e) => sum + e.qty, 0), [cartList]);
+  const navTopCategories = useMemo(
+    () =>
+      customerMenuNavTopCategories(
+        catalogView,
+        (cat) => getMenuCategoryLabel(cat, menuLang),
+        cartList.map((entry) => ({ menuItemId: entry.item.id, qty: entry.qty })),
+      ),
+    [catalogView, menuLang, cartList],
+  );
+  const navSubCategories = useMemo(
+    () =>
+      catalogView.subCategories.map((cat) => ({
+        id: cat.id,
+        label: getMenuCategoryLabel(cat, menuLang),
+      })),
+    [catalogView.subCategories, menuLang],
+  );
 
   const detailItem = useMemo(
     () => (detailItemId ? pricedItems.find((i) => i.id === detailItemId) ?? null : null),
     [detailItemId, pricedItems],
   );
 
-  const cartList = useMemo(() => Object.values(cart).filter((e) => e.qty > 0), [cart]);
-  const cartCount = useMemo(() => cartList.reduce((sum, e) => sum + e.qty, 0), [cartList]);
   const subtotalEur = useMemo(
     () =>
       Number(
         cartList
-          .reduce(
-            (sum, e) => sum + Number(e.item.takeaway_price ?? e.item.price ?? 0) * e.qty,
-            0,
-          )
+          .reduce((sum, e) => sum + e.item.price * e.qty, 0)
           .toFixed(2),
       ),
     [cartList],
   );
 
   const totalEur = Number((subtotalEur + settings.packagingFeeEur).toFixed(2));
+  const categoryScrollMode = customerMenuCategoryScrollModeForStorefront(true, restaurant);
 
   function updateQty(item: MenuItem, delta: number) {
+    const priced = pricedItemById.get(item.id);
+    if (!priced) return;
     setCart((prev) => {
-      const current = prev[item.id]?.qty ?? 0;
+      const current = prev[priced.id]?.qty ?? 0;
       const next = Math.max(0, Math.min(99, current + delta));
       if (next === 0) {
         const copy = { ...prev };
-        delete copy[item.id];
+        delete copy[priced.id];
         return copy;
       }
-      return { ...prev, [item.id]: { item, qty: next } };
+      return { ...prev, [priced.id]: { item: priced, qty: next } };
     });
   }
 
@@ -501,519 +542,504 @@ export function OnlineTakeawayGuestPage({
   }
 
   return (
-    <main className={`${customerMenuShellRootClass} min-h-dvh bg-brand-bg pb-28 lg:pb-12`}>
-      <div className="relative">
-        <CustomerStorefrontBand model={model} lang={lang} />
-        <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[2]">
-          <AppearanceChromeGroup />
+    <main className={`${customerMenuShellRootClass} flex h-dvh flex-col bg-brand-bg`}>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="pointer-events-none absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-30">
+          <div className="pointer-events-auto">
+            <AppearanceChromeGroup />
+          </div>
         </div>
-      </div>
+        <CustomerMenuStorefrontScroll restaurant={restaurant} lang={lang} enabled>
+          {/* Tracking view */}
+          {trackRef && trackedOrder ? (
+            <section className="mx-3 my-4 max-w-2xl rounded-2xl border border-brand-border bg-brand-card p-5 shadow-sm lg:mx-auto">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xl font-bold text-brand-ink">
+                  {fillTemplate(t.trackTitle, { code: trackedOrder.order_code })}
+                </h2>
+                <span className="rounded-full bg-brand-gold/15 px-3 py-1 text-xs font-semibold text-brand-gold">
+                  {trackedOrder.fulfillment_type === 'pickup' ? t.trackPickup : t.trackDelivery}
+                </span>
+              </div>
 
-      {/* Tracking view */}
-      {trackRef && trackedOrder ? (
-        <section className="mx-3 mt-4 max-w-2xl rounded-2xl border border-brand-border bg-brand-card p-5 shadow-sm lg:mx-auto">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xl font-bold text-brand-ink">
-              {fillTemplate(t.trackTitle, { code: trackedOrder.order_code })}
-            </h2>
-            <span className="rounded-full bg-brand-gold/15 px-3 py-1 text-xs font-semibold text-brand-gold">
-              {trackedOrder.fulfillment_type === 'pickup' ? t.trackPickup : t.trackDelivery}
-            </span>
-          </div>
+              <div className="mt-4 rounded-xl bg-brand-bg p-4">
+                <p className="text-sm font-semibold text-brand-text">{statusLabel(trackedOrder.status)}</p>
+              </div>
 
-          <div className="mt-4 rounded-xl bg-brand-bg p-4">
-            <p className="text-sm font-semibold text-brand-text">{statusLabel(trackedOrder.status)}</p>
-          </div>
+              {trackedOrder.status === 'pending_payment' ? (
+                <div className="mt-4 rounded-xl border border-brand-gold/40 bg-brand-gold/10 p-4">
+                  <p className="text-xs font-medium text-brand-ink">
+                    {whatsappUrl ? t.whatsappHint : t.whatsappNoPhone}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {whatsappUrl ? (
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={buttonClasses({ variant: 'gold', size: 'md', className: 'flex-1' })}
+                      >
+                        {t.whatsappSendBtn}
+                      </a>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className={whatsappUrl ? '' : 'flex-1'}
+                      onClick={() => void handleCopyOrderMessage()}
+                    >
+                      {copiedOrder ? t.whatsappCopied : t.whatsappCopyBtn}
+                    </Button>
+                  </div>
+                  <details className="mt-3">
+                    <summary className="cursor-pointer text-xs text-brand-text-muted">
+                      {t.whatsappPreviewLabel}
+                    </summary>
+                    <pre className="mt-2 whitespace-pre-wrap rounded-lg bg-brand-card p-3 font-sans text-xs text-brand-text">
+                      {whatsappMessage}
+                    </pre>
+                  </details>
+                </div>
+              ) : null}
 
-          {trackedOrder.status === 'pending_payment' ? (
-            <div className="mt-4 rounded-xl border border-brand-gold/40 bg-brand-gold/10 p-4">
-              <p className="text-xs font-medium text-brand-ink">
-                {whatsappUrl ? t.whatsappHint : t.whatsappNoPhone}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {whatsappUrl ? (
-                  <a
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex min-h-10 flex-1 items-center justify-center rounded-xl bg-brand-ink px-4 text-sm font-semibold text-brand-on-ink"
-                  >
-                    {t.whatsappSendBtn}
-                  </a>
+              <div className="mt-4 space-y-2 border-t border-brand-border pt-3 text-sm">
+                {trackedOrder.items_snapshot.map((line, idx) => (
+                  <div key={`${line.menuItemId}-${idx}`} className="flex justify-between gap-2">
+                    <span className="text-brand-text">
+                      <span className="tabular-nums">{line.qty}×</span>{' '}
+                      {resolveMenuItemLocalizedName(
+                        { name_pt: line.namePt, name_en: line.nameEn, name_zh: line.nameZh },
+                        menuLang,
+                      )}
+                    </span>
+                    <span className="font-medium tabular-nums text-brand-ink">
+                      €{line.lineTotalEur.toFixed(2)}
+                    </span>
+                  </div>
+                ))}
+                {Number(trackedOrder.packaging_fee_eur) > 0 ? (
+                  <div className="flex justify-between gap-2 text-brand-text-muted">
+                    <span>{t.packagingFee}</span>
+                    <span className="tabular-nums">
+                      €{Number(trackedOrder.packaging_fee_eur).toFixed(2)}
+                    </span>
+                  </div>
                 ) : null}
+                {Number(trackedOrder.delivery_fee_eur) > 0 ? (
+                  <div className="flex justify-between gap-2 text-brand-text-muted">
+                    <span>{t.deliveryFee}</span>
+                    <span className="tabular-nums">
+                      €{Number(trackedOrder.delivery_fee_eur).toFixed(2)}
+                    </span>
+                  </div>
+                ) : null}
+                <div className="flex justify-between border-t border-brand-border pt-2 font-bold text-brand-ink">
+                  <span>{t.total}</span>
+                  <span className="tabular-nums">€{Number(trackedOrder.total_eur).toFixed(2)}</span>
+                </div>
+              </div>
+
+              <div className="mt-5 flex gap-2">
                 <Button
                   type="button"
                   variant="outline"
-                  className={whatsappUrl ? '' : 'flex-1'}
-                  onClick={() => void handleCopyOrderMessage()}
+                  loading={trackLoading}
+                  aria-label="refresh"
+                  onClick={() => void fetchTrackedOrder()}
                 >
-                  {copiedOrder ? t.whatsappCopied : t.whatsappCopyBtn}
+                  ↻
+                </Button>
+                <Button type="button" className="flex-1" onClick={handleStartNewOrder}>
+                  {t.newOrderBtn}
                 </Button>
               </div>
-              <details className="mt-3">
-                <summary className="cursor-pointer text-xs text-brand-text-muted">
-                  {t.whatsappPreviewLabel}
-                </summary>
-                <pre className="mt-2 whitespace-pre-wrap rounded-lg bg-brand-card p-3 font-sans text-xs text-brand-text">
-                  {whatsappMessage}
-                </pre>
-              </details>
-            </div>
-          ) : null}
-
-          <div className="mt-4 space-y-2 border-t border-brand-border pt-3 text-sm">
-            {trackedOrder.items_snapshot.map((line, idx) => (
-              <div key={`${line.menuItemId}-${idx}`} className="flex justify-between gap-2">
-                <span className="text-brand-text">
-                  {line.qty}× {lang === 'zh' ? line.nameZh : lang === 'en' ? line.nameEn : line.namePt}
-                </span>
-                <span className="font-medium text-brand-ink">€{line.lineTotalEur.toFixed(2)}</span>
-              </div>
-            ))}
-            {Number(trackedOrder.packaging_fee_eur) > 0 ? (
-              <div className="flex justify-between gap-2 text-brand-text-muted">
-                <span>{t.packagingFee}</span>
-                <span>€{Number(trackedOrder.packaging_fee_eur).toFixed(2)}</span>
-              </div>
-            ) : null}
-            {Number(trackedOrder.delivery_fee_eur) > 0 ? (
-              <div className="flex justify-between gap-2 text-brand-text-muted">
-                <span>{t.deliveryFee}</span>
-                <span>€{Number(trackedOrder.delivery_fee_eur).toFixed(2)}</span>
-              </div>
-            ) : null}
-            <div className="flex justify-between border-t border-brand-border pt-2 font-bold text-brand-ink">
-              <span>{t.total}</span>
-              <span>€{Number(trackedOrder.total_eur).toFixed(2)}</span>
-            </div>
-          </div>
-
-          <div className="mt-5 flex gap-2">
-            <Button variant="outline" onClick={() => void fetchTrackedOrder()} disabled={trackLoading}>
-              ↻
-            </Button>
-            <Button className="flex-1" onClick={handleStartNewOrder}>
-              {t.newOrderBtn}
-            </Button>
-          </div>
-        </section>
-      ) : (
-        <div className="px-3 pt-3">
-          {/* Closed / paused notice banner — menu remains browsable below */}
-          {!orderingAllowed ? (
-            <section className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-brand-gold/40 bg-brand-gold/10 px-4 py-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <span
-                  aria-hidden
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-gold/20 text-sm text-brand-gold"
-                >
-                  ◷
-                </span>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <h2 className="text-sm font-bold text-brand-ink">
-                      {closedHeading}
-                    </h2>
-                    {nextOpenLabel ? (
-                      <span className="whitespace-nowrap text-xs font-semibold text-brand-gold">
-                        {nextOpenLabel}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="mt-0.5 text-xs leading-snug text-brand-text-muted">
-                    {closedBody}
-                  </p>
-                </div>
-              </div>
-              {restaurant.phone ? (
-                <a
-                  href={`tel:${restaurant.phone.replace(/\s+/g, '')}`}
-                  className="hidden min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-brand-ink px-4 text-xs font-semibold text-brand-on-ink sm:inline-flex"
-                >
-                  <span aria-hidden>☎</span>
-                  {t.callStore}
-                </a>
-              ) : null}
             </section>
-          ) : null}
+          ) : (
+            <div className="pb-28 lg:pb-12">
+              {/* Closed / paused notice banner — menu remains browsable below */}
+              {!orderingAllowed ? (
+                <section className="mx-3 mt-3 flex items-center justify-between gap-3 rounded-2xl border border-brand-gold/40 bg-brand-gold/10 px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      aria-hidden
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-gold/20 text-sm text-brand-gold"
+                    >
+                      ◷
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <h2 className="text-sm font-bold text-brand-ink">{closedHeading}</h2>
+                        {nextOpenLabel ? (
+                          <span className="whitespace-nowrap text-xs font-semibold text-brand-gold">
+                            {nextOpenLabel}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="mt-0.5 text-xs leading-snug text-brand-text-muted">
+                        {closedBody}
+                      </p>
+                    </div>
+                  </div>
+                  {restaurant.phone ? (
+                    <a
+                      href={`tel:${restaurant.phone.replace(/\s+/g, '')}`}
+                      className={buttonClasses({
+                        variant: 'gold',
+                        size: 'sm',
+                        className: 'hidden shrink-0 whitespace-nowrap sm:inline-flex',
+                      })}
+                    >
+                      {t.callStore}
+                    </a>
+                  ) : null}
+                </section>
+              ) : null}
 
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
-            {/* Left column: fulfillment toggle (when open) + categories + menu grid */}
-            <div className="min-w-0 space-y-4">
+              {/* Pickup time toolbar (uniform h-9 baseline, shared selection chip + NativeSelect) */}
               {orderingAllowed ? (
-                <section className="rounded-2xl border border-brand-border bg-brand-card p-4 shadow-sm">
+                <section className="mx-3 mt-3 rounded-2xl border border-brand-border bg-brand-card px-4 py-3 shadow-sm">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-brand-ink">🛍️ {t.pickup}</span>
+                    <span className="text-sm font-semibold text-brand-ink">{t.pickup}</span>
                     <button
                       type="button"
+                      aria-pressed={pickupTimeMode === 'asap'}
                       onClick={() => setPickupTimeMode('asap')}
-                      className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
-                        pickupTimeMode === 'asap'
-                          ? 'border-brand-gold bg-brand-gold/15 text-brand-ink'
-                          : 'border-brand-border text-brand-text-muted'
-                      }`}
+                      className={`inline-flex h-9 items-center px-3.5 text-xs font-semibold tabular-nums ${mesaSelectionChipShellClass} ${mesaSelectionChipSoftClass(pickupTimeMode === 'asap')}`}
                     >
                       {fillTemplate(t.pickupTimeAsap, { min: String(settings.prepMinutes) })}
                     </button>
                     {pickupSlots.length > 0 ? (
-                      <select
-                        value={pickupTimeMode === 'scheduled' ? pickupSlot : ''}
-                        onChange={(e) => {
-                          if (e.target.value) {
-                            setPickupTimeMode('scheduled');
-                            setPickupSlot(e.target.value);
-                          }
-                        }}
-                        className="rounded-full border border-brand-border bg-brand-bg px-3 py-1.5 text-xs text-brand-text"
-                      >
-                        <option value="">{t.pickupTimeScheduled}</option>
-                        {pickupSlots.map((slot) => (
-                          <option key={slot} value={slot}>
-                            {slot}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="min-w-[10rem]">
+                        <NativeSelect
+                          variant="compact"
+                          aria-label={t.pickupTimeScheduled}
+                          value={pickupTimeMode === 'scheduled' ? pickupSlot : ''}
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              setPickupTimeMode('scheduled');
+                              setPickupSlot(e.target.value);
+                            } else {
+                              setPickupTimeMode('asap');
+                            }
+                          }}
+                          className="h-9 rounded-full text-xs"
+                        >
+                          <option value="">{t.pickupTimeScheduled}</option>
+                          {pickupSlots.map((slot) => (
+                            <option key={slot} value={slot}>
+                              {slot}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      </div>
                     ) : null}
                   </div>
                 </section>
               ) : null}
 
-              {/* Category chips */}
-              <div className="mesa-chip-scroll flex gap-2 overflow-x-auto pb-1">
-                <button
-                  type="button"
-                  onClick={() => setActiveCatId('all')}
-                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                    activeCatId === 'all'
-                      ? 'bg-brand-ink text-brand-on-ink'
-                      : 'border border-brand-border bg-brand-card text-brand-text-muted hover:text-brand-ink'
-                  }`}
+              <div className="mt-3 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
+                {/* Left: sole CustomerMenuCategoryNav (3D vertical rail + sticky subchips + cards) */}
+                <CustomerMenuCategoryNav
+                  topCategories={navTopCategories}
+                  activeTopId={catalogView.currentTopId}
+                  onSelectTop={(id) => {
+                    setActiveTopId(id);
+                    setActiveSubpath('');
+                  }}
+                  subCategories={navSubCategories}
+                  activeSubpath={catalogView.currentSubpath}
+                  onSelectSubpath={setActiveSubpath}
+                  subcategoryAllLabel={t.allCategories}
+                  scrollMode={categoryScrollMode}
+                  catalogLeading={
+                    catalogView.recommendedItems.length > 0 ? (
+                      <CustomerRecommendedRail
+                        items={catalogView.recommendedItems}
+                        lang={menuLang}
+                        title={menuT.recommended}
+                        onOpenDetail={(id) => setDetailItemId(id)}
+                      />
+                    ) : null
+                  }
                 >
-                  {t.allCategories}
-                </button>
-                {topCategories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setActiveCatId(cat.id)}
-                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                      activeCatId === cat.id
-                        ? 'bg-brand-ink text-brand-on-ink'
-                        : 'border border-brand-border bg-brand-card text-brand-text-muted hover:text-brand-ink'
-                    }`}
-                  >
-                    {lang === 'zh'
-                      ? cat.name_zh || cat.name_pt || cat.name_en
-                      : lang === 'en'
-                        ? cat.name_en || cat.name_pt || cat.name_zh
-                        : cat.name_pt || cat.name_en || cat.name_zh}
-                  </button>
-                ))}
-              </div>
-
-              {/* Recommended rail (same component as dine-in menu) */}
-              {recommendedItems.length > 0 && activeCatId === 'all' ? (
-                <CustomerRecommendedRail
-                  items={recommendedItems}
-                  lang={menuLang}
-                  title={menuT.recommended}
-                  onOpenDetail={(id) => setDetailItemId(id)}
-                />
-              ) : null}
-
-              {/* Responsive menu grid (reuses dine-in MenuItemCard & container grid) */}
-              <section className={CUSTOMER_MENU_ITEM_LIST_HOST_CLASS}>
-                <div className={CUSTOMER_MENU_ITEM_LIST_CLASS}>
-                  {visibleItems.map((item) => (
-                    <MenuItemCard
-                      key={item.id}
-                      item={item}
-                      lang={menuLang}
-                      cartQty={cart[item.id]?.qty ?? 0}
-                      incrementDisabled={!orderingAllowed}
-                      listMotionEnabled={listMotionEnabled}
-                      onOpenDetail={() => setDetailItemId(item.id)}
-                      onIncrement={() => {
-                        if (orderingAllowed) updateQty(item, 1);
-                      }}
-                      onDecrement={() => {
-                        if (orderingAllowed) updateQty(item, -1);
-                      }}
-                    />
-                  ))}
-                </div>
-              </section>
-            </div>
-
-            {/* Right sticky sidebar on desktop */}
-            <aside className="hidden lg:sticky lg:top-4 lg:block">
-              {orderingAllowed ? (
-                <div className="rounded-2xl border border-brand-border bg-brand-card p-5 shadow-sm">
-                  <div className="flex items-center justify-between border-b border-brand-border/70 pb-3">
-                    <h2 className="text-sm font-bold text-brand-ink">{t.orderSummaryTitle}</h2>
-                    {cartCount > 0 ? (
-                      <span className="rounded-full bg-brand-bg px-2 py-0.5 text-[11px] font-medium text-brand-text-muted">
-                        {fillTemplate(t.itemCount, { count: String(cartCount) })}
-                      </span>
-                    ) : null}
+                  <div className={CUSTOMER_MENU_ITEM_LIST_CLASS}>
+                    {catalogView.currentItems.map((item) => (
+                      <MenuItemCard
+                        key={item.id}
+                        item={item}
+                        lang={menuLang}
+                        cartQty={cart[item.id]?.qty ?? 0}
+                        incrementDisabled={!orderingAllowed}
+                        listMotionEnabled={listMotionEnabled}
+                        onOpenDetail={() => setDetailItemId(item.id)}
+                        onIncrement={() => {
+                          if (orderingAllowed) updateQty(item, 1);
+                        }}
+                        onDecrement={() => {
+                          if (orderingAllowed) updateQty(item, -1);
+                        }}
+                      />
+                    ))}
                   </div>
+                </CustomerMenuCategoryNav>
 
-                  {cartList.length === 0 ? (
-                    <p className="py-8 text-center text-xs text-brand-text-muted">{t.emptyCart}</p>
-                  ) : (
-                    <>
-                      <div className="mt-3 max-h-64 space-y-2.5 overflow-y-auto pr-1 text-xs">
-                        {cartList.map(({ item, qty }) => {
-                          const unit = Number(item.takeaway_price ?? item.price ?? 0);
-                          return (
-                            <div key={item.id} className="flex items-start justify-between gap-2">
-                              <span className="min-w-0 flex-1 text-brand-text">
-                                <strong className="tabular-nums text-brand-ink">{qty}×</strong>{' '}
-                                {resolveMenuItemLocalizedName(item, lang)}
-                              </span>
-                              <span className="shrink-0 font-semibold tabular-nums text-brand-ink">
-                                €{(unit * qty).toFixed(2)}
+                {/* Right sticky sidebar on desktop */}
+                <aside className="hidden pr-3 lg:sticky lg:top-3 lg:block">
+                  {orderingAllowed ? (
+                    <div className="rounded-2xl border border-brand-border bg-brand-card p-5 shadow-sm">
+                      <div className="flex items-center justify-between border-b border-brand-border/70 pb-3">
+                        <h2 className="text-sm font-bold text-brand-ink">{t.orderSummaryTitle}</h2>
+                        {cartCount > 0 ? (
+                          <span className="rounded-full bg-brand-bg px-2 py-0.5 text-[11px] font-medium tabular-nums text-brand-text-muted">
+                            {fillTemplate(t.itemCount, { count: String(cartCount) })}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {cartList.length === 0 ? (
+                        <p className="py-8 text-center text-xs text-brand-text-muted">{t.emptyCart}</p>
+                      ) : (
+                        <>
+                          <div className="mt-3 max-h-64 space-y-2.5 overflow-y-auto pr-1 text-xs">
+                            {cartList.map(({ item, qty }) => (
+                              <div key={item.id} className="flex items-start justify-between gap-2">
+                                <span className="min-w-0 flex-1 text-brand-text">
+                                  <strong className="tabular-nums text-brand-ink">{qty}×</strong>{' '}
+                                  {resolveMenuItemLocalizedName(item, menuLang)}
+                                </span>
+                                <span className="shrink-0 font-semibold tabular-nums text-brand-ink">
+                                  €{(item.price * qty).toFixed(2)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="mt-4 space-y-1.5 border-t border-brand-border/70 pt-3 text-xs text-brand-text-muted">
+                            <div className="flex justify-between">
+                              <span>{t.subtotal}</span>
+                              <span className="tabular-nums text-brand-text">
+                                €{subtotalEur.toFixed(2)}
                               </span>
                             </div>
-                          );
-                        })}
-                      </div>
-
-                      <div className="mt-4 space-y-1.5 border-t border-brand-border/70 pt-3 text-xs text-brand-text-muted">
-                        <div className="flex justify-between">
-                          <span>{t.subtotal}</span>
-                          <span className="tabular-nums text-brand-text">
-                            €{subtotalEur.toFixed(2)}
-                          </span>
-                        </div>
-                        {settings.packagingFeeEur > 0 ? (
-                          <div className="flex justify-between">
-                            <span>{t.packagingFee}</span>
-                            <span className="tabular-nums text-brand-text">
-                              €{settings.packagingFeeEur.toFixed(2)}
-                            </span>
+                            {settings.packagingFeeEur > 0 ? (
+                              <div className="flex justify-between">
+                                <span>{t.packagingFee}</span>
+                                <span className="tabular-nums text-brand-text">
+                                  €{settings.packagingFeeEur.toFixed(2)}
+                                </span>
+                              </div>
+                            ) : null}
+                            <div className="flex justify-between pt-2 text-sm font-bold text-brand-ink">
+                              <span>{t.total}</span>
+                              <span className="tabular-nums">€{totalEur.toFixed(2)}</span>
+                            </div>
                           </div>
-                        ) : null}
-                        <div className="flex justify-between pt-2 text-sm font-bold text-brand-ink">
-                          <span>{t.total}</span>
-                          <span className="tabular-nums">€{totalEur.toFixed(2)}</span>
-                        </div>
-                      </div>
 
-                      <Button className="mt-4 w-full" onClick={() => setCheckoutOpen(true)}>
-                        {fillTemplate(t.cartButton, {
-                          count: String(cartCount),
-                          total: totalEur.toFixed(2),
-                        })}
-                      </Button>
-                    </>
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-brand-border bg-brand-card p-5 shadow-sm">
-                  <div className="mb-3">
-                    <h2 className="text-sm font-bold text-brand-ink">{closedHeading}</h2>
-                    {nextOpenLabel ? (
-                      <p className="mt-0.5 text-xs font-medium text-brand-gold">{nextOpenLabel}</p>
-                    ) : null}
-                  </div>
-                  <CustomerStorefrontWeekHoursList
-                    weekHours={model.weekHours}
-                    todayWeekday={model.todayWeekday}
-                    lang={lang}
-                  />
-                  {model.address || model.phone ? (
-                    <div className="mt-4 border-t border-brand-border/70 pt-3.5">
-                      {model.address ? (
-                        <p className="text-xs text-brand-text-muted">{model.address}</p>
-                      ) : null}
-                      {model.phone ? (
-                        <a
-                          href={`tel:${model.phone.replace(/\s+/g, '')}`}
-                          className="mt-3 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-brand-ink text-xs font-semibold text-brand-on-ink"
-                        >
-                          <span aria-hidden>☎</span>
-                          {t.callStore} ({model.phone})
-                        </a>
+                          <Button className="mt-4 w-full" onClick={() => setCheckoutOpen(true)}>
+                            {fillTemplate(t.cartButton, {
+                              count: String(cartCount),
+                              total: totalEur.toFixed(2),
+                            })}
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-brand-border bg-brand-card p-5 shadow-sm">
+                      <div className="mb-3">
+                        <h2 className="text-sm font-bold text-brand-ink">{closedHeading}</h2>
+                        {nextOpenLabel ? (
+                          <p className="mt-0.5 text-xs font-medium text-brand-gold">{nextOpenLabel}</p>
+                        ) : null}
+                      </div>
+                      <CustomerStorefrontWeekHoursList
+                        weekHours={model.weekHours}
+                        todayWeekday={model.todayWeekday}
+                        lang={lang}
+                      />
+                      {model.address || model.phone ? (
+                        <div className="mt-4 border-t border-brand-border/70 pt-3.5">
+                          {model.address ? (
+                            <p className="text-xs text-brand-text-muted">{model.address}</p>
+                          ) : null}
+                          {model.phone ? (
+                            <a
+                              href={`tel:${model.phone.replace(/\s+/g, '')}`}
+                              className={buttonClasses({
+                                variant: 'gold',
+                                size: 'sm',
+                                className: 'mt-3 w-full',
+                              })}
+                            >
+                              {t.callStore} ({model.phone})
+                            </a>
+                          ) : null}
+                        </div>
                       ) : null}
                     </div>
-                  ) : null}
-                </div>
-              )}
-            </aside>
-          </div>
-
-          {/* Mobile sticky bottom CTA */}
-          {orderingAllowed && cartCount > 0 ? (
-            <div className="fixed inset-x-0 bottom-0 z-20 border-t border-brand-border bg-brand-card/95 p-3 backdrop-blur lg:hidden">
-              <div className="mx-auto max-w-xl">
-                {settings.packagingFeeEur > 0 ? (
-                  <p className="mb-1.5 text-center text-[11px] text-brand-text-muted">
-                    {fillTemplate(t.packagingFeeNotice, {
-                      fee: settings.packagingFeeEur.toFixed(2),
-                    })}
-                  </p>
-                ) : null}
-                <Button className="w-full" onClick={() => setCheckoutOpen(true)}>
-                  {fillTemplate(t.cartButton, {
-                    count: String(cartCount),
-                    total: totalEur.toFixed(2),
-                  })}
-                </Button>
+                  )}
+                </aside>
               </div>
             </div>
-          ) : !orderingAllowed && restaurant.phone ? (
-            <div className="fixed inset-x-0 bottom-0 z-20 border-t border-brand-border bg-brand-card/95 p-3 backdrop-blur lg:hidden">
-              <a
-                href={`tel:${restaurant.phone.replace(/\s+/g, '')}`}
-                className="mx-auto flex min-h-11 max-w-xl items-center justify-center gap-1.5 rounded-xl bg-brand-ink px-5 text-sm font-semibold text-brand-on-ink"
-              >
-                <span aria-hidden>☎</span>
-                {t.callStore} ({restaurant.phone})
-              </a>
-            </div>
+          )}
+        </CustomerMenuStorefrontScroll>
+      </div>
+
+      {/* Mobile sticky bottom dock — sole customerBottomDockSurfaceClass (outside scroll container) */}
+      {!(trackRef && trackedOrder) && orderingAllowed && cartCount > 0 ? (
+        <div
+          className={`${customerBottomDockSurfaceClass} ${CUSTOMER_MENU_SHELL_WIDTH_CLASS} px-3 pt-2.5 lg:hidden`}
+          data-mesa-bottom-dock=""
+        >
+          {settings.packagingFeeEur > 0 ? (
+            <p className="mb-1.5 text-center text-[11px] tabular-nums text-brand-text-muted">
+              {fillTemplate(t.packagingFeeNotice, {
+                fee: settings.packagingFeeEur.toFixed(2),
+              })}
+            </p>
           ) : null}
-
-          {/* Checkout drawer */}
-          {orderingAllowed && checkoutOpen ? (
-            <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
-              <form
-                onSubmit={handleSubmitOrder}
-                className="max-h-[90dvh] w-full max-w-[32rem] overflow-y-auto rounded-t-2xl bg-brand-card p-5 shadow-xl sm:rounded-2xl"
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-bold text-brand-ink">{t.checkoutTitle}</h2>
-                  <button
-                    type="button"
-                    onClick={() => setCheckoutOpen(false)}
-                    className="rounded-lg px-2 py-1 text-sm text-brand-text-muted"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                <div className="mt-4 space-y-3">
-                  <div>
-                    <label className="text-xs font-medium text-brand-text-muted">{t.nameLabel}</label>
-                    <input
-                      type="text"
-                      required
-                      value={guestName}
-                      onChange={(e) => setGuestName(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-brand-border bg-brand-bg px-3 py-2 text-sm text-brand-text"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="takeaway-guest-phone"
-                      className="text-xs font-medium text-brand-text-muted"
-                    >
-                      {t.phoneLabel}
-                    </label>
-                    <PhoneInput
-                      id="takeaway-guest-phone"
-                      className="mt-1"
-                      dial={guestDial}
-                      national={guestPhone}
-                      required
-                      onChange={({ dial, national }) => {
-                        setGuestDial(dial);
-                        setGuestPhone(national);
-                      }}
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="text-xs font-medium text-brand-text-muted">{t.nifLabel}</label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={9}
-                        value={guestNif}
-                        onChange={(e) => setGuestNif(e.target.value.replace(/\D/g, ''))}
-                        className="mt-1 w-full rounded-xl border border-brand-border bg-brand-bg px-3 py-2 text-sm text-brand-text"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-medium text-brand-text-muted">{t.emailLabel}</label>
-                      <input
-                        type="email"
-                        value={guestEmail}
-                        onChange={(e) => setGuestEmail(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-brand-border bg-brand-bg px-3 py-2 text-sm text-brand-text"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-brand-text-muted">{t.noteLabel}</label>
-                    <input
-                      type="text"
-                      value={guestNote}
-                      onChange={(e) => setGuestNote(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-brand-border bg-brand-bg px-3 py-2 text-sm text-brand-text"
-                    />
-                  </div>
-
-                  <div className="rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-3 py-2.5">
-                    <p className="text-xs text-brand-ink">{t.whatsappPaymentHint}</p>
-                  </div>
-                </div>
-
-                <div className="mt-4 space-y-1 border-t border-brand-border pt-3 text-sm">
-                  <div className="flex justify-between text-brand-text-muted">
-                    <span>{t.subtotal}</span>
-                    <span>€{subtotalEur.toFixed(2)}</span>
-                  </div>
-                  {settings.packagingFeeEur > 0 ? (
-                    <div className="flex justify-between text-brand-text-muted">
-                      <span>{t.packagingFee}</span>
-                      <span>€{settings.packagingFeeEur.toFixed(2)}</span>
-                    </div>
-                  ) : null}
-                  <div className="flex justify-between pt-1 text-base font-bold text-brand-ink">
-                    <span>{t.total}</span>
-                    <span>€{totalEur.toFixed(2)}</span>
-                  </div>
-                </div>
-
-                {submitError ? <p className="mt-2 text-xs text-red-500">{submitError}</p> : null}
-
-                <Button type="submit" className="mt-4 w-full" disabled={submitting}>
-                  {submitting
-                    ? t.submitting
-                    : fillTemplate(t.submitOrder, { total: totalEur.toFixed(2) })}
-                </Button>
-              </form>
-            </div>
-          ) : null}
-
-          <CustomerMenuItemDetailSheet
-            open={Boolean(detailItem)}
-            item={detailItem}
-            items={visibleItems}
-            onSelectItem={(id) => setDetailItemId(id)}
-            lang={menuLang}
-            cartQty={detailItem ? cart[detailItem.id]?.qty ?? 0 : 0}
-            treatZeroAsFree={false}
-            incrementDisabled={!orderingAllowed}
-            notePresetCatalog={EMPTY_NOTE_PRESET_CATALOG}
-            note={detailItem ? itemNotes[detailItem.id] ?? '' : ''}
-            selectedNotePresetIds={[]}
-            onUpdateNote={(note) => {
-              if (!detailItem) return;
-              setItemNotes((prev) => ({ ...prev, [detailItem.id]: note }));
-            }}
-            onToggleNotePreset={() => {}}
-            onClose={() => setDetailItemId(null)}
-            onIncrement={() => {
-              if (detailItem && orderingAllowed) updateQty(detailItem, 1);
-            }}
-            onDecrement={() => {
-              if (detailItem && orderingAllowed) updateQty(detailItem, -1);
-            }}
-          />
+          <Button className="w-full" onClick={() => setCheckoutOpen(true)}>
+            {fillTemplate(t.cartButton, {
+              count: String(cartCount),
+              total: totalEur.toFixed(2),
+            })}
+          </Button>
         </div>
-      )}
+      ) : !(trackRef && trackedOrder) && !orderingAllowed && restaurant.phone ? (
+        <div
+          className={`${customerBottomDockSurfaceClass} ${CUSTOMER_MENU_SHELL_WIDTH_CLASS} px-3 pt-2.5 lg:hidden`}
+          data-mesa-bottom-dock=""
+        >
+          <a
+            href={`tel:${restaurant.phone.replace(/\s+/g, '')}`}
+            className={buttonClasses({ variant: 'gold', size: 'md', className: 'w-full' })}
+          >
+            {t.callStore} ({restaurant.phone})
+          </a>
+        </div>
+      ) : null}
+
+      {/* Checkout bottom sheet — sole CustomerMenuBottomSheet */}
+      {!(trackRef && trackedOrder) ? (
+        <CustomerMenuBottomSheet
+          open={orderingAllowed && checkoutOpen}
+          onClose={() => setCheckoutOpen(false)}
+          title={t.checkoutTitle}
+          footer={
+            <Button
+              type="submit"
+              form="online-takeaway-checkout-form"
+              className="w-full"
+              loading={submitting}
+            >
+              {fillTemplate(t.submitOrder, { total: totalEur.toFixed(2) })}
+            </Button>
+          }
+        >
+          <form
+            id="online-takeaway-checkout-form"
+            onSubmit={handleSubmitOrder}
+            className="space-y-3 pb-2"
+          >
+            <Input
+              label={t.nameLabel}
+              type="text"
+              required
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value)}
+            />
+            <div>
+              <label
+                htmlFor="takeaway-guest-phone"
+                className="mb-1 block text-xs font-medium text-brand-text-muted"
+              >
+                {t.phoneLabel}
+              </label>
+              <PhoneInput
+                id="takeaway-guest-phone"
+                dial={guestDial}
+                national={guestPhone}
+                required
+                onChange={({ dial, national }) => {
+                  setGuestDial(dial);
+                  setGuestPhone(national);
+                }}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Input
+                label={t.nifLabel}
+                type="text"
+                inputMode="numeric"
+                maxLength={9}
+                value={guestNif}
+                onChange={(e) => setGuestNif(e.target.value.replace(/\D/g, ''))}
+              />
+              <Input
+                label={t.emailLabel}
+                type="email"
+                value={guestEmail}
+                onChange={(e) => setGuestEmail(e.target.value)}
+              />
+            </div>
+            <Input
+              label={t.noteLabel}
+              type="text"
+              value={guestNote}
+              onChange={(e) => setGuestNote(e.target.value)}
+            />
+
+            <div className="rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-3 py-2.5">
+              <p className="text-xs text-brand-ink">{t.whatsappPaymentHint}</p>
+            </div>
+
+            <div className="space-y-1 border-t border-brand-border pt-3 text-sm">
+              <div className="flex justify-between text-brand-text-muted">
+                <span>{t.subtotal}</span>
+                <span className="tabular-nums">€{subtotalEur.toFixed(2)}</span>
+              </div>
+              {settings.packagingFeeEur > 0 ? (
+                <div className="flex justify-between text-brand-text-muted">
+                  <span>{t.packagingFee}</span>
+                  <span className="tabular-nums">€{settings.packagingFeeEur.toFixed(2)}</span>
+                </div>
+              ) : null}
+              <div className="flex justify-between pt-1 text-base font-bold text-brand-ink">
+                <span>{t.total}</span>
+                <span className="tabular-nums">€{totalEur.toFixed(2)}</span>
+              </div>
+            </div>
+
+            {submitError ? <p className="text-xs text-red-500">{submitError}</p> : null}
+          </form>
+        </CustomerMenuBottomSheet>
+      ) : null}
+
+      <CustomerMenuItemDetailSheet
+        open={Boolean(detailItem)}
+        item={detailItem}
+        items={catalogView.currentItems}
+        onSelectItem={(id) => setDetailItemId(id)}
+        lang={menuLang}
+        cartQty={detailItem ? cart[detailItem.id]?.qty ?? 0 : 0}
+        treatZeroAsFree={false}
+        incrementDisabled={!orderingAllowed}
+        notePresetCatalog={EMPTY_NOTE_PRESET_CATALOG}
+        note={detailItem ? itemNotes[detailItem.id] ?? '' : ''}
+        selectedNotePresetIds={[]}
+        onUpdateNote={(note) => {
+          if (!detailItem) return;
+          setItemNotes((prev) => ({ ...prev, [detailItem.id]: note }));
+        }}
+        onToggleNotePreset={() => {}}
+        onClose={() => setDetailItemId(null)}
+        onIncrement={() => {
+          if (detailItem && orderingAllowed) updateQty(detailItem, 1);
+        }}
+        onDecrement={() => {
+          if (detailItem && orderingAllowed) updateQty(detailItem, -1);
+        }}
+      />
     </main>
   );
 }

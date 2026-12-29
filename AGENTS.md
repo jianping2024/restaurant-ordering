@@ -91,7 +91,7 @@ Print / Fiscal Agent：源码与发布在 **farvoo-fatura**（`fiscal-agent-v*`�
 
 ## Retrospectives
 
-If the user catches copy-then-dedupe or the same agent mistake twice, update **one line** in the matching domain section of [`docs/agent-sole-index.zh.md`](./docs/agent-sole-index.zh.md) (or the relevant skill) in the same change set — **do not** grow this file’s body with product sole rules.
+If the user catches copy-then-dedupe or the same agent mistake twice, **prefer adding an executable rule to `scripts/agent-gates/check-ui-components.mjs` (or a targeted check in `gate.sh check`) over growing prose docs**. Only add **one line** to the matching domain section of [`docs/agent-sole-index.zh.md`](./docs/agent-sole-index.zh.md) when the rule cannot be checked mechanically — **do not** grow this file’s body with product sole rules.
 
 **Before editing a product domain:** read only that domain’s section in `docs/agent-sole-index.zh.md` (guest-bill / staff-checkout / menu-guest / kitchen-floor / dashboard / print-onprem / platform / process).
 

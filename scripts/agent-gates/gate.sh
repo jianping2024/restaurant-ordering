@@ -11,8 +11,8 @@
 # fingerprint and invalidates every marker.
 #
 #   gate.sh scan     validate scan.md, record scan marker
-#   gate.sh check    scoped lint + typecheck (+ web store-id source check; + checkout TS/SQL
-#                    parity on local Docker when either side changed) → commit gate
+#   gate.sh check    scoped lint + typecheck (+ web store-id source check; + changed-file UI
+#                    component guard; + checkout TS/SQL parity on local Docker when either side changed) → commit gate
 #   gate.sh build    scoped production build → optional helper (pack/on-prem; not push)
 #   gate.sh uat           validate uat.md (## 测试项 + ## 证据), record UAT marker
 #   gate.sh uat-evidence  run a command, append exit=N line under ## 证据
@@ -160,6 +160,8 @@ cmd_check() {
     npm run typecheck -w @mesa/web
     # Store-id source (multi-store §6.2): supplements the AuthorizedRestaurantId brand.
     node scripts/agent-gates/check-store-id-source.mjs
+    # UI component invariant guard on changed web files (rules live in code, not prose only).
+    node scripts/agent-gates/check-ui-components.mjs
   fi
   if ((ops)); then
     npm run lint -w @mesa/ops

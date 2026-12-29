@@ -1,0 +1,287 @@
+#!/usr/bin/env node
+/**
+ * UI component invariant guard — enforces shared UI primitives on changed files
+ * (so rules live in executable checks, not only in prose docs).
+ *
+ * Usage:
+ *   node scripts/agent-gates/check-ui-components.mjs              # changed files vs main + untracked
+ *   node scripts/agent-gates/check-ui-components.mjs <file...>    # explicit files
+ *   node scripts/agent-gates/check-ui-components.mjs --all        # full apps/web/src scan (audit)
+ *
+ * Escape hatch (rare, justified only):
+ *   // ui-guard-ignore: <rule-id> <short reason>
+ *
+ * Exit 1 with file:line: [rule-id] message on violation. Run by `gate.sh check`.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+
+const root = process.cwd();
+const WEB_SRC_PREFIX = 'apps/web/src/';
+
+const ALLOW_BARE_SELECT = new Set([
+  'apps/web/src/components/ui/NativeSelect.tsx',
+]);
+
+const ALLOW_BARE_TEXT_INPUT_PREFIXES = [
+  'apps/web/src/components/ui/',
+];
+
+const ALLOW_MODAL_BACKDROP = new Set([
+  'apps/web/src/components/ui/Modal.tsx',
+  'apps/web/src/components/ui/ConfirmModal.tsx',
+  'apps/web/src/components/ui/PromptModal.tsx',
+  'apps/web/src/components/ui/ReasonConfirmDialog.tsx',
+  'apps/web/src/components/ui/PasswordConfirmDialog.tsx',
+  'apps/web/src/components/menu/CustomerMenuBottomSheet.tsx',
+  'apps/web/src/components/menu/CustomerMenuItemDetailSheet.tsx',
+  'apps/web/src/components/menu/CustomerStorefrontBand.tsx',
+]);
+
+const ALLOW_BOTTOM_DOCK = new Set([
+  'apps/web/src/lib/customer-menu-bottom-bar-layout.ts',
+]);
+
+const ALLOW_RAW_TAKEAWAY_PRICE = new Set([
+  'apps/web/src/lib/instore-takeaway.ts',
+]);
+
+function walk(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) {
+      if (name === 'node_modules' || name.startsWith('.next')) continue;
+      walk(p, out);
+    } else if (/\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name)) {
+      out.push(relative(root, p));
+    }
+  }
+  return out;
+}
+
+function gitLines(args) {
+  try {
+    const out = execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return out
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function resolveTargetFiles(argv) {
+  if (argv.includes('--all')) {
+    const webSrc = join(root, 'apps/web/src');
+    return existsSync(webSrc) ? walk(webSrc) : [];
+  }
+  const explicit = argv.filter((a) => !a.startsWith('--'));
+  if (explicit.length > 0) {
+    return explicit
+      .map((p) => relative(root, resolve(root, p)))
+      .filter((rel) => rel.startsWith(WEB_SRC_PREFIX) && /\.(ts|tsx)$/.test(rel) && !/\.test\.tsx?$/.test(rel));
+  }
+  const baseLines = gitLines(['merge-base', 'main', 'HEAD']);
+  const base = baseLines[0] || 'HEAD';
+  const changed = new Set([
+    ...gitLines(['diff', '--name-only', base]),
+    ...gitLines(['ls-files', '--others', '--exclude-standard']),
+  ]);
+  return [...changed].filter(
+    (rel) =>
+      rel.startsWith(WEB_SRC_PREFIX) &&
+      /\.(ts|tsx)$/.test(rel) &&
+      !/\.test\.tsx?$/.test(rel) &&
+      existsSync(join(root, rel)),
+  );
+}
+
+function lineNumberAt(text, index) {
+  let line = 1;
+  for (let i = 0; i < index; i += 1) {
+    if (text.charCodeAt(i) === 10) line += 1;
+  }
+  return line;
+}
+
+function isIgnored(lines, lineNum, ruleId) {
+  const current = lines[lineNum - 1] ?? '';
+  const prev = lines[lineNum - 2] ?? '';
+  const re = new RegExp(`ui-guard-ignore:\\s*${ruleId}\\b`);
+  return re.test(current) || re.test(prev);
+}
+
+/** Find matching `>` of a JSX opening tag, respecting nested `{...}` and quotes. */
+function findJsxTagEnd(text, startIdx) {
+  let depth = 0;
+  let quote = null;
+  for (let i = startIdx; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\') {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '{') {
+      depth += 1;
+      continue;
+    }
+    if (ch === '}') {
+      if (depth > 0) depth -= 1;
+      continue;
+    }
+    if (ch === '>' && depth === 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+const violations = [];
+function report(rel, lines, lineNum, ruleId, message) {
+  if (isIgnored(lines, lineNum, ruleId)) return;
+  violations.push(`${rel}:${lineNum}: [${ruleId}] ${message}`);
+}
+
+const targets = resolveTargetFiles(process.argv.slice(2));
+
+for (const rel of targets) {
+  const full = join(root, rel);
+  if (!existsSync(full)) continue;
+  const text = readFileSync(full, 'utf8');
+  const lines = text.split('\n');
+
+  // 1. Bare <select>
+  if (!ALLOW_BARE_SELECT.has(rel)) {
+    const re = /<select(?:\s|>)/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      report(rel, lines, lineNumberAt(text, m.index), 'no-bare-select', '裸写 <select>；请改用 NativeSelect（@/components/ui/NativeSelect）');
+    }
+  }
+
+  // 2. Bare <input type="text|email|tel|url">
+  if (!ALLOW_BARE_TEXT_INPUT_PREFIXES.some((p) => rel.startsWith(p))) {
+    const re = /<input\b/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const end = findJsxTagEnd(text, m.index);
+      if (end < 0) continue;
+      const tag = text.slice(m.index, end + 1);
+      if (/\btype\s*=\s*["'](text|email|tel|url)["']/.test(tag)) {
+        report(
+          rel,
+          lines,
+          lineNumberAt(text, m.index),
+          'no-bare-text-input',
+          '裸写 <input type="text|email|tel|url">；请改用 Input 或 PhoneInput（@/components/ui）',
+        );
+      }
+    }
+  }
+
+  // 3. Hand-rolled modal/sheet backdrop overlay
+  if (!ALLOW_MODAL_BACKDROP.has(rel)) {
+    lines.forEach((l, i) => {
+      if (/\bfixed\b/.test(l) && /\binset-0\b/.test(l) && /\bz-/.test(l) && /\bbg-black\//.test(l)) {
+        report(
+          rel,
+          lines,
+          i + 1,
+          'no-hand-rolled-modal',
+          '手写 fixed inset-0 遮罩弹窗；请改用 Modal / ConfirmModal / CustomerMenuBottomSheet',
+        );
+      }
+    });
+  }
+
+  // 4. Hand-rolled bottom dock
+  if (!ALLOW_BOTTOM_DOCK.has(rel)) {
+    lines.forEach((l, i) => {
+      if (/\bfixed\b/.test(l) && /\binset-x-0\b/.test(l) && /\bbottom-0\b/.test(l)) {
+        report(
+          rel,
+          lines,
+          i + 1,
+          'no-hand-rolled-bottom-dock',
+          '手写 fixed inset-x-0 bottom-0 底栏；请改用 customerBottomDockSurfaceClass（@/lib/customer-menu-bottom-bar-layout）',
+        );
+      }
+    });
+  }
+
+  // 5. Hand-rolled gold selection chip (interactive <button> with rounded-full + bg-brand-gold/15|20 without mesaSelectionChip)
+  if (rel !== 'apps/web/src/lib/mesa-selection-chip.ts') {
+    const re = /<button\b/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const end = findJsxTagEnd(text, m.index);
+      if (end < 0) continue;
+      const tag = text.slice(m.index, end + 1);
+      if (
+        /\brounded-full\b/.test(tag) &&
+        /\bbg-brand-gold\/(15|20)\b/.test(tag) &&
+        !/mesaSelectionChip/.test(tag)
+      ) {
+        report(
+          rel,
+          lines,
+          lineNumberAt(text, m.index),
+          'no-hand-rolled-gold-chip',
+          '手写金色选中态胶囊按钮；请改用 mesaSelectionChipShellClass + mesaSelectionChipSoftClass/StrongClass（@/lib/mesa-selection-chip）',
+        );
+      }
+    }
+  }
+
+  // 6. <Button ... disabled={...}> without loading={...} (reminds async actions to show spinner)
+  if (rel !== 'apps/web/src/components/ui/Button.tsx') {
+    const re = /<Button\b/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const end = findJsxTagEnd(text, m.index);
+      if (end < 0) continue;
+      const tag = text.slice(m.index, end + 1);
+      if (/\bdisabled\s*=/.test(tag) && !/\bloading\s*=/.test(tag)) {
+        report(
+          rel,
+          lines,
+          lineNumberAt(text, m.index),
+          'no-button-disabled-without-loading',
+          '<Button> 传了 disabled 但没传 loading；异步操作请改用 loading={busy}（若为纯前置条件禁用可加 // ui-guard-ignore: no-button-disabled-without-loading 原因）',
+        );
+      }
+    }
+  }
+
+  // 7. Raw takeaway price fallback outside instore-takeaway.ts
+  if (!ALLOW_RAW_TAKEAWAY_PRICE.has(rel)) {
+    lines.forEach((l, i) => {
+      if (/\.takeaway_price\s*\?\?/.test(l)) {
+        report(
+          rel,
+          lines,
+          i + 1,
+          'no-raw-takeaway-price',
+          '直接读 takeaway_price ?? ...；请改用 menuItemUnitPriceForChannel / menuItemWithChannelDisplayPrice（@/lib/instore-takeaway）',
+        );
+      }
+    });
+  }
+}
+
+if (violations.length) {
+  console.error(`UI 组件规范检查失败（${violations.length} 处）：`);
+  for (const v of violations) console.error(`  ${v}`);
+  process.exit(1);
+}
+console.log(`UI 组件规范检查通过（已扫描 ${targets.length} 个改动文件）`);

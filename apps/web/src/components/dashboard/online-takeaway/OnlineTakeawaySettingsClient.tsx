@@ -9,6 +9,10 @@ import { DecimalInput } from '@/components/ui/DecimalInput';
 import { IntegerInput } from '@/components/ui/IntegerInput';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { composeE164Phone, splitE164Phone } from '@/lib/phone-input';
+import {
+  mesaSelectionChipShellClass,
+  mesaSelectionChipSoftClass,
+} from '@/lib/mesa-selection-chip';
 import { dashboardStoreHref, restaurantApiPath } from '@/lib/dashboard-store-routes';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
@@ -252,11 +256,7 @@ export function OnlineTakeawaySettingsClient({
                       onClick={() =>
                         setForm((prev) => ({ ...prev, cutoffBeforeCloseMinutes: minutes }))
                       }
-                      className={`rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
-                        active
-                          ? 'border-brand-gold bg-brand-gold/15 text-brand-ink'
-                          : 'border-brand-border bg-brand-bg text-brand-text-muted hover:text-brand-ink'
-                      }`}
+                      className={`px-2.5 py-1 text-xs font-medium tabular-nums ${mesaSelectionChipShellClass} ${mesaSelectionChipSoftClass(active)}`}
                     >
                       {fillTemplate(t.cutoffMinutesShort, { min: minutes })}
                     </button>

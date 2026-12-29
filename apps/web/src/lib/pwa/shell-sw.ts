@@ -22,11 +22,11 @@ export const PWA_SHELL_CACHE_PREFIX = 'mesa-pwa-shell';
 
 /**
  * Sole regex source matching tenant guest HTML routes that carry live store
- * config/session state (`/{slug}/menu`, `/{slug}/bill`, `/{slug}/reserve` — online/paused + slots).
+ * config/session state (`/{slug}/menu`, `/{slug}/bill`, `/{slug}/reserve`, `/{slug}/order` — online/paused + slots).
  * Embedded into the SW script.
  */
 const DYNAMIC_CUSTOMER_NAV_PATH_REGEX_SOURCE =
-  '^\\/(?!demo(?:\\/|$)|preview(?:\\/|$)|dashboard(?:\\/|$)|auth(?:\\/|$)|api(?:\\/|$)|setup(?:\\/|$))[^/]+\\/(?:menu|bill|reserve)(?:\\/|$)';
+  '^\\/(?!demo(?:\\/|$)|preview(?:\\/|$)|dashboard(?:\\/|$)|auth(?:\\/|$)|api(?:\\/|$)|setup(?:\\/|$))[^/]+\\/(?:menu|bill|reserve|order)(?:\\/|$)';
 
 const DYNAMIC_CUSTOMER_NAV_PATH_REGEX = new RegExp(DYNAMIC_CUSTOMER_NAV_PATH_REGEX_SOURCE);
 
@@ -202,6 +202,7 @@ export function buildPwaShellServiceWorkerScript(version: string | null | undefi
     if (url.pathname.includes('hot-update')) return;
 
     if (isStaticAsset(url)) {
+      if (CACHE.endsWith(':dev') && url.pathname.startsWith('/_next/static/')) return;
       event.respondWith(cacheFirst(request));
       return;
     }

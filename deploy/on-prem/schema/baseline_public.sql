@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict LaD8W4tbQM0UiEqyYjhNaB4wFct9zVLgbLk4VsDvJsBtutqcXcKBD9g28Ms5xOm
+\restrict 8V018PoCaYMbbl5ZtRBZ6PDPIkUFONznAIaoB68oahUdI0K3AtjCZ0qhL5hEwDp
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -6118,6 +6118,63 @@ $$;
 
 
 --
+-- Name: sync_online_takeaway_orders_on_session_close(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.sync_online_takeaway_orders_on_session_close() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_now timestamptz := now();
+  v_target_restaurant_id uuid;
+BEGIN
+  -- 1. Merged session: re-point active linked takeaway orders to target session.
+  --    Never mark them completed before the merged table actually settles.
+  IF NEW.closed_reason = 'merged' AND NEW.merge_into_session_id IS NOT NULL THEN
+    SELECT s.restaurant_id
+      INTO v_target_restaurant_id
+    FROM public.table_sessions s
+    WHERE s.id = NEW.merge_into_session_id;
+
+    IF v_target_restaurant_id = NEW.restaurant_id THEN
+      UPDATE public.online_takeaway_orders o
+      SET table_session_id = NEW.merge_into_session_id,
+          updated_at = v_now
+      WHERE o.table_session_id = NEW.id
+        AND o.restaurant_id = NEW.restaurant_id
+        AND o.status IN ('accepted', 'preparing', 'ready', 'out_for_delivery');
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- 2. Unpaid forced close or nightly auto-close: honestly mark cancelled, never completed.
+  IF NEW.closed_reason = 'auto_nightly' OR NEW.closed_reason LIKE '%_forced' THEN
+    UPDATE public.online_takeaway_orders o
+    SET status = 'cancelled',
+        updated_at = v_now
+    WHERE o.table_session_id = NEW.id
+      AND o.restaurant_id = NEW.restaurant_id
+      AND o.status IN ('accepted', 'preparing', 'ready', 'out_for_delivery');
+    RETURN NEW;
+  END IF;
+
+  -- 3. Normal close (payment collected / settled close): mark completed.
+  UPDATE public.online_takeaway_orders o
+  SET status = 'completed',
+      ready_at = COALESCE(o.ready_at, v_now),
+      completed_at = COALESCE(o.completed_at, v_now),
+      updated_at = v_now
+  WHERE o.table_session_id = NEW.id
+    AND o.restaurant_id = NEW.restaurant_id
+    AND o.status IN ('accepted', 'preparing', 'ready', 'out_for_delivery');
+
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: sync_staff_identity_must_change_password(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -7226,6 +7283,39 @@ $$;
 
 
 --
+-- Name: validate_online_takeaway_order_table_session(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.validate_online_takeaway_order_table_session() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_session_restaurant_id uuid;
+BEGIN
+  IF NEW.table_session_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT s.restaurant_id
+    INTO v_session_restaurant_id
+  FROM public.table_sessions s
+  WHERE s.id = NEW.table_session_id;
+
+  IF v_session_restaurant_id IS NULL THEN
+    RAISE EXCEPTION 'online_takeaway_table_session_not_found';
+  END IF;
+
+  IF v_session_restaurant_id <> NEW.restaurant_id THEN
+    RAISE EXCEPTION 'online_takeaway_table_session_restaurant_mismatch';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: void_active_buffet_lines_in_items(jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8305,6 +8395,7 @@ CREATE TABLE public.online_takeaway_orders (
     completed_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    table_session_id uuid,
     CONSTRAINT online_takeaway_orders_delivery_eta_minutes_check CHECK (((delivery_eta_minutes IS NULL) OR (delivery_eta_minutes >= 0))),
     CONSTRAINT online_takeaway_orders_delivery_fee_eur_check CHECK ((delivery_fee_eur >= (0)::numeric)),
     CONSTRAINT online_takeaway_orders_delivery_provider_check CHECK ((delivery_provider = ANY (ARRAY['none'::text, 'uber_direct'::text, 'glovo'::text, 'mock'::text]))),
@@ -10614,6 +10705,13 @@ CREATE INDEX online_takeaway_orders_restaurant_status_created_idx ON public.onli
 
 
 --
+-- Name: online_takeaway_orders_table_session_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX online_takeaway_orders_table_session_idx ON public.online_takeaway_orders USING btree (table_session_id) WHERE (table_session_id IS NOT NULL);
+
+
+--
 -- Name: online_takeaway_orders_tracking_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -11066,6 +11164,20 @@ CREATE TRIGGER trg_kitchen_screen_station_limit BEFORE INSERT OR UPDATE ON publi
 --
 
 CREATE TRIGGER trg_reject_cross_channel_session_merge BEFORE UPDATE OF merge_into_session_id ON public.table_sessions FOR EACH ROW EXECUTE FUNCTION public.reject_cross_channel_session_merge();
+
+
+--
+-- Name: table_sessions trg_sync_online_takeaway_orders_on_session_close; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_sync_online_takeaway_orders_on_session_close AFTER UPDATE OF status ON public.table_sessions FOR EACH ROW WHEN (((old.status IS DISTINCT FROM new.status) AND (new.status = 'closed'::text))) EXECUTE FUNCTION public.sync_online_takeaway_orders_on_session_close();
+
+
+--
+-- Name: online_takeaway_orders trg_validate_online_takeaway_order_table_session; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER trg_validate_online_takeaway_order_table_session BEFORE INSERT OR UPDATE OF table_session_id, restaurant_id ON public.online_takeaway_orders FOR EACH ROW EXECUTE FUNCTION public.validate_online_takeaway_order_table_session();
 
 
 --
@@ -11674,6 +11786,14 @@ ALTER TABLE ONLY public.online_takeaway_orders
 
 ALTER TABLE ONLY public.online_takeaway_orders
     ADD CONSTRAINT online_takeaway_orders_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: online_takeaway_orders online_takeaway_orders_table_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.online_takeaway_orders
+    ADD CONSTRAINT online_takeaway_orders_table_session_id_fkey FOREIGN KEY (table_session_id) REFERENCES public.table_sessions(id) ON DELETE SET NULL;
 
 
 --
@@ -14506,6 +14626,14 @@ GRANT ALL ON FUNCTION public.sync_membership_login_name_from_identity() TO servi
 
 
 --
+-- Name: FUNCTION sync_online_takeaway_orders_on_session_close(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.sync_online_takeaway_orders_on_session_close() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sync_online_takeaway_orders_on_session_close() TO service_role;
+
+
+--
 -- Name: FUNCTION sync_staff_identity_must_change_password(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -14604,6 +14732,14 @@ GRANT ALL ON FUNCTION public.upsert_table_order_round_line(p_restaurant_id uuid,
 
 REVOKE ALL ON FUNCTION public.validate_menu_blocked_availability(p_restaurant_id uuid, p_entries jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.validate_menu_blocked_availability(p_restaurant_id uuid, p_entries jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION validate_online_takeaway_order_table_session(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.validate_online_takeaway_order_table_session() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.validate_online_takeaway_order_table_session() TO service_role;
 
 
 --
@@ -15247,7 +15383,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES 
 -- PostgreSQL database dump complete
 --
 
-\unrestrict LaD8W4tbQM0UiEqyYjhNaB4wFct9zVLgbLk4VsDvJsBtutqcXcKBD9g28Ms5xOm
+\unrestrict 8V018PoCaYMbbl5ZtRBZ6PDPIkUFONznAIaoB68oahUdI0K3AtjCZ0qhL5hEwDp
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

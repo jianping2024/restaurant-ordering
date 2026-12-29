@@ -222,3 +222,4 @@
 20261227120000_store_rollback_state.sql
 20261227180000_store_upgrade_task_step_times.sql
 20261228120000_consulta_jobs.sql
+20261229191500_online_takeaway_table_session_sync.sql

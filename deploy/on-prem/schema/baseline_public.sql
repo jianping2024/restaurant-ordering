@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict DVMZC8lecAvdAZo7CFZnrYE64hRFe3QZbEwL5TdUaTg0YJzJZhVdTPzRWKE4dmn
+\restrict LaD8W4tbQM0UiEqyYjhNaB4wFct9zVLgbLk4VsDvJsBtutqcXcKBD9g28Ms5xOm
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -7421,9 +7421,13 @@ CREATE TABLE public.bill_sync_jobs (
     document_id text,
     invoice_no text,
     ticket_id uuid,
+    consulta_session_id uuid,
     CONSTRAINT bill_sync_jobs_source_system_check CHECK ((source_system = 'farvoo'::text)),
-    CONSTRAINT bill_sync_jobs_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'succeeded'::text, 'failed'::text])))
+    CONSTRAINT bill_sync_jobs_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'succeeded'::text, 'failed'::text]))),
+    CONSTRAINT bill_sync_jobs_ticket_or_consulta CHECK (((ticket_id IS NULL) OR (consulta_session_id IS NULL)))
 );
+
+ALTER TABLE ONLY public.bill_sync_jobs REPLICA IDENTITY FULL;
 
 
 --
@@ -7445,6 +7449,13 @@ COMMENT ON COLUMN public.bill_sync_jobs.document_id IS 'Agent fiscal invoices.id
 --
 
 COMMENT ON COLUMN public.bill_sync_jobs.invoice_no IS 'Agent invoice_no copy after auto_issue success (display / toast).';
+
+
+--
+-- Name: COLUMN bill_sync_jobs.consulta_session_id; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.bill_sync_jobs.consulta_session_id IS 'Set on pre-bill (CM) jobs only: the meal whose bill is printed.';
 
 
 --
@@ -9868,6 +9879,20 @@ CREATE INDEX bill_split_ticket_calls_session_client_idx ON public.bill_split_tic
 
 
 --
+-- Name: bill_sync_jobs_consulta_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX bill_sync_jobs_consulta_idx ON public.bill_sync_jobs USING btree (consulta_session_id, created_at DESC) WHERE (consulta_session_id IS NOT NULL);
+
+
+--
+-- Name: bill_sync_jobs_consulta_pending_uidx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX bill_sync_jobs_consulta_pending_uidx ON public.bill_sync_jobs USING btree (consulta_session_id) WHERE ((consulta_session_id IS NOT NULL) AND (status = 'pending'::text));
+
+
+--
 -- Name: bill_sync_jobs_restaurant_source_sale_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -11169,6 +11194,14 @@ ALTER TABLE ONLY public.bill_splits
 
 ALTER TABLE ONLY public.bill_splits
     ADD CONSTRAINT bill_splits_table_id_fkey FOREIGN KEY (table_id) REFERENCES public.restaurant_tables(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: bill_sync_jobs bill_sync_jobs_consulta_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.bill_sync_jobs
+    ADD CONSTRAINT bill_sync_jobs_consulta_session_id_fkey FOREIGN KEY (consulta_session_id) REFERENCES public.table_sessions(id) ON DELETE CASCADE;
 
 
 --
@@ -15214,7 +15247,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES 
 -- PostgreSQL database dump complete
 --
 
-\unrestrict DVMZC8lecAvdAZo7CFZnrYE64hRFe3QZbEwL5TdUaTg0YJzJZhVdTPzRWKE4dmn
+\unrestrict LaD8W4tbQM0UiEqyYjhNaB4wFct9zVLgbLk4VsDvJsBtutqcXcKBD9g28Ms5xOm
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

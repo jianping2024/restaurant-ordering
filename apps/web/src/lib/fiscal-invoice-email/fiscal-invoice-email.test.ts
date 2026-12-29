@@ -21,7 +21,6 @@ function samplePayload(overrides: Partial<InvoiceEmailRequest> = {}): InvoiceEma
       country: 'PT',
       phone: '+351 210 000 000',
       email: 'loja@restaurante.pt',
-      software_certificate_number: '1234',
     },
     customer: {
       tax_id: '501234567',
@@ -39,7 +38,7 @@ function samplePayload(overrides: Partial<InvoiceEmailRequest> = {}): InvoiceEma
       invoice_date: '2026-12-25',
       system_entry_date: '2026-12-25T10:15:30',
       document_status: 'N',
-      hash_4chars: 'AbCd',
+      certification_text: 'AbCd-Processado por programa certificado n.º 1234/AT',
       hash_control: 1,
       qr_content: 'A:517535009*B:501234567*C:PT*D:FT*E:N*F:20261225*G:FT 2026/12*H:ABCD1234-12*I1:PT*N:2.30*O:12.30*Q:AbCd*R:1234',
       currency: 'EUR',
@@ -75,7 +74,7 @@ function samplePayload(overrides: Partial<InvoiceEmailRequest> = {}): InvoiceEma
     ],
     payments: [
       {
-        method: 'MULTIBANCO',
+        method: 'Multibanco',
         amount: '12.30',
       },
     ],
@@ -189,4 +188,68 @@ test('a discounted line shows menu price, discount and what was paid', () => {
     assert.ok(withDiscount.includes(hex(part)), part);
   }
   assert.ok(!text(sample.lines).includes(hex('Desconto')));
+});
+
+/** Texts of each page, in drawing order. */
+function pageTexts(payload: InvoiceEmailRequest): string[][] {
+  const raw = renderFiscalInvoicePdf(payload).toString('latin1');
+  return [...raw.matchAll(/stream\n([\s\S]*?)\nendstream/g)].map((page) =>
+    [...page[1]!.matchAll(/<([0-9A-F]+)> Tj/g)].map((m) => Buffer.from(m[1]!, 'hex').toString('latin1')),
+  );
+}
+const after = (texts: string[], label: string) => texts[texts.indexOf(label) + 1];
+
+test('every page of a long document carries the running total of its lines', () => {
+  let summaryOnly = 0;
+  for (let count = 1; count <= 90; count++) {
+    const sample = samplePayload();
+    const lines = Array.from({ length: count }, (_, i) => ({
+      ...sample.lines[0]!,
+      line_number: i + 1,
+      description: i % 7 === 0 ? 'Prato com descrição muito longa para ocupar mais do que uma linha da tabela' : 'Café',
+      line_gross: `${i % 3}.${String((i * 7) % 100).padStart(2, '0')}`,
+      line_before_discount: '9.90',
+      discount_amount: i % 5 === 0 ? '1.10' : '0.00',
+    }));
+    const cents = lines.map((l) => Math.round(Number(l.line_gross) * 100));
+    const pages = pageTexts(samplePayload({ lines }));
+    let drawn = 0;
+    let total = 0;
+    pages.forEach((texts, index) => {
+      const last = index === pages.length - 1;
+      const carried = () => (total / 100).toFixed(2);
+      assert.ok(texts.includes(`Página ${index + 1} de ${pages.length}`), `${count}: page number`);
+      assert.ok(texts.some((t) => t.includes('FT 2026/12') && (index === 0 || t.includes('Fatura'))));
+      assert.equal(texts.includes('Transporte'), index > 0, `${count}: brought forward on page ${index + 1}`);
+      if (index > 0) assert.equal(after(texts, 'Transporte'), carried(), `${count}: brought forward`);
+      const rows = texts.filter((t) => t === 'UN').length;
+      if (rows === 0) summaryOnly++;
+      for (let i = 0; i < rows; i++) total += cents[drawn++]!;
+      assert.equal(texts.includes('A transportar'), !last, `${count}: carried forward on page ${index + 1}`);
+      if (!last) assert.equal(after(texts, 'A transportar'), carried(), `${count}: carried forward`);
+      for (const label of ['TOTAL', 'Total IVA', 'RESUMO DE IVA']) {
+        assert.equal(texts.includes(label), last, `${count}: ${label} only on the last page`);
+      }
+    });
+    assert.equal(drawn, count);
+  }
+  assert.ok(summaryOnly > 0, 'the summary alone on the last page is covered');
+});
+
+test('mandatory texts and payment names are printed as the agent sent them', () => {
+  const receipt = samplePayload({ payments: [{ method: 'Numerário', amount: '12.30' }] });
+  receipt.document.document_type = 'RG';
+  receipt.document.certification_text = 'AbCd-Emitido por programa certificado n.º 1234/AT';
+  receipt.document.nature_notice = 'Este documento não serve de fatura';
+  const parsed = parseInvoiceEmailRequest(receipt);
+  assert.ok(parsed.ok);
+  const texts = pageTexts(parsed.data).flat();
+  for (const text of [receipt.document.certification_text, receipt.document.nature_notice, 'Numerário']) {
+    assert.ok(texts.includes(text), text);
+  }
+  assert.ok(!pageTexts(samplePayload()).flat().includes('Este documento não serve de fatura'));
+
+  const missing = samplePayload();
+  missing.document.certification_text = '';
+  assert.deepEqual(parseInvoiceEmailRequest(missing), { ok: false, error: 'invalid_payload' });
 });

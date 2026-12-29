@@ -22,7 +22,6 @@ export type InvoiceEmailStore = {
   country: string;
   phone?: string;
   email?: string;
-  software_certificate_number: string;
 };
 
 export type InvoiceEmailCustomer = {
@@ -43,7 +42,10 @@ export type InvoiceEmailDocument = {
   system_entry_date: string;
   document_status: string;
   status_reason?: string;
-  hash_4chars: string;
+  /** Certified-program mention with hash characters; written by the agent, printed as it is. */
+  certification_text: string;
+  /** "Este documento não serve de fatura" on documents that are not invoices; same origin. */
+  nature_notice?: string;
   hash_control: number;
   qr_content: string;
   currency: string;
@@ -82,6 +84,7 @@ export type InvoiceEmailVATSummary = {
 };
 
 export type InvoiceEmailPayment = {
+  /** Name to print, not a code. */
   method: string;
   amount: string;
 };
@@ -166,7 +169,8 @@ export function parseInvoiceEmailRequest(raw: unknown): ParseInvoiceEmailResult 
 
   const documentId = asTrimmed(docObj.document_id, 100);
   const invoiceNo = asTrimmed(docObj.invoice_no, 80);
-  if (!documentId || !invoiceNo) {
+  const certificationText = asTrimmed(docObj.certification_text, 160);
+  if (!documentId || !invoiceNo || !certificationText) {
     return { ok: false, error: 'invalid_payload' };
   }
 
@@ -253,7 +257,6 @@ export function parseInvoiceEmailRequest(raw: unknown): ParseInvoiceEmailResult 
         country: asTrimmed(storeObj.country, 8) || 'PT',
         ...(asOptional(storeObj.phone, 40) ? { phone: asOptional(storeObj.phone, 40) } : {}),
         ...(storeEmail ? { email: storeEmail } : {}),
-        software_certificate_number: asTrimmed(storeObj.software_certificate_number, 32),
       },
       customer: {
         tax_id: asTrimmed(custObj.tax_id, 40) || '999999990',
@@ -274,7 +277,10 @@ export function parseInvoiceEmailRequest(raw: unknown): ParseInvoiceEmailResult 
         ...(asOptional(docObj.status_reason, 240)
           ? { status_reason: asOptional(docObj.status_reason, 240) }
           : {}),
-        hash_4chars: asTrimmed(docObj.hash_4chars, 16),
+        certification_text: certificationText,
+        ...(asOptional(docObj.nature_notice, 160)
+          ? { nature_notice: asOptional(docObj.nature_notice, 160) }
+          : {}),
         hash_control:
           typeof docObj.hash_control === 'number' && Number.isFinite(docObj.hash_control)
             ? Math.trunc(docObj.hash_control)

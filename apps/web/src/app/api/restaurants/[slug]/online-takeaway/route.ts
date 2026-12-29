@@ -27,5 +27,6 @@ export async function GET(
     orders,
     onlinePaused: store?.onlinePaused ?? false,
     settings: store?.settings ?? null,
+    canCheckout: ctx.canCheckout,
   });
 }

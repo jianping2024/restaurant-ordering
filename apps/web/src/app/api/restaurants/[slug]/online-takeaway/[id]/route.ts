@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isOnlineTakeawayUuid } from '@/lib/online-takeaway/online-takeaway-rules';
 import {
   updateOnlineTakeawayOrderStatus,
   type StaffOnlineTakeawayAction,
@@ -10,6 +11,7 @@ const VALID_ACTIONS = new Set<StaffOnlineTakeawayAction>([
   'decline',
   'mark_ready',
   'complete',
+  'start_checkout',
 ]);
 
 export async function PATCH(
@@ -17,6 +19,9 @@ export async function PATCH(
   context: { params: Promise<{ slug: string; id: string }> },
 ) {
   const { slug, id } = await context.params;
+  if (!isOnlineTakeawayUuid(id)) {
+    return NextResponse.json({ error: 'invalid_order_id' }, { status: 400 });
+  }
   const ctx = await loadOnlineTakeawayStaffContext(slug, 'dashboard.online_takeaway.manage', {
     requireWritable: true,
   });
@@ -46,10 +51,14 @@ export async function PATCH(
     merchantNote: body.merchantNote,
     actorUserId: ctx.handler.userId,
     actorName: ctx.handler.displayName,
+    canCheckout: ctx.canCheckout,
   });
 
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
-  return NextResponse.json({ order: result.order });
+  return NextResponse.json({
+    order: result.order,
+    ...(result.checkout ? { checkout: result.checkout } : {}),
+  });
 }

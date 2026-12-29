@@ -1,10 +1,12 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { useOnlineTakeaway } from '@/components/dashboard/online-takeaway/OnlineTakeawayProvider';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
+import { dashboardStoreHref } from '@/lib/dashboard-store-routes';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
 import { isOnlineTakeawayOrderPending } from '@/lib/online-takeaway/online-takeaway-rules';
@@ -13,6 +15,7 @@ import type { StaffOnlineTakeawayAction } from '@/lib/online-takeaway/online-tak
 type TabKey = 'pending' | 'active' | 'done';
 
 export default function DashboardOnlineTakeawayPage() {
+  const router = useRouter();
   const { slug } = useDashboardStore();
   const {
     orders,
@@ -22,6 +25,7 @@ export default function DashboardOnlineTakeawayPage() {
     setSoundEnabled,
     canManage,
     canToggleOnline,
+    canCheckout,
     reload,
   } = useOnlineTakeaway();
   const { lang } = useLanguage();
@@ -69,11 +73,24 @@ export default function DashboardOnlineTakeawayPage() {
           body: JSON.stringify({ action }),
         },
       );
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        checkout?: { tableId: string; billSplitId: string };
+      };
       if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        setActionError(
-          data.error === 'no_free_takeaway_table' ? t.noFreeTakeawayTable : t.actionFailed,
-        );
+        if (data.error === 'no_free_takeaway_table') {
+          setActionError(t.noFreeTakeawayTable);
+        } else if (data.error === 'close_linked_table_first') {
+          setActionError(t.closeLinkedTableFirst);
+        } else if (data.error === 'table_session_has_payment_or_closed') {
+          setActionError(t.tableAlreadyPaidOrClosed);
+        } else {
+          setActionError(t.actionFailed);
+        }
+        return;
+      }
+      if (action === 'start_checkout' && data.checkout) {
+        router.push(dashboardStoreHref(slug, '/checkout'));
         return;
       }
       await reload();
@@ -152,7 +169,7 @@ export default function DashboardOnlineTakeawayPage() {
                 onChange={(e) => setFeeInput(e.target.value)}
                 className="w-20 rounded-lg border border-brand-border bg-brand-bg px-2 py-1 text-sm text-brand-text"
               />
-              <Button type="submit" size="sm" variant="outline" disabled={savingFee}>
+              <Button type="submit" size="sm" variant="outline" loading={savingFee}>
                 {feeSaved ? t.saved : t.savePackagingFee}
               </Button>
             </form>
@@ -161,7 +178,7 @@ export default function DashboardOnlineTakeawayPage() {
             <Button
               variant={onlinePaused ? 'gold' : 'outline'}
               onClick={() => void handleToggleOnline()}
-              disabled={togglingOnline}
+              loading={togglingOnline}
             >
               {onlinePaused ? t.resumeBtn : t.pauseBtn}
             </Button>
@@ -237,6 +254,11 @@ export default function DashboardOnlineTakeawayPage() {
                         ? t.statusPendingWhatsapp
                         : order.status}
                     </span>
+                    {order.table_display_name ? (
+                      <span className="rounded-full border border-brand-gold/40 bg-brand-gold/10 px-2 py-0.5 text-xs font-medium text-brand-ink">
+                        {fillTemplate(t.tableTag, { table: order.table_display_name })}
+                      </span>
+                    ) : null}
                   </div>
                   <p className="mt-1.5 text-sm text-brand-text">
                     {order.guest_name} ·{' '}
@@ -286,19 +308,19 @@ export default function DashboardOnlineTakeawayPage() {
               </div>
 
               {canManage ? (
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-4 flex flex-wrap items-center gap-2">
                   {isOnlineTakeawayOrderPending(order.status) ? (
                     <>
                       <Button
                         onClick={() => void handleAction(order.id, 'accept')}
-                        disabled={busyId === order.id}
+                        loading={busyId === order.id}
                       >
                         {t.accept}
                       </Button>
                       <Button
                         variant="outline"
                         onClick={() => void handleAction(order.id, 'decline')}
-                        disabled={busyId === order.id}
+                        loading={busyId === order.id}
                       >
                         {t.decline}
                       </Button>
@@ -307,17 +329,37 @@ export default function DashboardOnlineTakeawayPage() {
                   {(order.status === 'preparing' || order.status === 'accepted') ? (
                     <Button
                       onClick={() => void handleAction(order.id, 'mark_ready')}
-                      disabled={busyId === order.id}
+                      loading={busyId === order.id}
                     >
                       {order.fulfillment_type === 'delivery'
                         ? t.markReadyDelivery
                         : t.markReadyPickup}
                     </Button>
                   ) : null}
-                  {(order.status === 'ready' || order.status === 'out_for_delivery') ? (
+                  {['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status) &&
+                  order.table_session_id &&
+                  order.table_session_status !== 'closed' ? (
+                    canCheckout ? (
+                      <Button
+                        variant={order.status === 'ready' || order.status === 'out_for_delivery' ? 'gold' : 'outline'}
+                        onClick={() => void handleAction(order.id, 'start_checkout')}
+                        loading={busyId === order.id}
+                      >
+                        {order.table_session_status === 'billing'
+                          ? t.continueCheckout
+                          : t.goCheckout}
+                      </Button>
+                    ) : (
+                      <span className="rounded-full border border-brand-border px-3 py-1.5 text-xs font-medium text-brand-text-muted">
+                        {t.awaitingCashier}
+                      </span>
+                    )
+                  ) : null}
+                  {(order.status === 'ready' || order.status === 'out_for_delivery') &&
+                  !order.table_session_id ? (
                     <Button
                       onClick={() => void handleAction(order.id, 'complete')}
-                      disabled={busyId === order.id}
+                      loading={busyId === order.id}
                     >
                       {t.complete}
                     </Button>

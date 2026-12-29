@@ -7,6 +7,7 @@ import { loadStaffAuditActor } from '@/lib/audit/resolve-actor';
 import { dashboardAccessPrincipal } from '@/lib/dashboard-access';
 import { getDashboardAccess } from '@/lib/dashboard-access-cached';
 import { resolveDashboardCapabilityAccess } from '@/lib/dashboard-capability-access';
+import { can } from '@/lib/permissions/can';
 import type { AuthorizedRestaurantId } from '@/lib/permissions/authorized-restaurant-id';
 import type { PermissionKey } from '@/lib/permissions/registry';
 import { premiumLoaderCheck } from '@/lib/premium/access';
@@ -20,6 +21,7 @@ type OnlineTakeawayStaffContext =
       restaurantId: AuthorizedRestaurantId;
       restaurantSlug: string;
       timeZone: RestaurantTimeZone;
+      canCheckout: boolean;
       handler: { userId: string; displayName: string };
     }
   | { error: string; status: number; premiumKey?: PremiumKey };
@@ -72,6 +74,7 @@ export async function loadOnlineTakeawayStaffContext(
     restaurantId: gate.restaurantId,
     restaurantSlug: access.restaurant.slug,
     timeZone: parseRestaurantTimeZone(access.restaurant.timezone),
+    canCheckout: can(loaded.capabilities, 'tables.checkout_close'),
   };
 
   if (loaded.principal.kind === 'owner') {

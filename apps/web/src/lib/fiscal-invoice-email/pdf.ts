@@ -321,7 +321,6 @@ export function renderFiscalInvoicePdf(payload: InvoiceEmailRequest): Buffer {
   const pdf = new PdfDocBuilder();
   const isVoided = doc.document_status.toUpperCase() === 'A';
   const isSecondCopy = payload.copy_label === 'SECOND_COPY';
-  const isProForma = doc.document_type === 'PF';
   const typeLabel = DOC_TYPE_LABEL_PT[doc.document_type];
 
   const startPage = () => {
@@ -387,11 +386,11 @@ export function renderFiscalInvoicePdf(payload: InvoiceEmailRequest): Buffer {
   pdf.line(MARGIN_X, y, MARGIN_X + CONTENT_W, y, COLOR.accent, 1.2);
   y += 12;
 
-  // --- Pro-Forma Notice ---
-  if (isProForma) {
+  // --- Not-an-invoice notice ---
+  if (doc.nature_notice) {
     pdf.rectFill(MARGIN_X, y, CONTENT_W, 22, COLOR.warnBg);
     pdf.rectStroke(MARGIN_X, y, CONTENT_W, 22, COLOR.warnBorder, 0.8);
-    pdf.text('Este documento não serve de fatura', PAGE_W / 2, y + 6.5, {
+    pdf.text(doc.nature_notice, PAGE_W / 2, y + 6.5, {
       size: 9.5,
       font: 'F2',
       color: COLOR.warnText,
@@ -477,6 +476,28 @@ export function renderFiscalInvoicePdf(payload: InvoiceEmailRequest): Buffer {
   y = drawTableHeader(pdf, y);
   const bottomLimit = PAGE_H - MARGIN_BOTTOM - 26;
 
+  // Despacho 8632/2014 2.2.11: every page names the document and carries the running total of the lines.
+  let carriedCents = 0;
+  const drawCarried = (label: string) => {
+    const amount = `${Math.floor(carriedCents / 100)}.${String(carriedCents % 100).padStart(2, '0')}`;
+    pdf.text(label, COL.vatX, y + 5, { size: 8.2, font: 'F2', color: COLOR.secondary, align: 'right' });
+    pdf.text(amount, COL.totalX, y + 5, { size: 8.2, font: 'F2', color: COLOR.ink, align: 'right' });
+    y += 18;
+  };
+  const continueOnNextPage = () => {
+    drawCarried('A transportar');
+    startPage();
+    y = MARGIN_TOP;
+    pdf.text(`${typeLabel} ${doc.invoice_no} (continuação)`, MARGIN_X, y, {
+      size: 9,
+      font: 'F2',
+      color: COLOR.secondary,
+    });
+    y += 16;
+    y = drawTableHeader(pdf, y);
+    drawCarried('Transporte');
+  };
+
   for (const line of lines) {
     const descLines = wrapText(line.description || line.product_code || '-', COL.descW, 8.2);
     const exempParts = [line.tax_exemption_code, line.tax_exemption_reason].filter(Boolean).join(' - ');
@@ -488,16 +509,9 @@ export function renderFiscalInvoicePdf(payload: InvoiceEmailRequest): Buffer {
     );
 
     if (y + rowH > bottomLimit) {
-      startPage();
-      y = MARGIN_TOP;
-      pdf.text(`${typeLabel} ${doc.invoice_no} (continuação)`, MARGIN_X, y, {
-        size: 9,
-        font: 'F2',
-        color: COLOR.secondary,
-      });
-      y += 16;
-      y = drawTableHeader(pdf, y);
+      continueOnNextPage();
     }
+    carriedCents += Math.round(Number(line.line_gross) * 100);
 
     let dy = y + 5;
     for (const dl of descLines) {
@@ -549,8 +563,6 @@ export function renderFiscalInvoicePdf(payload: InvoiceEmailRequest): Buffer {
     y += 22;
   }
 
-  y += 14;
-
   // --- Summary + Fiscal Compliance Footer (keep together) ---
   const vatRowsH = Math.max(1, vatSummary.length) * 14 + 28;
   const payRowsH = payments.length > 0 ? payments.length * 13 + 22 : 0;
@@ -558,16 +570,10 @@ export function renderFiscalInvoicePdf(payload: InvoiceEmailRequest): Buffer {
   const complianceH = 104;
   const neededBottom = summaryH + 18 + complianceH;
 
-  if (y + neededBottom > PAGE_H - MARGIN_BOTTOM - 16) {
-    startPage();
-    y = MARGIN_TOP;
-    pdf.text(`${typeLabel} ${doc.invoice_no} (resumo)`, MARGIN_X, y, {
-      size: 9,
-      font: 'F2',
-      color: COLOR.secondary,
-    });
-    y += 18;
+  if (y + 14 + neededBottom > PAGE_H - MARGIN_BOTTOM - 16) {
+    continueOnNextPage();
   }
+  y += 14;
 
   // Left: VAT summary + Payments
   const leftSummaryW = 290;
@@ -651,10 +657,7 @@ export function renderFiscalInvoicePdf(payload: InvoiceEmailRequest): Buffer {
   let fy = footerY + 14;
   pdf.text(`ATCUD: ${doc.atcud || '—'}`, infoX, fy, { size: 9.5, font: 'F2', color: COLOR.ink });
   fy += 15;
-  const certText = store.software_certificate_number
-    ? `${doc.hash_4chars || '0000'}-Processado por programa certificado n.º ${store.software_certificate_number}/AT`
-    : `${doc.hash_4chars || '0000'}-Processado por programa de faturação`;
-  pdf.text(certText, infoX, fy, { size: 8, color: COLOR.secondary });
+  pdf.text(doc.certification_text, infoX, fy, { size: 8, color: COLOR.secondary });
   fy += 13;
   pdf.text(`Hash control: ${doc.hash_control}`, infoX, fy, { size: 7.5, font: 'F4', color: COLOR.muted });
   fy += 14;

@@ -121,6 +121,16 @@ export type ReservationMessages = {
     senderHint: string;
     missingLogoHint: string;
     uploadLogoLink: string;
+    print: string;
+    printSelected: string;
+    selectAll: string;
+    /** `{count}` */
+    selectedCount: string;
+    /** `{when}` */
+    selectReservation: string;
+    printPopupBlocked: string;
+    /** `{time}` */
+    printedAt: string;
   };
   calendar: { prevMonth: string; nextMonth: string };
   settings: {
@@ -270,6 +280,13 @@ const ZH: ReservationMessages = {
     senderHint: '邮件由 OULIN 代发',
     missingLogoHint: '本店尚未上传 Logo，客人邮件将显示店名首字母徽标。',
     uploadLogoLink: '去上传 Logo',
+    print: '打印',
+    printSelected: '打印所选 ({count})',
+    selectAll: '全选',
+    selectedCount: '已选 {count} 条',
+    selectReservation: '选择订座 {when}',
+    printPopupBlocked: '无法打开打印窗口，请允许浏览器弹窗后重试',
+    printedAt: '打印时间 {time}',
   },
   calendar: { prevMonth: '上个月', nextMonth: '下个月' },
   settings: {
@@ -418,6 +435,13 @@ const EN: ReservationMessages = {
     senderHint: 'Sent via OULIN',
     missingLogoHint: 'No store logo uploaded yet — guest emails will use a letter badge.',
     uploadLogoLink: 'Upload logo',
+    print: 'Print',
+    printSelected: 'Print selected ({count})',
+    selectAll: 'Select all',
+    selectedCount: '{count} selected',
+    selectReservation: 'Select reservation {when}',
+    printPopupBlocked: 'Could not open the print window. Please allow pop-ups and try again.',
+    printedAt: 'Printed {time}',
   },
   calendar: { prevMonth: 'Previous month', nextMonth: 'Next month' },
   settings: {
@@ -566,6 +590,13 @@ const PT: ReservationMessages = {
     senderHint: 'Enviado por OULIN',
     missingLogoHint: 'A loja ainda não tem logo — os emails usarão a inicial do nome.',
     uploadLogoLink: 'Carregar logo',
+    print: 'Imprimir',
+    printSelected: 'Imprimir selecionadas ({count})',
+    selectAll: 'Selecionar todas',
+    selectedCount: '{count} selecionada(s)',
+    selectReservation: 'Selecionar reserva {when}',
+    printPopupBlocked: 'Não foi possível abrir a janela de impressão. Permita pop-ups e tente novamente.',
+    printedAt: 'Impresso {time}',
   },
   calendar: { prevMonth: 'Mês anterior', nextMonth: 'Mês seguinte' },
   settings: {

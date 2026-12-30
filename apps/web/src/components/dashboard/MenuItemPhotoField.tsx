@@ -78,6 +78,9 @@ export function MenuItemPhotoField({
   imageError,
   onImageError,
   onDraftChange,
+  fallbackEmoji,
+  cardFooter,
+  fallbackControls,
 }: {
   t: MenuManagerMessages;
   /** `premiumUpgrade.proBadge`. */
@@ -88,6 +91,12 @@ export function MenuItemPhotoField({
   imageError: string | null;
   onImageError: (message: string) => void;
   onDraftChange: (draft: MenuItemPhotoDraft) => void;
+  /** Large centered icon shown in the 4:3 cover when no photo is uploaded. */
+  fallbackEmoji?: string;
+  /** Optional live dish info rendered seamlessly as the lower half of the cover card. */
+  cardFooter?: React.ReactNode;
+  /** Optional compact fallback-icon picker rendered cleanly below the card footer. */
+  fallbackControls?: React.ReactNode;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const existingImageUrl = resolveMenuImageDisplayUrl(existing?.image_url);
@@ -266,13 +275,7 @@ export function MenuItemPhotoField({
     : '';
 
   return (
-    <div className="rounded-xl border-2 border-dashed border-brand-gold/35 bg-brand-bg/40 p-4 space-y-3">
-      <div>
-        <span className="text-brand-gold mr-2" aria-hidden>📷</span>
-        <span className="text-sm text-brand-text font-medium">{t.dishPhoto}</span>
-      </div>
-      <p className="text-[13px] text-brand-text-muted">{t.dishPhotoHint}</p>
-      {imageError ? <p className="mesa-alert-danger text-[13px] px-3 py-2">{imageError}</p> : null}
+    <div className="space-y-3">
       <input
         ref={fileInputRef}
         type="file"
@@ -280,11 +283,13 @@ export function MenuItemPhotoField({
         className="hidden"
         onChange={(e) => void onPick(e.target.files)}
       />
-      <div className="flex flex-wrap items-start gap-3">
+
+      {/* Unified WYSIWYG cover card: 4:3 clickable media well + live info footer */}
+      <div className="overflow-hidden rounded-2xl border border-brand-border bg-brand-card shadow-sm">
         <div
-          className={`relative ${hasPhoto ? 'w-60 max-w-full' : 'w-24'} ${MENU_IMAGE_ASPECT_CLASS} rounded-xl overflow-hidden ${
-            hasPhoto ? MENU_IMAGE_WELL_BG_CLASS : 'bg-brand-card/80'
-          } border border-brand-border shrink-0`}
+          className={`group relative w-full ${MENU_IMAGE_ASPECT_CLASS} overflow-hidden ${
+            hasPhoto ? MENU_IMAGE_WELL_BG_CLASS : 'bg-brand-bg/75'
+          }`}
         >
           {videoSrc ? (
             <video
@@ -300,15 +305,63 @@ export function MenuItemPhotoField({
             // eslint-disable-next-line @next/next/no-img-element -- blob: preview + stored photo
             <img src={stillSrc} alt="" className={`h-full w-full ${MENU_IMAGE_OBJECT_FIT_CLASS}`} />
           ) : (
-            <div className="flex h-full w-full items-center justify-center text-2xl text-brand-text-muted">
-              -
-            </div>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-2.5 transition-colors hover:bg-brand-gold/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-gold/40"
+            >
+              <span className="text-5xl leading-none drop-shadow-sm" aria-hidden="true">
+                {fallbackEmoji || '🍽️'}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-card px-3 py-1 text-xs font-medium text-brand-ink shadow-sm transition-colors group-hover:border-brand-gold/60 group-hover:text-brand-gold">
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+                {t.pickImage}
+              </span>
+            </button>
           )}
+
           {hasPhoto && canManageDishVideo ? (
-            <span className="absolute left-1.5 top-1.5 rounded bg-black/65 px-1.5 text-[11px] text-white">
+            <span className="absolute left-2 top-2 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
               {videoSrc ? t.dishVideoPreviewTag : t.dishPhotoPreviewTag}
             </span>
           ) : null}
+
+          {hasPhoto ? (
+            <div className="absolute bottom-2 right-2 flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="bg-brand-card/90 backdrop-blur-sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {t.pickImage}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="bg-brand-card/90 backdrop-blur-sm"
+                onClick={removePhoto}
+              >
+                {t.removeImage}
+              </Button>
+            </div>
+          ) : null}
+
           {generating ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/35 text-xs text-white">
               <Spinner className="h-4 w-4" />
@@ -316,17 +369,16 @@ export function MenuItemPhotoField({
             </div>
           ) : null}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
-            {t.pickImage}
-          </Button>
-          {hasPhoto ? (
-            <Button type="button" variant="outline" size="sm" onClick={removePhoto}>
-              {t.removeImage}
-            </Button>
-          ) : null}
-        </div>
+
+        {cardFooter ? (
+          <div className="border-t border-brand-border/70 px-3.5 py-3">{cardFooter}</div>
+        ) : null}
       </div>
+
+      {fallbackControls}
+
+      <p className="text-[11px] leading-snug text-brand-text-muted">{t.dishPhotoHint}</p>
+      {imageError ? <p className="mesa-alert-danger text-[13px] px-3 py-2">{imageError}</p> : null}
 
       {picked?.enhanced && previewUrls?.enhanced ? (
         <div className="mesa-alert-warning rounded-xl p-3 space-y-2.5">

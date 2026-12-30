@@ -447,6 +447,7 @@ export function MenuManager({
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [itemEditorTab, setItemEditorTab] = useState<DishEditorTab>('basic');
   const [itemEditorLang, setItemEditorLang] = useState<DishEditorLang>('pt');
+  const [emojiPickerExpanded, setEmojiPickerExpanded] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [itemForm, setItemForm] = useState<ItemForm>(defaultItemForm);
   const [itemSaving, setItemSaving] = useState(false);
@@ -720,6 +721,7 @@ export function MenuManager({
     setDefaultScheduleExpanded(false);
     setItemEditorTab('basic');
     setItemEditorLang('pt');
+    setEmojiPickerExpanded(false);
     setItemError('');
     resetImageUi();
     setItemModalOpen(true);
@@ -780,6 +782,7 @@ export function MenuManager({
     setDefaultScheduleExpanded((item.blocked_availability?.length ?? 0) > 0);
     setItemEditorTab('basic');
     setItemEditorLang('pt');
+    setEmojiPickerExpanded(false);
     setItemError('');
     resetImageUi();
     setItemModalOpen(true);
@@ -2083,11 +2086,11 @@ export function MenuManager({
           </div>
         }
       >
-        <div className="space-y-5">
-          {/* Segmented 4-tab bar — keeps daily edits on one screen */}
+        <div className="flex flex-col gap-5 lg:h-[min(36rem,68vh)]">
+          {/* Segmented 4-tab bar — single swipeable row on mobile, pinned above scroll on desktop */}
           <div
             role="tablist"
-            className="flex flex-wrap gap-1 rounded-xl border border-brand-border/80 bg-brand-bg/60 p-1"
+            className="flex shrink-0 flex-nowrap gap-1 overflow-x-auto rounded-xl border border-brand-border/80 bg-brand-bg/60 p-1 [scrollbar-width:none]"
           >
             {(['basic', 'pricing', 'options', 'kitchen'] as const).map((tabId) => {
               const active = itemEditorTab === tabId;
@@ -2102,7 +2105,7 @@ export function MenuManager({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setItemEditorTab(tabId)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
                     active
                       ? 'bg-brand-card text-brand-ink shadow-sm ring-1 ring-brand-border'
                       : 'text-brand-text-muted hover:text-brand-text'
@@ -2117,7 +2120,7 @@ export function MenuManager({
             })}
           </div>
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem] items-start">
+          <div className="grid grid-cols-1 gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_18rem] lg:overflow-y-auto lg:pr-1 items-start">
             {/* Left column: active tab content */}
             <div className="min-w-0 space-y-4">
               {itemError && !isImageError ? (
@@ -2267,7 +2270,7 @@ export function MenuManager({
                     </div>
                   </div>
 
-                  {/* Item code + Vegetarian toggle */}
+                  {/* Item code + Vegetarian switch — matched label / control / hint baselines */}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-start">
                     <div>
                       <Input
@@ -2284,46 +2287,38 @@ export function MenuManager({
                       />
                       <p className="text-[12px] text-brand-text-muted mt-1">{t.itemCodeHint}</p>
                     </div>
-                    <label className="flex items-start gap-3 rounded-xl border border-brand-border bg-brand-bg/40 px-4 py-3 cursor-pointer sm:mt-6">
-                      <input
-                        type="checkbox"
-                        checked={itemForm.is_vegetarian}
-                        onChange={(e) =>
-                          setItemForm((f) => ({ ...f, is_vegetarian: e.target.checked }))
-                        }
-                        className="mt-0.5 rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
-                      />
-                      <span className="min-w-0">
-                        <span className="block text-sm font-medium text-brand-text">
-                          {t.vegetarianLabel}
-                        </span>
-                        <span className="block text-[12px] text-brand-text-muted mt-0.5">
-                          {t.vegetarianHint}
-                        </span>
+                    <div>
+                      <span className="mb-1.5 block text-sm font-medium text-brand-text-muted">
+                        {t.vegetarianLabel}
                       </span>
-                    </label>
-                  </div>
-
-                  {/* Compact emoji fallback picker */}
-                  <div>
-                    <label className="text-sm text-brand-text-muted font-medium block mb-1.5">
-                      {t.icon}
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {FOOD_EMOJIS.map((emoji) => (
-                        <button
-                          key={emoji}
-                          type="button"
-                          onClick={() => setItemForm((f) => ({ ...f, emoji }))}
-                          className={`text-xl p-1.5 rounded-lg transition-all ${
-                            itemForm.emoji === emoji
-                              ? 'bg-brand-gold/20 ring-2 ring-brand-gold'
-                              : 'hover:bg-brand-border'
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={itemForm.is_vegetarian}
+                        onClick={() =>
+                          setItemForm((f) => ({ ...f, is_vegetarian: !f.is_vegetarian }))
+                        }
+                        className={`flex h-[42px] w-full items-center justify-between rounded-xl border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold/40 ${
+                          itemForm.is_vegetarian
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800'
+                            : 'border-brand-border bg-brand-card text-brand-text-muted hover:text-brand-text'
+                        }`}
+                      >
+                        <span>{t.vegetarianLabel}</span>
+                        <span
+                          aria-hidden="true"
+                          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
+                            itemForm.is_vegetarian ? 'bg-emerald-500' : 'bg-brand-border'
                           }`}
                         >
-                          {emoji}
-                        </button>
-                      ))}
+                          <span
+                            className={`block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 motion-reduce:transition-none ${
+                              itemForm.is_vegetarian ? 'translate-x-4' : 'translate-x-0'
+                            }`}
+                          />
+                        </span>
+                      </button>
+                      <p className="text-[12px] text-brand-text-muted mt-1">{t.vegetarianHint}</p>
                     </div>
                   </div>
                 </div>
@@ -2747,8 +2742,12 @@ export function MenuManager({
               ) : null}
             </div>
 
-            {/* Right column: always-mounted photo/video field + live summary card */}
-            <aside className="space-y-4 lg:sticky lg:top-0">
+            {/* Right column: unified WYSIWYG cover card (always mounted; shown only on Basic tab on mobile) */}
+            <aside
+              className={`order-first lg:order-none lg:sticky lg:top-0 ${
+                itemEditorTab === 'basic' ? 'block' : 'hidden lg:block'
+              }`}
+            >
               <MenuItemPhotoField
                 key={photoFieldKey}
                 t={t}
@@ -2759,34 +2758,80 @@ export function MenuManager({
                 imageError={isImageError ? itemError : null}
                 onImageError={setItemError}
                 onDraftChange={setPhotoDraft}
-              />
-
-              <div className="rounded-2xl border border-brand-border bg-brand-bg/40 p-3.5 space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-brand-ink truncate">
-                      {itemForm.emoji}{' '}
-                      {(itemForm[`name_${itemEditorLang}`] || itemForm.name_pt || '—').trim()}
-                    </p>
-                    {itemForm.item_code.trim() ? (
-                      <p className="font-mono text-[11px] text-brand-text-muted mt-0.5">
-                        #{itemForm.item_code.trim()}
-                      </p>
+                fallbackEmoji={itemForm.emoji}
+                cardFooter={
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-brand-ink">
+                          {(itemForm[`name_${itemEditorLang}`] || itemForm.name_pt || '—').trim()}
+                        </p>
+                        {itemForm.item_code.trim() ? (
+                          <p className="mt-0.5 font-mono text-[11px] text-brand-text-muted">
+                            #{itemForm.item_code.trim()}
+                          </p>
+                        ) : null}
+                      </div>
+                      <span className="shrink-0 text-sm font-bold tabular-nums text-brand-gold">
+                        {itemForm.price.trim() ? `€${itemForm.price.trim()}` : '—'}
+                      </span>
+                    </div>
+                    {itemForm.is_vegetarian || itemForm.sales_packaging ? (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {itemForm.is_vegetarian ? (
+                          <span className="mesa-badge-success text-[11px]">{t.vegetarianLabel}</span>
+                        ) : null}
+                        {itemForm.sales_packaging ? (
+                          <span className="mesa-badge-warning text-[11px]">
+                            {t.salesModePackaging}
+                          </span>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
-                  <span className="shrink-0 text-sm font-bold tabular-nums text-brand-gold">
-                    {itemForm.price.trim() ? `€${itemForm.price.trim()}` : '—'}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {itemForm.is_vegetarian ? (
-                    <span className="mesa-badge-success text-[11px]">{t.vegetarianLabel}</span>
-                  ) : null}
-                  {itemForm.sales_packaging ? (
-                    <span className="mesa-badge-warning text-[11px]">{t.salesModePackaging}</span>
-                  ) : null}
-                </div>
-              </div>
+                }
+                fallbackControls={
+                  <div className="rounded-xl border border-brand-border/70 bg-brand-bg/40">
+                    <button
+                      type="button"
+                      aria-expanded={emojiPickerExpanded}
+                      onClick={() => setEmojiPickerExpanded((v) => !v)}
+                      className="flex w-full items-center justify-between px-3 py-2 text-xs text-brand-text-muted hover:text-brand-text transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <span className="text-sm leading-none" aria-hidden>
+                          {itemForm.emoji}
+                        </span>
+                        <span>{t.icon}</span>
+                      </span>
+                      <span className="text-[11px] font-medium text-brand-gold">
+                        {emojiPickerExpanded ? '−' : '+'}
+                      </span>
+                    </button>
+                    {emojiPickerExpanded ? (
+                      <div className="flex flex-wrap gap-1 border-t border-brand-border/60 p-2">
+                        {FOOD_EMOJIS.map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            onClick={() => {
+                              setItemForm((f) => ({ ...f, emoji }));
+                              setEmojiPickerExpanded(false);
+                            }}
+                            className={`rounded-lg p-1.5 text-lg transition-all ${
+                              itemForm.emoji === emoji
+                                ? 'bg-brand-gold/20 ring-2 ring-brand-gold'
+                                : 'hover:bg-brand-border'
+                            }`}
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                }
+              />
             </aside>
           </div>
         </div>

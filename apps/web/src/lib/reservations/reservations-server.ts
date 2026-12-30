@@ -29,6 +29,7 @@ import {
   type ReservationSettings,
   type ReservationSubmitInput,
   type ReservationUpdateInput,
+  type StaffReservationCreateInput,
 } from '@/lib/reservations/reservation-rules';
 import { isOnPremInstallHost } from '@/lib/license-on-prem-host';
 import { calendarDateInTimezone, parseRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-time';
@@ -398,6 +399,119 @@ export async function updateReservation(
 
   const [hydrated] = await hydrateAssignedTables(admin, restaurantId, [latestRaw]);
   return { ok: true, reservation: hydrated! };
+}
+
+/**
+ * Staff manual reservation creation (`phone` / `walk_in`):
+ * - Created immediately as `confirmed` (no online anti-spam cap; idempotent on `client_request_id`).
+ * - Optionally assigns tables atomically; a table conflict keeps the confirmed booking intact so
+ *   staff never lose entered details.
+ * - Optionally sends the confirmation email when `guestEmail` is provided and `sendEmail` is true.
+ */
+export async function createStaffReservation(
+  admin: SupabaseClient,
+  restaurantId: string,
+  input: StaffReservationCreateInput,
+  handler: { userId: string; displayName: string },
+  publicOrigin?: string | null,
+): Promise<
+  | { ok: true; reservation: ReservationRow; duplicate?: boolean; tableError?: string }
+  | { ok: false; status: number; error: string }
+> {
+  const { data: existing } = await admin
+    .from('reservations')
+    .select(RESERVATION_ROW_SELECT)
+    .eq('restaurant_id', restaurantId)
+    .eq('client_request_id', input.clientRequestId)
+    .maybeSingle();
+
+  if (existing) {
+    const [hydrated] = await hydrateAssignedTables(
+      admin,
+      restaurantId,
+      [existing as Omit<ReservationRow, 'assigned_tables'>],
+    );
+    return { ok: true, reservation: hydrated!, duplicate: true };
+  }
+
+  const nowIso = new Date().toISOString();
+  const { data: inserted, error: insertError } = await admin
+    .from('reservations')
+    .insert({
+      restaurant_id: restaurantId,
+      client_request_id: input.clientRequestId,
+      reservation_date: input.date,
+      slot_time: input.slotTime,
+      party_size: input.partySize,
+      guest_name: input.guestName,
+      guest_phone: input.guestPhone,
+      guest_email: input.guestEmail,
+      guest_locale: input.locale,
+      guest_note: input.guestNote,
+      source: input.source,
+      status: 'confirmed',
+      handled_by_user_id: handler.userId,
+      handled_by_name: handler.displayName || null,
+      handled_at: nowIso,
+    })
+    .select(RESERVATION_ROW_SELECT)
+    .maybeSingle();
+
+  if (insertError) {
+    // Handle concurrent double-click race on UNIQUE(restaurant_id, client_request_id).
+    const { data: raced } = await admin
+      .from('reservations')
+      .select(RESERVATION_ROW_SELECT)
+      .eq('restaurant_id', restaurantId)
+      .eq('client_request_id', input.clientRequestId)
+      .maybeSingle();
+    if (raced) {
+      const [hydrated] = await hydrateAssignedTables(
+        admin,
+        restaurantId,
+        [raced as Omit<ReservationRow, 'assigned_tables'>],
+      );
+      return { ok: true, reservation: hydrated!, duplicate: true };
+    }
+    return { ok: false, status: 500, error: 'reservation_create_failed' };
+  }
+  if (!inserted) return { ok: false, status: 500, error: 'reservation_create_failed' };
+
+  let latestRaw = inserted as Omit<ReservationRow, 'assigned_tables'>;
+  let tableError: string | undefined;
+
+  if (input.tableIds.length > 0) {
+    const assignResult = await assignReservationTables(
+      admin,
+      restaurantId,
+      latestRaw.id,
+      { tableIds: input.tableIds, updateDuration: false },
+      handler.userId,
+    );
+    if (!assignResult.ok) {
+      tableError = assignResult.error;
+    } else {
+      const { data: afterAssign } = await admin
+        .from('reservations')
+        .select(RESERVATION_ROW_SELECT)
+        .eq('restaurant_id', restaurantId)
+        .eq('id', latestRaw.id)
+        .maybeSingle();
+      if (afterAssign) latestRaw = afterAssign as Omit<ReservationRow, 'assigned_tables'>;
+    }
+  }
+
+  if (input.sendEmail && latestRaw.guest_email) {
+    const delivery = await deliverDecisionEmail(admin, restaurantId, latestRaw, publicOrigin);
+    if (delivery) latestRaw = delivery;
+  }
+
+  const [hydrated] = await hydrateAssignedTables(admin, restaurantId, [latestRaw]);
+  return {
+    ok: true,
+    reservation: hydrated!,
+    ...(tableError ? { tableError } : {}),
+  };
 }
 
 /**

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
+import { CreateReservationModal } from '@/components/dashboard/reservations/CreateReservationModal';
 import { ReservationTablePicker } from '@/components/dashboard/reservations/ReservationTablePicker';
 import { ReservationsTimelineView } from '@/components/dashboard/reservations/ReservationsTimelineView';
 import { useReservations } from '@/components/dashboard/reservations/reservations-context';
@@ -110,6 +111,11 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
   const t = getReservationMessages(lang).staff;
   const [filter, setFilter] = useState<FilterTab>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('inbox');
+  const [timelineDate, setTimelineDate] = useState<string>(
+    () => today ?? new Date().toISOString().slice(0, 10),
+  );
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createToast, setCreateToast] = useState<string | null>(null);
   const [pickerState, setPickerState] = useState<{
     reservationId: string;
     acceptFirst: boolean;
@@ -246,46 +252,46 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
     />
   );
 
-  const filterTabs: { id: FilterTab; label: string; count: number }[] = [
+  const filterTabs: { id: FilterTab; label: string; count: number; dotClass?: string }[] = [
     { id: 'all', label: t.filterAll, count: counts.all },
-    { id: 'unassigned', label: t.filterUnassigned, count: counts.unassigned },
-    { id: 'new', label: t.filterNew, count: counts.new },
-    { id: 'confirmed', label: t.filterConfirmed, count: counts.confirmed },
-    { id: 'declined', label: t.filterDeclined, count: counts.declined },
+    {
+      id: 'unassigned',
+      label: t.filterUnassigned,
+      count: counts.unassigned,
+      dotClass: counts.unassigned > 0 ? 'bg-amber-500' : undefined,
+    },
+    { id: 'new', label: t.filterNew, count: counts.new, dotClass: 'bg-amber-500' },
+    { id: 'confirmed', label: t.filterConfirmed, count: counts.confirmed, dotClass: 'bg-emerald-500' },
+    { id: 'declined', label: t.filterDeclined, count: counts.declined, dotClass: 'bg-brand-text-muted/60' },
   ];
 
   return (
     <div className="mx-auto w-full max-w-6xl overflow-x-clip">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl text-brand-gold">{t.title}</h1>
-          <p className="mt-1 text-sm text-brand-text-muted">{t.subtitle}</p>
-        </div>
-        <div className="flex items-center gap-3 pt-1">
-          <label className="flex cursor-pointer select-none items-center gap-2 text-sm text-brand-text-muted">
-            <input
-              type="checkbox"
-              checked={soundEnabled}
-              onChange={(e) => setSoundEnabled(e.target.checked)}
-              className="rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
-            />
-            {t.soundLabel}
-          </label>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              unlockReservationAlertSound();
-              playReservationAlertSound();
-            }}
-          >
-            {t.soundTest}
-          </Button>
-        </div>
+      {/* Clean title row */}
+      <div className="mb-4">
+        <h1 className="font-heading text-2xl text-brand-gold">{t.title}</h1>
+        <p className="mt-1 text-sm text-brand-text-muted">{t.subtitle}</p>
       </div>
 
-      <OnlineSwitch paused={onlinePaused} t={t} />
+      {createToast ? (
+        <p
+          role="alert"
+          className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900"
+        >
+          {createToast}
+        </p>
+      ) : null}
+
+      <OnlineSwitch
+        paused={onlinePaused}
+        soundEnabled={soundEnabled}
+        setSoundEnabled={setSoundEnabled}
+        onCreateNew={() => {
+          setCreateToast(null);
+          setCreateOpen(true);
+        }}
+        t={t}
+      />
 
       {!hasLogo ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-border/70 bg-brand-card/70 px-4 py-2 text-xs text-brand-text-muted">
@@ -324,6 +330,8 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
       {viewMode === 'timeline' ? (
         <div className="mt-4">
           <ReservationsTimelineView
+            activeDate={timelineDate}
+            onChangeDate={setTimelineDate}
             onSelectReservation={(row) => setPickerState({ reservationId: row.id, acceptFirst: false })}
           />
         </div>
@@ -343,6 +351,9 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
                     : 'text-brand-text-muted hover:bg-brand-card hover:text-brand-text'
                 }`}
               >
+                {tab.dotClass ? (
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${tab.dotClass}`} aria-hidden />
+                ) : null}
                 <span>{tab.label}</span>
                 <span
                   className={`tabular-nums ${
@@ -401,28 +412,10 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
             {t.retry}
           </Button>
         </div>
-      ) : pinned.length === 0 && groups.length === 0 ? (
+      ) : visibleRows.length === 0 ? (
         <p className="py-12 text-center text-sm text-brand-text-muted">{t.empty}</p>
       ) : (
-        <div className="mt-5 space-y-6">
-          {pinned.length > 0 ? (
-            <section>
-              <h2 className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-brand-text-muted">
-                <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden />
-                {t.newSection} · {pinned.length}
-              </h2>
-              <div className="space-y-3">{pinned.map(card)}</div>
-            </section>
-          ) : null}
-          {groups.map(([date, rows]) => (
-            <section key={date}>
-              <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-brand-text-muted">
-                {dayLabel(date)}
-              </h2>
-              <div className="space-y-3">{rows.map(card)}</div>
-            </section>
-          ))}
-        </div>
+        <div className="mt-4 space-y-3">{visibleRows.map(card)}</div>
       )}
         </>
       )}
@@ -434,11 +427,36 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
           onClose={() => setPickerState(null)}
         />
       ) : null}
+
+      {createOpen ? (
+        <CreateReservationModal
+          defaultDate={viewMode === 'timeline' ? timelineDate : (today ?? timelineDate)}
+          onClose={() => setCreateOpen(false)}
+          onCreated={(_row, tableError) => {
+            setCreateOpen(false);
+            if (tableError === 'reservation_table_conflict') {
+              setCreateToast(t.createConflictSavedToast);
+            }
+          }}
+        />
+      ) : null}
     </div>
   );
 }
 
-function OnlineSwitch({ paused, t }: { paused: boolean; t: StaffMessages }) {
+function OnlineSwitch({
+  paused,
+  soundEnabled,
+  setSoundEnabled,
+  onCreateNew,
+  t,
+}: {
+  paused: boolean;
+  soundEnabled: boolean;
+  setSoundEnabled: (enabled: boolean) => void;
+  onCreateNew: () => void;
+  t: StaffMessages;
+}) {
   const { api } = useDashboardStore();
   const { setOnlinePaused } = useReservations();
   const [busy, setBusy] = useState(false);
@@ -480,15 +498,42 @@ function OnlineSwitch({ paused, t }: { paused: boolean; t: StaffMessages }) {
             {paused ? t.onlinePaused : t.onlineOpen}
           </span>
         </p>
-        <Button
-          type="button"
-          variant={paused ? 'gold' : 'outline'}
-          size="sm"
-          loading={busy}
-          onClick={() => void toggle()}
-        >
-          {paused ? t.resumeOnline : t.pauseOnline}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="flex cursor-pointer select-none items-center gap-1.5 text-xs text-brand-text-muted hover:text-brand-text">
+            <input
+              type="checkbox"
+              checked={soundEnabled}
+              onChange={(e) => setSoundEnabled(e.target.checked)}
+              className="rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
+            />
+            {t.soundLabel}
+          </label>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="px-2 text-xs text-brand-text-muted hover:text-brand-text"
+            onClick={() => {
+              unlockReservationAlertSound();
+              playReservationAlertSound();
+            }}
+          >
+            {t.soundTest}
+          </Button>
+          <span className="hidden h-4 w-px bg-brand-border sm:inline-block" aria-hidden />
+          <Button
+            type="button"
+            variant={paused ? 'gold' : 'outline'}
+            size="sm"
+            loading={busy}
+            onClick={() => void toggle()}
+          >
+            {paused ? t.resumeOnline : t.pauseOnline}
+          </Button>
+          <Button type="button" variant="gold" size="sm" onClick={onCreateNew}>
+            + {t.newReservation}
+          </Button>
+        </div>
       </div>
       {paused ? <p className="mt-2 text-[13px] text-brand-text-muted">{t.pausedHint}</p> : null}
       {failed ? (

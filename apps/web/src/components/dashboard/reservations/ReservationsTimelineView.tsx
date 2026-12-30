@@ -18,6 +18,8 @@ import {
 import { addCalendarDays, zonedWeekdayMinutes } from '@/lib/zoned-time';
 
 type Props = {
+  activeDate?: string;
+  onChangeDate?: (nextDate: string) => void;
   onSelectReservation: (row: ReservationRow) => void;
 };
 
@@ -39,7 +41,11 @@ function formatTick(totalMin: number): string {
  * subtle swimlanes with store-timezone current-time line, and two-line booking cards with
  * linked multi-table hover highlight.
  */
-export function ReservationsTimelineView({ onSelectReservation }: Props) {
+export function ReservationsTimelineView({
+  activeDate,
+  onChangeDate,
+  onSelectReservation,
+}: Props) {
   const { timeZone } = useDashboardStore();
   const {
     today,
@@ -53,7 +59,15 @@ export function ReservationsTimelineView({ onSelectReservation }: Props) {
   const { lang } = useLanguage();
   const t = getReservationMessages(lang).staff;
 
-  const [date, setDate] = useState<string>(() => today ?? new Date().toISOString().slice(0, 10));
+  const [internalDate, setInternalDate] = useState<string>(
+    () => today ?? new Date().toISOString().slice(0, 10),
+  );
+  const date = activeDate ?? internalDate;
+  const setDate = (next: string | ((prev: string) => string)) => {
+    const resolved = typeof next === 'function' ? next(date) : next;
+    if (onChangeDate) onChangeDate(resolved);
+    else setInternalDate(resolved);
+  };
   const [rangePreset, setRangePreset] = useState<TimeRangePreset>('all');
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);

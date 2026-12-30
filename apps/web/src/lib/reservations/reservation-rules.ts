@@ -432,3 +432,110 @@ export function parseReservationUpdateBody(raw: unknown): ReservationUpdateInput
 export function reservationWhatsAppUrl(guestPhone: string, text: string): string {
   return `https://wa.me/${guestPhone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
 }
+
+// ---- staff manual create --------------------------------------------------------------------
+
+export type StaffReservationSource = 'phone' | 'walk_in';
+
+/**
+ * Clean staff-entered phone numbers (spaces/dashes/parens stripped).
+ * A bare 9-digit Portuguese number (e.g. `912 345 678`) is normalized to `+351912345678`.
+ * Empty → null; invalid → false.
+ */
+export function normalizeStaffGuestPhone(raw: unknown): string | null | false {
+  if (raw == null) return null;
+  if (typeof raw !== 'string') return false;
+  const compact = raw.replace(/[\s\-().]+/g, '');
+  if (!compact) return null;
+  const candidate = /^\d{9}$/.test(compact) ? `+351${compact}` : compact;
+  return RESERVATION_GUEST_PHONE_RE.test(candidate) ? candidate : false;
+}
+
+export type StaffReservationCreateInput = {
+  date: string;
+  slotTime: string;
+  partySize: number;
+  guestName: string;
+  guestPhone: string | null;
+  guestEmail: string | null;
+  guestNote: string | null;
+  locale: ReservationGuestLocale;
+  source: StaffReservationSource;
+  sendEmail: boolean;
+  tableIds: string[];
+  clientRequestId: string;
+};
+
+export type StaffReservationCreateField =
+  | 'date'
+  | 'slot'
+  | 'party'
+  | 'name'
+  | 'phone'
+  | 'email'
+  | 'note'
+  | 'source'
+  | 'tables'
+  | 'request';
+
+/** Staff POST body (`POST .../reservations`) → validated manual booking input. */
+export function parseStaffReservationCreateBody(
+  raw: unknown,
+  today: string,
+):
+  | { ok: true; input: StaffReservationCreateInput }
+  | { ok: false; field: StaffReservationCreateField } {
+  const b = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const date = b.date;
+  if (!isCalendarDate(date) || date < today) return { ok: false, field: 'date' };
+  const slotTime = typeof b.slot_time === 'string' ? b.slot_time : '';
+  if (!HM_RE.test(slotTime)) return { ok: false, field: 'slot' };
+  const partySize = b.party_size;
+  if (
+    typeof partySize !== 'number' ||
+    !Number.isInteger(partySize) ||
+    partySize < RESERVATION_PARTY_MIN ||
+    partySize > RESERVATION_PARTY_MAX
+  ) {
+    return { ok: false, field: 'party' };
+  }
+  const guestName = typeof b.guest_name === 'string' ? b.guest_name.trim() : '';
+  if (!guestName || guestName.length > RESERVATION_NAME_MAX) return { ok: false, field: 'name' };
+  const guestPhone = normalizeStaffGuestPhone(b.guest_phone);
+  if (guestPhone === false) return { ok: false, field: 'phone' };
+  const emailRaw = optionalText(b.guest_email, RESERVATION_EMAIL_MAX);
+  if (emailRaw === false) return { ok: false, field: 'email' };
+  const guestEmail = emailRaw ? emailRaw.toLowerCase() : null;
+  if (guestEmail && !EMAIL_RE.test(guestEmail)) return { ok: false, field: 'email' };
+  const guestNote = optionalText(b.guest_note, RESERVATION_GUEST_NOTE_MAX);
+  if (guestNote === false) return { ok: false, field: 'note' };
+  const source: StaffReservationSource = b.source === 'walk_in' ? 'walk_in' : 'phone';
+  if (b.source !== undefined && b.source !== 'phone' && b.source !== 'walk_in') {
+    return { ok: false, field: 'source' };
+  }
+  const rawTableIds = b.table_ids ?? [];
+  if (!Array.isArray(rawTableIds) || !rawTableIds.every((id) => typeof id === 'string' && UUID_RE.test(id))) {
+    return { ok: false, field: 'tables' };
+  }
+  const clientRequestId = typeof b.client_request_id === 'string' ? b.client_request_id : '';
+  if (!UUID_RE.test(clientRequestId)) return { ok: false, field: 'request' };
+  const locale: ReservationGuestLocale =
+    b.locale === 'pt' || b.locale === 'zh' || b.locale === 'en' ? b.locale : 'pt';
+  return {
+    ok: true,
+    input: {
+      date,
+      slotTime,
+      partySize,
+      guestName,
+      guestPhone,
+      guestEmail,
+      guestNote,
+      locale,
+      source,
+      sendEmail: b.send_email === true && guestEmail !== null,
+      tableIds: Array.from(new Set((rawTableIds as string[]).map((id) => id.toLowerCase()))),
+      clientRequestId: clientRequestId.toLowerCase(),
+    },
+  };
+}

@@ -114,7 +114,7 @@ describe('reservationRangesOverlap & findTableConflicts', () => {
     assert.equal(reservationRangesOverlap(start1, end1, start2 - 1, end2), true);
   });
 
-  it('ignores declined reservations and self when finding conflicts', () => {
+  it('ignores non-confirmed (new/declined) reservations and self when finding conflicts', () => {
     const entries: ReservationOccupancyEntry[] = [
       {
         reservationId: 'r-self',
@@ -141,6 +141,18 @@ describe('reservationRangesOverlap & findTableConflicts', () => {
         endTimeLabel: '22:00',
       },
       {
+        reservationId: 'r-new',
+        reservationDate: '2026-12-28',
+        slotTime: '19:00',
+        partySize: 2,
+        guestName: 'Pending',
+        status: 'new',
+        tableIds: ['t4'],
+        startMs: Date.parse('2026-12-28T19:00:00Z'),
+        endMs: Date.parse('2026-12-28T22:00:00Z'),
+        endTimeLabel: '22:00',
+      },
+      {
         reservationId: 'r-busy',
         reservationDate: '2026-12-28',
         slotTime: '20:00',
@@ -161,6 +173,7 @@ describe('reservationRangesOverlap & findTableConflicts', () => {
     });
     assert.equal(conflicts.has('t2'), false);
     assert.equal(conflicts.has('t3'), false);
+    assert.equal(conflicts.has('t4'), false);
     assert.equal(conflicts.get('t1')?.[0]?.reservationId, 'r-busy');
   });
 });

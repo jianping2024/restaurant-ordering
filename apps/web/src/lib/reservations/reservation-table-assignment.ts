@@ -277,7 +277,7 @@ export function findTableConflicts(params: {
 }): Map<string, TableConflictSummary[]> {
   const out = new Map<string, TableConflictSummary[]>();
   for (const entry of params.entries) {
-    if (entry.status === 'declined') continue;
+    if (entry.status !== 'confirmed') continue;
     if (params.targetReservationId && entry.reservationId === params.targetReservationId) continue;
     if (entry.tableIds.length === 0) continue;
     if (!reservationRangesOverlap(params.targetStartMs, params.targetEndMs, entry.startMs, entry.endMs)) {

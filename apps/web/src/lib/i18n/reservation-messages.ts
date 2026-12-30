@@ -167,6 +167,20 @@ export type ReservationMessages = {
     suggestionComboMixed: string;
     suggestionWaste: string;
     suggestionExact: string;
+    acceptAndAssign: string;
+    pickerNotConfirmedError: string;
+    timelineRangeAll: string;
+    timelineRangeLunch: string;
+    timelineRangeDinner: string;
+    timelineBackToToday: string;
+    timelineStatBookings: string;
+    timelineStatGuests: string;
+    timelineStatUnassigned: string;
+    timelineComboTag: string;
+    timelineZoneTables: string;
+    timelineAllAssigned: string;
+    timelineUpcomingDays: string;
+    timelineUnassignedAll: string;
   };
   calendar: { prevMonth: string; nextMonth: string };
   settings: {
@@ -362,6 +376,20 @@ const ZH: ReservationMessages = {
     suggestionComboMixed: '跨区拼桌',
     suggestionWaste: '多 {waste} 座',
     suggestionExact: '刚刚好',
+    acceptAndAssign: '接受并排桌',
+    pickerNotConfirmedError: '请先接受预订后再安排桌位。',
+    timelineRangeAll: '全天',
+    timelineRangeLunch: '午市',
+    timelineRangeDinner: '晚市',
+    timelineBackToToday: '今天',
+    timelineStatBookings: '{count} 笔',
+    timelineStatGuests: '{count} 位',
+    timelineStatUnassigned: '{count} 待排',
+    timelineComboTag: '拼桌',
+    timelineZoneTables: '{count} 桌',
+    timelineAllAssigned: '当日已接受预订已全部排桌',
+    timelineUpcomingDays: '有预订日期',
+    timelineUnassignedAll: '待排桌（全部日期）',
   },
   calendar: { prevMonth: '上个月', nextMonth: '下个月' },
   settings: {
@@ -556,6 +584,20 @@ const EN: ReservationMessages = {
     suggestionComboMixed: 'Combined tables',
     suggestionWaste: '+{waste} spare',
     suggestionExact: 'Exact fit',
+    acceptAndAssign: 'Accept & assign',
+    pickerNotConfirmedError: 'Accept the reservation before assigning tables.',
+    timelineRangeAll: 'All day',
+    timelineRangeLunch: 'Lunch',
+    timelineRangeDinner: 'Dinner',
+    timelineBackToToday: 'Today',
+    timelineStatBookings: '{count} bookings',
+    timelineStatGuests: '{count} guests',
+    timelineStatUnassigned: '{count} unassigned',
+    timelineComboTag: 'Combined',
+    timelineZoneTables: '{count} tables',
+    timelineAllAssigned: 'All confirmed bookings are seated',
+    timelineUpcomingDays: 'Booked days',
+    timelineUnassignedAll: 'Unassigned (all days)',
   },
   calendar: { prevMonth: 'Previous month', nextMonth: 'Next month' },
   settings: {
@@ -750,6 +792,20 @@ const PT: ReservationMessages = {
     suggestionComboMixed: 'Juntar mesas',
     suggestionWaste: '+{waste} livres',
     suggestionExact: 'Exato',
+    acceptAndAssign: 'Aceitar e atribuir',
+    pickerNotConfirmedError: 'Aceite a reserva antes de atribuir mesas.',
+    timelineRangeAll: 'Todo o dia',
+    timelineRangeLunch: 'Almoço',
+    timelineRangeDinner: 'Jantar',
+    timelineBackToToday: 'Hoje',
+    timelineStatBookings: '{count} reservas',
+    timelineStatGuests: '{count} pessoas',
+    timelineStatUnassigned: '{count} sem mesa',
+    timelineComboTag: 'Juntas',
+    timelineZoneTables: '{count} mesas',
+    timelineAllAssigned: 'Todas as reservas aceites têm mesa',
+    timelineUpcomingDays: 'Dias com reservas',
+    timelineUnassignedAll: 'Por atribuir (todos os dias)',
   },
   calendar: { prevMonth: 'Mês anterior', nextMonth: 'Mês seguinte' },
   settings: {

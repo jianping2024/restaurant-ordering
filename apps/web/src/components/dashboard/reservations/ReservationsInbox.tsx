@@ -110,17 +110,20 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
   const t = getReservationMessages(lang).staff;
   const [filter, setFilter] = useState<FilterTab>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('inbox');
-  const [pickerReservationId, setPickerReservationId] = useState<string | null>(null);
+  const [pickerState, setPickerState] = useState<{
+    reservationId: string;
+    acceptFirst: boolean;
+  } | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [printError, setPrintError] = useState<string | null>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
 
   const pickerReservation = useMemo(
     () =>
-      pickerReservationId
-        ? reservations.find((row) => row.id === pickerReservationId) ?? null
+      pickerState
+        ? reservations.find((row) => row.id === pickerState.reservationId) ?? null
         : null,
-    [pickerReservationId, reservations],
+    [pickerState, reservations],
   );
 
   const counts = useMemo(() => {
@@ -130,9 +133,12 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
     let unassignedCount = 0;
     for (const row of reservations) {
       if (row.status === 'new') newCount += 1;
-      else if (row.status === 'confirmed') confirmedCount += 1;
-      else if (row.status === 'declined') declinedCount += 1;
-      if (row.status !== 'declined' && row.assigned_tables.length === 0) unassignedCount += 1;
+      else if (row.status === 'confirmed') {
+        confirmedCount += 1;
+        if (row.assigned_tables.length === 0) unassignedCount += 1;
+      } else if (row.status === 'declined') {
+        declinedCount += 1;
+      }
     }
     return {
       all: reservations.length,
@@ -145,20 +151,16 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
 
   const { pinned, groups } = useMemo(() => {
     const pinnedRows =
-      filter === 'all' || filter === 'new' || filter === 'unassigned'
+      filter === 'all' || filter === 'new'
         ? reservations
-            .filter((row) => {
-              if (row.status !== 'new') return false;
-              if (filter === 'unassigned' && row.assigned_tables.length > 0) return false;
-              return true;
-            })
+            .filter((row) => row.status === 'new')
             .sort((a, b) => b.created_at.localeCompare(a.created_at))
         : [];
     const byDate = new Map<string, ReservationRow[]>();
     for (const row of reservations) {
       if (row.status === 'new') continue;
       if (filter === 'unassigned') {
-        if (row.status === 'declined' || row.assigned_tables.length > 0) continue;
+        if (row.status !== 'confirmed' || row.assigned_tables.length > 0) continue;
       } else if (filter !== 'all' && row.status !== filter) {
         continue;
       }
@@ -240,7 +242,7 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
       t={t}
       selected={selectedIds.has(row.id)}
       onToggleSelect={() => toggleSelect(row.id)}
-      onAssignTables={() => setPickerReservationId(row.id)}
+      onAssignTables={(acceptFirst) => setPickerState({ reservationId: row.id, acceptFirst })}
     />
   );
 
@@ -303,13 +305,18 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
             key={mode}
             type="button"
             onClick={() => setViewMode(mode)}
-            className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ${
               viewMode === mode
                 ? 'bg-brand-text text-brand-bg'
                 : 'text-brand-text-muted hover:bg-brand-card hover:text-brand-text'
             }`}
           >
-            {mode === 'inbox' ? t.tabInbox : t.tabTimeline}
+            <span>{mode === 'inbox' ? t.tabInbox : t.tabTimeline}</span>
+            {mode === 'timeline' && counts.unassigned > 0 ? (
+              <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-amber-500 px-1.5 py-px text-[11px] font-bold leading-tight tabular-nums text-white">
+                {counts.unassigned}
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
@@ -317,7 +324,7 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
       {viewMode === 'timeline' ? (
         <div className="mt-4">
           <ReservationsTimelineView
-            onSelectReservation={(row) => setPickerReservationId(row.id)}
+            onSelectReservation={(row) => setPickerState({ reservationId: row.id, acceptFirst: false })}
           />
         </div>
       ) : (
@@ -423,7 +430,8 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
       {pickerReservation ? (
         <ReservationTablePicker
           reservation={pickerReservation}
-          onClose={() => setPickerReservationId(null)}
+          acceptFirst={pickerState?.acceptFirst === true}
+          onClose={() => setPickerState(null)}
         />
       ) : null}
     </div>
@@ -521,7 +529,7 @@ function ReservationCard({
   t: StaffMessages;
   selected: boolean;
   onToggleSelect: () => void;
-  onAssignTables: () => void;
+  onAssignTables: (acceptFirst: boolean) => void;
 }) {
   const { api, timeZone } = useDashboardStore();
   const { applyReservation, reload } = useReservations();
@@ -672,16 +680,16 @@ function ReservationCard({
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-              {row.status !== 'declined' ? (
+              {row.status === 'confirmed' ? (
                 row.assigned_tables.length > 0 ? (
-                  <span className="inline-flex items-center rounded-full border border-brand-gold/50 bg-brand-gold/10 px-2 py-0.5 text-[11px] font-semibold text-brand-text">
+                  <span className="inline-flex items-center rounded-full border border-emerald-300/80 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                     {row.assigned_tables.map((tb) => tb.displayName).join(' + ')}
                   </span>
-                ) : row.status === 'confirmed' ? (
+                ) : (
                   <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
                     {t.unassignedBadge}
                   </span>
-                ) : null
+                )
               ) : null}
               {row.email_status === 'sent' ? (
                 <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
@@ -804,13 +812,23 @@ function ReservationCard({
                   </a>
                 </>
               ) : null}
-              {row.status !== 'declined' ? (
+              {row.status === 'new' ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   className="px-2.5"
-                  onClick={onAssignTables}
+                  onClick={() => onAssignTables(true)}
+                >
+                  {t.acceptAndAssign}
+                </Button>
+              ) : row.status === 'confirmed' ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="px-2.5"
+                  onClick={() => onAssignTables(false)}
                 >
                   {row.assigned_tables.length > 0 ? t.changeTables : t.assignTables}
                 </Button>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonIcon } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { ProFeatureBadge } from '@/components/dashboard/ProFeatureBadge';
 import type { getMessages } from '@/lib/i18n/messages';
@@ -63,6 +63,46 @@ type PickedPhoto = {
 type Generated = { detail: Blob; rail: Blob; effect: DishVideoEffect; previewUrl: string };
 
 const kb = (n: number) => `${Math.round(n / 1024)}KB`;
+
+function UploadIcon() {
+  return (
+    <svg
+      className={buttonIcon.sm}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="17 8 12 3 7 8" />
+      <line x1="12" y1="3" x2="12" y2="15" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      className={buttonIcon.sm}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+      <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+    </svg>
+  );
+}
 
 /**
  * Sole dish-form photo section: pick / remove photo, free quality check + sharpen choice,
@@ -314,20 +354,7 @@ export function MenuItemPhotoField({
                 {fallbackEmoji || '🍽️'}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-card px-3 py-1 text-xs font-medium text-brand-ink shadow-sm transition-colors group-hover:border-brand-gold/60 group-hover:text-brand-gold">
-                <svg
-                  className="h-3.5 w-3.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="17 8 12 3 7 8" />
-                  <line x1="12" y1="3" x2="12" y2="15" />
-                </svg>
+                <UploadIcon />
                 {t.pickImage}
               </span>
             </button>
@@ -337,29 +364,6 @@ export function MenuItemPhotoField({
             <span className="absolute left-2 top-2 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
               {videoSrc ? t.dishVideoPreviewTag : t.dishPhotoPreviewTag}
             </span>
-          ) : null}
-
-          {hasPhoto ? (
-            <div className="absolute bottom-2 right-2 flex items-center gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="bg-brand-card/90 backdrop-blur-sm"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {t.pickImage}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="bg-brand-card/90 backdrop-blur-sm"
-                onClick={removePhoto}
-              >
-                {t.removeImage}
-              </Button>
-            </div>
           ) : null}
 
           {generating ? (
@@ -374,6 +378,30 @@ export function MenuItemPhotoField({
           <div className="border-t border-brand-border/70 px-3.5 py-3">{cardFooter}</div>
         ) : null}
       </div>
+
+      {hasPhoto ? (
+        <div className="flex items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <UploadIcon />
+            {t.pickImage}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-rose-700 hover:bg-rose-500/10 hover:text-rose-800"
+            onClick={removePhoto}
+          >
+            <TrashIcon />
+            {t.removeImage}
+          </Button>
+        </div>
+      ) : null}
 
       {fallbackControls}
 

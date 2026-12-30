@@ -19,6 +19,7 @@ import {
   playReservationAlertSound,
   unlockReservationAlertSound,
 } from '@/lib/reservations/reservation-alert-sound';
+import { printReservations } from '@/lib/reservations/print-reservation';
 import {
   RESERVATION_MERCHANT_NOTE_MAX,
   reservationWhatsAppUrl,
@@ -68,16 +69,39 @@ function WhatsAppIcon() {
   );
 }
 
+function PrinterIcon() {
+  return (
+    <svg
+      className="h-4 w-4 shrink-0"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M6 9V2h12v7" />
+      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+      <rect x="6" y="14" width="12" height="8" />
+    </svg>
+  );
+}
+
 /**
  * 「预订」 page: centered inbox with online switch, status filter tabs, `new` requests pinned
  * (newest first), then the rest grouped by date.
  */
 export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: Props) {
+  const { timeZone } = useDashboardStore();
   const { status, today, reservations, onlinePaused, soundEnabled, setSoundEnabled, reload } =
     useReservations();
   const { lang } = useLanguage();
   const t = getReservationMessages(lang).staff;
   const [filter, setFilter] = useState<FilterTab>('all');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [printError, setPrintError] = useState<string | null>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
 
   const counts = useMemo(() => {
     let newCount = 0;
@@ -107,6 +131,46 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
     return { pinned: pinnedRows, groups: Array.from(byDate.entries()) };
   }, [reservations, filter]);
 
+  const visibleRows = useMemo(
+    () => [...pinned, ...groups.flatMap(([, rows]) => rows)],
+    [pinned, groups],
+  );
+  const selectedRows = useMemo(
+    () => visibleRows.filter((row) => selectedIds.has(row.id)),
+    [visibleRows, selectedIds],
+  );
+  const allVisibleSelected = visibleRows.length > 0 && selectedRows.length === visibleRows.length;
+  const someVisibleSelected = selectedRows.length > 0 && !allVisibleSelected;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someVisibleSelected;
+    }
+  }, [someVisibleSelected]);
+
+  const toggleSelect = (id: string) => {
+    setPrintError(null);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    setPrintError(null);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const row of visibleRows) next.delete(row.id);
+      } else {
+        for (const row of visibleRows) next.add(row.id);
+      }
+      return next;
+    });
+  };
+
   const dayLabel = (ymd: string) => {
     const day = formatCalendarDayWithWeekday(lang, ymd);
     if (today && ymd === today) return `${t.today} · ${day}`;
@@ -114,14 +178,31 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
     return day;
   };
 
+  const whenLabelFor = (row: ReservationRow) => `${dayLabel(row.reservation_date)} ${row.slot_time}`;
+
+  const handleBatchPrint = () => {
+    setPrintError(null);
+    const opened = printReservations({
+      items: selectedRows.map((row) => ({ row, whenLabel: whenLabelFor(row) })),
+      restaurantName,
+      lang,
+      timeZone,
+    });
+    if (!opened) {
+      setPrintError(t.printPopupBlocked);
+    }
+  };
+
   const card = (row: ReservationRow) => (
     <ReservationCard
       key={row.id}
       row={row}
-      whenLabel={`${dayLabel(row.reservation_date)} ${row.slot_time}`}
+      whenLabel={whenLabelFor(row)}
       restaurantName={restaurantName}
       lang={lang}
       t={t}
+      selected={selectedIds.has(row.id)}
+      onToggleSelect={() => toggleSelect(row.id)}
     />
   );
 
@@ -194,6 +275,45 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
             </button>
           ))}
         </div>
+      ) : null}
+
+      {visibleRows.length > 0 ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-border bg-brand-card px-3.5 py-2.5">
+          <div className="flex items-center gap-3">
+            <label className="flex cursor-pointer select-none items-center gap-2 text-sm text-brand-text">
+              <input
+                ref={selectAllRef}
+                type="checkbox"
+                checked={allVisibleSelected}
+                onChange={toggleSelectAllVisible}
+                className="h-4 w-4 rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
+              />
+              {t.selectAll}
+            </label>
+            {selectedRows.length > 0 ? (
+              <span className="text-xs text-brand-text-muted">
+                {fillTemplate(t.selectedCount, { count: selectedRows.length })}
+              </span>
+            ) : null}
+          </div>
+          {/* ui-guard-ignore: no-button-disabled-without-loading 纯前置条件：未勾选任何预订 */}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            disabled={selectedRows.length === 0}
+            onClick={handleBatchPrint}
+          >
+            <PrinterIcon />
+            {fillTemplate(t.printSelected, { count: selectedRows.length })}
+          </Button>
+        </div>
+      ) : null}
+      {printError ? (
+        <p className="mt-2 text-xs mesa-text-danger" role="alert">
+          {printError}
+        </p>
       ) : null}
 
       {status === 'loading' ? (
@@ -304,12 +424,16 @@ function ReservationCard({
   restaurantName,
   lang,
   t,
+  selected,
+  onToggleSelect,
 }: {
   row: ReservationRow;
   whenLabel: string;
   restaurantName: string;
   lang: UILanguage;
   t: StaffMessages;
+  selected: boolean;
+  onToggleSelect: () => void;
 }) {
   const { api, timeZone } = useDashboardStore();
   const { applyReservation, reload } = useReservations();
@@ -379,27 +503,51 @@ function ReservationCard({
     row.source ? fillTemplate(t.source, { source: row.source }) : null,
   ].filter(Boolean);
 
+  const handlePrint = () => {
+    setFailure(null);
+    const opened = printReservations({
+      items: [{ row, whenLabel }],
+      restaurantName,
+      lang,
+      timeZone,
+    });
+    if (!opened) {
+      setFailure(t.printPopupBlocked);
+    }
+  };
+
   return (
     <article
-      className="rounded-xl border border-brand-border bg-brand-card p-4"
+      className={`rounded-xl border bg-brand-card p-4 transition-colors ${
+        selected ? 'border-brand-gold ring-1 ring-brand-gold/40' : 'border-brand-border'
+      }`}
       data-testid="reservation-card"
       data-status={row.status}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-semibold text-brand-text">
-            {whenLabel} · {fillTemplate(t.partySize, { count: row.party_size })}
-          </p>
-          <p className="mt-0.5 break-words text-sm text-brand-text">
-            {scrubbed ? (
-              <span className="text-brand-text-muted">{t.scrubbed}</span>
-            ) : (
-              <>
-                {row.guest_name}
-                <span className="text-brand-text-muted"> · {row.guest_phone}</span>
-              </>
-            )}
-          </p>
+        <div className="flex min-w-0 items-start gap-2.5">
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={onToggleSelect}
+            aria-label={fillTemplate(t.selectReservation, { when: whenLabel })}
+            className="mt-1 h-4 w-4 shrink-0 cursor-pointer rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
+          />
+          <div className="min-w-0">
+            <p className="font-semibold text-brand-text">
+              {whenLabel} · {fillTemplate(t.partySize, { count: row.party_size })}
+            </p>
+            <p className="mt-0.5 break-words text-sm text-brand-text">
+              {scrubbed ? (
+                <span className="text-brand-text-muted">{t.scrubbed}</span>
+              ) : (
+                <>
+                  {row.guest_name}
+                  <span className="text-brand-text-muted"> · {row.guest_phone}</span>
+                </>
+              )}
+            </p>
+          </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           {row.email_status === 'sent' ? (
@@ -503,7 +651,19 @@ function ReservationCard({
                 ✕ {t.decline}
               </Button>
             </div>
-            <span className="text-xs text-brand-text-muted">{t.senderHint}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={handlePrint}
+              >
+                <PrinterIcon />
+                {t.print}
+              </Button>
+              <span className="text-xs text-brand-text-muted">{t.senderHint}</span>
+            </div>
           </>
         ) : (
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -519,6 +679,16 @@ function ReservationCard({
               <span />
             )}
             <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={handlePrint}
+              >
+                <PrinterIcon />
+                {t.print}
+              </Button>
               {row.email_status === 'failed' && row.guest_email ? (
                 <Button
                   type="button"

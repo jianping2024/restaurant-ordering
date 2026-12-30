@@ -1,15 +1,19 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { useOnlineTakeaway } from '@/components/dashboard/online-takeaway/OnlineTakeawayProvider';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
+import { DecimalInput } from '@/components/ui/DecimalInput';
 import { dashboardStoreHref } from '@/lib/dashboard-store-routes';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
-import { isOnlineTakeawayOrderPending } from '@/lib/online-takeaway/online-takeaway-rules';
+import {
+  ONLINE_TAKEAWAY_SETTINGS_BOUNDS,
+  isOnlineTakeawayOrderPending,
+} from '@/lib/online-takeaway/online-takeaway-rules';
 import type { StaffOnlineTakeawayAction } from '@/lib/online-takeaway/online-takeaway-server';
 
 type TabKey = 'pending' | 'active' | 'done';
@@ -35,9 +39,13 @@ export default function DashboardOnlineTakeawayPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [togglingOnline, setTogglingOnline] = useState(false);
-  const [feeInput, setFeeInput] = useState<string>(String(settings.packagingFeeEur));
+  const [feeInput, setFeeInput] = useState<number>(settings.packagingFeeEur);
   const [savingFee, setSavingFee] = useState(false);
   const [feeSaved, setFeeSaved] = useState(false);
+
+  useEffect(() => {
+    setFeeInput(settings.packagingFeeEur);
+  }, [settings.packagingFeeEur]);
 
   const pendingOrders = useMemo(
     () => orders.filter((o) => isOnlineTakeawayOrderPending(o.status)),
@@ -123,7 +131,7 @@ export default function DashboardOnlineTakeawayPage() {
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ packagingFeeEur: Number(feeInput) }),
+          body: JSON.stringify({ packagingFeeEur: Number(feeInput.toFixed(2)) }),
         },
       );
       if (res.ok) {
@@ -159,15 +167,19 @@ export default function DashboardOnlineTakeawayPage() {
               onSubmit={handleSavePackagingFee}
               className="flex items-center gap-2 rounded-xl border border-brand-border bg-brand-card px-3 py-1.5"
             >
-              <label className="text-xs font-medium text-brand-text-muted">{t.packagingFee}</label>
-              <input
-                type="number"
-                min={0}
-                max={50}
-                step="0.1"
+              <label
+                htmlFor="online-takeaway-quick-packaging-fee"
+                className="text-xs font-medium text-brand-text-muted"
+              >
+                {t.packagingFee}
+              </label>
+              <DecimalInput
+                id="online-takeaway-quick-packaging-fee"
+                min={ONLINE_TAKEAWAY_SETTINGS_BOUNDS.packagingFeeEur.min}
+                max={ONLINE_TAKEAWAY_SETTINGS_BOUNDS.packagingFeeEur.max}
                 value={feeInput}
-                onChange={(e) => setFeeInput(e.target.value)}
-                className="w-20 rounded-lg border border-brand-border bg-brand-bg px-2 py-1 text-sm text-brand-text"
+                onChange={setFeeInput}
+                className="w-20 rounded-lg border border-brand-border bg-brand-bg px-2 py-1 text-sm text-brand-text tabular-nums"
               />
               <Button type="submit" size="sm" variant="outline" loading={savingFee}>
                 {feeSaved ? t.saved : t.savePackagingFee}

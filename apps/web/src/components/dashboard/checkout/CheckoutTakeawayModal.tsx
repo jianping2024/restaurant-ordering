@@ -5,6 +5,7 @@ import { CartQtyStepper } from '@/components/menu/CartQtyStepper';
 import { RowRemoveIconButton } from '@/components/menu/RowRemoveIconButton';
 import { ModalConfirmActions } from '@/components/ui/ModalConfirmActions';
 import { RightPushPanel } from '@/components/ui/RightPushPanel';
+import { DECIMAL_INPUT_HTML_PROPS, normalizeDecimalInput } from '@mesa/shared';
 import {
   TAKEAWAY_LINE_NAME,
   TAKEAWAY_LINES_MAX,
@@ -12,7 +13,6 @@ import {
   parseTakeawayAmount,
   type TakeawayLineInput,
 } from '@/lib/checkout-takeaway';
-import { normalizeDecimalInput } from '@/lib/number-input';
 
 type Labels = {
   title: string;
@@ -139,8 +139,7 @@ export function CheckoutTakeawayModal({ open, busy, labels, onClose, onConfirm }
                         );
                       }}
                       disabled={busy}
-                      inputMode="decimal"
-                      autoComplete="off"
+                      {...DECIMAL_INPUT_HTML_PROPS}
                       placeholder="0.00"
                       aria-label={labels.amount}
                       className="w-full min-w-0 bg-transparent py-2 text-right text-base font-semibold tabular-nums text-brand-text focus:outline-none"

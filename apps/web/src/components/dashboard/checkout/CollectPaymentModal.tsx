@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { ModalConfirmActions } from '@/components/ui/ModalConfirmActions';
 import { FiscalBuyerFields, type FiscalBuyerFieldLabels } from '@/components/dashboard/checkout/PrintFiscalInvoiceModal';
+import { parseOptionalDecimal } from '@mesa/shared';
 import {
   CheckoutPaymentTenderFields,
   cashTenderDefaultRaw,
   checkoutPaymentTenderBlocked,
-  parseCheckoutTenderMoney,
   type CheckoutPaymentTenderLabels,
 } from '@/components/dashboard/checkout/CheckoutPaymentTenderFields';
 import {
@@ -101,7 +101,7 @@ export function CollectPaymentModal({
   });
   const nifInvalid = nif.trim().length > 0 && !validatePortugueseNif(nif);
 
-  const mbPreview = parseCheckoutTenderMoney(multibancoRaw);
+  const mbPreview = parseOptionalDecimal(multibancoRaw, { min: 0 });
   const resolvedPreview =
     payment === 'MIXED'
       ? resolveCollectPaymentTender({
@@ -162,14 +162,14 @@ export function CollectPaymentModal({
           onCancel={onClose}
           onConfirm={() => {
             if (tenderBlocked || nifInvalid) return;
-            const mb = parseCheckoutTenderMoney(multibancoRaw);
+            const mb = parseOptionalDecimal(multibancoRaw, { min: 0 });
             const resolved = resolveCollectPaymentTender({
               uiMethod: payment,
               dueAmount: due,
               multibancoAmount: payment === 'MIXED' ? mb : null,
             });
             if (!resolved.ok) return;
-            const tender = parseCheckoutTenderMoney(tenderRaw);
+            const tender = parseOptionalDecimal(tenderRaw, { min: 0 });
             onConfirm({
               paymentMethod: resolved.paymentMethod,
               payment_lines: resolved.payment_lines,

@@ -311,4 +311,12 @@ export {
   type OutboundEmailMessage,
   type OutboundEmailResult,
 } from './resend-email';
+export {
+  DECIMAL_INPUT_HTML_PROPS,
+  formatDecimalInputValue,
+  normalizeDecimalInput,
+  parseDecimalInput,
+  parseOptionalDecimal,
+  roundMoney,
+} from './decimal-input';
 export { safeEqualStrings } from './hmac-jwt';

@@ -27,7 +27,8 @@ import {
   mesaSelectionChipSoftClass,
 } from '@/lib/mesa-selection-chip';
 import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
-import { composeE164Phone, DEFAULT_PHONE_DIAL } from '@/lib/phone-input';
+import { isValidEmail } from '@/lib/form-validation';
+import { composeE164Phone, DEFAULT_PHONE_DIAL, isValidE164Phone } from '@/lib/phone-input';
 import {
   closestReservationSlot,
   firstBookableReservationDate,
@@ -192,6 +193,20 @@ export function ReservationForm(props: Props) {
   const minPartyNote = (count: number) => fillTemplate(t.minPartyNote, { count });
   const partyText = fillTemplate(t.partyValue, { count: picks.party });
   const isOpenDay = (ymd: string) => reservationSlots(hours, timeZone, settings, ymd, now).length > 0;
+
+  /** Immediate inline validation when leaving a contact field. */
+  const blurContactField = (field: 'name' | 'phone' | 'email') => {
+    if (field === 'name' && !contact.name.trim()) {
+      setInvalidField('name');
+      setError(t.errors.name);
+    } else if (field === 'phone' && !isValidE164Phone(composeE164Phone(contact.dial, contact.phone))) {
+      setInvalidField('phone');
+      setError(t.errors.phone);
+    } else if (field === 'email' && !isValidEmail(contact.email)) {
+      setInvalidField('email');
+      setError(t.errors.email);
+    }
+  };
 
   /** Guest changes party / day / time: a refusal of the old picks no longer applies; field errors stay. */
   const editPicks = (patch: Partial<Picks>) => {
@@ -399,6 +414,7 @@ export function ReservationForm(props: Props) {
               aria-invalid={invalidField === 'name' || undefined}
               className={`mt-1.5 min-h-12 ${invalidField === 'name' ? 'border-rose-500 ring-1 ring-rose-500/30' : ''}`}
               onChange={(event) => editContact({ name: event.target.value }, 'name')}
+              onBlur={() => blurContactField('name')}
             />
             {invalidField === 'name' && error ? (
               <p role="alert" className="mt-1 text-xs font-medium mesa-text-danger">
@@ -422,6 +438,7 @@ export function ReservationForm(props: Props) {
               placeholder={t.phonePlaceholder}
               invalid={invalidField === 'phone'}
               onChange={({ dial, national }) => editContact({ dial, phone: national }, 'phone')}
+              onBlur={() => blurContactField('phone')}
             />
             <p className="mt-1.5 text-xs text-brand-text-muted">{t.phoneHint}</p>
             {invalidField === 'phone' && error ? (
@@ -446,6 +463,7 @@ export function ReservationForm(props: Props) {
               aria-invalid={invalidField === 'email' || undefined}
               className={`mt-1.5 min-h-12 ${invalidField === 'email' ? 'border-rose-500 ring-1 ring-rose-500/30' : ''}`}
               onChange={(event) => editContact({ email: event.target.value }, 'email')}
+              onBlur={() => blurContactField('email')}
             />
             {invalidField === 'email' && error ? (
               <p role="alert" className="mt-1 text-xs font-medium mesa-text-danger">

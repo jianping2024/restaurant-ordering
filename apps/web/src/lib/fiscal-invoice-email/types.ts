@@ -103,11 +103,12 @@ export type InvoiceEmailRequest = {
   payments: InvoiceEmailPayment[];
 };
 
+import { isValidEmail } from '@/lib/form-validation';
+
 export type ParseInvoiceEmailResult =
   | { ok: true; data: InvoiceEmailRequest }
   | { ok: false; error: 'invalid_email' | 'doc_type_not_emailable' | 'invalid_payload' };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_LINES = 500;
 const MAX_SUMMARY = 30;
 const MAX_PAYMENTS = 30;
@@ -123,10 +124,6 @@ function asTrimmed(v: unknown, maxLen: number): string {
 function asOptional(v: unknown, maxLen: number): string | undefined {
   const s = asTrimmed(v, maxLen);
   return s || undefined;
-}
-
-function isValidEmail(raw: string): boolean {
-  return Boolean(raw && raw.length <= 254 && EMAIL_RE.test(raw));
 }
 
 function isEmailableDocType(raw: string): raw is EmailableDocumentType {

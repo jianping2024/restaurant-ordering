@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { useReservations } from '@/components/dashboard/reservations/reservations-context';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { isValidEmail } from '@/lib/form-validation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { IntegerInput } from '@/components/ui/IntegerInput';
@@ -72,6 +73,10 @@ export function CreateReservationModal({ defaultDate, onClose, onCreated }: Prop
   const [selectedTableIds, setSelectedTableIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [touched, setTouched] = useState<Partial<Record<'name' | 'phone' | 'email', boolean>>>({});
+  const nameRef = useRef<HTMLInputElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
 
   const minDate = today ?? defaultDate;
   const trimmedEmail = guestEmail.trim();
@@ -145,6 +150,16 @@ export function CreateReservationModal({ defaultDate, onClose, onCreated }: Prop
     );
   };
 
+  const getContactError = (field: 'name' | 'phone' | 'email'): string | null => {
+    if (field === 'name') return guestName.trim() ? null : t.createErrors.name;
+    if (field === 'phone') return normalizeStaffGuestPhone(guestPhone) !== false ? null : t.createErrors.phone;
+    return !trimmedEmail || isValidEmail(trimmedEmail) ? null : t.createErrors.email;
+  };
+
+  const markTouched = (field: 'name' | 'phone' | 'email') => {
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  };
+
   const handleSubmit = async () => {
     setError(null);
     if (!validDate || date < minDate) {
@@ -159,20 +174,23 @@ export function CreateReservationModal({ defaultDate, onClose, onCreated }: Prop
       setError(t.createErrors.party);
       return;
     }
+    setTouched({ name: true, phone: true, email: true });
+    const contactOrder: Array<{ field: 'name' | 'phone' | 'email'; ref: typeof nameRef }> = [
+      { field: 'name', ref: nameRef },
+      { field: 'phone', ref: phoneRef },
+      { field: 'email', ref: emailRef },
+    ];
+    for (const { field, ref } of contactOrder) {
+      const msg = getContactError(field);
+      if (msg) {
+        setError(msg);
+        ref.current?.focus();
+        return;
+      }
+    }
     const name = guestName.trim();
-    if (!name) {
-      setError(t.createErrors.name);
-      return;
-    }
     const normalizedPhone = normalizeStaffGuestPhone(guestPhone);
-    if (normalizedPhone === false) {
-      setError(t.createErrors.phone);
-      return;
-    }
-    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setError(t.createErrors.email);
-      return;
-    }
+    if (normalizedPhone === false) return;
 
     setSaving(true);
     try {
@@ -302,10 +320,13 @@ export function CreateReservationModal({ defaultDate, onClose, onCreated }: Prop
               {t.createName} *
             </span>
             <Input
+              ref={nameRef}
               maxLength={80}
               placeholder={t.createNamePlaceholder}
               value={guestName}
+              error={touched.name ? getContactError('name') ?? undefined : undefined}
               onChange={(e) => setGuestName(e.target.value)}
+              onBlur={() => markTouched('name')}
             />
           </label>
           <label className="block">
@@ -313,10 +334,13 @@ export function CreateReservationModal({ defaultDate, onClose, onCreated }: Prop
               {t.createPhone}
             </span>
             <Input
+              ref={phoneRef}
               type="tel"
               placeholder={t.createPhonePlaceholder}
               value={guestPhone}
+              error={touched.phone ? getContactError('phone') ?? undefined : undefined}
               onChange={(e) => setGuestPhone(e.target.value)}
+              onBlur={() => markTouched('phone')}
             />
           </label>
         </div>
@@ -327,11 +351,14 @@ export function CreateReservationModal({ defaultDate, onClose, onCreated }: Prop
               {t.createEmail}
             </span>
             <Input
+              ref={emailRef}
               type="email"
               maxLength={254}
               placeholder="guest@example.com"
               value={guestEmail}
+              error={touched.email ? getContactError('email') ?? undefined : undefined}
               onChange={(e) => setGuestEmail(e.target.value)}
+              onBlur={() => markTouched('email')}
             />
           </label>
           {trimmedEmail ? (

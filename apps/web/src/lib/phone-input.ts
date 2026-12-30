@@ -67,6 +67,17 @@ export function filterPhoneCountries(query: string): readonly PhoneCountryOption
  * - A number typed with `+` / `00` wins over the dial code.
  * - Drops national trunk `0` (except Italy `39`, where leading 0 is part of landlines).
  */
+/**
+ * Validate composed E.164 phone number.
+ * Portugal (+351) national numbers must be exactly 9 digits.
+ */
+export function isValidE164Phone(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!/^\+[1-9][0-9]{7,14}$/.test(trimmed)) return false;
+  if (trimmed.startsWith('+351')) return /^\+351[0-9]{9}$/.test(trimmed);
+  return true;
+}
+
 export function composeE164Phone(dial: string, typed: string): string {
   const t = typed.trim();
   const digits = t.replace(/\D/g, '');

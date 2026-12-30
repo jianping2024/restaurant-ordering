@@ -6,10 +6,10 @@ import {
 import { createAdminClient } from '@/lib/supabase/admin';
 import { verifyActiveAgentBearer } from '@/lib/print-agent-auth';
 import { sendEmail } from '@/lib/email/resend';
+import { isValidEmail } from '@/lib/form-validation';
 
 export const runtime = 'nodejs';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SAFE_ZIP_NAME_RE = /^[A-Za-z0-9._-]+\.zip$/i;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -149,7 +149,7 @@ export async function POST(req: Request) {
       ? body.invoice_count
       : null;
 
-  if (!to || to.length > 254 || !EMAIL_RE.test(to)) {
+  if (!to || !isValidEmail(to)) {
     return NextResponse.json({ error: 'invalid_email' }, { status: 400 });
   }
   if (!exportId) {

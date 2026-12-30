@@ -252,15 +252,13 @@ export function reservationGuestLocale(lang: UILanguage): ReservationGuestLocale
   return lang === 'pt' || lang === 'zh' ? lang : 'en';
 }
 
-/** International number in E.164 (`+` country code + digits). */
-const RESERVATION_GUEST_PHONE_RE = /^\+[1-9]\d{7,14}$/;
+import { EMAIL_MAX_LENGTH, isValidEmail } from '@/lib/form-validation';
+import { isValidE164Phone } from '@/lib/phone-input';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SOURCE_RE = /^[a-z0-9_-]{1,32}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const RESERVATION_NAME_MAX = 80;
-const RESERVATION_EMAIL_MAX = 254;
 export const RESERVATION_GUEST_NOTE_MAX = 500;
 export const RESERVATION_MERCHANT_NOTE_MAX = 300;
 
@@ -331,9 +329,9 @@ export function parseReservationSubmitBody(
   const guestName = typeof b.guest_name === 'string' ? b.guest_name.trim() : '';
   if (!guestName || guestName.length > RESERVATION_NAME_MAX) return { ok: false, field: 'name' };
   const guestPhone = typeof b.guest_phone === 'string' ? b.guest_phone.trim() : '';
-  if (!RESERVATION_GUEST_PHONE_RE.test(guestPhone)) return { ok: false, field: 'phone' };
+  if (!isValidE164Phone(guestPhone)) return { ok: false, field: 'phone' };
   const guestEmail = typeof b.guest_email === 'string' ? b.guest_email.trim().toLowerCase() : '';
-  if (!guestEmail || guestEmail.length > RESERVATION_EMAIL_MAX || !EMAIL_RE.test(guestEmail)) {
+  if (!guestEmail || !isValidEmail(guestEmail)) {
     return { ok: false, field: 'email' };
   }
   const guestNote = optionalText(b.guest_note, RESERVATION_GUEST_NOTE_MAX);
@@ -448,7 +446,7 @@ export function normalizeStaffGuestPhone(raw: unknown): string | null | false {
   const compact = raw.replace(/[\s\-().]+/g, '');
   if (!compact) return null;
   const candidate = /^\d{9}$/.test(compact) ? `+351${compact}` : compact;
-  return RESERVATION_GUEST_PHONE_RE.test(candidate) ? candidate : false;
+  return isValidE164Phone(candidate) ? candidate : false;
 }
 
 export type StaffReservationCreateInput = {
@@ -503,10 +501,10 @@ export function parseStaffReservationCreateBody(
   if (!guestName || guestName.length > RESERVATION_NAME_MAX) return { ok: false, field: 'name' };
   const guestPhone = normalizeStaffGuestPhone(b.guest_phone);
   if (guestPhone === false) return { ok: false, field: 'phone' };
-  const emailRaw = optionalText(b.guest_email, RESERVATION_EMAIL_MAX);
+  const emailRaw = optionalText(b.guest_email, EMAIL_MAX_LENGTH);
   if (emailRaw === false) return { ok: false, field: 'email' };
   const guestEmail = emailRaw ? emailRaw.toLowerCase() : null;
-  if (guestEmail && !EMAIL_RE.test(guestEmail)) return { ok: false, field: 'email' };
+  if (guestEmail && !isValidEmail(guestEmail)) return { ok: false, field: 'email' };
   const guestNote = optionalText(b.guest_note, RESERVATION_GUEST_NOTE_MAX);
   if (guestNote === false) return { ok: false, field: 'note' };
   const source: StaffReservationSource = b.source === 'walk_in' ? 'walk_in' : 'phone';

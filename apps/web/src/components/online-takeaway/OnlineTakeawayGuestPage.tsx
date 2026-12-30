@@ -53,13 +53,14 @@ import { resolveMenuItemLocalizedName } from '@/lib/menu-item-display';
 import { mintBrowserUuid } from '@/lib/browser-uuid';
 import {
   isOnlineTakeawayOrderTerminal,
-  isValidPortuguesePhone,
   onlineTakeawayTodayPickupSlots,
   type GuestOnlineTakeawayOrderView,
   type OnlineTakeawayOrderStatus,
   type OnlineTakeawaySettings,
 } from '@/lib/online-takeaway/online-takeaway-rules';
 import { normalizePortugueseNif, validatePortugueseNif } from '@/lib/pt-nif';
+import { isValidE164Phone } from '@/lib/phone-input';
+import { isValidEmail } from '@/lib/form-validation';
 import { createGuestClient } from '@/lib/supabase/guest-client';
 import {
   buildWhatsAppOrderUrl,
@@ -282,6 +283,13 @@ export function OnlineTakeawayGuestPage({
   const [guestEmail, setGuestEmail] = useState('');
   const [guestNif, setGuestNif] = useState('');
   const [guestNote, setGuestNote] = useState('');
+  const [touchedFields, setTouchedFields] = useState<
+    Partial<Record<'name' | 'phone' | 'nif' | 'email', boolean>>
+  >({});
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const phoneInputRef = useRef<HTMLInputElement>(null);
+  const nifInputRef = useRef<HTMLInputElement>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
   const [copiedOrder, setCopiedOrder] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -387,19 +395,47 @@ export function OnlineTakeawayGuestPage({
     });
   }
 
+  function getCheckoutFieldError(field: 'name' | 'phone' | 'nif' | 'email'): string | null {
+    if (field === 'name') {
+      return guestName.trim() ? null : t.invalidName;
+    }
+    if (field === 'phone') {
+      const composed = composeE164Phone(guestDial, guestPhone);
+      return isValidE164Phone(composed) ? null : t.invalidPhone;
+    }
+    if (field === 'nif') {
+      return !guestNif.trim() || validatePortugueseNif(guestNif) ? null : t.invalidNif;
+    }
+    const email = guestEmail.trim();
+    return !email || isValidEmail(email) ? null : t.invalidEmail;
+  }
+
+  function markFieldTouched(field: 'name' | 'phone' | 'nif' | 'email') {
+    setTouchedFields((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  }
+
   async function handleSubmitOrder(e: React.FormEvent) {
     e.preventDefault();
     setSubmitError(null);
 
+    const fieldOrder: Array<'name' | 'phone' | 'nif' | 'email'> = ['name', 'phone', 'nif', 'email'];
+    const fieldRefs = {
+      name: nameInputRef,
+      phone: phoneInputRef,
+      nif: nifInputRef,
+      email: emailInputRef,
+    };
+    setTouchedFields({ name: true, phone: true, nif: true, email: true });
+    for (const field of fieldOrder) {
+      const err = getCheckoutFieldError(field);
+      if (err) {
+        setSubmitError(err);
+        fieldRefs[field].current?.focus();
+        return;
+      }
+    }
+
     const composedPhone = composeE164Phone(guestDial, guestPhone);
-    if (!guestName.trim() || !isValidPortuguesePhone(composedPhone)) {
-      setSubmitError(`${t.nameLabel} / ${t.phoneLabel}`);
-      return;
-    }
-    if (guestNif.trim() && !validatePortugueseNif(guestNif)) {
-      setSubmitError(t.invalidNif);
-      return;
-    }
 
     setSubmitting(true);
     try {
@@ -938,15 +974,19 @@ export function OnlineTakeawayGuestPage({
         >
           <form
             id="online-takeaway-checkout-form"
+            noValidate
             onSubmit={handleSubmitOrder}
             className="space-y-3 pb-2"
           >
             <Input
+              ref={nameInputRef}
               label={t.nameLabel}
               type="text"
               required
               value={guestName}
+              error={touchedFields.name ? getCheckoutFieldError('name') ?? undefined : undefined}
               onChange={(e) => setGuestName(e.target.value)}
+              onBlur={() => markFieldTouched('name')}
             />
             <div>
               <label
@@ -956,31 +996,43 @@ export function OnlineTakeawayGuestPage({
                 {t.phoneLabel}
               </label>
               <PhoneInput
+                ref={phoneInputRef}
                 id="takeaway-guest-phone"
                 dial={guestDial}
                 national={guestPhone}
                 required
+                invalid={touchedFields.phone && Boolean(getCheckoutFieldError('phone'))}
                 onChange={({ dial, national }) => {
                   setGuestDial(dial);
                   setGuestPhone(national);
                 }}
+                onBlur={() => markFieldTouched('phone')}
               />
+              {touchedFields.phone && getCheckoutFieldError('phone') ? (
+                <p className="mt-1 text-xs mesa-text-danger">{getCheckoutFieldError('phone')}</p>
+              ) : null}
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
+                ref={nifInputRef}
                 label={t.nifLabel}
                 placeholder={t.nifPlaceholder}
                 type="text"
                 inputMode="numeric"
                 maxLength={9}
                 value={guestNif}
+                error={touchedFields.nif ? getCheckoutFieldError('nif') ?? undefined : undefined}
                 onChange={(e) => setGuestNif(normalizePortugueseNif(e.target.value))}
+                onBlur={() => markFieldTouched('nif')}
               />
               <Input
+                ref={emailInputRef}
                 label={t.emailLabel}
                 type="email"
                 value={guestEmail}
+                error={touchedFields.email ? getCheckoutFieldError('email') ?? undefined : undefined}
                 onChange={(e) => setGuestEmail(e.target.value)}
+                onBlur={() => markFieldTouched('email')}
               />
             </div>
             <Input

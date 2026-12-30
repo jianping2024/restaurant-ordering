@@ -39,6 +39,7 @@ type Props = {
   invalid?: boolean;
   size?: 'md' | 'lg';
   className?: string;
+  onBlur?: () => void;
 };
 
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
@@ -71,6 +72,7 @@ export const PhoneInput = forwardRef<HTMLInputElement, Props>(
       invalid = false,
       size = 'md',
       className = '',
+      onBlur,
     },
     ref,
   ) => {
@@ -197,6 +199,7 @@ export const PhoneInput = forwardRef<HTMLInputElement, Props>(
             placeholder={placeholder}
             value={national}
             onChange={(e) => onChange({ dial: cleanDial, national: e.target.value })}
+            onBlur={onBlur}
             className={`min-w-0 flex-1 bg-transparent px-3.5 py-2 tabular-nums text-brand-text focus:outline-none ${FORM_CONTROL_TEXT_CLASS} ${FORM_CONTROL_PLACEHOLDER_CLASS} ${
               showClear ? 'pr-10' : 'rounded-r-xl'
             }`}

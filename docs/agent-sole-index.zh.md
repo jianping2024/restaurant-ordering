@@ -75,6 +75,10 @@ never lead analyze/plan with补丁/`hide-when-lying`/「小补丁 vs 最佳」�
 
 hard gate `.cursor/rules/accurate-zh-wording.mdc` — no nonsense, no loose EN→ZH (e.g. never 「系统退回」 for missing `party_id`; write 有 id 用 id、没有用名字认票); chat/plan/JSONC comments same standard.
 
+### 表单即时校验与顺序 (Will)
+
+禁止把表单校验全部拖到点提交或把多个字段报错合并成一句：字段须在 `onBlur` 即时行内报错（触发后随 `onChange` 实时重验），提交时须加 `noValidate` 并严格按**表单从上到下顺序**逐项校验、聚焦第一个错误项；NIF 一律复用 `@/lib/pt-nif` 的 `validatePortugueseNif`。
+
 ### 门店时区 (sole zone)
 唯一时区列 `restaurants.timezone`（仅 Europe/Lisbon|Atlantic/Madeira|Atlantic/Azores；SQL `restaurant_timezone(rid)`）；TS 一律显式传 `timeZone`（`zoned-time` 的 `calendarDateInTimezone`/`zonedDayStartUtcIso`/`zonedWallTimeToUtcIso`/`getZonedCalendarParts`，无默认参数），服务端只持 id 时用 `loadRestaurantTimeZone`，看板客户端用 `useDashboardStore().timeZone`。设置页单选 + 坐标建议 `suggestRestaurantTimeZoneFromGeo`。禁止 `'Europe/Lisbon'` 硬编码、`business_hours.timezone`、打印 `schedule.timezone` 存储副本（runtime-config 注入）或浏览器本地时间。例外：平台 license 日期仍按里斯本。
 

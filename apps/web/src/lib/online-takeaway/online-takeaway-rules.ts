@@ -238,9 +238,7 @@ export function parseOnlineTakeawaySource(raw: string | undefined | null): strin
   return /^[a-z0-9_-]{1,32}$/.test(trimmed) ? trimmed : null;
 }
 
-export function isValidPortuguesePhone(raw: string): boolean {
-  return /^\+[1-9][0-9]{7,14}$/.test(raw.trim());
-}
+
 
 function toMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);

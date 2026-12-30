@@ -5,6 +5,7 @@ import {
   DEFAULT_PHONE_DIAL,
   filterPhoneCountries,
   findPhoneCountryByDial,
+  isValidE164Phone,
   splitE164Phone,
 } from './phone-input';
 
@@ -39,5 +40,14 @@ describe('phone-input', () => {
     assert.ok(filterPhoneCountries('+86').some((c) => c.code === 'CN'));
     assert.ok(filterPhoneCountries('法国').some((c) => c.code === 'FR'));
     assert.ok(filterPhoneCountries('spain').some((c) => c.code === 'ES'));
+  });
+
+  it('validates E.164 phone numbers and requires 9 digits for Portugal +351', () => {
+    assert.equal(isValidE164Phone('+351912345678'), true);
+    assert.equal(isValidE164Phone('+35191109252'), false); // 8 digits — rejected
+    assert.equal(isValidE164Phone('+3519123456789'), false); // 10 digits — rejected
+    assert.equal(isValidE164Phone('+447700900123'), true);
+    assert.equal(isValidE164Phone(''), false);
+    assert.equal(isValidE164Phone('912345678'), false);
   });
 });

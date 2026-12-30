@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 8V018PoCaYMbbl5ZtRBZ6PDPIkUFONznAIaoB68oahUdI0K3AtjCZ0qhL5hEwDp
+\restrict D7BYVOFlcqJgmwZ6YQzhUBFFSxkN7JZoIYA6AlnbZwyll9fcLI25F2m7y6ZJUnO
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -90,6 +90,157 @@ CREATE FUNCTION public.abnormal_operations_owner_list(p_restaurant_id uuid, p_st
     'total', stats.total_count
   )
   FROM stats, page;
+$$;
+
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- Name: online_takeaway_orders; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.online_takeaway_orders (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    restaurant_id uuid NOT NULL,
+    order_code text NOT NULL,
+    fulfillment_type text NOT NULL,
+    status text DEFAULT 'pending_payment'::text NOT NULL,
+    pickup_time_mode text DEFAULT 'asap'::text NOT NULL,
+    pickup_slot_time text,
+    guest_name text NOT NULL,
+    guest_phone text NOT NULL,
+    guest_email text,
+    guest_nif text,
+    guest_locale text NOT NULL,
+    guest_note text,
+    delivery_address jsonb,
+    delivery_provider text DEFAULT 'none'::text NOT NULL,
+    delivery_quote_id text,
+    delivery_external_id text,
+    delivery_tracking_url text,
+    delivery_status text,
+    delivery_eta_minutes integer,
+    payment_provider text DEFAULT 'mock'::text NOT NULL,
+    payment_method text DEFAULT 'mock'::text NOT NULL,
+    payment_status text DEFAULT 'unpaid'::text NOT NULL,
+    payment_external_id text,
+    paid_at timestamp with time zone,
+    subtotal_eur numeric(10,2) NOT NULL,
+    packaging_fee_eur numeric(10,2) DEFAULT 0 NOT NULL,
+    delivery_fee_eur numeric(10,2) DEFAULT 0 NOT NULL,
+    total_eur numeric(10,2) NOT NULL,
+    items_snapshot jsonb NOT NULL,
+    tracking_token uuid DEFAULT gen_random_uuid() NOT NULL,
+    source text,
+    client_request_id uuid NOT NULL,
+    merchant_note text,
+    handled_by_user_id uuid,
+    handled_by_name text,
+    handled_at timestamp with time zone,
+    accepted_at timestamp with time zone,
+    ready_at timestamp with time zone,
+    completed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    table_session_id uuid,
+    daily_seq integer,
+    business_date date,
+    payment_lines jsonb,
+    collected_by_user_id uuid,
+    collected_by_name text,
+    CONSTRAINT online_takeaway_orders_daily_seq_check CHECK (((daily_seq IS NULL) OR (daily_seq >= 1))),
+    CONSTRAINT online_takeaway_orders_delivery_eta_minutes_check CHECK (((delivery_eta_minutes IS NULL) OR (delivery_eta_minutes >= 0))),
+    CONSTRAINT online_takeaway_orders_delivery_fee_eur_check CHECK ((delivery_fee_eur >= (0)::numeric)),
+    CONSTRAINT online_takeaway_orders_delivery_provider_check CHECK ((delivery_provider = ANY (ARRAY['none'::text, 'uber_direct'::text, 'glovo'::text, 'mock'::text]))),
+    CONSTRAINT online_takeaway_orders_fulfillment_type_check CHECK ((fulfillment_type = ANY (ARRAY['pickup'::text, 'delivery'::text]))),
+    CONSTRAINT online_takeaway_orders_guest_locale_check CHECK ((guest_locale = ANY (ARRAY['pt'::text, 'en'::text, 'zh'::text]))),
+    CONSTRAINT online_takeaway_orders_guest_nif_check CHECK (((guest_nif IS NULL) OR (guest_nif ~ '^[0-9]{9}$'::text))),
+    CONSTRAINT online_takeaway_orders_guest_phone_check CHECK ((guest_phone ~ '^\+[1-9][0-9]{7,14}$'::text)),
+    CONSTRAINT online_takeaway_orders_packaging_fee_eur_check CHECK ((packaging_fee_eur >= (0)::numeric)),
+    CONSTRAINT online_takeaway_orders_payment_method_check CHECK ((payment_method = ANY (ARRAY['mbway'::text, 'card'::text, 'mock'::text, 'CASH'::text, 'MULTIBANCO'::text, 'MIXED'::text]))),
+    CONSTRAINT online_takeaway_orders_payment_provider_check CHECK ((payment_provider = ANY (ARRAY['ifthenpay'::text, 'mock'::text]))),
+    CONSTRAINT online_takeaway_orders_payment_status_check CHECK ((payment_status = ANY (ARRAY['unpaid'::text, 'pending'::text, 'paid'::text, 'failed'::text, 'refunded'::text]))),
+    CONSTRAINT online_takeaway_orders_pickup_slot_time_check CHECK (((pickup_slot_time IS NULL) OR (pickup_slot_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text))),
+    CONSTRAINT online_takeaway_orders_pickup_time_mode_check CHECK ((pickup_time_mode = ANY (ARRAY['asap'::text, 'scheduled'::text]))),
+    CONSTRAINT online_takeaway_orders_source_check CHECK (((source IS NULL) OR (source ~ '^[a-z0-9_-]{1,32}$'::text))),
+    CONSTRAINT online_takeaway_orders_status_check CHECK ((status = ANY (ARRAY['pending_payment'::text, 'paid'::text, 'accepted'::text, 'preparing'::text, 'ready'::text, 'out_for_delivery'::text, 'completed'::text, 'declined'::text, 'cancelled'::text, 'refunded'::text]))),
+    CONSTRAINT online_takeaway_orders_subtotal_eur_check CHECK ((subtotal_eur >= (0)::numeric)),
+    CONSTRAINT online_takeaway_orders_total_eur_check CHECK ((total_eur >= (0)::numeric))
+);
+
+ALTER TABLE ONLY public.online_takeaway_orders REPLICA IDENTITY FULL;
+
+
+--
+-- Name: TABLE online_takeaway_orders; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.online_takeaway_orders IS 'Guest online takeaway & delivery orders (自取/配送, Ifthenpay + Uber Direct / Glovo). Writes: service_role only.';
+
+
+--
+-- Name: accept_online_takeaway_order(uuid, uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.accept_online_takeaway_order(p_restaurant_id uuid, p_order_id uuid, p_actor_user_id uuid, p_actor_name text, p_merchant_note text DEFAULT NULL::text) RETURNS SETOF public.online_takeaway_orders
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_now timestamptz := now();
+  v_tz text;
+  v_business_date date;
+  v_next_seq integer;
+  v_current public.online_takeaway_orders%ROWTYPE;
+BEGIN
+  SELECT *
+    INTO v_current
+  FROM public.online_takeaway_orders
+  WHERE id = p_order_id
+    AND restaurant_id = p_restaurant_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  IF v_current.status NOT IN ('pending_payment', 'paid') OR v_current.table_session_id IS NOT NULL THEN
+    RETURN;
+  END IF;
+
+  v_tz := public.restaurant_timezone(p_restaurant_id);
+  v_business_date := (v_now AT TIME ZONE v_tz)::date;
+
+  PERFORM pg_advisory_xact_lock(
+    hashtextextended(p_restaurant_id::text || ':online_takeaway_seq:' || v_business_date::text, 0)
+  );
+
+  SELECT COALESCE(MAX(daily_seq), 0) + 1
+    INTO v_next_seq
+  FROM public.online_takeaway_orders
+  WHERE restaurant_id = p_restaurant_id
+    AND business_date = v_business_date;
+
+  RETURN QUERY
+  UPDATE public.online_takeaway_orders
+  SET status = 'preparing',
+      business_date = v_business_date,
+      daily_seq = v_next_seq,
+      accepted_at = v_now,
+      handled_by_user_id = p_actor_user_id,
+      handled_by_name = p_actor_name,
+      handled_at = v_now,
+      updated_at = v_now,
+      merchant_note = CASE
+        WHEN p_merchant_note IS NULL THEN merchant_note
+        ELSE NULLIF(left(btrim(p_merchant_note), 300), '')
+      END
+  WHERE id = p_order_id
+    AND restaurant_id = p_restaurant_id
+  RETURNING *;
+END;
 $$;
 
 
@@ -394,6 +545,149 @@ COMMENT ON FUNCTION public.assert_restaurant_session_operator(p_restaurant_id uu
 
 
 --
+-- Name: assign_reservation_tables(uuid, uuid, uuid[], timestamp with time zone, timestamp with time zone, integer, boolean, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.assign_reservation_tables(p_restaurant_id uuid, p_reservation_id uuid, p_table_ids uuid[], p_start_at timestamp with time zone, p_end_at timestamp with time zone, p_duration_minutes integer, p_update_duration boolean, p_actor_user_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+DECLARE
+  v_status text;
+  v_table_ids uuid[];
+  v_valid_count integer;
+  v_takeaway_count integer;
+  v_range tstzrange;
+  v_conflicts jsonb;
+BEGIN
+  PERFORM pg_advisory_xact_lock(
+    hashtextextended('reservation_tables:' || p_restaurant_id::text, 0)
+  );
+
+  SELECT r.status INTO v_status
+  FROM public.reservations r
+  WHERE r.restaurant_id = p_restaurant_id
+    AND r.id = p_reservation_id
+  FOR UPDATE;
+
+  IF v_status IS NULL THEN
+    RETURN jsonb_build_object('status', 'not_found');
+  END IF;
+
+  IF v_status <> 'confirmed' THEN
+    RETURN jsonb_build_object('status', 'not_confirmed');
+  END IF;
+
+  IF p_start_at IS NULL OR p_end_at IS NULL OR p_end_at <= p_start_at THEN
+    RETURN jsonb_build_object('status', 'invalid_range');
+  END IF;
+
+  IF p_update_duration AND p_duration_minutes IS NOT NULL AND (p_duration_minutes < 15 OR p_duration_minutes > 720) THEN
+    RETURN jsonb_build_object('status', 'invalid_duration');
+  END IF;
+
+  SELECT COALESCE(array_agg(DISTINCT t_id), ARRAY[]::uuid[])
+    INTO v_table_ids
+  FROM unnest(COALESCE(p_table_ids, ARRAY[]::uuid[])) AS t_id
+  WHERE t_id IS NOT NULL;
+
+  IF array_length(v_table_ids, 1) IS NOT NULL THEN
+    SELECT count(*) INTO v_valid_count
+    FROM public.restaurant_tables rt
+    WHERE rt.restaurant_id = p_restaurant_id
+      AND rt.id = ANY(v_table_ids)
+      AND rt.deleted_at IS NULL;
+
+    IF v_valid_count <> array_length(v_table_ids, 1) THEN
+      RETURN jsonb_build_object('status', 'invalid_table');
+    END IF;
+
+    SELECT count(*) INTO v_takeaway_count
+    FROM public.restaurant_table_group_members gm
+    JOIN public.restaurant_table_groups g
+      ON g.id = gm.group_id
+     AND g.restaurant_id = p_restaurant_id
+    WHERE gm.restaurant_id = p_restaurant_id
+      AND gm.table_id = ANY(v_table_ids)
+      AND g.is_takeaway = true;
+
+    IF v_takeaway_count > 0 THEN
+      RETURN jsonb_build_object('status', 'takeaway_table');
+    END IF;
+
+    v_range := tstzrange(p_start_at, p_end_at, '[)');
+
+    SELECT COALESCE(
+      jsonb_agg(
+        jsonb_build_object(
+          'table_id', rt.table_id,
+          'reservation_id', rt.reservation_id,
+          'reservation_date', r.reservation_date,
+          'slot_time', r.slot_time,
+          'party_size', r.party_size
+        )
+        ORDER BY r.reservation_date, r.slot_time
+      ),
+      '[]'::jsonb
+    )
+    INTO v_conflicts
+    FROM public.reservation_tables rt
+    JOIN public.reservations r
+      ON r.id = rt.reservation_id
+     AND r.restaurant_id = p_restaurant_id
+    WHERE rt.restaurant_id = p_restaurant_id
+      AND rt.table_id = ANY(v_table_ids)
+      AND rt.reservation_id <> p_reservation_id
+      AND r.status = 'confirmed'
+      AND rt.occupied_range && v_range;
+
+    IF jsonb_array_length(v_conflicts) > 0 THEN
+      RETURN jsonb_build_object('status', 'conflict', 'conflicts', v_conflicts);
+    END IF;
+  END IF;
+
+  DELETE FROM public.reservation_tables
+  WHERE restaurant_id = p_restaurant_id
+    AND reservation_id = p_reservation_id;
+
+  IF array_length(v_table_ids, 1) IS NOT NULL THEN
+    INSERT INTO public.reservation_tables (
+      restaurant_id,
+      reservation_id,
+      table_id,
+      occupied_range,
+      assigned_by_user_id,
+      assigned_at
+    )
+    SELECT
+      p_restaurant_id,
+      p_reservation_id,
+      t_id,
+      tstzrange(p_start_at, p_end_at, '[)'),
+      p_actor_user_id,
+      now()
+    FROM unnest(v_table_ids) AS t_id;
+  END IF;
+
+  UPDATE public.reservations
+  SET duration_minutes = CASE WHEN p_update_duration THEN p_duration_minutes ELSE duration_minutes END,
+      updated_at = now()
+  WHERE restaurant_id = p_restaurant_id
+    AND id = p_reservation_id;
+
+  RETURN jsonb_build_object('status', 'assigned', 'table_ids', to_jsonb(v_table_ids));
+END;
+$$;
+
+
+--
+-- Name: FUNCTION assign_reservation_tables(p_restaurant_id uuid, p_reservation_id uuid, p_table_ids uuid[], p_start_at timestamp with time zone, p_end_at timestamp with time zone, p_duration_minutes integer, p_update_duration boolean, p_actor_user_id uuid); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.assign_reservation_tables(p_restaurant_id uuid, p_reservation_id uuid, p_table_ids uuid[], p_start_at timestamp with time zone, p_end_at timestamp with time zone, p_duration_minutes integer, p_update_duration boolean, p_actor_user_id uuid) IS 'Sole atomic table-assignment writer for confirmed reservations: per-store advisory lock, same-store & non-takeaway checks, tstzrange overlap check.';
+
+
+--
 -- Name: auth_owned_restaurant_ids(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -650,10 +944,6 @@ CREATE FUNCTION public.buffet_slot_distance_seconds(p_start time without time zo
   END;
 $$;
 
-
-SET default_tablespace = '';
-
-SET default_table_access_method = heap;
 
 --
 -- Name: abnormal_operations; Type: TABLE; Schema: public; Owner: -
@@ -8349,83 +8639,6 @@ COMMENT ON TABLE public.menu_recommended_items IS 'Ordered recommended dishes fo
 
 
 --
--- Name: online_takeaway_orders; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.online_takeaway_orders (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    restaurant_id uuid NOT NULL,
-    order_code text NOT NULL,
-    fulfillment_type text NOT NULL,
-    status text DEFAULT 'pending_payment'::text NOT NULL,
-    pickup_time_mode text DEFAULT 'asap'::text NOT NULL,
-    pickup_slot_time text,
-    guest_name text NOT NULL,
-    guest_phone text NOT NULL,
-    guest_email text,
-    guest_nif text,
-    guest_locale text NOT NULL,
-    guest_note text,
-    delivery_address jsonb,
-    delivery_provider text DEFAULT 'none'::text NOT NULL,
-    delivery_quote_id text,
-    delivery_external_id text,
-    delivery_tracking_url text,
-    delivery_status text,
-    delivery_eta_minutes integer,
-    payment_provider text DEFAULT 'mock'::text NOT NULL,
-    payment_method text DEFAULT 'mock'::text NOT NULL,
-    payment_status text DEFAULT 'unpaid'::text NOT NULL,
-    payment_external_id text,
-    paid_at timestamp with time zone,
-    subtotal_eur numeric(10,2) NOT NULL,
-    packaging_fee_eur numeric(10,2) DEFAULT 0 NOT NULL,
-    delivery_fee_eur numeric(10,2) DEFAULT 0 NOT NULL,
-    total_eur numeric(10,2) NOT NULL,
-    items_snapshot jsonb NOT NULL,
-    tracking_token uuid DEFAULT gen_random_uuid() NOT NULL,
-    source text,
-    client_request_id uuid NOT NULL,
-    merchant_note text,
-    handled_by_user_id uuid,
-    handled_by_name text,
-    handled_at timestamp with time zone,
-    accepted_at timestamp with time zone,
-    ready_at timestamp with time zone,
-    completed_at timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    table_session_id uuid,
-    CONSTRAINT online_takeaway_orders_delivery_eta_minutes_check CHECK (((delivery_eta_minutes IS NULL) OR (delivery_eta_minutes >= 0))),
-    CONSTRAINT online_takeaway_orders_delivery_fee_eur_check CHECK ((delivery_fee_eur >= (0)::numeric)),
-    CONSTRAINT online_takeaway_orders_delivery_provider_check CHECK ((delivery_provider = ANY (ARRAY['none'::text, 'uber_direct'::text, 'glovo'::text, 'mock'::text]))),
-    CONSTRAINT online_takeaway_orders_fulfillment_type_check CHECK ((fulfillment_type = ANY (ARRAY['pickup'::text, 'delivery'::text]))),
-    CONSTRAINT online_takeaway_orders_guest_locale_check CHECK ((guest_locale = ANY (ARRAY['pt'::text, 'en'::text, 'zh'::text]))),
-    CONSTRAINT online_takeaway_orders_guest_nif_check CHECK (((guest_nif IS NULL) OR (guest_nif ~ '^[0-9]{9}$'::text))),
-    CONSTRAINT online_takeaway_orders_guest_phone_check CHECK ((guest_phone ~ '^\+[1-9][0-9]{7,14}$'::text)),
-    CONSTRAINT online_takeaway_orders_packaging_fee_eur_check CHECK ((packaging_fee_eur >= (0)::numeric)),
-    CONSTRAINT online_takeaway_orders_payment_method_check CHECK ((payment_method = ANY (ARRAY['mbway'::text, 'card'::text, 'mock'::text]))),
-    CONSTRAINT online_takeaway_orders_payment_provider_check CHECK ((payment_provider = ANY (ARRAY['ifthenpay'::text, 'mock'::text]))),
-    CONSTRAINT online_takeaway_orders_payment_status_check CHECK ((payment_status = ANY (ARRAY['unpaid'::text, 'pending'::text, 'paid'::text, 'failed'::text, 'refunded'::text]))),
-    CONSTRAINT online_takeaway_orders_pickup_slot_time_check CHECK (((pickup_slot_time IS NULL) OR (pickup_slot_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text))),
-    CONSTRAINT online_takeaway_orders_pickup_time_mode_check CHECK ((pickup_time_mode = ANY (ARRAY['asap'::text, 'scheduled'::text]))),
-    CONSTRAINT online_takeaway_orders_source_check CHECK (((source IS NULL) OR (source ~ '^[a-z0-9_-]{1,32}$'::text))),
-    CONSTRAINT online_takeaway_orders_status_check CHECK ((status = ANY (ARRAY['pending_payment'::text, 'paid'::text, 'accepted'::text, 'preparing'::text, 'ready'::text, 'out_for_delivery'::text, 'completed'::text, 'declined'::text, 'cancelled'::text, 'refunded'::text]))),
-    CONSTRAINT online_takeaway_orders_subtotal_eur_check CHECK ((subtotal_eur >= (0)::numeric)),
-    CONSTRAINT online_takeaway_orders_total_eur_check CHECK ((total_eur >= (0)::numeric))
-);
-
-ALTER TABLE ONLY public.online_takeaway_orders REPLICA IDENTITY FULL;
-
-
---
--- Name: TABLE online_takeaway_orders; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON TABLE public.online_takeaway_orders IS 'Guest online takeaway & delivery orders (自取/配送, Ifthenpay + Uber Direct / Glovo). Writes: service_role only.';
-
-
---
 -- Name: operation_logs; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8763,6 +8976,30 @@ COMMENT ON TABLE public.pro_feature_products IS 'Platform Pro product catalog: m
 
 
 --
+-- Name: reservation_tables; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reservation_tables (
+    restaurant_id uuid NOT NULL,
+    reservation_id uuid NOT NULL,
+    table_id uuid NOT NULL,
+    occupied_range tstzrange NOT NULL,
+    assigned_by_user_id uuid,
+    assigned_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT reservation_tables_occupied_range_check CHECK ((NOT isempty(occupied_range)))
+);
+
+ALTER TABLE ONLY public.reservation_tables REPLICA IDENTITY FULL;
+
+
+--
+-- Name: TABLE reservation_tables; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.reservation_tables IS 'Assigned dining tables per reservation with UTC occupied_range [start, end). Writes: assign_reservation_tables RPC (service_role) only.';
+
+
+--
 -- Name: reservations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8790,6 +9027,8 @@ CREATE TABLE public.reservations (
     email_sent_at timestamp with time zone,
     email_error text,
     last_emailed_status text,
+    duration_minutes integer,
+    CONSTRAINT reservations_duration_minutes_check CHECK (((duration_minutes IS NULL) OR ((duration_minutes >= 15) AND (duration_minutes <= 720)))),
     CONSTRAINT reservations_email_status_check CHECK (((email_status IS NULL) OR (email_status = ANY (ARRAY['sent'::text, 'failed'::text])))),
     CONSTRAINT reservations_guest_locale_check CHECK ((guest_locale = ANY (ARRAY['pt'::text, 'en'::text, 'zh'::text]))),
     CONSTRAINT reservations_guest_phone_check CHECK (((guest_phone IS NULL) OR (guest_phone ~ '^\+[1-9][0-9]{7,14}$'::text))),
@@ -8822,6 +9061,13 @@ COMMENT ON COLUMN public.reservations.email_status IS 'Latest guest decision ema
 --
 
 COMMENT ON COLUMN public.reservations.last_emailed_status IS 'Which decision (confirmed | declined) was last successfully emailed, to prevent duplicate sends.';
+
+
+--
+-- Name: COLUMN reservations.duration_minutes; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.reservations.duration_minutes IS 'Optional per-booking duration override (minutes). NULL inherits Buffet slot-end or store default_duration_minutes (180).';
 
 
 --
@@ -9752,6 +9998,14 @@ ALTER TABLE ONLY public.print_stations
 
 ALTER TABLE ONLY public.pro_feature_products
     ADD CONSTRAINT pro_feature_products_pkey PRIMARY KEY (feature_key);
+
+
+--
+-- Name: reservation_tables reservation_tables_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservation_tables
+    ADD CONSTRAINT reservation_tables_pkey PRIMARY KEY (reservation_id, table_id);
 
 
 --
@@ -10691,10 +10945,24 @@ CREATE UNIQUE INDEX menu_recommended_items_restaurant_sort_unique ON public.menu
 
 
 --
+-- Name: online_takeaway_orders_paid_independent_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX online_takeaway_orders_paid_independent_idx ON public.online_takeaway_orders USING btree (restaurant_id, paid_at) WHERE ((payment_status = 'paid'::text) AND (table_session_id IS NULL) AND (paid_at IS NOT NULL));
+
+
+--
 -- Name: online_takeaway_orders_restaurant_created_idx; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX online_takeaway_orders_restaurant_created_idx ON public.online_takeaway_orders USING btree (restaurant_id, created_at DESC);
+
+
+--
+-- Name: online_takeaway_orders_restaurant_day_seq_uidx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX online_takeaway_orders_restaurant_day_seq_uidx ON public.online_takeaway_orders USING btree (restaurant_id, business_date, daily_seq) WHERE ((business_date IS NOT NULL) AND (daily_seq IS NOT NULL));
 
 
 --
@@ -10723,6 +10991,20 @@ CREATE INDEX online_takeaway_orders_tracking_idx ON public.online_takeaway_order
 --
 
 CREATE INDEX print_agent_version_changes_device_idx ON public.print_agent_version_changes USING btree (device_id, changed_at DESC);
+
+
+--
+-- Name: reservation_tables_restaurant_reservation_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX reservation_tables_restaurant_reservation_idx ON public.reservation_tables USING btree (restaurant_id, reservation_id);
+
+
+--
+-- Name: reservation_tables_restaurant_table_range_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX reservation_tables_restaurant_table_range_idx ON public.reservation_tables USING btree (restaurant_id, table_id);
 
 
 --
@@ -11773,6 +12055,14 @@ ALTER TABLE ONLY public.menu_recommended_items
 
 
 --
+-- Name: online_takeaway_orders online_takeaway_orders_collected_by_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.online_takeaway_orders
+    ADD CONSTRAINT online_takeaway_orders_collected_by_user_id_fkey FOREIGN KEY (collected_by_user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: online_takeaway_orders online_takeaway_orders_handled_by_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11962,6 +12252,38 @@ ALTER TABLE ONLY public.print_jobs
 
 ALTER TABLE ONLY public.print_stations
     ADD CONSTRAINT print_stations_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: reservation_tables reservation_tables_assigned_by_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservation_tables
+    ADD CONSTRAINT reservation_tables_assigned_by_user_id_fkey FOREIGN KEY (assigned_by_user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: reservation_tables reservation_tables_reservation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservation_tables
+    ADD CONSTRAINT reservation_tables_reservation_id_fkey FOREIGN KEY (reservation_id) REFERENCES public.reservations(id) ON DELETE CASCADE;
+
+
+--
+-- Name: reservation_tables reservation_tables_restaurant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservation_tables
+    ADD CONSTRAINT reservation_tables_restaurant_id_fkey FOREIGN KEY (restaurant_id) REFERENCES public.restaurants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: reservation_tables reservation_tables_table_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reservation_tables
+    ADD CONSTRAINT reservation_tables_table_id_fkey FOREIGN KEY (table_id) REFERENCES public.restaurant_tables(id) ON DELETE CASCADE;
 
 
 --
@@ -13391,6 +13713,19 @@ CREATE POLICY print_stations_public_read ON public.print_stations FOR SELECT USI
 ALTER TABLE public.pro_feature_products ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: reservation_tables; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.reservation_tables ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: reservation_tables reservation_tables_staff_select; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY reservation_tables_staff_select ON public.reservation_tables FOR SELECT TO authenticated USING (((restaurant_id IN ( SELECT public.auth_owned_restaurant_ids() AS auth_owned_restaurant_ids)) OR public.staff_has_restaurant_permission(restaurant_id, ARRAY['dashboard.reservations.view'::text])));
+
+
+--
 -- Name: reservations; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -13802,6 +14137,22 @@ GRANT ALL ON FUNCTION public.abnormal_operations_owner_list(p_restaurant_id uuid
 
 
 --
+-- Name: TABLE online_takeaway_orders; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.online_takeaway_orders TO service_role;
+GRANT SELECT ON TABLE public.online_takeaway_orders TO authenticated;
+
+
+--
+-- Name: FUNCTION accept_online_takeaway_order(p_restaurant_id uuid, p_order_id uuid, p_actor_user_id uuid, p_actor_name text, p_merchant_note text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.accept_online_takeaway_order(p_restaurant_id uuid, p_order_id uuid, p_actor_user_id uuid, p_actor_name text, p_merchant_note text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.accept_online_takeaway_order(p_restaurant_id uuid, p_order_id uuid, p_actor_user_id uuid, p_actor_name text, p_merchant_note text) TO service_role;
+
+
+--
 -- Name: FUNCTION allocate_proportional_cents(p_total bigint, p_weights bigint[]); Type: ACL; Schema: public; Owner: -
 --
 
@@ -13823,6 +14174,14 @@ GRANT ALL ON FUNCTION public.append_order_items(p_restaurant_id uuid, p_session_
 
 REVOKE ALL ON FUNCTION public.assert_restaurant_session_operator(p_restaurant_id uuid, p_operator_user_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.assert_restaurant_session_operator(p_restaurant_id uuid, p_operator_user_id uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION assign_reservation_tables(p_restaurant_id uuid, p_reservation_id uuid, p_table_ids uuid[], p_start_at timestamp with time zone, p_end_at timestamp with time zone, p_duration_minutes integer, p_update_duration boolean, p_actor_user_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.assign_reservation_tables(p_restaurant_id uuid, p_reservation_id uuid, p_table_ids uuid[], p_start_at timestamp with time zone, p_end_at timestamp with time zone, p_duration_minutes integer, p_update_duration boolean, p_actor_user_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.assign_reservation_tables(p_restaurant_id uuid, p_reservation_id uuid, p_table_ids uuid[], p_start_at timestamp with time zone, p_end_at timestamp with time zone, p_duration_minutes integer, p_update_duration boolean, p_actor_user_id uuid) TO service_role;
 
 
 --
@@ -15062,14 +15421,6 @@ GRANT ALL ON TABLE public.menu_recommended_items TO service_role;
 
 
 --
--- Name: TABLE online_takeaway_orders; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.online_takeaway_orders TO service_role;
-GRANT SELECT ON TABLE public.online_takeaway_orders TO authenticated;
-
-
---
 -- Name: TABLE operation_logs; Type: ACL; Schema: public; Owner: -
 --
 
@@ -15191,6 +15542,14 @@ GRANT ALL ON TABLE public.print_stations TO service_role;
 GRANT ALL ON TABLE public.pro_feature_products TO anon;
 GRANT ALL ON TABLE public.pro_feature_products TO authenticated;
 GRANT ALL ON TABLE public.pro_feature_products TO service_role;
+
+
+--
+-- Name: TABLE reservation_tables; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT,REFERENCES,TRIGGER,MAINTAIN ON TABLE public.reservation_tables TO authenticated;
+GRANT ALL ON TABLE public.reservation_tables TO service_role;
 
 
 --
@@ -15383,7 +15742,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES 
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 8V018PoCaYMbbl5ZtRBZ6PDPIkUFONznAIaoB68oahUdI0K3AtjCZ0qhL5hEwDp
+\unrestrict D7BYVOFlcqJgmwZ6YQzhUBFFSxkN7JZoIYA6AlnbZwyll9fcLI25F2m7y6ZJUnO
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

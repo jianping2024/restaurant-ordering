@@ -277,6 +277,20 @@ for (const rel of targets) {
       }
     });
   }
+
+  // 8. Dynamic max-w-* ternary on tab/view/mode switches causes whole-page horizontal shift
+  lines.forEach((l, i) => {
+    const m = l.match(/\?\s*['"`][^'"`]*\b(max-w-[a-z0-9\[\].]+)\b[^'"`]*['"`]\s*:\s*['"`][^'"`]*\b(max-w-[a-z0-9\[\].]+)\b[^'"`]*['"`]/);
+    if (m && m[1] !== m[2] && /\b(view|viewMode|tab|activeTab|mode|section|filter)\b/i.test(l)) {
+      report(
+        rel,
+        lines,
+        i + 1,
+        'no-tab-width-shift',
+        `切换标签/视图时动态改变容器宽度（${m[1]} ⇄ ${m[2]}）会导致整页左右晃动；请固定外层 max-w-* 宽度`,
+      );
+    }
+  });
 }
 
 if (violations.length) {

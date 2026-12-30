@@ -111,6 +111,7 @@ export function getOnlineTakeawayMessages(lang: UILanguage) {
         mixedLabel: 'Mixed',
         pickupNumberLabel: 'Pickup',
         cancelLabel: 'Cancel',
+        cancelOrder: 'Cancel order',
         fulfillmentLabels: {
           pickup: 'Pickup',
           delivery: 'Delivery',
@@ -291,6 +292,7 @@ export function getOnlineTakeawayMessages(lang: UILanguage) {
         mixedLabel: 'Misto',
         pickupNumberLabel: 'Recolha',
         cancelLabel: 'Cancelar',
+        cancelOrder: 'Cancelar pedido',
         fulfillmentLabels: {
           pickup: 'Recolha na loja',
           delivery: 'Entrega',
@@ -469,6 +471,7 @@ export function getOnlineTakeawayMessages(lang: UILanguage) {
       mixedLabel: '混合支付',
       pickupNumberLabel: '取餐号',
       cancelLabel: '取消',
+      cancelOrder: '取消订单',
       fulfillmentLabels: {
         pickup: '到店自取',
         delivery: '外送',

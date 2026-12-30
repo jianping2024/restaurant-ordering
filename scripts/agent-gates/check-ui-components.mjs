@@ -291,6 +291,21 @@ for (const rel of targets) {
       );
     }
   });
+
+  // 9. Native browser dialogs (window.confirm / window.alert / window.prompt)
+  lines.forEach((l, i) => {
+    const trimmed = l.trim();
+    if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) return;
+    if (/\bwindow\.(confirm|alert|prompt)\s*\(/.test(l)) {
+      report(
+        rel,
+        lines,
+        i + 1,
+        'no-native-dialog',
+        '禁止使用浏览器原生 window.confirm / alert / prompt；请改用 @/components/ui/ConfirmModal 或 @/components/ui/PromptModal',
+      );
+    }
+  });
 }
 
 if (violations.length) {

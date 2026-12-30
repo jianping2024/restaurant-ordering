@@ -12,6 +12,7 @@ import {
 import { useOnlineTakeaway } from '@/components/dashboard/online-takeaway/OnlineTakeawayProvider';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { DecimalInput } from '@/components/ui/DecimalInput';
 import { Modal } from '@/components/ui/Modal';
 import { SoundAlertToggle } from '@/components/ui/SoundAlertToggle';
@@ -59,6 +60,7 @@ export default function DashboardOnlineTakeawayPage() {
   const [savingFee, setSavingFee] = useState(false);
   const [feeSaved, setFeeSaved] = useState(false);
   const [payOrder, setPayOrder] = useState<OnlineTakeawayOrderRow | null>(null);
+  const [cancelOrder, setCancelOrder] = useState<OnlineTakeawayOrderRow | null>(null);
   const [payMethod, setPayMethod] = useState<BillSyncPaymentMethod>('CASH');
   const [tenderRaw, setTenderRaw] = useState('');
   const [multibancoRaw, setMultibancoRaw] = useState('');
@@ -100,11 +102,6 @@ export default function DashboardOnlineTakeawayPage() {
   }
 
   async function handleAction(orderId: string, action: StaffOnlineTakeawayAction) {
-    if (action === 'cancel') {
-      if (!window.confirm(t.cancelAfterAcceptConfirm)) {
-        return;
-      }
-    }
     setBusyId(orderId);
     setActionError(null);
     try {
@@ -490,10 +487,10 @@ export default function DashboardOnlineTakeawayPage() {
                   order.payment_status !== 'paid' ? (
                     <Button
                       variant="outline"
-                      onClick={() => void handleAction(order.id, 'cancel')}
+                      onClick={() => setCancelOrder(order)}
                       loading={busyId === order.id}
                     >
-                      {t.cancelLabel}
+                      {t.cancelOrder}
                     </Button>
                   ) : null}
                   {['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status) &&
@@ -593,6 +590,33 @@ export default function DashboardOnlineTakeawayPage() {
           </div>
         ) : null}
       </Modal>
+
+      <ConfirmModal
+        open={cancelOrder != null}
+        onClose={() => {
+          if (busyId == null) setCancelOrder(null);
+        }}
+        title={
+          cancelOrder
+            ? `${t.cancelOrder} · ${
+                cancelOrder.daily_seq != null
+                  ? formatOnlineTakeawayDailyLabel(cancelOrder.daily_seq, lang)
+                  : `#${cancelOrder.order_code}`
+              }`
+            : t.cancelOrder
+        }
+        message={t.cancelAfterAcceptConfirm}
+        confirmLabel={t.cancelOrder}
+        cancelLabel={t.cancelLabel}
+        variant="danger"
+        confirming={cancelOrder != null && busyId === cancelOrder.id}
+        onConfirm={async () => {
+          if (!cancelOrder) return;
+          const id = cancelOrder.id;
+          await handleAction(id, 'cancel');
+          setCancelOrder(null);
+        }}
+      />
     </div>
   );
 }

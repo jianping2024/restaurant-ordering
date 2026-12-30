@@ -3,13 +3,25 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
+import {
+  CheckoutPaymentTenderFields,
+  cashTenderDefaultRaw,
+  checkoutPaymentTenderBlocked,
+  parseCheckoutTenderMoney,
+} from '@/components/dashboard/checkout/CheckoutPaymentTenderFields';
 import { useOnlineTakeaway } from '@/components/dashboard/online-takeaway/OnlineTakeawayProvider';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
+import type { BillSyncPaymentMethod } from '@/lib/bill-sync-payload';
 import { dashboardStoreHref } from '@/lib/dashboard-store-routes';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
-import { isOnlineTakeawayOrderPending } from '@/lib/online-takeaway/online-takeaway-rules';
+import {
+  formatOnlineTakeawayDailyLabel,
+  isOnlineTakeawayOrderPending,
+  type OnlineTakeawayOrderRow,
+} from '@/lib/online-takeaway/online-takeaway-rules';
 import type { StaffOnlineTakeawayAction } from '@/lib/online-takeaway/online-takeaway-server';
 
 type TabKey = 'pending' | 'active' | 'done';
@@ -38,6 +50,11 @@ export default function DashboardOnlineTakeawayPage() {
   const [feeInput, setFeeInput] = useState<string>(String(settings.packagingFeeEur));
   const [savingFee, setSavingFee] = useState(false);
   const [feeSaved, setFeeSaved] = useState(false);
+  const [payOrder, setPayOrder] = useState<OnlineTakeawayOrderRow | null>(null);
+  const [payMethod, setPayMethod] = useState<BillSyncPaymentMethod>('CASH');
+  const [tenderRaw, setTenderRaw] = useState('');
+  const [multibancoRaw, setMultibancoRaw] = useState('');
+  const [payBusy, setPayBusy] = useState(false);
 
   const pendingOrders = useMemo(
     () => orders.filter((o) => isOnlineTakeawayOrderPending(o.status)),
@@ -61,7 +78,24 @@ export default function DashboardOnlineTakeawayPage() {
   const shown =
     tab === 'pending' ? pendingOrders : tab === 'active' ? activeOrders : doneOrders;
 
+  function formatPaymentMethodLabel(method: OnlineTakeawayOrderRow['payment_method']): string {
+    if (method === 'CASH') return t.cashLabel;
+    if (method === 'MULTIBANCO') return t.multibancoLabel;
+    if (method === 'MIXED') return t.mixedLabel;
+    if (method === 'mbway') return 'MB WAY';
+    if (method === 'card') return t.multibancoLabel;
+    return method.toUpperCase();
+  }
+
   async function handleAction(orderId: string, action: StaffOnlineTakeawayAction) {
+    if (action === 'decline') {
+      const target = orders.find((o) => o.id === orderId);
+      if (target && !target.table_session_id && target.status === 'preparing') {
+        if (!window.confirm(t.cancelAfterAcceptConfirm)) {
+          return;
+        }
+      }
+    }
     setBusyId(orderId);
     setActionError(null);
     try {
@@ -75,19 +109,23 @@ export default function DashboardOnlineTakeawayPage() {
       );
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
+        ticketPrintError?: string;
         checkout?: { tableId: string; billSplitId: string };
       };
       if (!res.ok) {
-        if (data.error === 'no_free_takeaway_table') {
-          setActionError(t.noFreeTakeawayTable);
-        } else if (data.error === 'close_linked_table_first') {
+        if (data.error === 'close_linked_table_first') {
           setActionError(t.closeLinkedTableFirst);
         } else if (data.error === 'table_session_has_payment_or_closed') {
           setActionError(t.tableAlreadyPaidOrClosed);
+        } else if (data.error === 'cannot_decline_paid_order') {
+          setActionError(t.cannotDeclinePaidOrder);
         } else {
           setActionError(t.actionFailed);
         }
         return;
+      }
+      if (action === 'accept' && data.ticketPrintError) {
+        setActionError(t.ticketPrintFailed);
       }
       if (action === 'start_checkout' && data.checkout) {
         router.push(dashboardStoreHref(slug, '/checkout'));
@@ -96,6 +134,56 @@ export default function DashboardOnlineTakeawayPage() {
       await reload();
     } finally {
       setBusyId(null);
+    }
+  }
+
+  function openCollectModal(order: OnlineTakeawayOrderRow) {
+    const due = Number(order.total_eur);
+    setPayOrder(order);
+    setPayMethod('CASH');
+    setTenderRaw(cashTenderDefaultRaw(due));
+    setMultibancoRaw(cashTenderDefaultRaw(due));
+    setActionError(null);
+  }
+
+  async function handleConfirmCollect() {
+    if (!payOrder) return;
+    const due = Number(payOrder.total_eur);
+    if (
+      checkoutPaymentTenderBlocked({
+        payment: payMethod,
+        due,
+        tenderRaw,
+        multibancoRaw,
+      })
+    ) {
+      return;
+    }
+    setPayBusy(true);
+    setActionError(null);
+    try {
+      const multibancoAmount =
+        payMethod === 'MIXED' ? parseCheckoutTenderMoney(multibancoRaw) : null;
+      const res = await fetch(
+        `/api/restaurants/${encodeURIComponent(slug)}/online-takeaway/${encodeURIComponent(payOrder.id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'collect_payment',
+            paymentMethod: payMethod,
+            multibancoAmount,
+          }),
+        },
+      );
+      if (!res.ok) {
+        setActionError(t.actionFailed);
+        return;
+      }
+      setPayOrder(null);
+      await reload();
+    } finally {
+      setPayBusy(false);
     }
   }
 
@@ -241,19 +329,35 @@ export default function DashboardOnlineTakeawayPage() {
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {order.daily_seq != null ? (
+                      <span className="rounded-lg bg-brand-ink px-2.5 py-1 text-sm font-bold text-brand-on-ink">
+                        {formatOnlineTakeawayDailyLabel(order.daily_seq, lang)}
+                      </span>
+                    ) : null}
                     <span className="rounded-lg bg-brand-gold/15 px-2.5 py-1 text-sm font-bold text-brand-gold">
                       #{order.order_code}
                     </span>
                     <span className="text-sm font-semibold text-brand-ink">
-                      {order.fulfillment_type === 'delivery' ? '🛵 Delivery' : '🛍️ Pickup'}
+                      {order.fulfillment_type === 'delivery' ? '🛵 ' : '🛍️ '}
+                      {t.fulfillmentLabels[order.fulfillment_type]}
                       {order.pickup_slot_time ? ` (${order.pickup_slot_time})` : ''}
                     </span>
                     <span className="rounded-full border border-brand-border px-2 py-0.5 text-xs text-brand-text-muted">
-                      {order.status === 'pending_payment'
-                        ? t.statusPendingWhatsapp
-                        : order.status}
+                      {t.orderStatusLabels[order.status]}
                     </span>
+                    {!order.table_session_id &&
+                    !['declined', 'cancelled', 'refunded'].includes(order.status) ? (
+                      order.payment_status === 'paid' ? (
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                          {t.paidBadge}
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700">
+                          {t.unpaidBadge}
+                        </span>
+                      )
+                    ) : null}
                     {order.table_display_name ? (
                       <span className="rounded-full border border-brand-gold/40 bg-brand-gold/10 px-2 py-0.5 text-xs font-medium text-brand-ink">
                         {fillTemplate(t.tableTag, { table: order.table_display_name })}
@@ -290,8 +394,8 @@ export default function DashboardOnlineTakeawayPage() {
                   </p>
                   <p className="text-xs text-brand-text-muted">
                     {order.payment_status === 'paid'
-                      ? `${order.payment_method.toUpperCase()} · ${order.payment_status}`
-                      : t.statusPendingWhatsapp}
+                      ? `${formatPaymentMethodLabel(order.payment_method)} · ${t.paidBadge}`
+                      : t.unpaidBadge}
                   </p>
                 </div>
               </div>
@@ -336,6 +440,48 @@ export default function DashboardOnlineTakeawayPage() {
                         : t.markReadyPickup}
                     </Button>
                   ) : null}
+                  {!order.table_session_id &&
+                  ['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status) &&
+                  order.payment_status !== 'paid' ? (
+                    canCheckout ? (
+                      <Button
+                        variant={
+                          order.status === 'ready' || order.status === 'out_for_delivery'
+                            ? 'gold'
+                            : 'outline'
+                        }
+                        onClick={() => openCollectModal(order)}
+                        loading={busyId === order.id}
+                      >
+                        {t.collectPayment}
+                      </Button>
+                    ) : (
+                      <span className="rounded-full border border-brand-border px-3 py-1.5 text-xs font-medium text-brand-text-muted">
+                        {t.awaitingCashier}
+                      </span>
+                    )
+                  ) : null}
+                  {!order.table_session_id &&
+                  ['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status) ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => void handleAction(order.id, 'reprint_ticket')}
+                      loading={busyId === order.id}
+                    >
+                      {t.reprintTicket}
+                    </Button>
+                  ) : null}
+                  {!order.table_session_id &&
+                  order.status === 'preparing' &&
+                  order.payment_status !== 'paid' ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => void handleAction(order.id, 'decline')}
+                      loading={busyId === order.id}
+                    >
+                      {t.decline}
+                    </Button>
+                  ) : null}
                   {['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status) &&
                   order.table_session_id &&
                   order.table_session_status !== 'closed' ? (
@@ -355,21 +501,84 @@ export default function DashboardOnlineTakeawayPage() {
                       </span>
                     )
                   ) : null}
-                  {(order.status === 'ready' || order.status === 'out_for_delivery') &&
-                  !order.table_session_id ? (
-                    <Button
-                      onClick={() => void handleAction(order.id, 'complete')}
-                      loading={busyId === order.id}
-                    >
-                      {t.complete}
-                    </Button>
-                  ) : null}
                 </div>
               ) : null}
             </div>
           ))}
         </div>
       )}
+
+      <Modal
+        open={payOrder != null}
+        onClose={() => {
+          if (!payBusy) setPayOrder(null);
+        }}
+        title={
+          payOrder
+            ? `${t.collectPayment} · ${
+                payOrder.daily_seq != null
+                  ? formatOnlineTakeawayDailyLabel(payOrder.daily_seq, lang)
+                  : `#${payOrder.order_code}`
+              }`
+            : t.collectPayment
+        }
+        size="sm"
+        footer={
+          payOrder ? (
+            <div className="flex justify-end gap-2">
+              {/* ui-guard-ignore: no-button-disabled-without-loading 取消按钮在提交期间仅禁用不转圈 */}
+              <Button variant="outline" onClick={() => setPayOrder(null)} disabled={payBusy}>
+                {t.cancelLabel}
+              </Button>
+              <Button
+                variant="gold"
+                loading={payBusy}
+                disabled={checkoutPaymentTenderBlocked({
+                  payment: payMethod,
+                  due: Number(payOrder.total_eur),
+                  tenderRaw,
+                  multibancoRaw,
+                })}
+                onClick={() => void handleConfirmCollect()}
+              >
+                {t.confirmCollect} · €{Number(payOrder.total_eur).toFixed(2)}
+              </Button>
+            </div>
+          ) : null
+        }
+      >
+        {payOrder ? (
+          <div className="space-y-4">
+            <p className="text-lg font-bold text-brand-ink tabular-nums">
+              €{Number(payOrder.total_eur).toFixed(2)}
+            </p>
+            <CheckoutPaymentTenderFields
+              due={Number(payOrder.total_eur)}
+              payment={payMethod}
+              tenderRaw={tenderRaw}
+              multibancoRaw={multibancoRaw}
+              busy={payBusy}
+              paymentLabels={{
+                CASH: t.cashLabel,
+                MULTIBANCO: t.multibancoLabel,
+                MIXED: t.mixedLabel,
+              }}
+              labels={{
+                paymentMethod: t.paymentMethodLabel,
+                cashReceived: t.cashReceived,
+                changeDue: t.changeDue,
+                cashShort: t.cashShort,
+                multibancoAmount: t.multibancoAmount,
+                cashRemainder: t.cashRemainder,
+                mixedNeedBothSides: t.mixedNeedBothSides,
+              }}
+              onPaymentChange={setPayMethod}
+              onTenderRawChange={setTenderRaw}
+              onMultibancoRawChange={setMultibancoRaw}
+            />
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }

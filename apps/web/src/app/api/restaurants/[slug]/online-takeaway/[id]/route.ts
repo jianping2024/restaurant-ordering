@@ -11,6 +11,8 @@ const VALID_ACTIONS = new Set<StaffOnlineTakeawayAction>([
   'decline',
   'mark_ready',
   'complete',
+  'collect_payment',
+  'reprint_ticket',
   'start_checkout',
 ]);
 
@@ -32,7 +34,12 @@ export async function PATCH(
     );
   }
 
-  let body: { action?: string; merchantNote?: string | null };
+  let body: {
+    action?: string;
+    merchantNote?: string | null;
+    paymentMethod?: string | null;
+    multibancoAmount?: number | null;
+  };
   try {
     body = await req.json();
   } catch {
@@ -49,6 +56,8 @@ export async function PATCH(
     orderId: id,
     action,
     merchantNote: body.merchantNote,
+    paymentMethod: body.paymentMethod,
+    multibancoAmount: body.multibancoAmount,
     actorUserId: ctx.handler.userId,
     actorName: ctx.handler.displayName,
     canCheckout: ctx.canCheckout,
@@ -60,5 +69,6 @@ export async function PATCH(
   return NextResponse.json({
     order: result.order,
     ...(result.checkout ? { checkout: result.checkout } : {}),
+    ...(result.ticketPrintError ? { ticketPrintError: result.ticketPrintError } : {}),
   });
 }

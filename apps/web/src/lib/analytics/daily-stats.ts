@@ -21,6 +21,12 @@ import {
   type ClosedSessionRevenueBundle,
 } from '@/lib/analytics/closed-session-revenue';
 import { revenueByOrderingChannel } from '@/lib/analytics/revenue-ordering-channel';
+import {
+  loadPaidIndependentTakeawayOrders,
+  mergeIndependentTakeawayItems,
+  sumIndependentTakeawayRevenue,
+} from '@/lib/analytics/independent-takeaway-revenue';
+import { auditMoney } from '@/lib/audit/money';
 import { buildCustomerTrend } from '@/lib/analytics/build-overview';
 import {
   aggregateMenuItemsFromOrders,
@@ -102,16 +108,15 @@ export async function computeRestaurantBusinessDayMetrics(
   const endExclusiveUtc = zonedDayStartUtcIso(addCalendarDays(businessDate, 1), timeZone);
   const dateKeys = [businessDate];
 
-  const bundleResult = await loadClosedSessionRevenueBundle(
-    admin,
-    restaurantId,
-    startUtc,
-    endExclusiveUtc,
-  );
+  const [bundleResult, paidTakeawayRows] = await Promise.all([
+    loadClosedSessionRevenueBundle(admin, restaurantId, startUtc, endExclusiveUtc),
+    loadPaidIndependentTakeawayOrders(admin, restaurantId, startUtc, endExclusiveUtc),
+  ]);
   if (!bundleResult.ok) {
     return bundleResult;
   }
 
+  const independentTakeawayRevenue = sumIndependentTakeawayRevenue(paidTakeawayRows);
   const { bundle } = bundleResult;
   const qualifying = filterQualifyingClosedSessions(
     bundle.sessions,
@@ -123,16 +128,27 @@ export async function computeRestaurantBusinessDayMetrics(
     dateKey: businessDate,
     timeZone,
   });
+  const combinedTakeawayRevenue = auditMoney(channelSplit.takeaway + independentTakeawayRevenue);
+  const combinedRevenueTrend =
+    independentTakeawayRevenue > 0
+      ? revenueTrend.map((point) =>
+          point.date === businessDate
+            ? { ...point, revenue: auditMoney(point.revenue + independentTakeawayRevenue) }
+            : point,
+        )
+      : revenueTrend;
 
   if (qualifying.length === 0) {
+    const takeawayItemsMap = new Map<string, MenuItemAgg>();
+    mergeIndependentTakeawayItems(takeawayItemsMap, paidTakeawayRows);
     return {
       ok: true,
-      metrics: metricsFromTrends(businessDate, revenueTrend, [], 0, {
+      metrics: metricsFromTrends(businessDate, combinedRevenueTrend, [], 0, {
         dine_in: 0,
-        takeaway: 0,
+        takeaway: combinedTakeawayRevenue,
       }),
-      topItems: [],
-      allItems: [],
+      topItems: rankMenuItemAggs(takeawayItemsMap, DAILY_TOP_MENU_ITEM_LIMIT),
+      allItems: Array.from(takeawayItemsMap.values()),
       bundle,
       itemOrdersBySession: new Map(),
     };
@@ -155,6 +171,7 @@ export async function computeRestaurantBusinessDayMetrics(
       items: order.items || [],
     })),
   );
+  mergeIndependentTakeawayItems(allMap, paidTakeawayRows);
   const allItems = Array.from(allMap.values());
   const topItems = rankMenuItemAggs(allMap, DAILY_TOP_MENU_ITEM_LIMIT);
 
@@ -162,10 +179,13 @@ export async function computeRestaurantBusinessDayMetrics(
     ok: true,
     metrics: metricsFromTrends(
       businessDate,
-      revenueTrend,
+      combinedRevenueTrend,
       customerTrend,
       qualifying.length,
-      channelSplit,
+      {
+        dine_in: channelSplit.dine_in,
+        takeaway: combinedTakeawayRevenue,
+      },
     ),
     topItems,
     allItems,

@@ -1,7 +1,8 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { OrderItem } from '@/types';
 import type { PremiumKey } from '@mesa/shared';
 import { loadRestaurantProEntitledKeys, resolvePremiumGate } from '@/lib/premium/access';
 import {
@@ -14,10 +15,19 @@ import { parseRestaurantTimeZone, type RestaurantTimeZone } from '@/lib/zoned-ti
 import { loadCustomerMenuCatalog } from '@/lib/customer-menu-catalog';
 import { filterMenuItemsForOrderingChannel, menuItemUnitPriceForChannel } from '@/lib/instore-takeaway';
 import { ensureStaffCheckoutEntryForTable } from '@/lib/checkout-request-server';
-import { dispatchOnlineTakeawayToTable } from '@/lib/online-takeaway/online-takeaway-to-table';
+import {
+  parseBillSyncPaymentMethod,
+  resolveCollectPaymentTender,
+  type BillSyncPaymentMethod,
+} from '@/lib/bill-sync-payload';
+import { enqueueCashDrawerOpen } from '@/lib/cash-drawer-enqueue';
+import { enqueueStationTicketsForOnlineTakeaway } from '@/lib/station-ticket-enqueue';
 import {
   ONLINE_TAKEAWAY_PENDING_STATUSES,
+  formatOnlineTakeawayDailyLabel,
   isOnlineTakeawayOrderPending,
+  isOnlineTakeawayOrderTerminal,
+  isOnlineTakeawayReadyStatus,
   isOnlineTakeawayTrackingExpired,
   isValidPortugueseNif,
   isValidPortuguesePhone,
@@ -336,7 +346,7 @@ export async function submitGuestOnlineTakeawayOrder(
 }
 
 const GUEST_ORDER_TRACKING_SELECT =
-  'id, order_code, fulfillment_type, status, pickup_time_mode, pickup_slot_time, guest_locale, guest_note, delivery_eta_minutes, delivery_tracking_url, subtotal_eur, packaging_fee_eur, delivery_fee_eur, total_eur, items_snapshot, created_at, updated_at, handled_at, accepted_at, ready_at, completed_at';
+  'id, order_code, fulfillment_type, status, pickup_time_mode, pickup_slot_time, guest_locale, guest_note, delivery_eta_minutes, delivery_tracking_url, subtotal_eur, packaging_fee_eur, delivery_fee_eur, total_eur, payment_status, daily_seq, items_snapshot, created_at, updated_at, handled_at, accepted_at, ready_at, completed_at';
 
 /** Opaque Broadcast topic derived from tracking_token so the raw token never leaves HTTPS query/body. */
 export function deriveOnlineTakeawayTrackChannel(trackingToken: string): string {
@@ -389,6 +399,8 @@ export async function getGuestOnlineTakeawayOrderByToken(
     packaging_fee_eur: number;
     delivery_fee_eur: number;
     total_eur: number;
+    payment_status: 'unpaid' | 'pending' | 'paid' | 'failed' | 'refunded';
+    daily_seq: number | null;
     items_snapshot: OnlineTakeawayOrderItemSnapshot[];
     created_at: string;
     updated_at: string;
@@ -417,6 +429,8 @@ export async function getGuestOnlineTakeawayOrderByToken(
     packaging_fee_eur: row.packaging_fee_eur,
     delivery_fee_eur: row.delivery_fee_eur,
     total_eur: row.total_eur,
+    payment_status: row.payment_status,
+    daily_seq: row.daily_seq,
     items_snapshot: row.items_snapshot,
     created_at: row.created_at,
     accepted_at: row.accepted_at,
@@ -501,6 +515,8 @@ export type StaffOnlineTakeawayAction =
   | 'decline'
   | 'mark_ready'
   | 'complete'
+  | 'collect_payment'
+  | 'reprint_ticket'
   | 'start_checkout';
 
 export type StaffOnlineTakeawayUpdateResult =
@@ -508,8 +524,109 @@ export type StaffOnlineTakeawayUpdateResult =
       ok: true;
       order: OnlineTakeawayOrderRow;
       checkout?: { tableId: string; billSplitId: string };
+      ticketPrintError?: string;
     }
   | { ok: false; status: number; error: string };
+
+async function printOnlineTakeawayStationTickets(
+  admin: SupabaseClient,
+  restaurantId: string,
+  order: OnlineTakeawayOrderRow,
+  batchId: string,
+): Promise<{ ok: true; inserted: number } | { ok: false; error: string }> {
+  const { data: restaurant } = await admin
+    .from('restaurants')
+    .select('name, print_locale, print_agent_config, timezone')
+    .eq('id', restaurantId)
+    .maybeSingle();
+  if (!restaurant) {
+    return { ok: false, error: 'restaurant_not_found' };
+  }
+
+  const locale =
+    restaurant.print_locale === 'en' || restaurant.print_locale === 'pt' || restaurant.print_locale === 'zh'
+      ? restaurant.print_locale
+      : 'zh';
+
+  const itemIds = Array.from(
+    new Set(order.items_snapshot.map((line) => line.menuItemId).filter(Boolean)),
+  );
+  const { data: menuRows } = itemIds.length
+    ? await admin
+        .from('menu_items')
+        .select('id, emoji, item_code, station_print_pt, station_print_en, station_print_zh')
+        .eq('restaurant_id', restaurantId)
+        .in('id', itemIds)
+    : { data: [] };
+
+  const menuMetaById = new Map<
+    string,
+    {
+      emoji?: string | null;
+      item_code?: string | null;
+      station_print_pt?: boolean | null;
+      station_print_en?: boolean | null;
+      station_print_zh?: boolean | null;
+    }
+  >((menuRows ?? []).map((row) => [row.id as string, row]));
+
+  const slipPrefix = `#${order.order_code} ${order.guest_name}`.trim();
+  const orderItems: OrderItem[] = order.items_snapshot.map((line, index) => {
+    const meta = menuMetaById.get(line.menuItemId);
+    const noteParts: string[] = [];
+    if (index === 0) noteParts.push(slipPrefix);
+    if (line.note?.trim()) noteParts.push(line.note.trim());
+    if (index === 0 && order.guest_note?.trim()) noteParts.push(order.guest_note.trim());
+
+    return {
+      id: line.menuItemId,
+      name: line.namePt || line.name,
+      name_pt: line.namePt || line.name,
+      name_en: line.nameEn || undefined,
+      name_zh: line.nameZh || undefined,
+      qty: line.qty,
+      price: Number(line.unitPriceEur),
+      emoji: meta?.emoji || '🍽️',
+      note: noteParts.length > 0 ? noteParts.join(' · ') : undefined,
+      item_code: meta?.item_code ?? null,
+      station_print_pt:
+        typeof meta?.station_print_pt === 'boolean' ? meta.station_print_pt : undefined,
+      station_print_en:
+        typeof meta?.station_print_en === 'boolean' ? meta.station_print_en : undefined,
+      station_print_zh:
+        typeof meta?.station_print_zh === 'boolean' ? meta.station_print_zh : undefined,
+      item_status: 'pending',
+      batch_id: batchId,
+      added_at: order.accepted_at ?? order.created_at,
+    };
+  });
+
+  const displayName =
+    order.daily_seq != null
+      ? formatOnlineTakeawayDailyLabel(order.daily_seq, locale)
+      : `#${order.order_code}`;
+
+  const enqueueRes = await enqueueStationTicketsForOnlineTakeaway({
+    admin,
+    restaurant: {
+      id: restaurantId,
+      name: (restaurant.name as string | null) ?? null,
+      print_locale: (restaurant.print_locale as string | null) ?? null,
+      timezone: parseRestaurantTimeZone(restaurant.timezone),
+      print_agent_config: restaurant.print_agent_config,
+    },
+    takeawayOrderId: order.id,
+    batchId,
+    displayName,
+    orderTimeIso: order.accepted_at ?? order.created_at,
+    items: orderItems,
+  });
+
+  if (!enqueueRes.ok) {
+    return { ok: false, error: enqueueRes.code };
+  }
+  return { ok: true, inserted: enqueueRes.inserted };
+}
 
 /** Notify any open guest tracking pages linked to a table session (fire-and-forget Broadcast). */
 export async function notifyOnlineTakeawayOrdersForSession(
@@ -538,6 +655,8 @@ export async function updateOnlineTakeawayOrderStatus(
     orderId: string;
     action: StaffOnlineTakeawayAction;
     merchantNote?: string | null;
+    paymentMethod?: string | null;
+    multibancoAmount?: number | null;
     actorUserId: string;
     actorName: string;
     canCheckout?: boolean;
@@ -608,58 +727,123 @@ export async function updateOnlineTakeawayOrderStatus(
     if (!isOnlineTakeawayOrderPending(order.status) || order.table_session_id) {
       return { ok: false, status: 409, error: 'invalid_state_transition' };
     }
-    // Atomically claim the pending order first so concurrent double-clicks cannot open two tables.
-    const { data: claimed, error: claimError } = await admin
-      .from('online_takeaway_orders')
-      .update({
-        status: 'accepted',
-        accepted_at: nowIso,
-        handled_by_user_id: params.actorUserId,
-        handled_by_name: params.actorName,
-        handled_at: nowIso,
-        updated_at: nowIso,
-      })
-      .eq('id', params.orderId)
-      .eq('restaurant_id', params.restaurantId)
-      .is('table_session_id', null)
-      .in('status', [...ONLINE_TAKEAWAY_PENDING_STATUSES])
-      .select('*')
-      .maybeSingle();
-    if (claimError || !claimed) {
+
+    const { data: acceptedRows, error: rpcError } = await admin.rpc(
+      'accept_online_takeaway_order',
+      {
+        p_restaurant_id: params.restaurantId,
+        p_order_id: params.orderId,
+        p_actor_user_id: params.actorUserId,
+        p_actor_name: params.actorName,
+        p_merchant_note:
+          params.merchantNote !== undefined ? params.merchantNote?.trim().slice(0, 300) ?? '' : null,
+      },
+    );
+    const accepted = Array.isArray(acceptedRows)
+      ? (acceptedRows[0] as OnlineTakeawayOrderRow | undefined)
+      : undefined;
+    if (rpcError || !accepted) {
+      return { ok: false, status: 409, error: rpcError?.message ?? 'invalid_state_transition' };
+    }
+
+    const printRes = await printOnlineTakeawayStationTickets(
+      admin,
+      params.restaurantId,
+      accepted,
+      `online-takeaway:${accepted.id}`,
+    );
+    await notifyOnlineTakeawayOrderChanged(admin, accepted.tracking_token);
+    return {
+      ok: true,
+      order: accepted,
+      ...(printRes.ok ? {} : { ticketPrintError: printRes.error }),
+    };
+  }
+
+  if (params.action === 'reprint_ticket') {
+    if (order.table_session_id || isOnlineTakeawayOrderPending(order.status) || order.status === 'declined' || order.status === 'cancelled' || order.status === 'refunded') {
+      return { ok: false, status: 409, error: 'invalid_state_transition' };
+    }
+    const printRes = await printOnlineTakeawayStationTickets(
+      admin,
+      params.restaurantId,
+      order,
+      `online-takeaway-reprint:${order.id}:${randomUUID()}`,
+    );
+    if (!printRes.ok) {
+      return { ok: false, status: 500, error: printRes.error };
+    }
+    return { ok: true, order };
+  }
+
+  if (params.action === 'collect_payment') {
+    if (!params.canCheckout) {
+      return { ok: false, status: 403, error: 'forbidden' };
+    }
+    if (order.table_session_id) {
+      return { ok: false, status: 409, error: 'use_table_checkout_to_complete' };
+    }
+    if (order.payment_status === 'paid') {
+      return { ok: false, status: 409, error: 'already_paid' };
+    }
+    if (
+      order.status === 'declined' ||
+      order.status === 'cancelled' ||
+      order.status === 'refunded'
+    ) {
       return { ok: false, status: 409, error: 'invalid_state_transition' };
     }
 
-    const dispatched = await dispatchOnlineTakeawayToTable(admin, {
-      restaurantId: params.restaurantId,
-      order,
-      actorUserId: params.actorUserId,
+    const uiMethod: BillSyncPaymentMethod | null = parseBillSyncPaymentMethod(params.paymentMethod);
+    if (!uiMethod) {
+      return { ok: false, status: 422, error: 'invalid_payment_method' };
+    }
+    const tender = resolveCollectPaymentTender({
+      uiMethod,
+      dueAmount: Number(order.total_eur),
+      multibancoAmount: params.multibancoAmount ?? null,
     });
-    if (!dispatched.ok) {
-      // Roll back the claim so staff can retry once a takeaway table is freed.
-      await admin
-        .from('online_takeaway_orders')
-        .update({
-          status: order.status,
-          accepted_at: order.accepted_at,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', params.orderId)
-        .eq('restaurant_id', params.restaurantId)
-        .eq('status', 'accepted')
-        .is('table_session_id', null);
-      return { ok: false, status: dispatched.status, error: dispatched.error };
+    if (!tender.ok) {
+      return { ok: false, status: 422, error: tender.error };
     }
 
-    patch.status = 'preparing';
-    patch.accepted_at = nowIso;
-    patch.table_session_id = dispatched.sessionId;
-    const tableTag = `[${dispatched.displayName}]`;
-    const baseNote =
-      params.merchantNote !== undefined
-        ? params.merchantNote?.trim() || ''
-        : order.merchant_note?.trim() || '';
-    patch.merchant_note = baseNote ? `${tableTag} ${baseNote}`.slice(0, 300) : tableTag;
-  } else if (params.action === 'decline') {
+    patch.payment_provider = 'mock';
+    patch.payment_method = tender.paymentMethod;
+    patch.payment_lines = tender.payment_lines;
+    patch.payment_status = 'paid';
+    patch.paid_at = nowIso;
+    patch.collected_by_user_id = params.actorUserId;
+    patch.collected_by_name = params.actorName;
+    if (isOnlineTakeawayReadyStatus(order.status)) {
+      patch.status = 'completed';
+      patch.completed_at = nowIso;
+    }
+
+    const { data: paidOrder, error: payError } = await admin
+      .from('online_takeaway_orders')
+      .update(patch)
+      .eq('id', params.orderId)
+      .eq('restaurant_id', params.restaurantId)
+      .neq('payment_status', 'paid')
+      .select('*')
+      .maybeSingle();
+    if (payError || !paidOrder) {
+      return { ok: false, status: 409, error: 'already_paid' };
+    }
+
+    if (tender.cashPortion > 0) {
+      await enqueueCashDrawerOpen({
+        admin,
+        restaurantId: params.restaurantId,
+        sessionId: null,
+        collectedPaymentId: null,
+      });
+    }
+    await notifyOnlineTakeawayOrderChanged(admin, order.tracking_token);
+    return { ok: true, order: paidOrder as OnlineTakeawayOrderRow };
+  }
+
+  if (params.action === 'decline') {
     if (
       !isOnlineTakeawayOrderPending(order.status) &&
       order.status !== 'accepted' &&
@@ -687,19 +871,25 @@ export async function updateOnlineTakeawayOrderStatus(
       if (session && session.status !== 'closed') {
         return { ok: false, status: 409, error: 'close_linked_table_first' };
       }
+    } else if (order.payment_status === 'paid') {
+      return { ok: false, status: 409, error: 'cannot_decline_paid_order' };
     }
     patch.status = 'declined';
   } else if (params.action === 'mark_ready') {
     if (order.status !== 'preparing' && order.status !== 'accepted') {
       return { ok: false, status: 409, error: 'invalid_state_transition' };
     }
-    patch.status = order.fulfillment_type === 'delivery' ? 'out_for_delivery' : 'ready';
     patch.ready_at = nowIso;
+    if (!order.table_session_id && order.payment_status === 'paid') {
+      patch.status = 'completed';
+      patch.completed_at = nowIso;
+    } else {
+      patch.status = order.fulfillment_type === 'delivery' ? 'out_for_delivery' : 'ready';
+    }
   } else if (params.action === 'complete') {
-    if (order.status !== 'ready' && order.status !== 'out_for_delivery') {
+    if (!isOnlineTakeawayReadyStatus(order.status)) {
       return { ok: false, status: 409, error: 'invalid_state_transition' };
     }
-    // If linked to a live table session, completion must go through checkout/close (no ghost open tables).
     if (order.table_session_id) {
       const { data: session } = await admin
         .from('table_sessions')
@@ -710,9 +900,15 @@ export async function updateOnlineTakeawayOrderStatus(
       if (session && session.status !== 'closed') {
         return { ok: false, status: 409, error: 'use_table_checkout_to_complete' };
       }
+    } else if (order.payment_status !== 'paid') {
+      return { ok: false, status: 409, error: 'payment_required_to_complete' };
     }
     patch.status = 'completed';
     patch.completed_at = nowIso;
+  }
+
+  if (isOnlineTakeawayOrderTerminal(order.status)) {
+    return { ok: false, status: 409, error: 'invalid_state_transition' };
   }
 
   const { data: updated, error: updateError } = await admin

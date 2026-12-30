@@ -431,6 +431,25 @@ export function isOnlineTakeawayOrderPending(status: OnlineTakeawayOrderStatus):
   return status === 'pending_payment' || status === 'paid';
 }
 
+/** Sole gate for whether a takeaway order has been served/dispatched from the kitchen. */
+export function isOnlineTakeawayReadyStatus(status: OnlineTakeawayOrderStatus): boolean {
+  return status === 'ready' || status === 'out_for_delivery';
+}
+
+/** Sole pickup/kitchen short label for an accepted independent online takeaway order. */
+export function formatOnlineTakeawayPickupCode(dailySeq: number): string {
+  return String(Math.max(1, Math.floor(dailySeq))).padStart(2, '0');
+}
+
+export function formatOnlineTakeawayDailyLabel(
+  dailySeq: number,
+  locale: string = 'zh',
+): string {
+  const code = formatOnlineTakeawayPickupCode(dailySeq);
+  if (locale === 'zh') return `外卖 ${code}`;
+  return `Takeaway ${code}`;
+}
+
 /** Terminal statuses stop live tracking subscriptions so closed orders never hold sockets open. */
 export function isOnlineTakeawayOrderTerminal(status: OnlineTakeawayOrderStatus): boolean {
   return (
@@ -495,6 +514,8 @@ export type GuestOnlineTakeawayOrderView = {
   packaging_fee_eur: number;
   delivery_fee_eur: number;
   total_eur: number;
+  payment_status?: 'unpaid' | 'pending' | 'paid' | 'failed' | 'refunded';
+  daily_seq?: number | null;
   items_snapshot: OnlineTakeawayOrderItemSnapshot[];
   created_at: string;
   accepted_at: string | null;
@@ -550,8 +571,11 @@ export type OnlineTakeawayOrderRow = {
   delivery_status: string | null;
   delivery_eta_minutes: number | null;
   payment_provider: 'ifthenpay' | 'mock';
-  payment_method: 'mbway' | 'card' | 'mock';
+  payment_method: 'mbway' | 'card' | 'mock' | 'CASH' | 'MULTIBANCO' | 'MIXED';
   payment_status: 'unpaid' | 'pending' | 'paid' | 'failed' | 'refunded';
+  payment_lines?: Array<{ method: string; amount: string }> | null;
+  paid_at?: string | null;
+  collected_by_name?: string | null;
   subtotal_eur: number;
   packaging_fee_eur: number;
   delivery_fee_eur: number;
@@ -559,6 +583,8 @@ export type OnlineTakeawayOrderRow = {
   items_snapshot: OnlineTakeawayOrderItemSnapshot[];
   tracking_token: string;
   source: string | null;
+  daily_seq?: number | null;
+  business_date?: string | null;
   table_session_id: string | null;
   /** Enriched live from `table_sessions` on staff reads (never stored as a stale copy). */
   table_session_status?: 'open' | 'billing' | 'closed' | null;

@@ -326,21 +326,24 @@ export async function enqueueStationTicketsForOrder(params: {
     return { ok: false, status: 400, code: 'unknown_batch' };
   }
 
-  const menuIds = Array.from(new Set(kitchenLines.map((l) => l.item.id)));
-
-  let menuRows: unknown[] | null;
-  let categoryList: Array<MenuCategoryForStationTicket & { print_station_id: string | null }>;
-  let guestCount: number;
-
-  try {
-    const [menuResult, categories, [guestCountResult]] = await Promise.all([
-      admin
-        .from('menu_items')
-        .select('id, category_id, print_station_ids, item_code')
-        .eq('restaurant_id', restaurantId)
-        .in('id', menuIds),
-      loadMenuCategoriesForEnqueue(restaurantId),
-      resolveGuestCountsForStationTickets(admin, restaurantId, [
+  return enqueueStationTicketsForResolvedLines({
+    admin,
+    restaurantId,
+    locale,
+    timezone: restaurant.timezone,
+    showCategoryGroup,
+    orderId,
+    batchId,
+    tableId: order.table_id as string,
+    displayName: (order.display_name as string) || '',
+    orderTimeIso: stationTicketOrderTimeIso(
+      items,
+      batchId,
+      (order.created_at as string) || new Date().toISOString(),
+    ),
+    kitchenLines: kitchenLines.filter((l) => l.batch === batchId),
+    resolveGuestCount: async () => {
+      const [guestCountResult] = await resolveGuestCountsForStationTickets(admin, restaurantId, [
         {
           status: order.status as string,
           items,
@@ -349,7 +352,73 @@ export async function enqueueStationTicketsForOrder(params: {
           created_at: order.created_at as string,
           updated_at: order.updated_at as string,
         },
-      ]),
+      ]);
+      return guestCountResult;
+    },
+  });
+}
+
+/**
+ * Shared station-ticket router + print_jobs writer used by both dine-in orders
+ * and decoupled online takeaway orders.
+ */
+async function enqueueStationTicketsForResolvedLines(params: {
+  admin: SupabaseClient;
+  restaurantId: string;
+  locale: PrintLocale;
+  timezone: string;
+  showCategoryGroup: boolean;
+  orderId: string;
+  batchId: string;
+  tableId: string;
+  displayName: string;
+  orderTimeIso: string;
+  kitchenLines: { idx: number; item: OrderItem }[];
+  resolveGuestCount?: () => Promise<number>;
+}): Promise<
+  | {
+      ok: true;
+      batch_id: string;
+      inserted: number;
+      skipped_duplicates: number;
+      station_names: string[];
+    }
+  | { ok: false; status: number; code: string; message?: string }
+> {
+  const {
+    admin,
+    restaurantId,
+    locale,
+    timezone,
+    showCategoryGroup,
+    orderId,
+    batchId,
+    tableId,
+    displayName,
+    orderTimeIso,
+    kitchenLines,
+    resolveGuestCount,
+  } = params;
+
+  if (kitchenLines.length === 0) {
+    return { ok: false, status: 400, code: 'no_printable_lines' };
+  }
+
+  const menuIds = Array.from(new Set(kitchenLines.map((l) => l.item.id)));
+
+  let menuRows: unknown[] | null;
+  let categoryList: Array<MenuCategoryForStationTicket & { print_station_id: string | null }>;
+  let guestCount = 0;
+
+  try {
+    const [menuResult, categories, guestCountResult] = await Promise.all([
+      admin
+        .from('menu_items')
+        .select('id, category_id, print_station_ids, item_code')
+        .eq('restaurant_id', restaurantId)
+        .in('id', menuIds),
+      loadMenuCategoriesForEnqueue(restaurantId),
+      resolveGuestCount ? resolveGuestCount() : Promise.resolve(0),
     ]);
 
     if (menuResult.error) {
@@ -417,7 +486,6 @@ export async function enqueueStationTicketsForOrder(params: {
   type Lined = (typeof kitchenLines)[number] & { station_id: string };
   const linesInBatch: Lined[] = [];
   for (const l of kitchenLines) {
-    if (l.batch !== batchId) continue;
     const stations = resolveMap.get(l.item.id) ?? [];
     for (const station_id of stations) {
       linesInBatch.push({ ...l, station_id });
@@ -429,13 +497,7 @@ export async function enqueueStationTicketsForOrder(params: {
   }
 
   const stationIds = Array.from(new Set(linesInBatch.map((l) => l.station_id)));
-
-  const orderTimeIso = stationTicketOrderTimeIso(
-    items,
-    batchId,
-    (order.created_at as string) || new Date().toISOString(),
-  );
-  const orderTime = formatStationTicketOrderTime(orderTimeIso, restaurant.timezone);
+  const orderTime = formatStationTicketOrderTime(orderTimeIso, timezone);
 
   const { data: stations, error: sErr } = await admin
     .from('print_stations')
@@ -485,8 +547,8 @@ export async function enqueueStationTicketsForOrder(params: {
       station_display_name_pt: stMeta.name_pt,
       station_display_name_en: stMeta.name_en,
       station_display_name_zh: stMeta.name_zh,
-      table_id: order.table_id as string,
-      display_name: (order.display_name as string) || '',
+      table_id: tableId,
+      display_name: displayName,
       station_slip_options: { show_category_group: showCategoryGroup },
       ...(guestCount > 0 ? { guest_count: guestCount } : {}),
       ...(orderTime ? { order_time: orderTime } : {}),
@@ -536,4 +598,57 @@ export async function enqueueStationTicketsForOrder(params: {
     skipped_duplicates,
     station_names: stationNames,
   };
+}
+
+/**
+ * Enqueue station tickets directly from an independent online takeaway order
+ * (no `restaurant_tables` / `table_sessions` / `orders` row required).
+ */
+export async function enqueueStationTicketsForOnlineTakeaway(params: {
+  admin: SupabaseClient;
+  restaurant: RestaurantEnqueueRow;
+  takeawayOrderId: string;
+  batchId: string;
+  displayName: string;
+  orderTimeIso: string;
+  items: OrderItem[];
+}): Promise<
+  | {
+      ok: true;
+      batch_id: string;
+      inserted: number;
+      skipped_duplicates: number;
+      station_names: string[];
+    }
+  | { ok: false; status: number; code: string; message?: string }
+> {
+  const { admin, restaurant, takeawayOrderId, batchId, displayName, orderTimeIso, items } = params;
+  const locale = normalizePrintLocale(restaurant.print_locale);
+
+  let printAgentConfig: unknown;
+  try {
+    printAgentConfig = await resolvePrintAgentConfig(admin, restaurant);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'restaurant_lookup_failed';
+    return { ok: false, status: 500, code: 'restaurant_lookup_failed', message };
+  }
+
+  const showCategoryGroup = isStationSlipShowCategoryGroupEnabled(printAgentConfig);
+  const kitchenLines = items
+    .map((item, idx) => ({ idx, item }))
+    .filter((l) => isMenuCatalogItem(l.item) && isUuid(l.item.id));
+
+  return enqueueStationTicketsForResolvedLines({
+    admin,
+    restaurantId: restaurant.id,
+    locale,
+    timezone: restaurant.timezone,
+    showCategoryGroup,
+    orderId: takeawayOrderId,
+    batchId,
+    tableId: takeawayOrderId,
+    displayName,
+    orderTimeIso,
+    kitchenLines,
+  });
 }

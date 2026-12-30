@@ -15,7 +15,7 @@ interface ModalProps {
    * `ModalConfirmActions` only inside scrolling `children` for that job.
    */
   footer?: React.ReactNode;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
   /** Backdrop / overlay tap closes the dialog when true (default). */
   dismissOnBackdrop?: boolean;
 }
@@ -25,6 +25,7 @@ const sizes = {
   md: 'max-w-md',
   lg: 'max-w-lg',
   xl: 'max-w-2xl',
+  '2xl': 'max-w-5xl',
 };
 
 const overlayClassName =

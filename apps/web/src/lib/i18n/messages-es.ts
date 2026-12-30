@@ -841,8 +841,7 @@ export const MESSAGES_ES = {
     "tabMenu": "Carta",
     "tabBuffet": "Precios de bufé",
     "tabWelcome": "Bienvenida",
-    "tabPrintAssistant": "Impresión",
-    "appVersion": "Mesa Web {version}"
+    "tabPrintAssistant": "Impresión"
   },
   "staffSettings": {
     "title": "Cuentas de personal",

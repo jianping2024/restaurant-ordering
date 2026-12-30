@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { OPS_CONSOLE_NAME } from '@mesa/shared';
 import { Button } from '@/components/ui/Button';
+import { ReleaseNotesButton } from '@/components/ReleaseNotesButton';
 import { ToastContainer } from '@/components/ui/Toast';
 
 const NAV = [
@@ -34,10 +35,12 @@ export function OpsShell({
   children,
   displayName,
   role,
+  webAppVersion = '',
 }: {
   children: React.ReactNode;
   displayName: string;
   role: 'support' | 'admin';
+  webAppVersion?: string;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -100,6 +103,9 @@ export function OpsShell({
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
+      <footer className="mx-auto max-w-5xl border-t border-zinc-800/80 px-4 py-4">
+        <ReleaseNotesButton webAppVersion={webAppVersion} />
+      </footer>
       <ToastContainer />
     </div>
   );

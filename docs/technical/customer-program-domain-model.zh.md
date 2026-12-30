@@ -62,7 +62,7 @@
 
 | 聚合根 | 附属 | 关键不变量 |
 |---|---|---|
-| **Customer**（`customers`） | WalletPass、Session、AuthToken；Attempts 按 key 计数 | 作用域=一家店；`(restaurant_id, phone)` 活跃唯一；区分 `guest` / `member`；`pass_token` / 会话令牌只存哈希（密码字段可空后置）；停用/匿名化吊销全部 Session 与 WalletPass；**不是**员工用户 |
+| **Customer**（`customers`） | WalletPass、Session、AuthToken；Attempts 按 key 计数 | 作用域=一家店；`(restaurant_id, email)` 与 `(restaurant_id, phone)` 活跃唯一；区分 `guest`（预订/外卖 `phone` 必填，90 天自动匿名化）与 `member`（堂食入会 `email` 必填，防撞号）；`pass_token` / 会话令牌只存哈希（密码字段可空后置）；停用/匿名化吊销全部 Session 与 WalletPass；**不是**员工用户 |
 
 - 判断「已登录」= 有效 Session（cookie → `token_hash`），与 `guest_client_id`、桌台 Realtime **无关**。
 

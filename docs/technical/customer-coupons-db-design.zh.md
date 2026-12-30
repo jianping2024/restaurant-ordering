@@ -131,7 +131,9 @@ CHECK：`enabled` 时 `amount > 0 and valid_days > 0`；`referral` 时邀请人�
 | `created_at` / `updated_at` | | |
 
 唯一：`(restaurant_id, phone) where phone is not null`；`(restaurant_id, email) where email is not null`；`(restaurant_id, member_code) where member_code is not null`。  
-`birthday`、`password_hash`、`email` 均可空（渐进式建档；CHECK：`status<>'anonymized'` 时 `phone` 必填）。
+`birthday`、`password_hash`、`phone`、`email` 均可空，由场景约束守住：CHECK：`status='anonymized' OR (enrollment_status='member' AND email is not null) OR (enrollment_status='guest' AND phone is not null)`（堂食正式会员 `Email` 必填；预订/外卖 `guest` 档 `phone` 必填；匿名化后全空）。  
+**防撞号**：任何入参命中已有 `member` 的 `email` 或 `phone` 时，服务端只返回「已有会员卡」提示，绝不返回对方档案/积分/券。  
+**90 天清理**：未入会的 `guest` 档自最后一次订座/下单起满 90 天置 `anonymized` 并清空个人字段；关联 `reservations` 与 `online_takeaway_orders` 的个人隐私字段一并清理（金额与 `checkout_invoice_tickets` 保留）。
 索引：`(restaurant_id, extract(month from birthday), extract(day from birthday))` 供夜间生日扫描（`to_char` 不是 IMMUTABLE，不能建索引）。  
 登录防爆破 **不在本表计数、不硬锁账号**（硬锁可被他人故意输错把真顾客锁死）：按「IP + 手机号」逐级延迟，计数放限流存储。
 

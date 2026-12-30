@@ -1,9 +1,10 @@
-# 第 1 步：客户计划 · 库表迁移（待确认）
+# 第 1 步：客户计划 · 库表迁移（历史归档 · 已被终极版替代）
 
-> **状态：方案 · 待确认**（2026-11-03）  
-> **在总顺序中的位置**：[`./customer-program-build-order.zh.md`](./customer-program-build-order.zh.md) 第 1 步  
-> **表字段细节**：以 [`./customer-coupons-db-design.zh.md`](./customer-coupons-db-design.zh.md) 为准；本文定**本步做哪些 / 不做哪些**  
-> **产品**：[`../product/customer-registration-coupons.zh.md`](../product/customer-registration-coupons.zh.md)
+> [!IMPORTANT]
+> **本文为 2026-11-03 旧版第 1 步清单，不再作为迁移唯一依据。**  
+> 最新迁移范围（含 `guest`/`member`、`customer_wallet_passes`、三线外键衔接、`loyalty_*`、`loyalty_claim_codes`、`cash`/`menu_item`/`buffet_headcount` 券种）请以以下终极版为准：
+> - 库表设计：[`./customer-coupons-db-design.zh.md`](./customer-coupons-db-design.zh.md)
+> - 开发顺序：[`./customer-program-build-order.zh.md`](./customer-program-build-order.zh.md)
 
 ---
 

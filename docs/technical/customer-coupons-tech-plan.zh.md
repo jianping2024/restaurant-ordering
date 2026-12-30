@@ -1,11 +1,14 @@
-# 客户注册与优惠券 · 技术方案
+# 客户注册与优惠券 · 技术方案（历史归档 · 已被终极版替代）
 
-> **状态：方案 · 待拍板**（2026-11-03）· 未开工  
-> **产品口径（权威）**：[`../product/customer-registration-coupons.zh.md`](../product/customer-registration-coupons.zh.md)  
-> **开发顺序（已定）**：[`./customer-program-build-order.zh.md`](./customer-program-build-order.zh.md)  
-> **第 1 步迁移（待确认）**：[`./customer-program-phase-1-migration.zh.md`](./customer-program-phase-1-migration.zh.md)  
-> **库设计草案**：[`./customer-coupons-db-design.zh.md`](./customer-coupons-db-design.zh.md)（本文 §2 列出对草案的修正）  
-> `docs/ai-schema.md` 等迁移落地的同一改动再同步，本方案阶段不改。
+> [!IMPORTANT]
+> **本文为 2026-11-03 旧版技术草稿，不再作为开发唯一口径。**  
+> 唯一权威文档（2026-12-30 终极版）：
+> - 产品口径：[`../product/customer-registration-coupons.zh.md`](../product/customer-registration-coupons.zh.md)
+> - 领域边界：[`./customer-program-domain-model.zh.md`](./customer-program-domain-model.zh.md)
+> - 库表设计：[`./customer-coupons-db-design.zh.md`](./customer-coupons-db-design.zh.md)
+> - 开发顺序：[`./customer-program-build-order.zh.md`](./customer-program-build-order.zh.md)
+>
+> 本文仅保留 **§1 现状核实** 与 **§1.1 游客 Realtime (`createGuestClient`) 硬约束** 作代码参考；文中旧的「密码必填 / 不含积分 / 不含钱包卡 / 不含预订外卖 / 旧步骤编号」一律作废。
 
 ---
 

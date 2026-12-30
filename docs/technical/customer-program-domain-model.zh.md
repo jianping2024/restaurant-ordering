@@ -1,6 +1,6 @@
-# 客户计划 · 领域模型与库边界（底座）
+# 客户计划 · 领域模型与库边界（终极版底座）
 
-> **状态：设计底座 · 2026-11-03**  
+> **状态：设计底座（2026-12-30 终极版升级）**  
 > **产品权威**：[`../product/customer-registration-coupons.zh.md`](../product/customer-registration-coupons.zh.md)  
 > **表字段**：[`./customer-coupons-db-design.zh.md`](./customer-coupons-db-design.zh.md)（须按本文边界落表，禁止跨域堆列）  
 > **开发顺序**：[`./customer-program-build-order.zh.md`](./customer-program-build-order.zh.md)  
@@ -18,29 +18,27 @@
 
 ---
 
-## 1. 四个限界上下文（唯一拆法）
+## 1. 六个限界上下文（唯一拆法）
 
 ```text
-┌─────────────────────┐     ┌─────────────────────┐
-│ A. 能力开关          │     │ B. 顾客身份           │
-│ 本店开不开会员计划    │     │ 谁是会员、怎么登录     │
-└─────────┬───────────┘     └──────────┬──────────┘
-          │                            │
-          │              ┌─────────────▼─────────────┐
-          │              │ C. 发券运营                 │
-          │              │ 活动规则 → 发出券实例         │
-          │              └─────────────┬─────────────┘
-          │                            │ 发出
-          │              ┌─────────────▼─────────────┐
-          │              │ D. 券资产                   │
-          │              │ 顾客手里的券（面额快照/状态）   │
-          │              └─────────────┬─────────────┘
-          │                            │ 选券 / 核销
-          │              ┌─────────────▼─────────────┐
-          └─────────────►│ E. 结账用券衔接（防腐）       │
-                         │ 挂到现有 party_id / 台账      │
-                         │ 不拥有分单与收款主流程         │
-                         └─────────────────────────────┘
+┌─────────────────────┐     ┌───────────────────────────────┐
+│ A. 能力开关          │     │ B. 顾客身份与钱包卡             │
+│ 本店开不开会员计划    │     │ guest/member · Wallet · 免密   │
+└─────────┬───────────┘     └──────────────┬────────────────┘
+          │                                │
+          │              ┌─────────────────┼─────────────────┐
+          │              ▼                 ▼                 ▼
+          │   ┌──────────────────┐ ┌──────────────┐ ┌──────────────────┐
+          │   │ C. 发券运营       │ │ F. 积分账本   │ │ D. 券资产         │
+          │   │ 活动规则→发券     │ │ 规则+只增流水 │ │ cash/单品/人头费  │
+          │   └────────┬─────────┘ └──────┬───────┘ └────────┬─────────┘
+          │            └──────────────────┴──────────────────┘
+          │                                │ 选券 / 核销 / 积发
+          │              ┌─────────────────▼─────────────────┐
+          └─────────────►│ E. 三线业务衔接（防腐）             │
+                         │ 预订 · 外卖 · 堂食收款 只挂 ID     │
+                         │ 不拥有预订/外卖/分单/收款主流程     │
+                         └───────────────────────────────────┘
 
 旁路（已有，不属本模块）：游客点餐 / Realtime = guest_client_id + createGuestClient
 ```
@@ -48,12 +46,13 @@
 | 上下文 | 一句话 | **拥有** | **禁止** |
 |---|---|---|---|
 | **A. 能力开关** | 本店开不开 | `customer_program_enabled`；精简 `customer_program_settings` | 塞进 `feature_flags`；在开关表里堆活动细则 |
-| **B. 顾客身份** | 本店谁是会员、如何登录 | `customers`、`customer_sessions`、`customer_auth_tokens`、`customer_auth_attempts` | 存券余额、存 `bill_split` / `party_id`、进 Supabase Auth |
-| **C. 发券运营** | 按什么规则发 | `coupon_campaign_themes`、`coupon_campaigns`、`customer_referrals` | 改已发出券的面额；直接改台账 |
-| **D. 券资产** | 发出后的一张张券 | `coupons`（主人=`customer_id`，面额快照，状态） | 知道「哪一桌」；在券行上堆结账折扣公式 |
-| **E. 结账用券衔接** | 哪一笔收款用了哪张券 | `checkout_coupon_selections`；台账上的券列 | 复制一套分单/收款；用 Realtime 在线态认人 |
+| **B. 顾客身份与钱包卡** | 本店谁是客档/会员、钱包卡与免密登录 | `customers`（含 `enrollment_status` / `member_code`）、`customer_wallet_passes`、`customer_sessions`、`customer_auth_tokens`、`customer_auth_attempts` | 存券余额、存 `bill_split` / `party_id`、进 Supabase Auth、把明文手机号放二维码 |
+| **C. 发券运营** | 按什么规则发 | `coupon_campaign_themes`、`coupon_campaigns`、`customer_referrals` | 改已发出券的权益快照；直接改台账 |
+| **D. 券资产** | 发出后的一张张券 | `coupons`（主人=`customer_id`，`reward_type`: `cash` / `menu_item` / `buffet_headcount`） | 知道「哪一桌」；在券行上堆结账折扣公式 |
+| **E. 三线业务衔接** | 哪笔预订/外卖/堂食属于谁、用了哪张券 | `checkout_coupon_selections`；`reservations.customer_id`；`online_takeaway_orders.customer_id/coupon_id/coupon_amount`；`session_collected_payments.customer_id/gross_amount/coupon_id/coupon_amount` | 复制一套预订/外卖/分单/收款；用 Realtime 在线态认人 |
+| **F. 积分账本** | 怎么攒分、满多少自动发券 | `loyalty_rules`、`loyalty_reward_tiers`、`customer_loyalty_ledger` | 无流水直接改余额数字；把预订未到店算成积分 |
 
-**已有结账域（本模块外）**：`bill_splits`、`bill_split_ticket_calls`、`session_collected_payments`（金额主语义）、楼面会话等。E 只**引用**其 `party_id` / 台账行，不重新定义「什么叫一笔」。
+**已有业务域（本模块外）**：`reservations`、`online_takeaway_orders`、`bill_splits`、`bill_split_ticket_calls`、`session_collected_payments`（金额主语义）、`checkout_invoice_tickets`（税务发票）、楼面会话等。E 只**引用**它们的主键，不重新定义业务主流程。
 
 ---
 
@@ -63,7 +62,7 @@
 
 | 聚合根 | 附属 | 关键不变量 |
 |---|---|---|
-| **Customer**（`customers`） | Session、AuthToken；Attempts 按 key 计数（可视为基础设施表） | 作用域=一家店；`(restaurant_id, phone)` 活跃唯一；密码只存哈希；停用/匿名化吊销全部 Session；**不是**员工用户 |
+| **Customer**（`customers`） | WalletPass、Session、AuthToken；Attempts 按 key 计数 | 作用域=一家店；`(restaurant_id, phone)` 活跃唯一；区分 `guest` / `member`；`pass_token` / 会话令牌只存哈希（密码字段可空后置）；停用/匿名化吊销全部 Session 与 WalletPass；**不是**员工用户 |
 
 - 判断「已登录」= 有效 Session（cookie → `token_hash`），与 `guest_client_id`、桌台 Realtime **无关**。
 
@@ -95,17 +94,24 @@
 | 表 / 列 | 上下文 | 说明 |
 |---|---|---|
 | `restaurants.customer_program_enabled` | A | Ops 总闸 |
-| `customer_program_settings` | A | 仅非活动类店内设置；**无** `coupon_discount_mode` |
-| `customers` | B | 身份聚合根 |
-| `customer_sessions` | B | |
-| `customer_auth_tokens` | B | |
+| `customer_program_settings` | A | 仅非活动类店内设置 |
+| `customers` | B | 身份聚合根（含 `enrollment_status`: `guest`/`member`、`member_code`、`password_hash` 可空） |
+| `customer_wallet_passes` | B | Apple/Google Wallet 卡元数据、随机 `pass_token_hash`、推送设备标识 |
+| `customer_sessions` | B | 浏览器长会话 |
+| `customer_auth_tokens` | B | 邮箱免密链接（Magic Link）/ 邮箱验证 / 可选改密 |
 | `customer_auth_attempts` | B | 限流，不锁死账号 |
 | `coupon_campaign_themes` | C | 平台模板 |
-| `coupon_campaigns` | C | |
+| `coupon_campaigns` | C | 支持 `reward_type` + `reward_payload` |
 | `customer_referrals` | C | 邀请关系 + 发券回填指针 |
-| `coupons` | D | |
-| `checkout_coupon_selections` | E | 衔接结账 |
-| `session_collected_payments.gross_amount / coupon_id / coupon_amount` | E 扩展现有台账 | 不新增平行台账表 |
+| `coupons` | D | 支持 `cash` / `menu_item` / `buffet_headcount` |
+| `checkout_coupon_selections` | E | 堂食结账选券衔接 |
+| `reservations.customer_id` | E 扩展 | 可空外键，关联预订客档/会员 |
+| `online_takeaway_orders.customer_id / coupon_id / coupon_amount` | E 扩展 | 外卖认人与核销 |
+| `session_collected_payments.customer_id / gross_amount / coupon_id / coupon_amount` | E 扩展 | 堂食认人与核销 |
+| `loyalty_rules` | F | 每店 1 行：`per_visit` / `per_amount` 积分规则 |
+| `loyalty_reward_tiers` | F | 满 X 积分自动发券规则（含 `deduct_points` 开关） |
+| `customer_loyalty_ledger` | F | 只追加积分流水（堂食/外卖/退款冲回/兑换扣分/手动调整） |
+| `loyalty_claim_codes` | F | 小票一次性积分认领码（未绑会员时生成，默认 7 天过期，防重领） |
 
 **明确不建的堆叠：**
 
@@ -118,14 +124,16 @@
 
 ## 4. 与开发顺序的关系
 
-| 步 | 主要加固的上下文 |
+以 [`./customer-program-build-order.zh.md`](./customer-program-build-order.zh.md)（6 期）为唯一开发顺序：
+
+| 期 | 主要加固的上下文 |
 |---|---|
-| 1 迁移 | A+B+C+D 表壳 + E 的空表/可空列（无 RPC） |
-| 2 注册登录 | **B**（+ 验 Realtime 仍走游客通道） |
-| 3 均摊按份 | **结账域**（为 E 提供稳定 per-seat `party_id`） |
-| 4 发券 | **C → D** |
-| 5 结账核销 | **E** + 改收款写路径 |
-| 6–7 | 发信 / UI |
+| 1 底座迁移 + 三线认人 + 客户 360 | A+B+C+D+F 表壳 + E 的三线可空外键 |
+| 2 邮箱免密 + 网页同款二维码卡 | **B**（+ 验 Realtime 仍走游客通道） |
+| 3 券引擎 + 全渠道发券与核销 | **C → D → E**（`cash` / `menu_item` / `buffet_headcount`） |
+| 4 积分流水 + 达标自动发券 | **F**（含小票一次性认领码 `loyalty_claim_codes`） |
+| 5 真 Apple / Google Wallet 钱包卡 | **B**（`.pkpass` + Google Wallet API + 推送与地理围栏） |
+| 6 UI 收口与增长飞轮 | 全上下文 |
 
 ---
 
@@ -145,4 +153,4 @@
 |---|---|
 | 2026-11-03 | 客户计划库设计以本文四个业务上下文 + 结账衔接为唯一边界；禁止功能堆表 |
 | 2026-11-03 | 券资产与结账用券分开；结账域不另起 |
-| 2026-11-03 | 第 1 步迁移按本文落表壳，不提前改收款语义 |
+| 2026-12-30 | 终极版升级：新增 `guest`/`member` 分级、钱包卡 `customer_wallet_passes`、三线外键衔接（预订/外卖/堂食）、`cash`/`menu_item`/`buffet_headcount` 券种、独立上下文 F 积分账本 |

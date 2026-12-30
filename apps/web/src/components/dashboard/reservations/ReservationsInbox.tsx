@@ -45,16 +45,28 @@ type Props = {
 type FilterTab = 'all' | 'unassigned' | ReservationStatus;
 type ViewMode = 'inbox' | 'timeline';
 
-const STATUS_BADGE_CLASS: Record<ReservationStatus, string> = {
-  new: 'mesa-badge-warning',
-  confirmed: 'mesa-badge-success',
-  declined: 'border-brand-border/60 bg-brand-bg/50 text-brand-text-muted',
-};
-
-const STATUS_ACCENT_CLASS: Record<ReservationStatus, string> = {
-  new: 'border-l-amber-500',
-  confirmed: 'border-l-emerald-500',
-  declined: 'border-l-brand-border',
+const RESERVATION_STATUS_STYLE: Record<
+  ReservationStatus,
+  { badge: string; accent: string; dot: string; text: string }
+> = {
+  new: {
+    badge: 'mesa-badge-warning',
+    accent: 'border-l-[rgb(var(--color-status-warning-border))]',
+    dot: 'bg-[rgb(var(--color-status-warning-border))]',
+    text: 'mesa-text-warning',
+  },
+  confirmed: {
+    badge: 'mesa-badge-success',
+    accent: 'border-l-[rgb(var(--color-status-success-border))]',
+    dot: 'bg-[rgb(var(--color-status-success-border))]',
+    text: 'mesa-text-success',
+  },
+  declined: {
+    badge: 'mesa-badge-danger',
+    accent: 'border-l-[rgb(var(--color-status-danger-border))]',
+    dot: 'bg-[rgb(var(--color-status-danger-border))]',
+    text: 'mesa-text-danger',
+  },
 };
 
 function PhoneIcon() {
@@ -260,11 +272,11 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
       id: 'unassigned',
       label: t.filterUnassigned,
       count: counts.unassigned,
-      dotClass: counts.unassigned > 0 ? 'bg-amber-500' : undefined,
+      dotClass: counts.unassigned > 0 ? RESERVATION_STATUS_STYLE.new.dot : undefined,
     },
-    { id: 'new', label: t.filterNew, count: counts.new, dotClass: 'bg-amber-500' },
-    { id: 'confirmed', label: t.filterConfirmed, count: counts.confirmed, dotClass: 'bg-emerald-500' },
-    { id: 'declined', label: t.filterDeclined, count: counts.declined, dotClass: 'bg-brand-text-muted/60' },
+    { id: 'new', label: t.filterNew, count: counts.new, dotClass: RESERVATION_STATUS_STYLE.new.dot },
+    { id: 'confirmed', label: t.filterConfirmed, count: counts.confirmed, dotClass: RESERVATION_STATUS_STYLE.confirmed.dot },
+    { id: 'declined', label: t.filterDeclined, count: counts.declined, dotClass: RESERVATION_STATUS_STYLE.declined.dot },
   ];
 
   return (
@@ -653,7 +665,7 @@ function ReservationCard({
   return (
     <article
       className={`overflow-hidden rounded-xl border border-l-[3px] bg-brand-card transition-colors ${
-        STATUS_ACCENT_CLASS[row.status]
+        RESERVATION_STATUS_STYLE[row.status].accent
       } ${selected ? 'border-brand-gold ring-1 ring-brand-gold/35' : 'border-brand-border'}`}
       data-testid="reservation-card"
       data-status={row.status}
@@ -736,8 +748,9 @@ function ReservationCard({
                 </span>
               ) : null}
               <span
-                className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_BADGE_CLASS[row.status]}`}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${RESERVATION_STATUS_STYLE[row.status].badge}`}
               >
+                <span className={`h-1.5 w-1.5 rounded-full ${RESERVATION_STATUS_STYLE[row.status].dot}`} aria-hidden="true" />
                 {t.status[row.status]}
               </span>
             </div>
@@ -815,7 +828,10 @@ function ReservationCard({
               <div className="text-xs text-brand-text-muted">
                 {row.handled_at && row.handled_by_name ? (
                   <>
-                    {t.status[row.status]} ·{' '}
+                    <span className={`font-medium ${RESERVATION_STATUS_STYLE[row.status].text}`}>
+                      {t.status[row.status]}
+                    </span>{' '}
+                    ·{' '}
                     {fillTemplate(t.handledBy, {
                       name: row.handled_by_name,
                       time: formatCollectedPaymentTime(lang, row.handled_at, timeZone),

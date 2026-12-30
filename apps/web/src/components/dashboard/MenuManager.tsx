@@ -2703,39 +2703,69 @@ export function MenuManager({
                     label={t.itemPrintStation}
                   />
 
-                  <div className="rounded-xl border border-brand-border bg-brand-bg/40 p-4 space-y-2.5">
-                    <p className="text-sm font-medium text-brand-text">
-                      {t.stationPrintCheckbox}
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="overflow-hidden rounded-xl border border-brand-border bg-brand-card">
+                    <div className="border-b border-brand-border/60 bg-brand-bg/40 px-4 py-2.5">
+                      <p className="text-sm font-medium text-brand-text">
+                        {t.stationPrintCheckbox}
+                      </p>
+                    </div>
+                    <div className="divide-y divide-brand-border/60">
                       {(
                         [
                           ['pt', 'PT', itemForm.name_pt, itemForm.station_print_pt],
                           ['en', 'EN', itemForm.name_en, itemForm.station_print_en],
                           ['zh', 'ZH', itemForm.name_zh, itemForm.station_print_zh],
                         ] as const
-                      ).map(([code, badge, nameVal, checkedVal]) => (
-                        <div
-                          key={code}
-                          className="rounded-lg border border-brand-border/70 bg-brand-card px-3 py-2"
-                        >
-                          <p className="text-xs font-semibold text-brand-text-muted">{badge}</p>
-                          <p className="truncate text-sm text-brand-text mt-0.5">
-                            {nameVal.trim() || '—'}
-                          </p>
-                          <StationPrintCheckbox
-                            label={t.stationPrintCheckbox}
-                            checked={checkedVal && !!nameVal.trim()}
-                            disabled={!nameVal.trim()}
-                            onChange={(checked) =>
-                              setItemForm((f) => ({
-                                ...f,
-                                [`station_print_${code}`]: checked,
-                              }))
-                            }
-                          />
-                        </div>
-                      ))}
+                      ).map(([code, badge, nameVal, checkedVal]) => {
+                        const trimmed = nameVal.trim();
+                        const enabled = checkedVal && !!trimmed;
+                        const disabled = !trimmed;
+                        return (
+                          <div
+                            key={code}
+                            className="flex items-center justify-between gap-3 px-4 py-3"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span className="inline-flex h-6 w-8 shrink-0 items-center justify-center rounded-md border border-brand-border/80 bg-brand-bg/70 text-[11px] font-semibold text-brand-text-muted">
+                                {badge}
+                              </span>
+                              <span
+                                className={`truncate text-sm ${
+                                  disabled ? 'text-brand-text-muted/60' : 'font-medium text-brand-ink'
+                                }`}
+                              >
+                                {trimmed || '—'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={enabled}
+                              aria-label={`${badge} ${t.stationPrintCheckbox}`}
+                              disabled={disabled}
+                              onClick={() =>
+                                setItemForm((f) => ({
+                                  ...f,
+                                  [`station_print_${code}`]: !enabled,
+                                }))
+                              }
+                              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold/40 ${
+                                disabled
+                                  ? 'cursor-not-allowed bg-brand-border/50 opacity-50'
+                                  : enabled
+                                    ? 'cursor-pointer bg-emerald-500'
+                                    : 'cursor-pointer bg-brand-border'
+                              }`}
+                            >
+                              <span
+                                className={`block h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 motion-reduce:transition-none ${
+                                  enabled ? 'translate-x-4' : 'translate-x-0'
+                                }`}
+                              />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -2916,35 +2946,5 @@ export function MenuManager({
       </Modal>
 
     </div>
-  );
-}
-
-/** Station slip multilang: tick = this name prints on the station ticket. Empty name → disabled. */
-function StationPrintCheckbox({
-  label,
-  checked,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  disabled: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <label
-      className={`mt-1.5 inline-flex items-center gap-2 text-[13px] ${
-        disabled ? 'text-brand-text-muted/60 cursor-not-allowed' : 'text-brand-text-muted cursor-pointer'
-      }`}
-    >
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        className="rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
-      />
-      {label}
-    </label>
   );
 }

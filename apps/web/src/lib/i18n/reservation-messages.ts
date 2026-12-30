@@ -181,6 +181,34 @@ export type ReservationMessages = {
     timelineAllAssigned: string;
     timelineUpcomingDays: string;
     timelineUnassignedAll: string;
+    newReservation: string;
+    createTitle: string;
+    createSourceLabel: string;
+    createSourcePhone: string;
+    createSourceWalkIn: string;
+    createDate: string;
+    createTime: string;
+    createParty: string;
+    createName: string;
+    createNamePlaceholder: string;
+    createPhone: string;
+    createPhonePlaceholder: string;
+    createEmail: string;
+    createSendEmail: string;
+    createNote: string;
+    createNotePlaceholder: string;
+    createTablesOptional: string;
+    createSubmit: string;
+    createConflictSavedToast: string;
+    createErrors: {
+      date: string;
+      slot: string;
+      party: string;
+      name: string;
+      phone: string;
+      email: string;
+      generic: string;
+    };
   };
   calendar: { prevMonth: string; nextMonth: string };
   settings: {
@@ -390,6 +418,34 @@ const ZH: ReservationMessages = {
     timelineAllAssigned: '当日已接受预订已全部排桌',
     timelineUpcomingDays: '有预订日期',
     timelineUnassignedAll: '待排桌（全部日期）',
+    newReservation: '新增预订',
+    createTitle: '手工录入预订',
+    createSourceLabel: '来源',
+    createSourcePhone: '电话预订',
+    createSourceWalkIn: '到店预留',
+    createDate: '日期',
+    createTime: '时间',
+    createParty: '人数',
+    createName: '客人姓名',
+    createNamePlaceholder: '例如：王先生',
+    createPhone: '电话（选填）',
+    createPhonePlaceholder: '912 345 678 或 +351...',
+    createEmail: '邮箱（选填）',
+    createSendEmail: '同时发送确认邮件',
+    createNote: '备注（选填）',
+    createNotePlaceholder: '例如：靠窗、生日、需要儿童椅',
+    createTablesOptional: '直接排桌（选填，不选则进入待排桌）',
+    createSubmit: '创建并接受',
+    createConflictSavedToast: '预订已创建，但所选桌位刚被占用，请换桌再排。',
+    createErrors: {
+      date: '日期不能早于今天',
+      slot: '请选择有效时间',
+      party: '人数需在 1～99 之间',
+      name: '请填写客人姓名',
+      phone: '电话格式不正确（支持 9 位葡国号或 +国际码）',
+      email: '邮箱格式不正确',
+      generic: '创建失败，请重试',
+    },
   },
   calendar: { prevMonth: '上个月', nextMonth: '下个月' },
   settings: {
@@ -598,6 +654,34 @@ const EN: ReservationMessages = {
     timelineAllAssigned: 'All confirmed bookings are seated',
     timelineUpcomingDays: 'Booked days',
     timelineUnassignedAll: 'Unassigned (all days)',
+    newReservation: 'New booking',
+    createTitle: 'Add reservation',
+    createSourceLabel: 'Source',
+    createSourcePhone: 'Phone booking',
+    createSourceWalkIn: 'Walk-in hold',
+    createDate: 'Date',
+    createTime: 'Time',
+    createParty: 'Guests',
+    createName: 'Guest name',
+    createNamePlaceholder: 'e.g. Maria Silva',
+    createPhone: 'Phone (optional)',
+    createPhonePlaceholder: '912 345 678 or +351...',
+    createEmail: 'Email (optional)',
+    createSendEmail: 'Send confirmation email',
+    createNote: 'Note (optional)',
+    createNotePlaceholder: 'e.g. window seat, birthday, high chair',
+    createTablesOptional: 'Assign tables now (optional)',
+    createSubmit: 'Create & confirm',
+    createConflictSavedToast: 'Booking created, but the selected table was just taken. Please pick another.',
+    createErrors: {
+      date: 'Date cannot be in the past',
+      slot: 'Enter a valid time',
+      party: 'Guests must be 1–99',
+      name: 'Enter the guest name',
+      phone: 'Invalid phone (use 9-digit PT or +country code)',
+      email: 'Invalid email address',
+      generic: 'Could not create booking. Please retry.',
+    },
   },
   calendar: { prevMonth: 'Previous month', nextMonth: 'Next month' },
   settings: {
@@ -806,6 +890,34 @@ const PT: ReservationMessages = {
     timelineAllAssigned: 'Todas as reservas aceites têm mesa',
     timelineUpcomingDays: 'Dias com reservas',
     timelineUnassignedAll: 'Por atribuir (todos os dias)',
+    newReservation: 'Nova reserva',
+    createTitle: 'Registar reserva',
+    createSourceLabel: 'Origem',
+    createSourcePhone: 'Por telefone',
+    createSourceWalkIn: 'Presencial',
+    createDate: 'Data',
+    createTime: 'Hora',
+    createParty: 'Pessoas',
+    createName: 'Nome do cliente',
+    createNamePlaceholder: 'ex.: Maria Silva',
+    createPhone: 'Telefone (opcional)',
+    createPhonePlaceholder: '912 345 678 ou +351...',
+    createEmail: 'Email (opcional)',
+    createSendEmail: 'Enviar email de confirmação',
+    createNote: 'Nota (opcional)',
+    createNotePlaceholder: 'ex.: janela, aniversário, cadeira de bebé',
+    createTablesOptional: 'Atribuir mesa já (opcional)',
+    createSubmit: 'Criar e confirmar',
+    createConflictSavedToast: 'Reserva criada, mas a mesa escolhida ficou ocupada. Escolha outra mesa.',
+    createErrors: {
+      date: 'A data não pode ser anterior a hoje',
+      slot: 'Indique uma hora válida',
+      party: 'Pessoas entre 1 e 99',
+      name: 'Indique o nome do cliente',
+      phone: 'Telefone inválido (9 dígitos PT ou +indicativo)',
+      email: 'Email inválido',
+      generic: 'Não foi possível criar a reserva. Tente novamente.',
+    },
   },
   calendar: { prevMonth: 'Mês anterior', nextMonth: 'Mês seguinte' },
   settings: {

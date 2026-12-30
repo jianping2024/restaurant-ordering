@@ -9,8 +9,10 @@ import {
   firstBookableReservationDate,
   normalizeReservationSettings,
   parseReservationSettingsBody,
+  normalizeStaffGuestPhone,
   parseReservationSubmitBody,
   parseReservationUpdateBody,
+  parseStaffReservationCreateBody,
   reservationDateRange,
   reservationGuestLocale,
   reservationSettingsToDbJson,
@@ -228,5 +230,46 @@ describe('reservation staff input', () => {
       buildReservationSourceLink('https://example.com/reserve?src=old', 'instagram'),
       'https://example.com/reserve?src=instagram',
     );
+  });
+
+  it('normalizes staff phone numbers and parses manual booking input', () => {
+    assert.equal(normalizeStaffGuestPhone(''), null);
+    assert.equal(normalizeStaffGuestPhone('912 345 678'), '+351912345678');
+    assert.equal(normalizeStaffGuestPhone('+351 912-345-678'), '+351912345678');
+    assert.equal(normalizeStaffGuestPhone('abc'), false);
+
+    const reqId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const ok = parseStaffReservationCreateBody(
+      {
+        date: TODAY,
+        slot_time: '19:45',
+        party_size: 4,
+        guest_name: ' 老王 ',
+        guest_phone: '912 345 678',
+        source: 'phone',
+        client_request_id: reqId,
+      },
+      TODAY,
+    );
+    assert.equal(ok.ok, true);
+    if (ok.ok) {
+      assert.equal(ok.input.guestName, '老王');
+      assert.equal(ok.input.guestPhone, '+351912345678');
+      assert.equal(ok.input.guestEmail, null);
+      assert.equal(ok.input.sendEmail, false);
+      assert.equal(ok.input.source, 'phone');
+    }
+
+    const past = parseStaffReservationCreateBody(
+      {
+        date: '2026-01-01',
+        slot_time: '19:00',
+        party_size: 2,
+        guest_name: 'Past',
+        client_request_id: reqId,
+      },
+      TODAY,
+    );
+    assert.deepEqual(past, { ok: false, field: 'date' });
   });
 });

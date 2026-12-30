@@ -1,6 +1,6 @@
-# 客户计划 · 数据库设计（终极版 · 草案）
+# 客户计划 · 数据库设计（终极版 · 定稿）
 
-> **状态：草案（2026-12-30 终极版升级）· 待迁移落库**  
+> **状态：评审修订定稿（2026-12-30）· 待迁移落库**  
 > **产品口径**：[`../product/customer-registration-coupons.zh.md`](../product/customer-registration-coupons.zh.md)（冲突以产品文档为准）  
 > **领域边界**：[`./customer-program-domain-model.zh.md`](./customer-program-domain-model.zh.md)  
 > **落库后**：同步 [`../ai-schema.md`](../ai-schema.md)；迁移只新增，不改历史。
@@ -9,13 +9,13 @@
 
 ## 0. 一句话
 
-**顾客不进 Supabase Auth**，用本模块自己的 `customers` 表 + 会话表登录；券是 `coupons` 表里的一行；**呼叫结账时**把选的券记在「这一笔收款」上（`checkout_coupon_selections`）；收款成功时在台账那一行记下用了哪张券、抵了多少，同时把券标成已用。
+**顾客不进 Supabase Auth**，使用本模块独立的 `customers` + `customer_sessions` 登录；验证邮件同时给 **6 位数字验证码 + 一键链接**（未验证通过前不落 `customers` 占坑）；发券以**客人用积分主动换券**和**店方后台主动发券**为主（自动发券活动全部做成默认关闭的开关）；核销**必须足额抵扣且抵后实收必须 `> €0.00`**（禁止 100% 免单），堂食与线上外卖共用同一套 `coupons` 资产表。
 
 为什么不用 Supabase Auth：
 
 1. 产品要求顾客与员工 **彻底隔离**——不同表、不同 cookie，员工会话天然拿不到顾客身份，反之亦然。
-2. 顾客 **按店** 注册（同一手机号在 A、B 店是两个账号），Supabase Auth 的用户是全局唯一的，套不上。
-3. on-prem 同一套逻辑，不依赖 Auth 配置差异。
+2. 顾客 **按店** 建档（同一邮箱或手机号在 A、B 店是两个独立档案），Supabase Auth 用户全局唯一，套不上。
+3. 云端与 on-prem 同一套表与逻辑，发信与钱包卡私钥统一留在中央 Ops 中继（`noreply@mail.oulin.eu`）。
 
 ---
 
@@ -24,413 +24,378 @@
 ```text
 restaurants ──(新列) customer_program_enabled  ← Ops 总闸
      │
-     ├── customer_program_settings   店内子配置（1 店 1 行）
-     ├── coupon_campaigns            店内活动（注册/生日/邀请/主题）← coupon_campaign_themes 平台模板
-     ├── customers                   顾客档案（guest / member · 渐进建档）
-     │      ├── customer_wallet_passes  Apple / Google Wallet 会员卡（pass_token 哈希）
-     │      ├── customer_sessions    长会话登录态
-     │      ├── customer_auth_tokens 邮箱免密链接（Magic Link）/ 邮箱验证
-     │      ├── customer_referrals   邀请关系
-     │      ├── customer_loyalty_ledger 只追加积分流水
-     │      └── coupons              券实例（cash / menu_item / buffet_headcount）
-     ├── loyalty_rules               每店积分规则（per_visit / per_amount）
-     ├── loyalty_reward_tiers        满积分自动发券规则（含 deduct_points 开关）
-     ├── loyalty_claim_codes         小票一次性积分认领码
+     ├── customer_program_settings   店内风控与通知设置（1 店 1 行：发券邮件开关默认关、手动发券上限）
+     ├── coupon_campaigns            店内活动（注册/生日/邀请/主题，自动开关默认全关）← coupon_campaign_themes
+     ├── customers                   顾客档案（guest / member · 未验证不占坑 · 不做 90 天自动删）
+     │      ├── customer_wallet_passes  Apple / Google Wallet 会员卡（pass_token 哈希，仅收银可扫）
+     │      ├── customer_sessions       浏览器长会话（mesa_customer_session）
+     │      ├── customer_auth_tokens    6 位数字验证码哈希 + 一键链接哈希 + 待验证入会草稿
+     │      ├── customer_referrals      邀请关系（首笔实付完成后发邀请人券）
+     │      ├── customer_loyalty_ledger 只追加整数积分流水（退单冲回最低至 0）
+     │      └── coupons                 券实例（cash / menu_item / buffet_headcount）
+     ├── customer_auth_attempts      按 IP / 标识限流计数
+     ├── loyalty_rules               每店整数积分规则（per_visit / per_amount，按扣券后实收算）
+     ├── loyalty_reward_tiers        顾客自助积分兑换菜单（无自动扣分发券）
      ├── reservations                (新列) customer_id
      ├── online_takeaway_orders      (新列) customer_id / coupon_id / coupon_amount
-     ├── checkout_coupon_selections  呼叫结账或前台关联时选的券（未核销）
-     └── session_collected_payments  (新列) customer_id / gross_amount / coupon_id / coupon_amount
+     ├── checkout_coupon_selections  堂食待收款选券（取消呼叫/并台/转台自动释放）
+     └── session_collected_payments  (新列) customer_id / coupon_id / coupon_amount（复用已有 gross_amount）
 ```
 
-所有新表：`RLS on，无 policy`——只走服务端 API（service_role），与 `bill_split_ticket_calls` 同一做法。浏览器端（anon / staff cookie）**直接查不到**任何顾客数据。
+> **已作废不建**：`loyalty_claim_codes`（纸质小票底部积分认领二维码已取消）。
+
+所有新表：`RLS on，无 policy`，撤销 `anon` / `authenticated` 直接读写权限——只走服务端 API / `SECURITY DEFINER` RPC（`service_role`）。
 
 ---
 
-## 2. 表设计
+## 2. 表结构详细定义（唯一合并版）
 
 ### 2.1 `restaurants` 加一列（Ops 总闸）
 
 | 列 | 类型 | 说明 |
 |---|---|---|
-| `customer_program_enabled` | boolean not null default false | 只有 Ops 能改；**不**放 `feature_flags` |
+| `customer_program_enabled` | `boolean not null default false` | 仅 Ops `/api/ops/restaurants/[id]` 白名单可改；**不**放店主 `feature_flags` |
 
-需要确认：Ops 写餐厅的现有路径，保证店主 PATCH 改不到这一列。
+### 2.2 `customer_program_settings`（店内风控与通知设置 · 1 店 1 行）
 
-### 2.2 `customer_program_settings`（店内子配置）
-
-1 店 1 行。活动配置见 `coupon_campaigns`，积分配置见 `loyalty_rules`。**不建 `coupon_discount_mode` 列**——已定券与员工折扣**一律互斥**（有券则整桌 `discount_rate` 视为 0）。
+活动开关在 `coupon_campaigns`，积分开关在 `loyalty_rules`；本表只存店级通用风控与通知配置（**不建 `coupon_discount_mode` 列**，券与员工折扣固定互斥）。
 
 | 列 | 类型 | 说明 |
 |---|---|---|
-| `restaurant_id` | uuid PK FK → restaurants | |
-| `updated_at` / `updated_by_user_id` | | |
+| `restaurant_id` | `uuid PK FK → restaurants(id) ON DELETE CASCADE` | |
+| `coupon_email_notification_enabled` | `boolean not null default false` | 发券时是否顺带发促销通知邮件；**默认关闭**（平时发券仅免费推送刷新手机钱包卡面，保护 Resend 发信额度） |
+| `manual_coupon_max_amount_eur` | `numeric(10,2) not null default 100 CHECK (> 0)` | 非店主员工手动发放单张现金券的最高面额上限（店主 `owner_id` 本人不受限） |
+| `updated_at` | `timestamptz not null default now()` | |
+| `updated_by_user_id` | `uuid null FK → auth.users(id) ON DELETE SET NULL` | |
 
-### 2.2a `coupon_campaign_themes`（平台主题模板 · Ops 维护）
-
-| 列 | 类型 | 说明 |
-|---|---|---|
-| `id` | uuid PK | |
-| `key` | text unique | 如 `christmas`、`valentines`、`easter` |
-| `name` | jsonb | `{pt,en,zh}` |
-| `default_start_md` / `default_end_md` | text `MM-DD` null | 固定日期节日；复活节、母亲节这类每年变的为 null，激活时由店员填 |
-| `suggested_amount` / `suggested_valid_days` | numeric / int | 建议值 |
-| `is_active` | boolean | Ops 下架模板不影响店里已激活的活动 |
-
-平台级数据，无 `restaurant_id`；店里只读。
-
-### 2.2b `coupon_campaigns`（店内活动 · 四种一张表）
-
-注册礼、生日礼、邀请礼、主题活动 **共用一张表**，不再一种活动一组列。
+### 2.3 `coupon_campaign_themes`（平台主题模板 · Ops 维护）
 
 | 列 | 类型 | 说明 |
 |---|---|---|
-| `id` | uuid PK | |
-| `restaurant_id` | uuid FK | |
-| `kind` | text | `signup` / `birthday` / `referral` / `theme` |
-| `theme_id` | uuid null FK → coupon_campaign_themes | 从模板激活才有；自建主题为 null |
-| `name` | jsonb null | 主题活动名称（从模板带入后可改） |
-| `enabled` | boolean | 开关 |
-| `starts_on` / `ends_on` | date null | 活动窗（Lisbon 日期）；null = 不限 |
-| `amount` / `valid_days` | numeric(10,2) / int | 券面额 / 有效天数（邀请活动指 **被邀请人**） |
-| `inviter_amount` / `inviter_valid_days` | numeric / int null | 仅 `referral`：邀请人的券 |
-| `inviter_reward_limit` | int null | 仅 `referral`：每位邀请人最多奖励次数 |
-| `auto_issue_on_start` | boolean default false | 仅 `theme`：开始日由 nightly 给全体自动发 |
-| `created_at` / `updated_at` / `updated_by_user_id` | | |
+| `id` | `uuid PK default gen_random_uuid()` | |
+| `key` | `text not null unique` | 如 `new_year`、`valentines`、`easter`、`santos_populares`、`christmas` |
+| `name` | `jsonb not null` | `{pt,en,zh}` |
+| `default_start_md` / `default_end_md` | `text null` | `MM-DD`；复活节/母亲节等浮动节日为 `null`，激活时由店方填 |
+| `reward_type` | `text not null default 'cash'` | `cash` / `menu_item` / `buffet_headcount` |
+| `suggested_amount` | `numeric(10,2) null` | `cash` 时建议面额（`> 0`）；非现金券为 `null` |
+| `suggested_payload` | `jsonb not null default '{}'` | 建议权益规则 |
+| `suggested_valid_days` | `int not null CHECK (> 0)` | 建议有效天数 |
+| `is_active` | `boolean not null default true` | Ops 下架模板不影响店内已激活的活动 |
 
-唯一：`(restaurant_id, kind) where kind in ('signup','birthday','referral')` —— 这三种每店一条；`theme` 可多条。  
-CHECK：`enabled` 时 `amount > 0 and valid_days > 0`；`referral` 时邀请人两列必填。  
-编辑活动 **不影响已发的券**（券上有面额快照）。
-
-### 2.3 `customers`（顾客档案 · `guest` / `member` 合一）
-
-关键字段说明：
-- 新增 `enrollment_status text not null default 'guest'`：`guest`（订座/外卖留资自动建档）| `member`（主动同意入会）。
-- 新增 `member_code text null`：6 位短会员码（无扫码枪时收银台兜底输入），唯一 `(restaurant_id, member_code) where member_code is not null`。
-- `birthday` / `password_hash` **改为可空**（支持渐进式建档与邮箱免密/钱包卡主路径）。
-- 新增 `tags text[] not null default '{}'` / `preference_note text null`：供前厅预订列表查看忌口、过敏、VIP 偏好。
-- 新增 `marketing_email_opt_in_at timestamptz null`（可复用原 `coupon_email_opt_in_at`）：营销同意与交易识别严格分开。
+### 2.4 `coupon_campaigns`（店内活动 · 四种共用一表 · 自动开关默认全关）
 
 | 列 | 类型 | 说明 |
 |---|---|---|
-| `id` | uuid PK | |
-| `restaurant_id` | uuid FK | |
-| `name` | text not null | |
-| `phone` | text null | **统一存 E.164**（如 `+351912345678`，默认国家码 +351），登录标识；仅匿名化后为 null |
-| `birthday` | date not null | |
-| `nif` | text null | |
-| `address` | text null | |
-| `email` | text null | 存小写 |
-| `email_verified_at` | timestamptz null | 找回时绑定的邮箱必须已验证 |
-| `password_hash` | text not null | argon2id / bcrypt，**绝不**存明文 |
-| `password_changed_at` | timestamptz | 改密后让旧会话失效 |
-| `status` | text default `active` | `active` / `disabled`（停用）/ `anonymized`（RGPD 删除：清空个人字段，保留券与台账数字） |
-| `invite_code` | text | 邀请链接里的短码；唯一 `(restaurant_id, invite_code)`，不用顾客 id 以免暴露 |
-| `coupon_email_opt_in_at` | timestamptz null | 同意接收优惠邮件的时间；null = 不发；退订置 null |
-| `preferred_locale` | text | `pt`/`en`/`zh`，邮件语言 |
-| `privacy_accepted_at` / `privacy_version` | timestamptz / text | 注册时隐私条款同意记录 |
-| `created_at` / `updated_at` | | |
+| `id` | `uuid PK default gen_random_uuid()` | |
+| `restaurant_id` | `uuid not null FK → restaurants(id) ON DELETE CASCADE` | |
+| `kind` | `text not null` | `'signup' \| 'birthday' \| 'referral' \| 'theme'` |
+| `theme_id` | `uuid null FK → coupon_campaign_themes(id) ON DELETE SET NULL` | 从模板激活才有；自建主题为 `null` |
+| `name` | `jsonb null` | `{pt,en,zh}` 主题活动名称 |
+| `enabled` | `boolean not null default false` | **所有活动默认关闭（`false`）**；Cloud 门店全关时零后台任务开销 |
+| `starts_on` / `ends_on` | `date null` | 活动窗（按门店时区 `restaurants.timezone` 日期比较）；`null` = 不限 |
+| `reward_type` | `text not null default 'cash'` | `'cash' \| 'menu_item' \| 'buffet_headcount'`（`referral` 指**被邀请人**券种） |
+| `amount` | `numeric(10,2) null` | **仅 `reward_type = 'cash'` 必填且 `> 0`**；单品券/人头费券必须为 `null` |
+| `reward_payload` | `jsonb not null default '{}'` | `cash`: `{min_spend_eur?}`；`menu_item`: `{menu_item_id, qty}`；`buffet_headcount`: `{side: 'adult'\|'child', count}` |
+| `valid_days` | `int not null CHECK (> 0)` | 发放日起有效天数 |
+| `inviter_reward_type` | `text null` | 仅 `referral`：邀请人券种 |
+| `inviter_amount` | `numeric(10,2) null` | 仅 `referral` 且 `inviter_reward_type = 'cash'` 时 `> 0` |
+| `inviter_reward_payload` | `jsonb null` | 仅 `referral`：邀请人券明细 |
+| `inviter_valid_days` | `int null` | 仅 `referral`：`> 0` |
+| `inviter_reward_limit` | `int null CHECK (inviter_reward_limit IS NULL OR inviter_reward_limit > 0)` | 仅 `referral`：每位邀请人累计奖励上限 |
+| `auto_issue_on_start` | `boolean not null default false` | 仅 `theme`：是否在 `starts_on` 当天由夜间任务自动群发（**默认关闭**，主路径为后台人工点发放） |
+| `created_at` / `updated_at` | `timestamptz not null default now()` | |
+| `updated_by_user_id` | `uuid null FK → auth.users(id) ON DELETE SET NULL` | |
 
-唯一：`(restaurant_id, phone) where phone is not null`；`(restaurant_id, email) where email is not null`；`(restaurant_id, member_code) where member_code is not null`。  
-`birthday`、`password_hash`、`phone`、`email` 均可空，由场景约束守住：CHECK：`status='anonymized' OR (enrollment_status='member' AND email is not null) OR (enrollment_status='guest' AND phone is not null)`（堂食正式会员 `Email` 必填；预订/外卖 `guest` 档 `phone` 必填；匿名化后全空）。  
-**防撞号**：任何入参命中已有 `member` 的 `email` 或 `phone` 时，服务端只返回「已有会员卡」提示，绝不返回对方档案/积分/券。  
-**90 天清理**：未入会的 `guest` 档自最后一次订座/下单起满 90 天置 `anonymized` 并清空个人字段；关联 `reservations` 与 `online_takeaway_orders` 的个人隐私字段一并清理（金额与 `checkout_invoice_tickets` 保留）。
-索引：`(restaurant_id, extract(month from birthday), extract(day from birthday))` 供夜间生日扫描（`to_char` 不是 IMMUTABLE，不能建索引）。  
-登录防爆破 **不在本表计数、不硬锁账号**（硬锁可被他人故意输错把真顾客锁死）：按「IP + 手机号」逐级延迟，计数放限流存储。
+约束与索引：
+- 部分唯一索引：`UNIQUE (restaurant_id, kind) WHERE kind IN ('signup', 'birthday', 'referral')`（这三种每店至多一条，`theme` 可多条）。
+- CHECK（券种与金额一致）：`(reward_type = 'cash' AND amount > 0) OR (reward_type IN ('menu_item', 'buffet_headcount') AND amount IS NULL)`。
+- CHECK（邀请活动完整性）：`kind <> 'referral' OR (inviter_reward_type IS NOT NULL AND inviter_valid_days > 0 AND ((inviter_reward_type = 'cash' AND inviter_amount > 0) OR (inviter_reward_type IN ('menu_item', 'buffet_headcount') AND inviter_amount IS NULL)))`。
 
-### 2.4 `customer_sessions`（登录态）
-
-| 列 | 类型 | 说明 |
-|---|---|---|
-| `id` | uuid PK | |
-| `customer_id` / `restaurant_id` | uuid FK | |
-| `token_hash` | text unique | cookie 里放随机令牌，库里只存哈希 |
-| `expires_at` | timestamptz | 建议 30 天滑动 |
-| `revoked_at` | timestamptz null | 登出 / 改密 / 停用 |
-| `created_at` / `last_seen_at` / `user_agent` | | |
-
-cookie 名与员工 Supabase cookie **不同**，middleware 里两边互不识别。
-
-### 2.5 `customer_auth_tokens`（邮箱免密链接 / 邮箱验证 / 可选改密）
+### 2.5 `customers`（顾客档案 · `guest` / `member` 合一 · 未验证不占坑）
 
 | 列 | 类型 | 说明 |
 |---|---|---|
-| `id` | uuid PK | |
-| `customer_id` / `restaurant_id` | uuid FK | |
-| `purpose` | text | `magic_login` / `email_verify` / `password_reset`（后置可选） |
-| `email` | text | 发往哪个邮箱（验证时就是要绑定的那个） |
-| `token_hash` | text unique | |
-| `expires_at` | timestamptz | 15–60 分钟 |
-| `used_at` | timestamptz null | 一次性 |
-| `request_ip` | text | 限流用 |
-| `created_at` | | |
+| `id` | `uuid PK default gen_random_uuid()` | |
+| `restaurant_id` | `uuid not null FK → restaurants(id) ON DELETE CASCADE` | |
+| `enrollment_status` | `text not null default 'guest'` | `'guest'`（订座/外卖留资自动建档）\| `'member'`（已通过邮箱验证正式领卡） |
+| `status` | `text not null default 'active'` | `'active'` \| `'disabled'`（停用）\| `'anonymized'`（RGPD 人工一键匿名化） |
+| `member_code` | `text null` | 6 位大写字母+数字短会员码（排除易混淆字符 `0/O/1/I`）；无扫码枪时收银台核销凭证 |
+| `name` | `text null` | 活跃行非空；仅 `anonymized` 后置 `null` |
+| `phone` | `text null` | **统一存 E.164**（如 `+351912345678`）；堂食 `member` 可空，订座/外卖 `guest` 非空；`anonymized` 后置 `null` |
+| `email` | `text null` | 存 `lower(btrim(email))`；`member` 必填且必已验证；`anonymized` 后置 `null` |
+| `email_verified_at` | `timestamptz null` | `member` 必非空 |
+| `email_hmac` | `text null` | 服务端密钥计算的 `HMAC-SHA256(restaurant_id \|\| ':' \|\| lower(email))`；**RGPD 匿名化清空明文 `email` 后保留本字段**，仅用于拦截同一邮箱反复「注销→重注册」骗取注册礼/邀请礼 |
+| `birthday` | `date null` | **可空**（渐进式补填） |
+| `nif` | `text null` | 9 位葡萄牙税号（可选，复用 `validatePortugueseNif`） |
+| `address` | `text null` | 可选 |
+| `tags` | `text[] not null default '{}'` | **仅员工后台可见**：忌口、过敏、VIP 标签；顾客端 API 严禁返回 |
+| `preference_note` | `text null` | **仅员工后台可见**：前厅服务偏好备注；顾客端 API 严禁返回 |
+| `password_hash` | `text null` | **可空**（主路径为钱包卡 + 邮箱验证码/链接，不强制密码） |
+| `password_changed_at` | `timestamptz null` | |
+| `invite_code` | `text null` | `member` 专属短邀请码（不暴露 `customer_id`） |
+| `marketing_email_opt_in_at` | `timestamptz null` | 单独勾选同意接收优惠通知邮件的时间；`null` = 不发；退订置 `null` |
+| `preferred_locale` | `text not null default 'pt'` | `'pt' \| 'en' \| 'zh'` |
+| `privacy_accepted_at` / `privacy_version` | `timestamptz null` / `text null` | 入会隐私告知确认记录 |
+| `created_at` / `updated_at` | `timestamptz not null default now()` | |
 
-限流：按 `(customer_id, created_at)`、`(request_ip, created_at)` 计数即可（或复用现有限流组件）。
+约束与索引：
+- 活跃唯一索引（匿名化后释放明文唯一键）：
+  - `UNIQUE (restaurant_id, phone) WHERE phone IS NOT NULL AND status <> 'anonymized'`
+  - `UNIQUE (restaurant_id, email) WHERE email IS NOT NULL AND status <> 'anonymized'`
+  - `UNIQUE (restaurant_id, member_code) WHERE member_code IS NOT NULL AND status <> 'anonymized'`
+  - `UNIQUE (restaurant_id, invite_code) WHERE invite_code IS NOT NULL AND status <> 'anonymized'`
+- 身份完整性 CHECK（**数据库级防未验证邮箱占坑**）：
+  ```sql
+  CHECK (
+    status = 'anonymized'
+    OR (
+      name IS NOT NULL
+      AND (
+        (enrollment_status = 'member' AND email IS NOT NULL AND email_verified_at IS NOT NULL AND member_code IS NOT NULL)
+        OR (enrollment_status = 'guest' AND phone IS NOT NULL)
+      )
+    )
+  )
+  ```
+- 生日扫描索引：`(restaurant_id, extract(month from birthday), extract(day from birthday)) WHERE status = 'active' AND enrollment_status = 'member' AND birthday IS NOT NULL`。
+- **不做 90 天自动清理**：不自动改动 `customers`、`reservations`、`online_takeaway_orders`（同步移除现网 `create_reservation` 内的 90 天自动擦除与前端“90 天自动删除”文案，统一由后台「一键匿名化」响应 RGPD 删除请求）。
 
-### 2.5a `customer_referrals`（邀请关系）
-
-| 列 | 类型 | 说明 |
-|---|---|---|
-| `invitee_customer_id` | uuid PK FK → customers | 一人只能被邀请一次 |
-| `inviter_customer_id` | uuid FK → customers | CHECK 不等于 invitee |
-| `restaurant_id` | uuid FK | |
-| `campaign_id` | uuid null FK → coupon_campaigns | 注册时生效的邀请活动；活动关时为 null（只记关系不发券） |
-| `invitee_coupon_id` | uuid null FK → coupons | 被邀请人注册即得 |
-| `inviter_coupon_id` | uuid null FK → coupons | 被邀请人 **首次成功结账** 后发（已定） |
-| `created_at` / `inviter_rewarded_at` | | |
-
-邀请人的券在收款 RPC 同一事务里发：本次收款券主人是被邀请人、且 `inviter_coupon_id` 为空 → 发券并回填。  
-⚠ 未登录的被邀请人结账时系统认不出是他，所以邀请人券要等被邀请人 **登录状态下** 的首次结账。
-
-### 2.6 `coupons`（券实例）
-
-| 列 | 类型 | 说明 |
-|---|---|---|
-| `id` | uuid PK | |
-| `restaurant_id` / `customer_id` | uuid FK | |
-| `source` | text | `signup` / `birthday` / `referral_invitee` / `referral_inviter` / `theme` / `manual` |
-| `campaign_id` | uuid null FK → coupon_campaigns | 活动发的才有；手动发为 null |
-| `notified_at` | timestamptz null | 通知邮件已发；防重发 |
-| `amount` | numeric(10,2) > 0 | **面额快照**，之后改活动配置不影响 |
-| `valid_until` | date | 最后可用日（含当天），按 **Lisbon 日期** 比较 |
-| `status` | text default `issued` | `issued` / `redeemed` / `voided`（**不存 expired**） |
-| `birthday_year` | int null | 仅生日券；防同年重复 |
-| `issued_by_user_id` | uuid null | 手动发券的员工；自动发为 null |
-| `redeemed_at` / `redeemed_payment_id` | | 核销时间 + 对应台账行 |
-| `voided_at` / `voided_by_user_id` / `void_reason` | | |
-| `created_at` | | |
-
-唯一（用数据库兜底"每人一次"）：
-
-- `unique(customer_id) where source='signup'` —— 注册礼一人一张
-- `unique(customer_id, birthday_year) where source='birthday'` —— 生日礼一年一张
-- `unique(customer_id, campaign_id) where source='theme'` —— 同一主题活动一人一张（重复点发放 / 夜间重跑都不重复）
-- `unique(redeemed_payment_id) where not null` —— 一张券只核销到一行台账
-
-CHECK：`status='redeemed'` ⇔ `redeemed_payment_id` 非空；`status='voided'` ⇔ `voided_at` 非空。  
-"过期" 只有一个真相：`status='issued' and valid_until < Lisbon 今天`。不另存过期状态，避免夜间没跑时状态与日期打架；列表分区「已过期」由查询算出。
-
-### 2.7 `checkout_coupon_selections`（呼叫结账时选的券）
-
-规则：**每一笔收款最多一张券**，以这一笔的呼叫结账人账户为准。"一笔"就是分单里的一个 `party_id`（整桌 1 个；均摊每份 1 个；按菜每票 1 个），与台账 `session_collected_payments.party_id` 同一个 id，三种模式一张表通吃，不按模式分散存。
+### 2.6 `customer_wallet_passes`（Apple / Google Wallet 数字会员卡）
 
 | 列 | 类型 | 说明 |
 |---|---|---|
-| `bill_split_id` | uuid FK → bill_splits | 本桌结账计划 |
-| `party_id` | uuid | 哪一笔 |
-| `restaurant_id` / `session_id` | uuid FK | |
-| `customer_id` | uuid FK → customers | 这一笔的呼叫结账人账户（券只能从这里出） |
-| `coupon_id` | uuid FK → coupons | 选的券 |
-| `selected_by` | text | `customer`（呼叫时）/ `staff`（结账页调整） |
-| `updated_at` | timestamptz | |
+| `id` | `uuid PK default gen_random_uuid()` | |
+| `restaurant_id` / `customer_id` | `uuid not null FK` | 所属门店与正式会员 |
+| `platform` | `text not null` | `'apple' \| 'google' \| 'web_preview'` |
+| `pass_token_hash` | `text not null unique` | 正面二维码随机明文 `pass_token` 的 SHA-256 哈希；**仅员工端收银接口可识别**，不可用于顾客网页登录；挂失/换手机时可轮换吊销 |
+| `apple_serial_number` | `text null unique` | Apple `.pkpass` 序列号 |
+| `apple_auth_token_hash` | `text null` | Apple PassKit Web Service 设备回调鉴权哈希 |
+| `apple_push_tokens` | `jsonb not null default '[]'` | 已注册设备的 APNs 推送令牌列表（实际推送由中央 Ops 持有证书发出） |
+| `google_object_id` | `text null unique` | Google Wallet Loyalty Object ID |
+| `last_synced_at` | `timestamptz null` | 最近一次推送卡面更新的时间 |
+| `revoked_at` | `timestamptz null` | 挂失/轮换/匿名化时置非空停用 |
+| `created_at` / `updated_at` | `timestamptz not null default now()` | |
 
-主键：`(bill_split_id, party_id)` —— **一笔一张**。  
-唯一：`(coupon_id)` —— 一张券同一时间只挂一处（两部手机 / 换桌都不会一券两用）。  
-没选券的笔不建行。
+### 2.7 `customer_sessions`（顾客浏览器长会话）
 
-谁能改：
-
-| 时机 | 谁 | 能做什么 |
+| 列 | 类型 | 说明 |
 |---|---|---|
-| 呼叫结账 | 已登录顾客 | 给 **自己呼叫的这一笔** 从自己账户选 0 或 1 张 |
-| 呼叫之后 | 员工（结账页） | 换券 / 去掉券，**只能从该笔 `customer_id` 账户里选**；记 `operation_logs` |
-| 前台直接买单（未呼叫/未登录） | 员工（结账页） | 通过「关联会员」（扫钱包卡 / 6 位短码 / 手机号）绑定 `customer_id` 并代选 0 或 1 张券；记 `operation_logs` |
+| `id` | `uuid PK default gen_random_uuid()` | |
+| `restaurant_id` / `customer_id` | `uuid not null FK` | |
+| `token_hash` | `text not null unique` | cookie `mesa_customer_session` 内存随机令牌，库里只存 SHA-256 哈希 |
+| `expires_at` | `timestamptz not null` | 30 天滑动续期 |
+| `revoked_at` | `timestamptz null` | 登出 / 停用 / 匿名化时吊销 |
+| `created_at` / `last_seen_at` | `timestamptz not null default now()` | |
+| `user_agent` | `text null` | |
 
-各模式"这一笔的呼叫人"是谁：
+### 2.8 `customer_auth_tokens`（6 位数字验证码 + 一键链接 + 待验证入会草稿）
 
-| 模式 | 呼叫人 |
+| 列 | 类型 | 说明 |
+|---|---|---|
+| `id` | `uuid PK default gen_random_uuid()` | |
+| `restaurant_id` | `uuid not null FK → restaurants(id) ON DELETE CASCADE` | |
+| `customer_id` | `uuid null FK → customers(id) ON DELETE CASCADE` | **可空**：新客首次堂食领卡尚未落 `customers` 时为 `null`；老会员登录或 `guest` 升级时指向对应 `customer_id` |
+| `purpose` | `text not null` | `'enroll_verify' \| 'magic_login' \| 'email_change'` |
+| `email` | `text not null` | 发往的目标小写邮箱 |
+| `otp_code_hash` | `text not null` | 6 位数字验证码的哈希（供客人在当前结账页直接输入，不跳出微信/当前浏览器） |
+| `token_hash` | `text not null unique` | 邮件内一键链接的随机长令牌哈希（供电脑端或换手机点击直接登录） |
+| `pending_payload` | `jsonb null` | `enroll_verify` 时暂存 `{name, phone?, birthday?, nif?, marketing_opt_in, preferred_locale, inviter_code?, privacy_version}`；验证通过时在同一事务内创建/升级 `customers` |
+| `attempt_count` | `int not null default 0` | 6 位验证码输错计数；`>= 5` 该条 token 立即作废（防暴力穷举 6 位码），需重新发码 |
+| `expires_at` | `timestamptz not null` | 默认 15 分钟有效 |
+| `used_at` | `timestamptz null` | 验证成功后置非空（一次性消费） |
+| `request_ip` | `text null` | 限流用 |
+| `created_at` | `timestamptz not null default now()` | |
+
+### 2.9 `customer_auth_attempts`（接口防爆破限流）
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| `id` | `bigint generated always as identity PK` | |
+| `restaurant_id` | `uuid not null FK → restaurants(id) ON DELETE CASCADE` | |
+| `bucket_key` | `text not null` | 如 `ip:{ip}`、`email:{email}`、`member_code:{ip}` |
+| `created_at` | `timestamptz not null default now()` | 夜间任务顺带清理 `> 24h` 的计数行 |
+
+### 2.10 `customer_referrals`（邀请关系）
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| `invitee_customer_id` | `uuid PK FK → customers(id) ON DELETE CASCADE` | 一人只能被邀请一次 |
+| `inviter_customer_id` | `uuid not null FK → customers(id) ON DELETE CASCADE` | `CHECK (inviter_customer_id <> invitee_customer_id)` |
+| `restaurant_id` | `uuid not null FK → restaurants(id) ON DELETE CASCADE` | |
+| `invitee_email_hmac` | `text not null` | `UNIQUE (restaurant_id, invitee_email_hmac)` —— 即使未来匿名化后重注册，同一邮箱也绝不二次触发邀请奖励 |
+| `campaign_id` | `uuid null FK → coupon_campaigns(id) ON DELETE SET NULL` | 入会时开启的邀请活动；活动关时为 `null` |
+| `invitee_coupon_id` | `uuid null FK → coupons(id) ON DELETE SET NULL` | 被邀请人验证邮箱入会时所得券 |
+| `inviter_coupon_id` | `uuid null FK → coupons(id) ON DELETE SET NULL` | 被邀请人完成**首笔已关联实付消费（堂食收款完成 / 外卖 `completed`）**后发放并回填 |
+| `created_at` | `timestamptz not null default now()` | |
+| `inviter_rewarded_at` | `timestamptz null` | |
+
+### 2.11 `coupons`（券实例 · 三类券统一）
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| `id` | `uuid PK default gen_random_uuid()` | |
+| `restaurant_id` / `customer_id` | `uuid not null FK` | |
+| `source` | `text not null` | `'loyalty_redeem' \| 'manual' \| 'theme' \| 'signup' \| 'birthday' \| 'referral_invitee' \| 'referral_inviter'` |
+| `campaign_id` | `uuid null FK → coupon_campaigns(id) ON DELETE SET NULL` | 活动发放时记录 |
+| `loyalty_tier_id` | `uuid null FK → loyalty_reward_tiers(id) ON DELETE SET NULL` | 积分主动兑换时记录 |
+| `reward_type` | `text not null default 'cash'` | `'cash' \| 'menu_item' \| 'buffet_headcount'` |
+| `amount` | `numeric(10,2) null` | **仅 `reward_type = 'cash'` 非空且 `> 0`**（现金面额快照）；单品券/人头费券为 `null` |
+| `reward_payload` | `jsonb not null default '{}'` | 发放时快照：`cash`: `{min_spend_eur?}`；`menu_item`: `{menu_item_id, name_snapshot: {pt,en,zh}, qty}`；`buffet_headcount`: `{side: 'adult'\|'child', count}` |
+| `valid_until` | `date not null` | 最后可用日（含当天），按门店时区 `restaurants.timezone` 当前日期比较 |
+| `status` | `text not null default 'issued'` | `'issued' \| 'redeemed' \| 'voided'`（**不存 `expired`**） |
+| `customer_email_hmac` | `text null` | 发放时顾客的 `email_hmac`（防匿名化后重注册二刷 `signup` 礼） |
+| `birthday_year` | `int null` | 仅 `source = 'birthday'`；防同年重发 |
+| `notified_at` | `timestamptz null` | 发券邮件通知已发时间（仅邮件开关开启时写，防重发） |
+| `issued_by_user_id` | `uuid null FK → auth.users(id) ON DELETE SET NULL` | 员工手动发券操作人 |
+| `redeemed_at` | `timestamptz null` | 核销时间 |
+| `redeemed_payment_id` | `uuid null FK → session_collected_payments(id) ON DELETE RESTRICT` | 堂食收款核销落点 |
+| `redeemed_takeaway_order_id` | `uuid null FK → online_takeaway_orders(id) ON DELETE RESTRICT` | 线上外卖独立收款核销落点 |
+| `voided_at` / `voided_by_user_id` / `void_reason` | `timestamptz / uuid / text null` | 生前人工手动生前作废记录 |
+| `created_at` | `timestamptz not null default now()` | |
+
+约束与唯一索引（数据库级兜底）：
+- `CHECK ((reward_type = 'cash' AND amount > 0) OR (reward_type IN ('menu_item', 'buffet_headcount') AND amount IS NULL))`
+- `CHECK ((status = 'redeemed') = (num_nonnulls(redeemed_payment_id, redeemed_takeaway_order_id) = 1 AND redeemed_at IS NOT NULL))` —— 精确绑定且仅绑定一笔堂食收款或一笔外卖订单。
+- `CHECK ((status = 'voided') = (voided_at IS NOT NULL))`
+- `UNIQUE (customer_id) WHERE source = 'signup'` + `UNIQUE (restaurant_id, customer_email_hmac) WHERE source = 'signup' AND customer_email_hmac IS NOT NULL` —— 注册礼一人一邮箱终身一次。
+- `UNIQUE (customer_id, birthday_year) WHERE source = 'birthday'` —— 生日礼一年一次。
+- `UNIQUE (customer_id, campaign_id) WHERE source = 'theme'` —— 同一主题活动一人一次。
+- `UNIQUE (redeemed_payment_id) WHERE redeemed_payment_id IS NOT NULL` + `UNIQUE (redeemed_takeaway_order_id) WHERE redeemed_takeaway_order_id IS NOT NULL` —— 一笔收款/一单外卖最多核销一张券。
+
+### 2.12 `checkout_coupon_selections`（堂食待收款选券）
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| `bill_split_id` | `uuid not null FK → bill_splits(id) ON DELETE CASCADE` | 本桌结账计划 |
+| `party_id` | `uuid not null` | 对应分单的 `party_id`（整桌 1 个；均摊每份 1 个；按菜每票 1 个） |
+| `restaurant_id` | `uuid not null FK → restaurants(id) ON DELETE CASCADE` | |
+| `session_id` | `uuid not null FK → table_sessions(id) ON DELETE CASCADE` | |
+| `customer_id` | `uuid not null FK → customers(id) ON DELETE CASCADE` | 绑定的会员（券必须属于该 `customer_id`） |
+| `coupon_id` | `uuid not null FK → coupons(id) ON DELETE CASCADE` | 选定的券 |
+| `selected_by` | `text not null` | `'customer'`（手机呼叫时）\| `'staff'`（收银台扫钱包卡 / 输 6 位短码代选） |
+| `updated_at` | `timestamptz not null default now()` | |
+
+主键与防锁死规则：
+- 主键：`PRIMARY KEY (bill_split_id, party_id)` —— 一笔最多选一张。
+- 唯一：`UNIQUE (coupon_id)` —— 堂食内不可一券两挂；写入前同时校验该 `coupon_id` 未被任何进行中的 `online_takeaway_orders` 占用。
+- **自动清理释放点**（防券被死记录锁住）：
+  1. 按菜分单客人或员工解锁票（`individual_checkout_apply(unlock)` 删票）→ 同一事务 `DELETE FROM checkout_coupon_selections WHERE bill_split_id = ... AND party_id = ...`；
+  2. 恢复点单导致分单置 `cancelled`（`resume_table_session_ordering`）、关台取消分单（`close_table_session_operational` / `close_table_session_manual`）、并台关闭源会话（`merge_table_sessions`）→ 同一事务删除对应 `session_id` / `bill_split_id` 下未核销的选券行；
+  3. 员工在后台作废优惠券（`status -> 'voided'`）或整桌设置员工折扣 `discount_rate > 0`（前端先弹窗确认）→ 同一事务删除对应选券行。
+
+### 2.13 三线业务表扩展（只加可空/默认列，100% 兼容历史数据）
+
+#### A. `session_collected_payments`（堂食收款台账）
+> 注：现网已有 `gross_amount numeric NOT NULL CHECK (gross_amount >= amount)`（表示折前菜品金额），**切勿重复添加 `gross_amount`，也切勿添加会破坏历史折扣行的整表 `discount_amount` 等式 CHECK**。
+
+| 新增列 | 类型 | 说明 |
+|---|---|---|
+| `customer_id` | `uuid null FK → customers(id) ON DELETE SET NULL` | 本笔收款关联的会员（含仅攒分不用券场景） |
+| `coupon_id` | `uuid null FK → coupons(id) ON DELETE RESTRICT` | 本笔核销的券 |
+| `coupon_amount` | `numeric(10,2) not null default 0` | 券足额抵扣金额 |
+
+约束与索引：
+- `UNIQUE (session_id, party_id) WHERE coupon_id IS NOT NULL` —— 每笔收款最多核销一张券。
+- 仅针对用券行精确校验（历史折扣行 `coupon_id IS NULL` 完全不受影响；用券行因与员工折扣互斥且禁止 100% 免单，必满足以下等式）：
+  ```sql
+  CHECK (
+    coupon_amount >= 0
+    AND (
+      (coupon_id IS NULL AND coupon_amount = 0)
+      OR (coupon_id IS NOT NULL AND coupon_amount > 0 AND amount > 0 AND gross_amount - coupon_amount = amount)
+    )
+  )
+  ```
+
+#### B. `online_takeaway_orders`（线上外卖订单）
+
+| 新增列 | 类型 | 说明 |
+|---|---|---|
+| `customer_id` | `uuid null FK → customers(id) ON DELETE SET NULL` | 下单手机号匹配的 `guest` 档或已登录 `member` |
+| `coupon_id` | `uuid null FK → coupons(id) ON DELETE RESTRICT` | 选用的现金券或单品券（**禁止 `buffet_headcount`**） |
+| `coupon_amount` | `numeric(10,2) not null default 0 CHECK (coupon_amount >= 0)` | 券足额抵扣金额 |
+
+约束与金额口径：
+- 订单金额关系：`subtotal_eur + packaging_fee_eur - coupon_amount + delivery_fee_eur = total_eur`，且用券时 `subtotal_eur + packaging_fee_eur > coupon_amount`（即餐品+打包实付 `> €0`，`total_eur > 0`）。现网 `sumIndependentTakeawayRevenue` 直接汇总 `total_eur` 即天然等于扣券后实收！
+- 部分唯一索引：`UNIQUE (coupon_id) WHERE coupon_id IS NOT NULL AND status NOT IN ('declined', 'cancelled', 'refunded')` —— 进行中/已完成订单占用该券；一旦订单被拒单（`declined`）或取消（`cancelled`），部分唯一索引自动放行，券保持 `issued` 可立即重选；写入时同时校验该券不在 `checkout_coupon_selections` 中。
+
+#### C. `reservations`（线上预订）
+
+| 新增列 | 类型 | 说明 |
+|---|---|---|
+| `customer_id` | `uuid null FK → customers(id) ON DELETE SET NULL` | 提交预订时按 E.164 手机号自动匹配或建 `guest` 档 |
+
+### 2.14 积分账本三张表（全整数分 · 顾客主动兑换）
+
+#### A. `loyalty_rules`（每店 1 行 · 攒分算法）
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| `restaurant_id` | `uuid PK FK → restaurants(id) ON DELETE CASCADE` | |
+| `enabled` | `boolean not null default false` | 积分功能开关 |
+| `earn_mode` | `text not null default 'per_amount'` | `'per_visit'`（按有效消费次数）\| `'per_amount'`（按扣券后实收金额） |
+| `points_per_unit` | `int not null default 1 CHECK (points_per_unit > 0)` | **整数分**（与流水表 `delta int` 完全一致，禁止小数积分） |
+| `amount_unit_eur` | `numeric(10,2) not null default 1 CHECK (amount_unit_eur > 0)` | 仅 `per_amount`：每满多少欧元实收得 `points_per_unit` 分（单笔 `floor` 向下取整） |
+| `min_spend_eur` | `numeric(10,2) not null default 0 CHECK (min_spend_eur >= 0)` | 单笔最低实收门槛 |
+| `updated_at` / `updated_by_user_id` | `timestamptz / uuid null` | |
+
+#### B. `loyalty_reward_tiers`（顾客自助积分兑换菜单 · 无自动扣分列）
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| `id` | `uuid PK default gen_random_uuid()` | |
+| `restaurant_id` | `uuid not null FK → restaurants(id) ON DELETE CASCADE` | |
+| `name` | `jsonb not null default '{}'` | `{pt,en,zh}` 兑换项标题（如「50 分换冰可乐」） |
+| `threshold_points` | `int not null CHECK (threshold_points > 0)` | 兑换所需扣除的整数积分 |
+| `reward_type` | `text not null` | `'cash' \| 'menu_item' \| 'buffet_headcount'` |
+| `reward_amount` | `numeric(10,2) null` | 仅 `cash` 必填 `> 0`；其余为 `null` |
+| `reward_payload` | `jsonb not null default '{}'` | 券明细规则 |
+| `valid_days` | `int not null CHECK (valid_days > 0)` | 兑出后券的有效天数 |
+| `enabled` | `boolean not null default true` | 是否上架供客人兑换 |
+| `sort_order` | `int not null default 0` | |
+| `created_at` / `updated_at` | `timestamptz not null default now()` | |
+
+#### C. `customer_loyalty_ledger`（只追加整数积分流水）
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| `id` | `uuid PK default gen_random_uuid()` | |
+| `restaurant_id` / `customer_id` | `uuid not null FK` | |
+| `delta` | `int not null CHECK (delta <> 0)` | 正数入账，负数兑换扣分或退单冲回 |
+| `reason` | `text not null` | `'earn_dine_in' \| 'earn_takeaway' \| 'refund_reversal' \| 'tier_redeem' \| 'manual_adjust'` |
+| `source_type` | `text null` | `'session_payment' \| 'takeaway_order' \| 'coupon_redeem_mint' \| 'manual'` |
+| `source_id` | `uuid null` | 业务单据 ID：攒分/退单为 `payment_id` 或 `takeaway_order_id`；兑换扣分为新生成的 **`coupons.id`**（这样同一档位可无限次合规兑换，且每次兑换精确对应一张券！） |
+| `note` | `text null` | 手动调整备注 |
+| `created_by_user_id` | `uuid null FK → auth.users(id) ON DELETE SET NULL` | 员工手动调整或收银台代兑时记录 |
+| `created_at` | `timestamptz not null default now()` | |
+
+幂等与防负分规则：
+- 唯一幂等索引：`UNIQUE (restaurant_id, reason, source_id) WHERE source_id IS NOT NULL`（因 `tier_redeem` 的 `source_id` 填新生成的 `coupons.id`，不再错误填 `tier_id`，故同一会员可多次用积分兑换同一档位！）。
+- 顾客主动兑换 RPC：对 `customers` 行 `FOR UPDATE` 加锁 → `SELECT COALESCE(SUM(delta), 0)` 校验当前余额 `>= tier.threshold_points` → 插 `coupons` + 插负向流水 `delta = -tier.threshold_points`，并发点击绝不超扣成负分。
+- 退单冲回：加锁读取当前余额 `v_bal` 与原单入账分 `v_earned`，若 `LEAST(v_bal, v_earned) > 0` 则写入 `delta = -LEAST(v_bal, v_earned)`（**最多扣到余额 0，绝不出现负积分**）。
+
+---
+
+## 3. 核心写路径与新店交付清库
+
+| 动作 | 事务写入 |
 |---|---|
-| 整桌 | 呼叫结账的那个人 → 整桌那一笔 |
-| 按菜 | 每票的呼叫人（与 `bill_split_ticket_calls` 同一人）→ 他那一票 |
-| 均摊 | 只有一个呼叫人 → v1 只能给 **他自己那一份** 选券（由他或员工指定是哪一份）；其他份没有已登录呼叫人，不能用券 |
-
-**收款时是唯一裁判**：确认收款 RPC 重新校验（券 `issued`、未过期、属于该行 `customer_id`、本次收款就是该行 `party_id`、总闸开）；不合格就当没券、不核销。取消呼叫 / 票被 unlock 删除 / 关闭总闸时删行只是保持整洁，漏删也不会算错钱。
-
-### 2.8 `session_collected_payments` 加列（核销落点）
-
-现有 `amount` 保持 = **实收**，老报表不受影响。新增：
-
-| 列 | 类型 | 说明 |
-|---|---|---|
-| `gross_amount` | numeric null | 折前应付 |
-| `coupon_id` | uuid null FK → coupons | 抵扣的券主人见 `coupons.customer_id` |
-| `coupon_amount` | numeric default 0 | 券抵扣额 = min(面额, 折前应付) |
-| `discount_amount` | numeric default 0 | 员工折扣金额（在券后余额上算） |
-
-唯一：`(session_id, party_id) where coupon_id is not null` —— **每一笔只核销一张券**（数据库兜底）。  
-等式（CHECK）：`gross_amount - coupon_amount - discount_amount = amount`（gross 非空时）。  
-**收款 + 券改 `redeemed`** 必须在 **同一个事务/RPC** 里完成；`client_request_id` 重试幂等照旧。
+| 申请领卡 / 登录发码 | 校验未撞已有 `member` → 写 `customer_auth_tokens`（6 位码哈希 + 链接哈希 + `pending_payload`）→ 经 Ops/Resend (`noreply@mail.oulin.eu`) 发信（**此时不写 `customers`**） |
+| 输 6 位码或点链接验证 | 锁 token 行（错 `>= 5` 次作废）→ 创建或升级 `customers`（`member` + `member_code` + `email_hmac`）→ 若 `signup` 活动开且 `email_hmac` 未领过则发 `coupons` → 写 `customer_sessions` |
+| 客人主动积分换券 | 锁 `customers` 行 → 核积分余额足够 → 插 `coupons(source='loyalty_redeem')` → 插 `customer_loyalty_ledger(reason='tier_redeem', source_id=coupon.id)` → 推钱包卡刷新 |
+| 堂食确认收款（`confirm_bill_split_payment`） | 会话锁下核验选券（`issued`、未过期、满足 `< 100%` 实付 `> €0` 且整份足额、`discount_rate = 0`）→ 按券种定向（单品/人头）或按比例（现金）写 `checkout_invoice_tickets` 行级 `discount_amount` → 插 `session_collected_payments` → 券置 `redeemed` → 删 `checkout_coupon_selections` → 按实收写积分流水 → 若为被邀请人首笔实付完成且邀请活动开则发邀请人券 |
+| 外卖收款与完单 | 下单锁券；拒单/取消释放；`collect_payment` 置 `redeemed`；`complete` 按实收（不含配送费）写积分流水与被邀请人首单触发 |
+| RGPD 一键匿名化 | 清空 `customers` 明文姓名/手机/邮箱/生日/NIF/地址/备注，`status = 'anonymized'`，保留 `email_hmac`，吊销全部 `customer_sessions` 与 `customer_wallet_passes`，删除未核销 `checkout_coupon_selections` + 写 `operation_logs` |
+| **新店交付清库**（`clear_restaurant_business_data`） | 在删除 `session_collected_payments` / `online_takeaway_orders` 之前，按外键顺序同步清理本店 `checkout_coupon_selections`、`customer_loyalty_ledger`、`customer_referrals`、`coupons`、`customer_wallet_passes`、`customer_sessions`、`customer_auth_tokens`、`customer_auth_attempts`、`customers`（保留店内规则配置 `customer_program_settings` / `loyalty_rules` / `loyalty_reward_tiers` / `coupon_campaigns`） |
 
 ---
 
-## 3. 关键流程 → 写哪些表
+## 4. 权限矩阵与安全硬约束
 
-| 动作 | 写入 |
-|---|---|
-| 注册 | `customers` +1；送礼开且在期 → `coupons`(signup) +1；`customer_sessions` +1 |
-| 登录 / 登出 | `customer_sessions` 新增 / 置 `revoked_at` |
-| 邮箱免密登录 / 找回卡 | `customer_auth_tokens`（`magic_login`）+1；点击后写 `customer_sessions` +1 |
-| 主题活动发放 | 全体或选定会员：批量插 `coupons`(theme)，冲突跳过 |
-| 邀请注册 | `customers` +1 → `customer_referrals` +1 → 活动开则被邀请人 `coupons` +1 |
-| 夜间任务 | 主题活动 `auto_issue_on_start` 且今天是开始日 → 全体发；生日：`coupons`(birthday) 插入，冲突即跳过（靠唯一索引幂等）。过期无需写库 |
-| 呼叫结账（选券） | 现有呼叫写入时同一事务 upsert `checkout_coupon_selections`（这一笔） |
-| 员工调整券 | 改 / 删 `checkout_coupon_selections` 该行 + `operation_logs` |
-| 员工确认收款 | 一个事务：`session_collected_payments` +1（含券列）→ `coupons` 改 `redeemed` → 删该笔选券行 →（这一笔的呼叫人是待奖励的被邀请人时）给邀请人发券 |
-| 作废 | `coupons` 改 `voided`（仅 `issued`）+ 删挂着它的选券行 + `operation_logs` |
-| 店员改资料/代重置 | `customers` 更新 + `operation_logs` |
-| 顾客申请删除 | `customers` 清空姓名/手机/邮箱/生日/NIF/地址，`status=anonymized`，吊销全部会话；券与台账保留 |
-
----
-
-## 3.5 一桌多个注册顾客（已定：每笔一张）
-
-1. **每一笔收款最多一张券**：整桌 = 一桌一张；按菜 = 每票一张；均摊 = 每份一张（v1 实际只有呼叫人那一份能用，见 §2.7）。
-2. 每一笔的券 **以这一笔的呼叫结账人账户为准**；不能替同桌别人选，也不能把自己的券用到别人那一笔。
-3. 员工结账页可调整，但只能在该笔呼叫人的账户里换。
-4. **结账页 · 分单详情**：每一行（座位 / 票）标出是否用券，用券行显示「优惠券 −€X」（员工端加券主人名字，顾客端不显示是谁的券）。数据读 `checkout_coupon_selections`（未收款）/ 台账券列（已收款），按 `party_id` 对上该行。
-
----
-
-## 4. 安全与租户隔离
-
-1. 新表全部 `RLS on，无 policy`，只有服务端能读写；所有查询必须带 `restaurant_id`。
-2. 每个 API 先查 `restaurants.customer_program_enabled`，关 → `customer_coupons_disabled`，不写库。
-3. 顾客 API 只认顾客 cookie → `customer_sessions`；员工 API 只认 Supabase 员工会话 + `can(...)`。新增能力建议：`customers.view`、`customers.manage`、`coupons.issue`、`coupons.void`。
-4. `pass_token`、会话令牌、邮箱令牌（及可选密码）只存哈希；返回给前端的邮箱默认打码。
-
----
-
-## 5. 评审：需求文档遗漏 / 需要拍板的点
-
-**会直接影响库或账的（建议先定）**
-
-1. **台账"已付清"判定会坏**：现有 `reconcile_split_result_paid_from_ledger` 按"台账实收 ≥ 折后应付"判断票已付。用了券后实收变少，这票会永远"未付"。需要定：判定改用 `gross_amount` 或 `amount + coupon_amount`。（§2.8 已预留列）
-2. **收款撤销/退款后券怎么办**：已核销后若收款被撤销，券回到可用还是作废？文档没写。
-3. **选券后金额变了**：呼叫后恢复点餐又加菜/改分单，抵扣额按收款那一刻重算——建议写明。
-4. **顾客认证方案**：文档只说"隔离"，没定是否用 Supabase Auth。本设计定为 **自建**（理由见 §0），需确认。
-5. **有效期写法**：建议定"N 天"一种（§2.2）。
-
-**合规（欧盟 / 葡萄牙必须补）**
-
-6. **RGPD 同意**：注册页需隐私政策勾选（已在 §2.3 加列）。
-7. **删除权**：用"匿名化"满足（§2.3 `anonymized`、§3）；需写进产品文档。
-8. **营销同意**：若以后要发生日祝福/营销邮件，需单独勾选；v1 不发营销可注明。
-
-**细节缺口**
-
-9. **手机号格式**：需统一 E.164 + 国家码默认 `+351`，否则同一人可注册两次。
-10. **2 月 29 日生日**：非闰年哪天发（建议 2 月 28 日）。
-11. **夜间任务漏跑**：某晚没跑，第二天要不要补发昨天的寿星（建议回看 N 天，唯一索引保证不重复）。
-12. **"生日年"口径**：文档留了"自然年或营业年"，建议直接定 Lisbon 自然年。
-13. **Resend 免费额度是全平台共享**（100 封/天所有店加起来），店多了会不够；需要监控或预算。
-14. **登录防爆破**：登录本身也要限流（逐级延迟，不硬锁，见 §2.3）。
-15. **顾客自助改资料/改密码/改手机号**：文档只说"本店资料"，没写能改哪些；改手机号是否需验证。
-16. **总闸关时已选的券**：收款时一律视为无效（§2.7）。
-17. **报表口径**：营业额、日统计（analytics）里券抵扣算不算收入、是否单列"券抵扣总额"。
-18. **手动发券上限**：员工单张最大面额/每日数量要不要限，防内部滥发。
-19. ~~整桌/均摊的「这一笔」标识~~：已定用 `party_id`（§2.7）。
-20. ~~一桌多注册顾客~~：已定每笔一张（§3.5）。
-22. ~~邀请人奖励时机~~：已定首次登录结账后发。
-23. **邀请链接防滥用**：同一设备/IP 短时间大量注册要限流。
-24. **发券邮件**：已定走邮件（产品 §6.5）。需 Resend 付费档；群发要分批、失败可重试；不建发送记录表也行，但建议 `coupons.notified_at` 防重复发。
-21. **均摊多人用券**：v1 只有呼叫人那一份能用券；若要每人都能用，需要顾客先认领自己那一份（后续）。
-
----
-
-## 6. 终极版新增表与列（2026-12-30）
-
-> 以下表均遵循 `RLS on，无 policy`，只走服务端 service_role；所有查询必须带 `restaurant_id`。
-
-### 6.1 `customer_wallet_passes`（Apple / Google Wallet 数字会员卡）
-
-| 列 | 类型 | 说明 |
-|---|---|---|
-| `id` | uuid PK | |
-| `restaurant_id` / `customer_id` | uuid FK | 所属门店与正式会员 |
-| `platform` | text | `apple` / `google` / `web_preview`（证书未就绪前的网页同款二维码卡） |
-| `pass_token_hash` | text unique | 二维码与卡片背面链接只放随机明文 token，库里只存 SHA-256 哈希；可吊销/轮换 |
-| `apple_serial_number` | text nullable unique | Apple `.pkpass` 序列号 |
-| `apple_auth_token_hash` | text nullable | Apple PassKit Web Service 更新鉴权哈希 |
-| `apple_push_tokens` | jsonb not null default `'[]'` | 已登记的设备 APNs 推送令牌列表 |
-| `google_object_id` | text nullable unique | Google Wallet Loyalty Object ID |
-| `last_synced_at` | timestamptz nullable | 最近一次推送卡面更新的时间 |
-| `revoked_at` | timestamptz nullable | 挂失/换卡时置空停用 |
-| `created_at` / `updated_at` | timestamptz | |
-
-### 6.2 `coupons` 权益扩展（支持单品券与人头费券）
-
-在原有 `coupons` 表上新增（`amount` 对 `cash` 券为面额；对非现金券可空或作估值展示）：
-
-| 列 | 类型 | 说明 |
-|---|---|---|
-| `reward_type` | text not null default `'cash'` | `cash`（现金券）/ `menu_item`（单品券）/ `buffet_headcount`（人头费券） |
-| `reward_payload` | jsonb not null default `'{}'` | `cash`: `{min_spend_eur?}`；`menu_item`: `{menu_item_id, qty}`；`buffet_headcount`: `{side: 'adult'\|'child', count}` |
-
-`coupon_campaigns` 同步增加同名 `reward_type` / `reward_payload`，发券时快照写入 `coupons`。
-
-### 6.3 `loyalty_rules`（每店 1 行 · 积分算法）
-
-| 列 | 类型 | 说明 |
-|---|---|---|
-| `restaurant_id` | uuid PK FK → restaurants | |
-| `enabled` | boolean not null default false | 积分开关（受 Ops 总闸约束） |
-| `earn_mode` | text not null default `'per_amount'` | `per_visit`（按消费次数）/ `per_amount`（按消费金额） |
-| `points_per_unit` | numeric(10,2) not null default 1 | `per_visit`: 每次得分；`per_amount`: 每满 `amount_unit_eur` 得分 |
-| `amount_unit_eur` | numeric(10,2) not null default 1 | 仅 `per_amount` 生效（如 `1` = 每 €1，`10` = 每 €10） |
-| `min_spend_eur` | numeric(10,2) not null default 0 | 单笔最低消费门槛（防刷） |
-| `updated_at` / `updated_by_user_id` | | |
-
-### 6.4 `loyalty_reward_tiers`（满 X 积分自动发券规则）
-
-| 列 | 类型 | 说明 |
-|---|---|---|
-| `id` | uuid PK | |
-| `restaurant_id` | uuid FK → restaurants | |
-| `name` | jsonb not null default `'{}'` | `{pt,en,zh}` 规则标题 |
-| `threshold_points` | int not null CHECK (> 0) | 触发所需积分 |
-| `deduct_points` | boolean not null default true | `true` = 扣分兑换（默认）；`false` = 累计达标不扣分 |
-| `reward_type` | text not null | `cash` / `menu_item` / `buffet_headcount` |
-| `reward_amount` | numeric(10,2) nullable | 仅 `cash` |
-| `reward_payload` | jsonb not null default `'{}'` | 券明细快照规则 |
-| `valid_days` | int not null CHECK (> 0) | 发放后有效天数 |
-| `enabled` | boolean not null default true | |
-| `sort_order` | int not null default 0 | |
-| `created_at` / `updated_at` | timestamptz | |
-
-### 6.5 `customer_loyalty_ledger`（只追加积分流水）
-
-| 列 | 类型 | 说明 |
-|---|---|---|
-| `id` | uuid PK | |
-| `restaurant_id` / `customer_id` | uuid FK | |
-| `delta` | int not null CHECK (`delta <> 0`) | 正数入账，负数扣减/冲回 |
-| `reason` | text not null | `earn_dine_in` / `earn_takeaway` / `refund_reversal` / `tier_redeem` / `manual_adjust` |
-| `source_type` | text nullable | `session_payment` / `takeaway_order` / `loyalty_tier` / `manual` |
-| `source_id` | uuid nullable | 来源业务记录 ID（幂等用：`UNIQUE(restaurant_id, reason, source_id) where source_id is not null`） |
-| `note` | text nullable | 手动调整备注 |
-| `created_by_user_id` | uuid nullable | 自动为 null，手动为员工 |
-| `created_at` | timestamptz not null default now() | |
-
-### 6.6 三线业务表外键衔接（只加可空列，不改主流程）
-
-| 表 | 新增列 | 说明 |
-|---|---|---|
-| `reservations` | `customer_id uuid null FK → customers(id) ON DELETE SET NULL` | 提交预订按 E.164 手机号自动匹配/建 `guest` 档 |
-| `online_takeaway_orders` | `customer_id uuid null FK → customers(id) ON DELETE SET NULL`、`coupon_id uuid null FK → coupons(id)`、`coupon_amount numeric(10,2) not null default 0` | 下单认人、支付完成核销券、完单记积分、退款冲回 |
-| `session_collected_payments` | `customer_id uuid null FK → customers(id) ON DELETE SET NULL` | 堂食收款直接记录关联会员（含收银台扫码/输码认人、未用券但需攒分场景） |
-
-### 6.7 `loyalty_claim_codes`（小票一次性积分认领码）
-
-仅在消费完成且未绑定会员时生成，印在纸质小票底部供客人普通相机扫码认领（防重、默认 7 天过期）。
-
-| 列 | 类型 | 说明 |
-|---|---|---|
-| `id` | uuid PK | |
-| `restaurant_id` | uuid FK → restaurants | |
-| `code_hash` | text not null unique | 二维码只放随机明文短码，库里存 SHA-256 哈希 |
-| `source_type` | text not null | `session_payment` / `takeaway_order` |
-| `source_id` | uuid not null | 来源消费记录 ID；`UNIQUE(restaurant_id, source_type, source_id)` 保证一笔消费只出一个码 |
-| `points_amount` | int not null CHECK (> 0) | 可认领积分数（生成时按门店规则快照） |
-| `expires_at` | timestamptz not null | 默认 `created_at + interval '7 days'` |
-| `claimed_by_customer_id` | uuid nullable FK → customers(id) | 认领人；非空即已使用，不可再领 |
-| `claimed_at` | timestamptz nullable | |
-| `created_at` | timestamptz not null default now() | |
+1. **新增员工权限键**（接入 `ROLE_PERMISSION_PAGE_TREE` 与 `ROLE_TEMPLATES`）：
+   - `customers.view`：查看客户列表与 360 详情（预制默认：店主、前台、收银；**后厨无此权限**）。
+   - `customers.manage`：改客户标签/偏好、当面核实改绑手机号/邮箱、手动调积分、执行 RGPD 匿名化（预制默认：店主、前台）。
+   - `coupons.issue`：手动发券、创建/发放主题活动（预制默认：**仅店主**；非店主即使被勾选，现金券单张不得超过 `manual_coupon_max_amount_eur`）。
+   - `coupons.void`：手动生前作废未核销券（预制默认：店主）。
+2. **收银台核销硬门禁**：收银台关联会员若带 `coupon_id` 或代客积分兑券，服务端强制要求本次关联凭证为 `wallet_qr`（`pass_token`）或 `member_code`（6 位短码）；凭证为 `phone` 时只允许绑定 `customer_id` 攒积分，传 `coupon_id` 直接 `403 coupon_requires_card_or_code`。
+3. **私钥零下发**：on-prem 店机环境变量不含 `RESEND_API_KEY`、Apple Pass 证书私钥或 Google Service Account 私钥，一律经中央 Ops 鉴权中继。

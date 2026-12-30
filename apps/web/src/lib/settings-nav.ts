@@ -152,10 +152,6 @@ export function getActiveSettingsNavItem(pathname: string): SettingsNavItem | nu
   return SETTINGS_NAV_TABS.find((item) => item.isActive(pathname)) ?? null;
 }
 
-export function isSettingsWideLayout(pathname: string): boolean {
-  return storePageUnder(pathname, '/settings/buffet');
-}
-
 /**
  * First settings sub-route the principal can open (SETTINGS_NAV_TABS order).
  * Omits profile hub `/settings` itself — caller handles profile vs empty.

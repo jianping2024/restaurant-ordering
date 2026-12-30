@@ -22,6 +22,7 @@ import {
 import { useCheckoutBillDiscount } from '@/lib/checkout-discount/use-checkout-bill-discount';
 import { useCheckoutRequests } from '@/components/dashboard/CheckoutRequestsProvider';
 import { DashboardQuickNavLink } from '@/components/dashboard/DashboardQuickNavLink';
+import { SoundAlertToggle } from '@/components/ui/SoundAlertToggle';
 import type { CapabilitiesPayload } from '@/lib/permissions/can';
 import { fromCapabilitiesPayload } from '@/lib/permissions/can';
 import {
@@ -198,20 +199,19 @@ export function CheckoutRequestsManager({
                 label={navT.viewWaiter}
               />
             ) : null}
-            <label className="flex items-center gap-2 text-sm text-brand-text-muted cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={soundEnabled}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  setSoundEnabled(next);
-                  saveCheckoutSoundEnabled(next);
-                  unlockStaffAlertSound();
-                }}
-                className="rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
-              />
-              {t.soundLabel}
-            </label>
+            <SoundAlertToggle
+              checked={soundEnabled}
+              onChange={(next) => {
+                setSoundEnabled(next);
+                saveCheckoutSoundEnabled(next);
+                unlockStaffAlertSound();
+              }}
+              label={t.soundLabel}
+              onTest={() => {
+                unlockStaffAlertSound();
+                playStaffAlertChime();
+              }}
+            />
           </div>
         </div>
       </header>

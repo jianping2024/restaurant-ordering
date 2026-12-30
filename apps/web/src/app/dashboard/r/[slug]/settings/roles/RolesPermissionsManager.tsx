@@ -20,6 +20,7 @@ import { filterPermissionTreeByHiddenKeys } from '@/lib/permissions/permission-p
 import type { PermissionKey } from '@/lib/permissions/registry';
 import { applyPermissionToggle } from '@/lib/permissions/role-permission-set';
 import type { RestaurantRoleRow } from '@/lib/permissions/types';
+import { STAFF_INBOX_COLUMN_CLASS } from '@/lib/staff-shell-layout';
 
 type RoleListItem = RestaurantRoleRow & { staff_count?: number };
 
@@ -522,15 +523,18 @@ export function RolesPermissionsManager({
             ) : null}
 
             {draft.intent === 'edit' && draft.presetKey ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={saving}
-                onClick={() => setPending({ kind: 'reset' })}
-              >
-                {t.resetTemplate}
-              </Button>
+              <>
+                {/* ui-guard-ignore: no-button-disabled-without-loading — locked while primary save runs */}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={saving}
+                  onClick={() => setPending({ kind: 'reset' })}
+                >
+                  {t.resetTemplate}
+                </Button>
+              </>
             ) : null}
           </div>
 
@@ -545,8 +549,10 @@ export function RolesPermissionsManager({
             />
           </div>
 
+          {/* ui-guard-ignore: no-hand-rolled-bottom-dock — staff settings save bar, not customer menu dock */}
           <div className="fixed bottom-0 inset-x-0 z-20 border-t border-brand-border bg-brand-bg/95 backdrop-blur-sm px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]">
-            <div className="mx-auto max-w-4xl flex flex-wrap justify-end gap-2">
+            <div className={`${STAFF_INBOX_COLUMN_CLASS} flex flex-wrap justify-end gap-2`}>
+              {/* ui-guard-ignore: no-button-disabled-without-loading — locked while primary save runs */}
               <Button type="button" variant="outline" disabled={saving} onClick={requestLeaveForm}>
                 {t.cancel}
               </Button>

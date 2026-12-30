@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import type { KitchenScreen, Order, PrintStation } from '@/types';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { SoundAlertToggle } from '@/components/ui/SoundAlertToggle';
 import { StaffAuthenticatedShell, type StaffShellContext } from '@/components/staff/StaffAuthenticatedShell';
 import { PersonalSettingsMenu } from '@/components/staff/PersonalSettingsMenu';
 import { restaurantApiPath } from '@/lib/dashboard-store-routes';
@@ -600,22 +601,22 @@ function KitchenScreenBoardInner({
             </>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-3">
-            <label className="flex cursor-pointer select-none items-center gap-2 text-lg text-brand-text-muted">
-              <input
-                type="checkbox"
-                checked={soundEnabled}
-                onChange={(e) => {
-                  const next = e.target.checked;
-                  setSoundEnabled(next);
-                  saveKitchenSoundEnabled(next);
-                  // User gesture: unlock shared AudioContext so later Realtime chimes can play.
-                  unlockStaffAlertSound();
-                  if (next) playStaffAlertChime();
-                }}
-                className="rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
-              />
-              {t.soundLabel}
-            </label>
+            <SoundAlertToggle
+              size="lg"
+              checked={soundEnabled}
+              onChange={(next) => {
+                setSoundEnabled(next);
+                saveKitchenSoundEnabled(next);
+                // User gesture: unlock shared AudioContext so later Realtime chimes can play.
+                unlockStaffAlertSound();
+                if (next) playStaffAlertChime();
+              }}
+              label={t.soundLabel}
+              onTest={() => {
+                unlockStaffAlertSound();
+                playStaffAlertChime();
+              }}
+            />
             {settingsMenu}
           </div>
         </header>

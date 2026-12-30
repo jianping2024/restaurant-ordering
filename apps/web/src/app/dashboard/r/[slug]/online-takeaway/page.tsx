@@ -14,10 +14,15 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { DecimalInput } from '@/components/ui/DecimalInput';
 import { Modal } from '@/components/ui/Modal';
+import { SoundAlertToggle } from '@/components/ui/SoundAlertToggle';
 import type { BillSyncPaymentMethod } from '@/lib/bill-sync-payload';
 import { dashboardStoreHref } from '@/lib/dashboard-store-routes';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
+import {
+  playTakeawayAlertSound,
+  unlockTakeawayAlertSound,
+} from '@/lib/online-takeaway/online-takeaway-alert-sound';
 import {
   ONLINE_TAKEAWAY_SETTINGS_BOUNDS,
   formatOnlineTakeawayDailyLabel,
@@ -241,14 +246,15 @@ export default function DashboardOnlineTakeawayPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setSoundEnabled(!soundEnabled)}
-          >
-            {soundEnabled ? `🔔 ${t.soundOn}` : `🔕 ${t.soundOff}`}
-          </Button>
+          <SoundAlertToggle
+            checked={soundEnabled}
+            onChange={setSoundEnabled}
+            label={t.soundLabel}
+            onTest={() => {
+              unlockTakeawayAlertSound();
+              playTakeawayAlertSound();
+            }}
+          />
           {canManage ? (
             <form
               onSubmit={handleSavePackagingFee}

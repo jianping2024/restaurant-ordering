@@ -395,9 +395,9 @@ export function StaffAccountsManager({ initialStaff, viewerIsStoreAdmin, embedde
         </div>
       )}
 
-      <div className="w-fit max-w-full">
+      <div className="w-full">
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="w-full sm:w-52 shrink-0 p-1">
+        <div className="w-full sm:w-64 shrink-0">
           <Input
             type="text"
             role="searchbox"
@@ -424,17 +424,17 @@ export function StaffAccountsManager({ initialStaff, viewerIsStoreAdmin, embedde
         </Button>
       </div>
 
-      <div className="w-fit max-w-full rounded-2xl border border-brand-border bg-brand-card overflow-x-auto">
+      <div className="w-full rounded-2xl border border-brand-border bg-brand-card overflow-x-auto">
         {staff.length === 0 ? (
           <p className="p-8 text-center text-sm text-brand-text-muted">{t.empty}</p>
         ) : filteredStaff.length === 0 ? (
           <p className="p-8 text-center text-sm text-brand-text-muted">{t.emptyFiltered}</p>
         ) : (
-          <table className="w-max table-fixed text-sm text-left">
+          <table className="w-full text-sm text-left">
             <thead>
               <tr className="border-b border-brand-border text-brand-text-muted">
-                <th className="w-28 px-4 py-3 font-medium">{t.colName}</th>
-                <th className="w-32 px-4 py-3 font-medium hidden sm:table-cell">
+                <th className="px-4 py-3 font-medium whitespace-nowrap">{t.colName}</th>
+                <th className="px-4 py-3 font-medium hidden sm:table-cell whitespace-nowrap">
                   <button
                     type="button"
                     className="inline-flex max-w-full items-center gap-0.5 cursor-pointer hover:text-brand-text"
@@ -452,9 +452,9 @@ export function StaffAccountsManager({ initialStaff, viewerIsStoreAdmin, embedde
                     </span>
                   </button>
                 </th>
-                <th className="w-20 px-4 py-3 font-medium">{t.colRole}</th>
-                <th className="w-16 px-4 py-3 font-medium">{t.colStatus}</th>
-                <th className="w-36 px-4 py-3 font-medium hidden md:table-cell">
+                <th className="px-4 py-3 font-medium whitespace-nowrap">{t.colRole}</th>
+                <th className="px-4 py-3 font-medium whitespace-nowrap">{t.colStatus}</th>
+                <th className="px-4 py-3 font-medium hidden md:table-cell whitespace-nowrap">
                   <button
                     type="button"
                     className="inline-flex max-w-full items-center gap-0.5 cursor-pointer hover:text-brand-text"
@@ -472,34 +472,36 @@ export function StaffAccountsManager({ initialStaff, viewerIsStoreAdmin, embedde
                     </span>
                   </button>
                 </th>
-                <th className="w-52 px-4 py-3 font-medium whitespace-nowrap">{t.colActions}</th>
+                <th className="px-4 py-3 font-medium text-right whitespace-nowrap">{t.colActions}</th>
               </tr>
             </thead>
             <tbody>
               {pagination.rows.map((row) => (
-                <tr key={row.id} className="border-b border-brand-border/60 last:border-0">
-                  <td className="max-w-0 px-4 py-3 text-brand-text">
-                    <span className="block truncate" title={row.display_name}>
+                <tr key={row.id} className="border-b border-brand-border/60 last:border-0 transition-colors hover:bg-brand-bg/40">
+                  <td className="px-4 py-3 text-brand-text">
+                    <span className="block truncate font-medium" title={row.display_name}>
                       {row.display_name}
                     </span>
                   </td>
-                  <td className="max-w-0 px-4 py-3 hidden sm:table-cell">
-                    <button
-                      type="button"
-                      onClick={() => void copyLoginName(row.login_name)}
-                      className="block max-w-full truncate text-left text-brand-gold hover:underline font-mono text-[12px]"
-                      title={row.login_name}
-                      aria-label={t.copyLoginName}
-                    >
-                      {row.login_name}
-                    </button>
-                    {row.store_count > 1 ? (
-                      <span className="mt-0.5 inline-block rounded border border-brand-gold/40 px-1 text-[11px] text-brand-gold">
-                        {t.multiStoreTag}
-                      </span>
-                    ) : null}
+                  <td className="px-4 py-3 hidden sm:table-cell">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void copyLoginName(row.login_name)}
+                        className="truncate text-left text-brand-gold hover:underline font-mono text-[12px]"
+                        title={row.login_name}
+                        aria-label={t.copyLoginName}
+                      >
+                        {row.login_name}
+                      </button>
+                      {row.store_count > 1 ? (
+                        <span className="inline-block shrink-0 rounded border border-brand-gold/40 px-1 text-[11px] text-brand-gold">
+                          {t.multiStoreTag}
+                        </span>
+                      ) : null}
+                    </div>
                   </td>
-                  <td className="max-w-0 px-4 py-3 text-brand-text-muted">
+                  <td className="px-4 py-3 text-brand-text-muted whitespace-nowrap">
                     <span className="block truncate" title={roleLabel(row)}>
                       {roleLabel(row)}
                     </span>
@@ -521,7 +523,7 @@ export function StaffAccountsManager({ initialStaff, viewerIsStoreAdmin, embedde
                     })}
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex flex-nowrap justify-start gap-2 text-[12px] whitespace-nowrap">
+                    <div className="flex flex-nowrap justify-end gap-3 text-[12px] whitespace-nowrap">
                       <button
                         type="button"
                         className="text-brand-text-muted hover:text-brand-text"
@@ -680,7 +682,7 @@ export function StaffAccountsManager({ initialStaff, viewerIsStoreAdmin, embedde
             placeholder={t.passwordPlaceholder}
           />
           {createError ? <p className="mesa-text-danger text-sm">{createError}</p> : null}
-          <Button className="w-full" onClick={() => void runCreate()} disabled={createSaving}>
+          <Button className="w-full" onClick={() => void runCreate()} loading={createSaving}>
             {t.save}
           </Button>
         </div>
@@ -698,7 +700,7 @@ export function StaffAccountsManager({ initialStaff, viewerIsStoreAdmin, embedde
             onRetry={() => void reloadRoles()}
             onChange={(roleId) => setEditRoleId(roleId)}
           />
-          <Button className="w-full" onClick={() => void runEdit()} disabled={editSaving}>
+          <Button className="w-full" onClick={() => void runEdit()} loading={editSaving}>
             {t.save}
           </Button>
         </div>
@@ -716,7 +718,7 @@ export function StaffAccountsManager({ initialStaff, viewerIsStoreAdmin, embedde
             value={resetPassword}
             onChange={(e) => setResetPassword(e.target.value)}
           />
-          <Button className="w-full mt-4" onClick={() => void runReset()} disabled={resetSaving}>
+          <Button className="w-full mt-4" onClick={() => void runReset()} loading={resetSaving}>
             {t.save}
           </Button>
         </>
@@ -730,7 +732,7 @@ export function StaffAccountsManager({ initialStaff, viewerIsStoreAdmin, embedde
         <p className="text-sm text-brand-text-muted mb-4">
           {toggleTarget?.disabled_at ? t.enableConfirm : t.disableConfirm}
         </p>
-        <Button className="w-full" onClick={() => void runToggle()} disabled={toggleSaving}>
+        <Button className="w-full" onClick={() => void runToggle()} loading={toggleSaving}>
           {t.confirm}
         </Button>
       </Modal>
@@ -739,7 +741,7 @@ export function StaffAccountsManager({ initialStaff, viewerIsStoreAdmin, embedde
         <p className="text-sm text-brand-text-muted mb-4">
           {deleteTarget && belongsToOtherStores(deleteTarget) ? t.deleteConfirmMultiStore : t.deleteConfirm}
         </p>
-        <Button variant="outline" className="w-full" onClick={() => void runDelete()} disabled={deleteSaving}>
+        <Button variant="outline" className="w-full" onClick={() => void runDelete()} loading={deleteSaving}>
           {t.deleteConfirmBtn}
         </Button>
       </Modal>

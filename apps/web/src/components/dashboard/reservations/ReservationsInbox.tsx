@@ -10,6 +10,7 @@ import { useReservations } from '@/components/dashboard/reservations/reservation
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button, buttonClasses } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { SoundAlertToggle } from '@/components/ui/SoundAlertToggle';
 import { formatCalendarDayWithWeekday, formatCollectedPaymentTime } from '@/lib/format-dashboard-date';
 import type { UILanguage } from '@/lib/i18n';
 import { fillTemplate } from '@/lib/i18n/fill-template';
@@ -500,27 +501,15 @@ function OnlineSwitch({
           </span>
         </p>
         <div className="flex flex-wrap items-center gap-2.5">
-          <label className="flex cursor-pointer select-none items-center gap-1.5 text-xs text-brand-text-muted hover:text-brand-text">
-            <input
-              type="checkbox"
-              checked={soundEnabled}
-              onChange={(e) => setSoundEnabled(e.target.checked)}
-              className="rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
-            />
-            {t.soundLabel}
-          </label>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="px-2 text-xs text-brand-text-muted hover:text-brand-text"
-            onClick={() => {
+          <SoundAlertToggle
+            checked={soundEnabled}
+            onChange={setSoundEnabled}
+            label={t.soundLabel}
+            onTest={() => {
               unlockReservationAlertSound();
               playReservationAlertSound();
             }}
-          >
-            {t.soundTest}
-          </Button>
+          />
           <span className="hidden h-4 w-px bg-brand-border sm:inline-block" aria-hidden />
           <Button
             type="button"

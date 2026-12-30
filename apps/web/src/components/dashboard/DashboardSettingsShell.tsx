@@ -3,10 +3,8 @@
 import { usePathname } from 'next/navigation';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { getMessages } from '@/lib/i18n/messages';
-import {
-  getActiveSettingsNavItem,
-  isSettingsWideLayout,
-} from '@/lib/settings-nav';
+import { getActiveSettingsNavItem } from '@/lib/settings-nav';
+import { STAFF_INBOX_COLUMN_CLASS } from '@/lib/staff-shell-layout';
 import { BuffetSettingsGuide } from '@/components/dashboard/settings/BuffetSettingsGuide';
 import { SettingsTabs } from '@/components/dashboard/settings/SettingsTabs';
 import type { CapabilitiesPayload } from '@/lib/permissions/can';
@@ -37,7 +35,6 @@ export function DashboardSettingsShell({
       <BuffetSettingsGuide />
     ) : null;
   const showIntro = Boolean(pageSubtitle || pageHelpModal);
-  const wide = isSettingsWideLayout(pathname);
   const versionLine = webAppVersion
     ? hub.appVersion.replaceAll('{version}', webAppVersion)
     : '';
@@ -46,7 +43,7 @@ export function DashboardSettingsShell({
   // position:sticky under the staff top bar (settings profile save toolbar).
   return (
     <div className="w-full min-w-0 max-w-full">
-      <div className={`min-w-0 w-full ${wide ? '' : 'mx-auto max-w-4xl'}`}>
+      <div className={`min-w-0 ${STAFF_INBOX_COLUMN_CLASS}`}>
         <SettingsTabs
           capabilities={capabilities}
           lockedOpsOnlyKeys={lockedOpsOnlyKeys}

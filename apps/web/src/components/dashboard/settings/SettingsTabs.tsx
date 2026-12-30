@@ -12,7 +12,7 @@ import { can, fromCapabilitiesPayload, type CapabilitiesPayload } from '@/lib/pe
 import { PERMISSIONS, type PermissionDef } from '@/lib/permissions/registry';
 
 function tabClass(active: boolean) {
-  return `inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+  return `inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-3 text-sm font-medium transition-colors ${
     active
       ? 'border-brand-gold text-brand-text'
       : 'border-transparent text-brand-text-muted hover:border-brand-border hover:text-brand-text'

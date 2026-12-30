@@ -107,7 +107,6 @@ export type ReservationMessages = {
     today: string;
     tomorrow: string;
     soundLabel: string;
-    soundTest: string;
     filterAll: string;
     filterNew: string;
     filterConfirmed: string;
@@ -340,7 +339,6 @@ const ZH: ReservationMessages = {
     today: '今天',
     tomorrow: '明天',
     soundLabel: '新订座语音提醒',
-    soundTest: '试听',
     filterAll: '全部',
     filterNew: '待确认',
     filterConfirmed: '已接受',
@@ -576,7 +574,6 @@ const EN: ReservationMessages = {
     today: 'Today',
     tomorrow: 'Tomorrow',
     soundLabel: 'New reservation voice alert',
-    soundTest: 'Test',
     filterAll: 'All',
     filterNew: 'To confirm',
     filterConfirmed: 'Accepted',
@@ -812,7 +809,6 @@ const PT: ReservationMessages = {
     today: 'Hoje',
     tomorrow: 'Amanhã',
     soundLabel: 'Alerta de voz para novas reservas',
-    soundTest: 'Testar',
     filterAll: 'Todas',
     filterNew: 'Por confirmar',
     filterConfirmed: 'Aceites',

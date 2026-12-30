@@ -252,12 +252,18 @@ export function ReservationsTimelineView({ onSelectReservation }: Props) {
                 {t.assignedTablesLabel}
               </div>
               <div className="relative flex-1 py-2">
-                {axisRange.ticks.map((tick) => {
+                {axisRange.ticks.map((tick, idx) => {
                   const leftPct = ((tick - axisRange.startMin) / axisRange.spanMin) * 100;
+                  const alignClass =
+                    idx === 0
+                      ? 'translate-x-1'
+                      : idx === axisRange.ticks.length - 1
+                        ? '-translate-x-full pr-1.5'
+                        : '-translate-x-1/2';
                   return (
                     <span
                       key={tick}
-                      className="absolute top-2 -translate-x-1/2 text-[11px] text-brand-text-muted"
+                      className={`absolute top-2 ${alignClass} text-[11px] tabular-nums text-brand-text-muted`}
                       style={{ left: `${leftPct}%` }}
                     >
                       {formatTick(tick)}

@@ -2,6 +2,7 @@ import type { WaiterBoardData } from '@/lib/staff-board';
 import type { TablePartyGroup, TablePartyGroupMember } from '@/lib/table-party-groups';
 import type { WaiterTableSessionMeta } from '@/lib/waiter-board-session';
 import type { WaiterBoardTableSummary } from '@/lib/waiter-board-snapshot';
+import type { WaiterTableReservationHint } from '@/lib/reservations/reservation-table-assignment';
 import { mergeLiveTableSummariesOntoFloor } from '@/lib/waiter-board-live-merge';
 
 /** Board refresh transport: full = static+live; live = doorbell slice only. */
@@ -20,6 +21,7 @@ export type WaiterBoardLivePatch = {
   parties: TablePartyGroup[];
   partyMembers: TablePartyGroupMember[];
   tableSummaries: WaiterBoardTableSummary[];
+  upcomingReservationByTableId?: Record<string, WaiterTableReservationHint>;
 };
 
 /** One merge rule: live keys overwrite; static floor keys untouched. */
@@ -35,6 +37,7 @@ export function applyWaiterBoardLivePatch(
     parties: live.parties,
     partyMembers: live.partyMembers,
     tableSummaries: mergeLiveTableSummariesOntoFloor(board.tables, live.tableSummaries),
+    upcomingReservationByTableId: live.upcomingReservationByTableId ?? board.upcomingReservationByTableId,
   };
 }
 

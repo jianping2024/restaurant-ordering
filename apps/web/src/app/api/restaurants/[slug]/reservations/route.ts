@@ -24,5 +24,10 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
     today: list.today,
     online_paused: store.onlinePaused,
     reservations: list.reservations,
+    tables: list.tables,
+    is_buffet_store: store.isBuffetStore,
+    default_duration_minutes: store.settings.defaultDurationMinutes,
+    buffet_time_slots: store.buffetTimeSlots,
+    hours: store.hours,
   });
 }

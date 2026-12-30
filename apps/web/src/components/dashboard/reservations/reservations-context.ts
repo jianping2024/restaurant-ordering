@@ -1,6 +1,11 @@
 'use client';
 
 import { createContext, useContext } from 'react';
+import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
+import type {
+  AssignableTable,
+  BuffetTimeSlotWindow,
+} from '@/lib/reservations/reservation-table-assignment';
 import type { ReservationRow } from '@/lib/reservations/reservation-rules';
 
 export type ReservationsLoadStatus = 'loading' | 'ready' | 'failed';
@@ -15,6 +20,12 @@ type ReservationsContextValue = {
   /** Store-local today (list starts here). */
   today: string | null;
   reservations: ReservationRow[];
+  /** Assignable dining tables (takeaway & soft-deleted excluded). */
+  tables: AssignableTable[];
+  isBuffetStore: boolean;
+  defaultDurationMinutes: number;
+  buffetTimeSlots: BuffetTimeSlotWindow[];
+  hours: RestaurantBusinessHours | null;
   /** Upcoming requests still `new`. */
   newCount: number;
   onlinePaused: boolean;
@@ -23,7 +34,7 @@ type ReservationsContextValue = {
   soundEnabled: boolean;
   setSoundEnabled: (enabled: boolean) => void;
   reload: () => Promise<void>;
-  /** Apply a row returned by a staff PATCH without waiting for the Realtime doorbell. */
+  /** Apply a row returned by a staff PATCH/PUT without waiting for the Realtime doorbell. */
   applyReservation: (row: ReservationRow) => void;
   setOnlinePaused: (paused: boolean) => void;
 };

@@ -6,6 +6,7 @@ import type { Order } from '@/types';
 import { dashboardSignOutAndRedirect } from '@/lib/auth/sign-out-client';
 import { fetchWaiterBoardClient } from '@/lib/staff-board-client';
 import { classifyStaffBoardFetchFailure } from '@/lib/staff-board-fetch-failure';
+import type { WaiterTableReservationHint } from '@/lib/reservations/reservation-table-assignment';
 import type { WaiterBoardData } from '@/lib/staff-board';
 import {
   applyWaiterBoardLivePatch,
@@ -92,6 +93,7 @@ function applyWaiterBoardData(
     setParties: (rows: TablePartyGroup[]) => void;
     setPartyMembers: (rows: TablePartyGroupMember[]) => void;
     setOpenTableDefaults: (value: WaiterBoardOpenTableDefaults | null) => void;
+    setUpcomingReservationByTableId: (map: Record<string, WaiterTableReservationHint>) => void;
   },
 ) {
   setters.setTableSummaries(board.tableSummaries);
@@ -104,6 +106,7 @@ function applyWaiterBoardData(
   setters.setParties(board.parties);
   setters.setPartyMembers(board.partyMembers);
   setters.setOpenTableDefaults(board.openTableDefaults);
+  setters.setUpcomingReservationByTableId(board.upcomingReservationByTableId ?? {});
 }
 
 export function useWaiterOrders(
@@ -156,6 +159,9 @@ export function useWaiterOrders(
   const [openTableDefaults, setOpenTableDefaults] = useState<WaiterBoardOpenTableDefaults | null>(
     initialBoard.openTableDefaults,
   );
+  const [upcomingReservationByTableId, setUpcomingReservationByTableId] = useState<
+    Record<string, WaiterTableReservationHint>
+  >(initialBoard.upcomingReservationByTableId ?? {});
   const [boardSurface, setBoardSurface] = useState<WaiterBoardSurface>(() =>
     initialWaiterBoardSurface(skipEntryReconcile || initialBoard.tables.length > 0),
   );
@@ -201,6 +207,7 @@ export function useWaiterOrders(
       setParties,
       setPartyMembers,
       setOpenTableDefaults,
+      setUpcomingReservationByTableId,
     }),
     [],
   );
@@ -218,6 +225,7 @@ export function useWaiterOrders(
       tableSummaries,
       restaurantHasActiveBuffets: boardSupportsBuffetOpenTable(openTableDefaults),
       openTableDefaults,
+      upcomingReservationByTableId,
     }),
     [
       checkoutRequestedAtByTableId,
@@ -230,6 +238,7 @@ export function useWaiterOrders(
       sessionMetaByTableId,
       tableSummaries,
       tables,
+      upcomingReservationByTableId,
     ],
   );
 
@@ -366,6 +375,7 @@ export function useWaiterOrders(
     parties,
     partyMembers,
     openTableDefaults,
+    upcomingReservationByTableId,
     supportsBuffetOpenTable,
     boardSurface,
     refresh,

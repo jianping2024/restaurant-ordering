@@ -26,6 +26,8 @@ export type ReservationNumberSettings = {
   minPartySize: number;
   /** Only a hint (大桌请求同样可以提交), never blocks. */
   largePartyHintSize: number;
+  /** Default seating duration (minutes) for non-Buffet stores (default 180 = 3 hours). */
+  defaultDurationMinutes: number;
 };
 
 export type ReservationSettings = ReservationNumberSettings & {
@@ -39,6 +41,7 @@ export const RESERVATION_SETTINGS_DEFAULT: ReservationSettings = {
   bookingWindowDays: 90,
   minPartySize: 1,
   largePartyHintSize: 9,
+  defaultDurationMinutes: 180,
   closedDates: [],
 };
 
@@ -51,6 +54,7 @@ export const RESERVATION_SETTINGS_BOUNDS: Record<keyof ReservationNumberSettings
   bookingWindowDays: { min: 1, max: 365 },
   minPartySize: { min: RESERVATION_PARTY_MIN, max: 20 },
   largePartyHintSize: { min: 2, max: RESERVATION_PARTY_MAX },
+  defaultDurationMinutes: { min: 30, max: 360 },
 };
 
 const SETTINGS_DB_KEY: Record<keyof ReservationNumberSettings, string> = {
@@ -59,7 +63,11 @@ const SETTINGS_DB_KEY: Record<keyof ReservationNumberSettings, string> = {
   bookingWindowDays: 'booking_window_days',
   minPartySize: 'min_party_size',
   largePartyHintSize: 'large_party_hint_size',
+  defaultDurationMinutes: 'default_duration_minutes',
 };
+
+/** Optional keys on settings PUT so Buffet stores / older tabs never 400 when omitted. */
+const OPTIONAL_SETTINGS_KEYS = new Set<keyof ReservationNumberSettings>(['defaultDurationMinutes']);
 
 const SETTINGS_KEYS = Object.keys(SETTINGS_DB_KEY) as Array<keyof ReservationNumberSettings>;
 
@@ -117,6 +125,9 @@ export function parseReservationSettingsBody(
   const row = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const out = { ...RESERVATION_SETTINGS_DEFAULT };
   for (const key of SETTINGS_KEYS) {
+    if (OPTIONAL_SETTINGS_KEYS.has(key) && (row[key] === undefined || row[key] === null)) {
+      continue;
+    }
     const n = boundedInt(row[key], key);
     if (n == null) return { ok: false, field: key };
     out[key] = n;
@@ -378,6 +389,16 @@ export type ReservationRow = {
   last_emailed_status: 'confirmed' | 'declined' | null;
   source: string | null;
   created_at: string;
+  /** Optional per-booking manual duration override (minutes); null inherits store rule. */
+  duration_minutes: number | null;
+  /** Assigned dining tables hydrated from `reservation_tables`. */
+  assigned_tables: {
+    id: string;
+    displayName: string;
+    seatMin: number;
+    seatMax: number;
+    deleted?: boolean;
+  }[];
 };
 
 export type ReservationUpdateInput = {

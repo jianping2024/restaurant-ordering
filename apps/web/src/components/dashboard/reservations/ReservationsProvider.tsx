@@ -7,6 +7,12 @@ import {
   type ReservationsLoadStatus,
 } from '@/components/dashboard/reservations/reservations-context';
 import { restaurantApiPath } from '@/lib/dashboard-store-routes';
+import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
+import {
+  RESERVATION_DEFAULT_DURATION_MINUTES,
+  type AssignableTable,
+  type BuffetTimeSlotWindow,
+} from '@/lib/reservations/reservation-table-assignment';
 import {
   loadReservationSoundEnabled,
   playReservationAlertSound,
@@ -29,6 +35,11 @@ type ListResponse = {
   today?: string;
   online_paused?: boolean;
   reservations?: ReservationRow[];
+  tables?: AssignableTable[];
+  is_buffet_store?: boolean;
+  default_duration_minutes?: number;
+  buffet_time_slots?: BuffetTimeSlotWindow[];
+  hours?: RestaurantBusinessHours;
   error?: string;
 };
 
@@ -48,6 +59,13 @@ export function ReservationsProvider({ restaurantId, restaurantSlug, enabled, ch
   const [status, setStatus] = useState<ReservationsLoadStatus>('loading');
   const [today, setToday] = useState<string | null>(null);
   const [reservations, setReservations] = useState<ReservationRow[]>([]);
+  const [tables, setTables] = useState<AssignableTable[]>([]);
+  const [isBuffetStore, setIsBuffetStore] = useState(false);
+  const [defaultDurationMinutes, setDefaultDurationMinutes] = useState(
+    RESERVATION_DEFAULT_DURATION_MINUTES,
+  );
+  const [buffetTimeSlots, setBuffetTimeSlots] = useState<BuffetTimeSlotWindow[]>([]);
+  const [hours, setHours] = useState<RestaurantBusinessHours | null>(null);
   const [onlinePaused, setOnlinePaused] = useState(false);
   const [arrivalSeq, setArrivalSeq] = useState(0);
   const [soundEnabled, setSoundEnabledState] = useState(true);
@@ -107,6 +125,13 @@ export function ReservationsProvider({ restaurantId, restaurantSlug, enabled, ch
       }
       seenIdsRef.current = new Set(rows.map((row) => row.id));
       setReservations(rows);
+      if (Array.isArray(data.tables)) setTables(data.tables);
+      if (typeof data.is_buffet_store === 'boolean') setIsBuffetStore(data.is_buffet_store);
+      if (typeof data.default_duration_minutes === 'number') {
+        setDefaultDurationMinutes(data.default_duration_minutes);
+      }
+      if (Array.isArray(data.buffet_time_slots)) setBuffetTimeSlots(data.buffet_time_slots);
+      if (data.hours) setHours(data.hours);
       setToday(data.today ?? null);
       setOnlinePaused(data.online_paused === true);
       setStatus('ready');
@@ -128,6 +153,11 @@ export function ReservationsProvider({ restaurantId, restaurantSlug, enabled, ch
       status,
       today,
       reservations,
+      tables,
+      isBuffetStore,
+      defaultDurationMinutes,
+      buffetTimeSlots,
+      hours,
       newCount: reservations.filter((row) => row.status === 'new').length,
       onlinePaused,
       arrivalSeq,
@@ -142,6 +172,11 @@ export function ReservationsProvider({ restaurantId, restaurantSlug, enabled, ch
       status,
       today,
       reservations,
+      tables,
+      isBuffetStore,
+      defaultDurationMinutes,
+      buffetTimeSlots,
+      hours,
       onlinePaused,
       arrivalSeq,
       soundEnabled,

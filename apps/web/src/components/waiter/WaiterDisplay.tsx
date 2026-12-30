@@ -290,6 +290,7 @@ function WaiterBoardInner({
     parties,
     partyMembers,
     openTableDefaults,
+    upcomingReservationByTableId,
     supportsBuffetOpenTable,
     boardSurface,
     refresh,
@@ -546,6 +547,7 @@ function WaiterBoardInner({
         lang={lang}
         showAmounts={floorCaps.canViewTableDetailAmounts}
         pinned={pinned}
+        upcomingReservation={upcomingReservationByTableId?.[card.tableId] ?? null}
         onOpenTable={() =>
           setOpenTableTarget({ tableId: card.tableId, displayName: card.displayName })
         }

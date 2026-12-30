@@ -50,6 +50,15 @@ function renderReservationSheet(params: {
     renderRow(g.party, partyLabel),
   ];
 
+  if (row.assigned_tables && row.assigned_tables.length > 0) {
+    detailRows.push(
+      renderRow(
+        t.assignedTablesLabel,
+        row.assigned_tables.map((tb) => tb.displayName).join(' + '),
+      ),
+    );
+  }
+
   if (scrubbed) {
     detailRows.push(renderRow(g.contactTitle, t.scrubbed));
   } else {

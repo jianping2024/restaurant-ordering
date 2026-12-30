@@ -29,7 +29,7 @@ import {
 } from '@/components/dashboard/MenuCategorySortTree';
 import { formatMenuCatalogItemLabel } from '@/lib/menu-item-display';
 import { FORM_CONTROL_PLACEHOLDER_CLASS } from '@/lib/form-control-text';
-import { normalizeDecimalInput } from '@/lib/number-input';
+import { DECIMAL_INPUT_HTML_PROPS, normalizeDecimalInput } from '@mesa/shared';
 import type { Buffet, MenuCategory, MenuItem, PrintStation } from '@/types';
 import type {
   MenuBlockedAvailabilityEntry,
@@ -915,6 +915,7 @@ export function MenuManager({
         ? Number(
             takeawayOrderingEnabled
               ? itemForm.takeaway_price
+              // ui-guard-ignore: no-raw-takeaway-price editing raw form field, not channel display
               : (editingItem?.takeaway_price ?? itemForm.takeaway_price),
           )
         : null,
@@ -2134,10 +2135,7 @@ export function MenuManager({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
               label={t.price}
-              type="text"
-              inputMode="decimal"
-              lang="en"
-              autoComplete="off"
+              {...DECIMAL_INPUT_HTML_PROPS}
               value={itemForm.price}
               onChange={(e) => setItemForm((f) => ({ ...f, price: normalizeDecimalInput(e.target.value) }))}
               placeholder="12.50"
@@ -2215,10 +2213,7 @@ export function MenuManager({
               {itemForm.sales_takeaway ? (
                 <Input
                   label={t.takeawayPrice}
-                  type="text"
-                  inputMode="decimal"
-                  lang="en"
-                  autoComplete="off"
+                  {...DECIMAL_INPUT_HTML_PROPS}
                   value={itemForm.takeaway_price}
                   onChange={(e) =>
                     setItemForm((f) => ({
@@ -2282,10 +2277,7 @@ export function MenuManager({
               />
               <Input
                 label={t.overLimitUnitPrice}
-                type="text"
-                inputMode="decimal"
-                lang="en"
-                autoComplete="off"
+                {...DECIMAL_INPUT_HTML_PROPS}
                 value={itemForm.over_limit_unit_price}
                 onChange={(e) =>
                   setItemForm((f) => ({
@@ -2591,7 +2583,7 @@ export function MenuManager({
               </div>
             )}
             <div className="flex flex-wrap justify-end gap-2">
-              {confirmDialog.intent !== 'ack' ? (
+              {confirmDialog.intent !== 'ack' ? ( // ui-guard-ignore: no-button-disabled-without-loading cancel button locked while confirm action runs
                 <Button variant="outline" onClick={() => setConfirmDialog({ open: false })} disabled={confirmLoading}>
                   {t.cancel}
                 </Button>

@@ -1,6 +1,12 @@
 'use client';
 
 import {
+  DECIMAL_INPUT_HTML_PROPS,
+  normalizeDecimalInput,
+  parseOptionalDecimal,
+  roundMoney,
+} from '@mesa/shared';
+import {
   BILL_SYNC_PAYMENT_METHODS,
   type BillSyncPaymentMethod,
 } from '@/lib/bill-sync-payload';
@@ -29,17 +35,9 @@ type Props = {
   onMultibancoRawChange: (raw: string) => void;
 };
 
-function parseMoney(raw: string): number | null {
-  const trimmed = raw.trim().replace(',', '.');
-  if (!trimmed) return null;
-  const value = Number(trimmed);
-  if (!Number.isFinite(value) || value < 0) return null;
-  return Math.round(value * 100) / 100;
-}
-
 /** Sole cash-tender default: due amount as editable decimal string. */
 export function cashTenderDefaultRaw(dueAmount: number): string {
-  return (Math.round(dueAmount * 100) / 100).toFixed(2);
+  return roundMoney(dueAmount).toFixed(2);
 }
 
 /** Sole collect/invoice payment picker (CASH | MULTIBANCO | MIXED + mixed split). */
@@ -56,17 +54,14 @@ export function CheckoutPaymentTenderFields({
   onTenderRawChange,
   onMultibancoRawChange,
 }: Props) {
-  const tender = parseMoney(tenderRaw);
+  const tender = parseOptionalDecimal(tenderRaw, { min: 0 });
   const cashShort = payment === 'CASH' && (tender == null || tender < due);
-  const change = payment === 'CASH' && tender != null ? Math.round((tender - due) * 100) / 100 : 0;
+  const change = payment === 'CASH' && tender != null ? roundMoney(tender - due) : 0;
 
-  const mb = parseMoney(multibancoRaw);
-  const mbClamped =
-    mb == null ? null : Math.min(due, Math.max(0, Math.round(mb * 100) / 100));
+  const mb = parseOptionalDecimal(multibancoRaw, { min: 0 });
+  const mbClamped = mb == null ? null : Math.min(due, mb);
   const cashRemainder =
-    payment === 'MIXED' && mbClamped != null
-      ? Math.round((due - mbClamped) * 100) / 100
-      : due;
+    payment === 'MIXED' && mbClamped != null ? roundMoney(due - mbClamped) : due;
   const mixedBlocked =
     payment === 'MIXED' && (mbClamped == null || !(mbClamped > 0) || !(cashRemainder > 0));
 
@@ -114,10 +109,10 @@ export function CheckoutPaymentTenderFields({
           <label className="block text-sm">
             <span className="text-brand-text-muted">{labels.cashReceived}</span>
             <input
+              {...DECIMAL_INPUT_HTML_PROPS}
               value={tenderRaw}
-              onChange={(e) => onTenderRawChange(e.target.value)}
+              onChange={(e) => onTenderRawChange(normalizeDecimalInput(e.target.value))}
               disabled={busy}
-              inputMode="decimal"
               className="mt-1 w-full rounded-lg border border-brand-border bg-brand-bg px-3 py-2 text-brand-text tabular-nums"
             />
           </label>
@@ -139,10 +134,10 @@ export function CheckoutPaymentTenderFields({
           <label className="block text-sm">
             <span className="text-brand-text-muted">{labels.multibancoAmount}</span>
             <input
+              {...DECIMAL_INPUT_HTML_PROPS}
               value={multibancoRaw}
-              onChange={(e) => onMultibancoRawChange(e.target.value)}
+              onChange={(e) => onMultibancoRawChange(normalizeDecimalInput(e.target.value))}
               disabled={busy}
-              inputMode="decimal"
               className="mt-1 w-full rounded-lg border border-brand-border bg-brand-bg px-3 py-2 text-brand-text tabular-nums"
             />
           </label>
@@ -170,18 +165,16 @@ export function checkoutPaymentTenderBlocked(input: {
   tenderRaw: string;
   multibancoRaw: string;
 }): boolean {
-  const due = Math.round(input.due * 100) / 100;
+  const due = roundMoney(input.due);
   if (input.payment === 'CASH') {
-    const tender = parseMoney(input.tenderRaw);
+    const tender = parseOptionalDecimal(input.tenderRaw, { min: 0 });
     return tender == null || tender < due;
   }
   if (input.payment === 'MIXED') {
-    const mb = parseMoney(input.multibancoRaw);
+    const mb = parseOptionalDecimal(input.multibancoRaw, { min: 0 });
     if (mb == null || !(mb > 0) || mb > due) return true;
-    const cash = Math.round((due - mb) * 100) / 100;
+    const cash = roundMoney(due - mb);
     return !(cash > 0);
   }
   return false;
 }
-
-export { parseMoney as parseCheckoutTenderMoney };

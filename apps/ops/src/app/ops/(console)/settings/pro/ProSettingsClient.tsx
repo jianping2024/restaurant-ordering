@@ -2,7 +2,11 @@
 
 import { FormEvent, useMemo, useState } from 'react';
 import {
+  DECIMAL_INPUT_HTML_PROPS,
   PREMIUM_KEYS,
+  normalizeDecimalInput,
+  parseDecimalInput,
+  parseOptionalDecimal,
   quoteRestaurantSubscriptionEur,
   quoteSubscriptionBaseEur,
   type PremiumKey,
@@ -42,15 +46,15 @@ export function ProSettingsClient({ initial }: Props) {
   const previewProducts = useMemo((): ProFeatureProduct[] => {
     return PREMIUM_KEYS.map((key) => ({
       featureKey: key,
-      priceMonthEur: Number(draft[key].priceMonthEur) || 0,
-      priceYearEur: Number(draft[key].priceYearEur) || 0,
+      priceMonthEur: parseDecimalInput(draft[key].priceMonthEur, { min: 0 }),
+      priceYearEur: parseDecimalInput(draft[key].priceYearEur, { min: 0 }),
       active: draft[key].active,
     }));
   }, [draft]);
 
   const previewBase: SubscriptionBaseProduct = {
-    priceMonthEur: Number(baseMonth) || 0,
-    priceYearEur: Number(baseYear) || 0,
+    priceMonthEur: parseDecimalInput(baseMonth, { min: 0 }),
+    priceYearEur: parseDecimalInput(baseYear, { min: 0 }),
   };
 
   const allKeys = [...PREMIUM_KEYS];
@@ -71,26 +75,26 @@ export function ProSettingsClient({ initial }: Props) {
     e.preventDefault();
     setLoading(true);
     try {
-      const month = Number(baseMonth);
-      const year = Number(baseYear);
-      if (!Number.isFinite(month) || month < 0 || !Number.isFinite(year) || year < 0) {
+      const month = parseOptionalDecimal(baseMonth, { min: 0 });
+      const year = parseOptionalDecimal(baseYear, { min: 0 });
+      if (month == null || year == null) {
         throw new Error('invalid_price:base');
       }
       const base: SubscriptionBaseProduct = {
-        priceMonthEur: Math.round(month * 100) / 100,
-        priceYearEur: Math.round(year * 100) / 100,
+        priceMonthEur: month,
+        priceYearEur: year,
       };
 
       const products: ProFeatureProduct[] = PREMIUM_KEYS.map((key) => {
-        const m = Number(draft[key].priceMonthEur);
-        const y = Number(draft[key].priceYearEur);
-        if (!Number.isFinite(m) || m < 0 || !Number.isFinite(y) || y < 0) {
+        const m = parseOptionalDecimal(draft[key].priceMonthEur, { min: 0 });
+        const y = parseOptionalDecimal(draft[key].priceYearEur, { min: 0 });
+        if (m == null || y == null) {
           throw new Error(`invalid_price:${key}`);
         }
         return {
           featureKey: key,
-          priceMonthEur: Math.round(m * 100) / 100,
-          priceYearEur: Math.round(y * 100) / 100,
+          priceMonthEur: m,
+          priceYearEur: y,
           active: draft[key].active,
         };
       });
@@ -130,22 +134,18 @@ export function ProSettingsClient({ initial }: Props) {
           <label className="block text-xs text-zinc-500">
             月价 €
             <input
-              type="number"
-              min={0}
-              step="0.01"
+              {...DECIMAL_INPUT_HTML_PROPS}
               value={baseMonth}
-              onChange={(e) => setBaseMonth(e.target.value)}
+              onChange={(e) => setBaseMonth(normalizeDecimalInput(e.target.value))}
               className={OPS_FIELD_CLASS}
             />
           </label>
           <label className="block text-xs text-zinc-500">
             年价 €
             <input
-              type="number"
-              min={0}
-              step="0.01"
+              {...DECIMAL_INPUT_HTML_PROPS}
               value={baseYear}
-              onChange={(e) => setBaseYear(e.target.value)}
+              onChange={(e) => setBaseYear(normalizeDecimalInput(e.target.value))}
               className={OPS_FIELD_CLASS}
             />
           </label>
@@ -169,14 +169,12 @@ export function ProSettingsClient({ initial }: Props) {
             <label className="block text-xs text-zinc-500">
               月价 €
               <input
-                type="number"
-                min={0}
-                step="0.01"
+                {...DECIMAL_INPUT_HTML_PROPS}
                 value={draft[key].priceMonthEur}
                 onChange={(e) =>
                   setDraft((prev) => ({
                     ...prev,
-                    [key]: { ...prev[key], priceMonthEur: e.target.value },
+                    [key]: { ...prev[key], priceMonthEur: normalizeDecimalInput(e.target.value) },
                   }))
                 }
                 className={OPS_FIELD_CLASS}
@@ -185,14 +183,12 @@ export function ProSettingsClient({ initial }: Props) {
             <label className="block text-xs text-zinc-500">
               年价 €
               <input
-                type="number"
-                min={0}
-                step="0.01"
+                {...DECIMAL_INPUT_HTML_PROPS}
                 value={draft[key].priceYearEur}
                 onChange={(e) =>
                   setDraft((prev) => ({
                     ...prev,
-                    [key]: { ...prev[key], priceYearEur: e.target.value },
+                    [key]: { ...prev[key], priceYearEur: normalizeDecimalInput(e.target.value) },
                   }))
                 }
                 className={OPS_FIELD_CLASS}

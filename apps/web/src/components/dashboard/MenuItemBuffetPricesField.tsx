@@ -12,8 +12,8 @@ import {
   mesaSelectionChipShellClass,
   mesaSelectionChipSoftClass,
 } from '@/lib/mesa-selection-chip';
+import { DECIMAL_INPUT_HTML_PROPS, normalizeDecimalInput } from '@mesa/shared';
 import type { MenuBlockedAvailabilityEntry, MenuTimeSlot } from '@/lib/menu-time-slot';
-import { normalizeDecimalInput } from '@/lib/number-input';
 import type { Buffet } from '@/types';
 
 /**
@@ -147,10 +147,7 @@ export function MenuItemBuffetPricesField({
                 <input
                   aria-label={`${nameOf(row.buffet_id)} €`}
                   aria-invalid={invalid || undefined}
-                  type="text"
-                  inputMode="decimal"
-                  lang="en"
-                  autoComplete="off"
+                  {...DECIMAL_INPUT_HTML_PROPS}
                   value={row.price}
                   onChange={(e) =>
                     onChange(

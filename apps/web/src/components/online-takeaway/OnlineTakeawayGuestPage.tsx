@@ -53,13 +53,13 @@ import { resolveMenuItemLocalizedName } from '@/lib/menu-item-display';
 import { mintBrowserUuid } from '@/lib/browser-uuid';
 import {
   isOnlineTakeawayOrderTerminal,
-  isValidPortugueseNif,
   isValidPortuguesePhone,
   onlineTakeawayTodayPickupSlots,
   type GuestOnlineTakeawayOrderView,
   type OnlineTakeawayOrderStatus,
   type OnlineTakeawaySettings,
 } from '@/lib/online-takeaway/online-takeaway-rules';
+import { normalizePortugueseNif, validatePortugueseNif } from '@/lib/pt-nif';
 import { createGuestClient } from '@/lib/supabase/guest-client';
 import {
   buildWhatsAppOrderUrl,
@@ -396,8 +396,8 @@ export function OnlineTakeawayGuestPage({
       setSubmitError(`${t.nameLabel} / ${t.phoneLabel}`);
       return;
     }
-    if (guestNif.trim() && !isValidPortugueseNif(guestNif)) {
-      setSubmitError(t.nifLabel);
+    if (guestNif.trim() && !validatePortugueseNif(guestNif)) {
+      setSubmitError(t.invalidNif);
       return;
     }
 
@@ -966,14 +966,15 @@ export function OnlineTakeawayGuestPage({
                 }}
               />
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Input
                 label={t.nifLabel}
+                placeholder={t.nifPlaceholder}
                 type="text"
                 inputMode="numeric"
                 maxLength={9}
                 value={guestNif}
-                onChange={(e) => setGuestNif(e.target.value.replace(/\D/g, ''))}
+                onChange={(e) => setGuestNif(normalizePortugueseNif(e.target.value))}
               />
               <Input
                 label={t.emailLabel}

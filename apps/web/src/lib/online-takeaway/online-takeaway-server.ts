@@ -29,7 +29,6 @@ import {
   isOnlineTakeawayOrderTerminal,
   isOnlineTakeawayReadyStatus,
   isOnlineTakeawayTrackingExpired,
-  isValidPortugueseNif,
   isValidPortuguesePhone,
   normalizeOnlineTakeawaySettings,
   onlineTakeawaySettingsToDbJson,
@@ -41,6 +40,7 @@ import {
   type OnlineTakeawayOrderRow,
   type OnlineTakeawaySettings,
 } from '@/lib/online-takeaway/online-takeaway-rules';
+import { validatePortugueseNif } from '@/lib/pt-nif';
 import {
   isMenuItemServedInAvailability,
   resolveMenuTimeSlotId,
@@ -210,7 +210,7 @@ export async function submitGuestOnlineTakeawayOrder(
   if (!input.guestName.trim() || !isValidPortuguesePhone(input.guestPhone)) {
     return { ok: false, status: 422, error: 'invalid_contact' };
   }
-  if (input.guestNif && !isValidPortugueseNif(input.guestNif)) {
+  if (input.guestNif && !validatePortugueseNif(input.guestNif)) {
     return { ok: false, status: 422, error: 'invalid_nif' };
   }
   if (!Array.isArray(input.items) || input.items.length === 0) {

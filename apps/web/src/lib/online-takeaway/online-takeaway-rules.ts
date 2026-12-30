@@ -242,12 +242,6 @@ export function isValidPortuguesePhone(raw: string): boolean {
   return /^\+[1-9][0-9]{7,14}$/.test(raw.trim());
 }
 
-export function isValidPortugueseNif(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (!trimmed) return true;
-  return /^[0-9]{9}$/.test(trimmed);
-}
-
 function toMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);
   return (h || 0) * 60 + (m || 0);

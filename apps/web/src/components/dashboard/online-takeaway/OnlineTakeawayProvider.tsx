@@ -217,7 +217,7 @@ export function OnlineTakeawayBanner() {
   if (pendingCount <= 0 || pathname.startsWith(targetHref)) return null;
 
   return (
-    <div className="mx-auto mt-2 w-full max-w-6xl px-4">
+    <div className="mb-4 w-full">
       <Link
         href={targetHref}
         className="flex items-center justify-between rounded-xl border border-brand-gold bg-brand-gold/15 px-4 py-2.5 text-sm font-semibold text-brand-ink shadow-sm transition-colors hover:bg-brand-gold/25"

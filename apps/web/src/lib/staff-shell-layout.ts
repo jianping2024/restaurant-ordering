@@ -21,3 +21,10 @@ export const STAFF_SHELL_CONTENT_CLASS =
 
 /** Main: vertical pad only — horizontal inset lives solely on CONTENT_CLASS. */
 export const STAFF_SHELL_MAIN_CLASS = 'min-h-0 min-w-0 flex-1 py-4 sm:py-6 lg:py-8';
+
+/**
+ * Sole centered column width for staff inbox / queue pages (reservations, online takeaway).
+ * Horizontal inset and vertical padding live solely on STAFF_SHELL_CONTENT_CLASS /
+ * STAFF_SHELL_MAIN_CLASS — do not add a second px-* / py-* on the page wrapper.
+ */
+export const STAFF_INBOX_COLUMN_CLASS = 'mx-auto w-full max-w-6xl';

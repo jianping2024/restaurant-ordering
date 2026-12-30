@@ -30,6 +30,7 @@ import {
   type ReservationStatus,
 } from '@/lib/reservations/reservation-rules';
 import { addCalendarDays } from '@/lib/zoned-time';
+import { STAFF_INBOX_COLUMN_CLASS } from '@/lib/staff-shell-layout';
 import { dashboardStickyToolbarShellClass } from '@/lib/waiter-staff-sticky-chrome';
 
 type StaffMessages = ReservationMessages['staff'];
@@ -266,7 +267,7 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
   ];
 
   return (
-    <div className="mx-auto w-full max-w-6xl overflow-x-clip">
+    <div className={`${STAFF_INBOX_COLUMN_CLASS} overflow-x-clip`}>
       {/* Clean title row */}
       <div className="mb-4">
         <h1 className="font-heading text-2xl text-brand-gold">{t.title}</h1>

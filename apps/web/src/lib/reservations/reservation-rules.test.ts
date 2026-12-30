@@ -106,13 +106,14 @@ describe('reservation settings', () => {
       booking_window_days: 90,
       min_party_size: 1,
       large_party_hint_size: 9,
+      default_duration_minutes: 180,
     });
   });
 
   it('settings body needs every key in range', () => {
     assert.deepEqual(
       parseReservationSettingsBody({ slotIntervalMinutes: 20, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, minPartySize: 4, largePartyHintSize: 8, closedDates: [] }, TODAY),
-      { ok: true, settings: { slotIntervalMinutes: 20, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, minPartySize: 4, largePartyHintSize: 8, closedDates: [] } },
+      { ok: true, settings: { slotIntervalMinutes: 20, lastSlotBeforeCloseMinutes: 0, bookingWindowDays: 30, minPartySize: 4, largePartyHintSize: 8, defaultDurationMinutes: 180, closedDates: [] } },
     );
     assert.deepEqual(parseReservationSettingsBody({ slotIntervalMinutes: 20 }, TODAY), { ok: false, field: 'lastSlotBeforeCloseMinutes' });
     assert.deepEqual(

@@ -11,6 +11,16 @@ import {
 import { sendEmail } from '@/lib/email/resend';
 import { buildReservationDecisionEmail } from '@/lib/reservations/reservation-email';
 import {
+  pickUpcomingWaiterReservationHint,
+  resolveReservationTimeWindow,
+  WAITER_RESERVATION_HINT_GRACE_MINUTES,
+  WAITER_RESERVATION_HINT_LEAD_MINUTES,
+  type AssignableTable,
+  type AssignedTableRef,
+  type BuffetTimeSlotWindow,
+  type WaiterTableReservationHint,
+} from '@/lib/reservations/reservation-table-assignment';
+import {
   firstBookableReservationDate,
   normalizeReservationSettings,
   reservationSettingsToDbJson,
@@ -38,7 +48,7 @@ export function buildReservationPublicLink(origin: string, slug: string): string
 const UPCOMING_LIST_LIMIT = 500;
 
 const RESERVATION_ROW_SELECT =
-  'id, reservation_date, slot_time, party_size, guest_name, guest_phone, guest_email, guest_locale, guest_note, status, merchant_note, handled_by_name, handled_at, email_status, email_sent_at, email_error, last_emailed_status, source, created_at';
+  'id, reservation_date, slot_time, party_size, guest_name, guest_phone, guest_email, guest_locale, guest_note, status, merchant_note, handled_by_name, handled_at, email_status, email_sent_at, email_error, last_emailed_status, source, created_at, duration_minutes';
 
 type ReservationStore = {
   restaurantId: string;
@@ -49,22 +59,45 @@ type ReservationStore = {
   hours: RestaurantBusinessHours;
   settings: ReservationSettings;
   onlinePaused: boolean;
+  /** True when the store has at least one active buffet package. */
+  isBuffetStore: boolean;
+  buffetTimeSlots: BuffetTimeSlotWindow[];
 };
 
-/** One store's reservation state (tier fields for the Pro gate + hours + settings + pause). */
+/** One store's reservation state (tier fields for the Pro gate + hours + settings + pause + buffet slots). */
 export async function loadReservationStore(
   admin: SupabaseClient,
   restaurantId: string,
 ): Promise<ReservationStore | null> {
-  const { data, error } = await admin
-    .from('restaurants')
-    .select(
-      'id, plan, pro_valid_until, license_valid_until, timezone, business_hours, reservation_settings, reservation_online_paused',
-    )
-    .eq('id', restaurantId)
-    .maybeSingle();
+  const [{ data, error }, { data: buffetRows }, { data: slotRows }] = await Promise.all([
+    admin
+      .from('restaurants')
+      .select(
+        'id, plan, pro_valid_until, license_valid_until, timezone, business_hours, reservation_settings, reservation_online_paused',
+      )
+      .eq('id', restaurantId)
+      .maybeSingle(),
+    admin
+      .from('buffets')
+      .select('id')
+      .eq('restaurant_id', restaurantId)
+      .eq('is_active', true)
+      .limit(1),
+    admin
+      .from('buffet_time_slots')
+      .select('start_time, end_time, weekdays')
+      .eq('restaurant_id', restaurantId)
+      .order('sort_order', { ascending: true }),
+  ]);
   if (error || !data) return null;
   const timeZone = parseRestaurantTimeZone(data.timezone);
+  const buffetTimeSlots: BuffetTimeSlotWindow[] = (slotRows ?? []).map((row) => ({
+    startTime: String(row.start_time ?? '').slice(0, 5),
+    endTime: String(row.end_time ?? '').slice(0, 5),
+    weekdays: Array.isArray(row.weekdays)
+      ? (row.weekdays as unknown[]).filter((d): d is number => typeof d === 'number')
+      : [],
+  }));
   return {
     restaurantId: data.id as string,
     plan: (data.plan as string | null) ?? null,
@@ -77,6 +110,8 @@ export async function loadReservationStore(
       calendarDateInTimezone(new Date(), timeZone),
     ),
     onlinePaused: data.reservation_online_paused === true,
+    isBuffetStore: (buffetRows?.length ?? 0) > 0,
+    buffetTimeSlots,
   };
 }
 
@@ -149,28 +184,153 @@ export async function submitGuestReservation(
   return { ok: false, status: 500, error: 'reservation_failed' };
 }
 
-/** Staff read model: today onward (store day), date → slot → arrival order. */
+/** Load dining tables + group metadata for assignment and timeline views. */
+export async function loadAssignableReservationTables(
+  admin: SupabaseClient,
+  restaurantId: string,
+): Promise<{ allById: Map<string, AssignedTableRef>; assignable: AssignableTable[] }> {
+  const [{ data: tableRows }, { data: groupRows }, { data: memberRows }] = await Promise.all([
+    admin
+      .from('restaurant_tables')
+      .select('id, display_name, seat_min, seat_max, sort_order, deleted_at')
+      .eq('restaurant_id', restaurantId)
+      .order('sort_order', { ascending: true }),
+    admin
+      .from('restaurant_table_groups')
+      .select('id, name, is_takeaway, sort_order')
+      .eq('restaurant_id', restaurantId)
+      .order('sort_order', { ascending: true }),
+    admin
+      .from('restaurant_table_group_members')
+      .select('group_id, table_id')
+      .eq('restaurant_id', restaurantId),
+  ]);
+
+  const groupById = new Map<string, { id: string; name: string; isTakeaway: boolean }>();
+  for (const g of groupRows ?? []) {
+    groupById.set(g.id as string, {
+      id: g.id as string,
+      name: String(g.name ?? ''),
+      isTakeaway: g.is_takeaway === true,
+    });
+  }
+  const groupIdByTableId = new Map<string, string>();
+  for (const m of memberRows ?? []) {
+    groupIdByTableId.set(m.table_id as string, m.group_id as string);
+  }
+
+  const allById = new Map<string, AssignedTableRef>();
+  const assignable: AssignableTable[] = [];
+
+  for (const row of tableRows ?? []) {
+    const id = row.id as string;
+    const deleted = row.deleted_at != null;
+    const ref: AssignedTableRef = {
+      id,
+      displayName: String(row.display_name ?? ''),
+      seatMin: Number(row.seat_min ?? 2),
+      seatMax: Number(row.seat_max ?? 4),
+      ...(deleted ? { deleted: true } : {}),
+    };
+    allById.set(id, ref);
+    if (deleted) continue;
+
+    const gid = groupIdByTableId.get(id) ?? null;
+    const group = gid ? groupById.get(gid) ?? null : null;
+    assignable.push({
+      id,
+      displayName: ref.displayName,
+      seatMin: ref.seatMin,
+      seatMax: ref.seatMax,
+      sortOrder: Number(row.sort_order ?? 0),
+      groupId: group?.id ?? null,
+      groupName: group?.name ?? null,
+      isTakeaway: group?.isTakeaway === true,
+    });
+  }
+
+  return { allById, assignable };
+}
+
+async function hydrateAssignedTables(
+  admin: SupabaseClient,
+  restaurantId: string,
+  rows: Omit<ReservationRow, 'assigned_tables'>[],
+  tableRefById?: Map<string, AssignedTableRef>,
+): Promise<ReservationRow[]> {
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
+  const [{ data: assignRows }, refMap] = await Promise.all([
+    admin
+      .from('reservation_tables')
+      .select('reservation_id, table_id')
+      .eq('restaurant_id', restaurantId)
+      .in('reservation_id', ids),
+    tableRefById
+      ? Promise.resolve(tableRefById)
+      : loadAssignableReservationTables(admin, restaurantId).then((res) => res.allById),
+  ]);
+
+  const byReservation = new Map<string, AssignedTableRef[]>();
+  for (const a of assignRows ?? []) {
+    const rId = a.reservation_id as string;
+    const tId = a.table_id as string;
+    const ref = refMap.get(tId);
+    if (!ref) continue;
+    const list = byReservation.get(rId);
+    if (list) list.push(ref);
+    else byReservation.set(rId, [ref]);
+  }
+  for (const list of Array.from(byReservation.values())) {
+    list.sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { numeric: true }));
+  }
+
+  return rows.map((row) => ({
+    ...row,
+    duration_minutes: typeof row.duration_minutes === 'number' ? row.duration_minutes : null,
+    assigned_tables: byReservation.get(row.id) ?? [],
+  }));
+}
+
+/** Staff read model: today onward (store day), date → slot → arrival order, with assigned tables. */
 export async function listUpcomingReservations(
   admin: SupabaseClient,
   restaurantId: string,
   timeZone: string,
   now = new Date(),
-): Promise<{ ok: true; today: string; reservations: ReservationRow[] } | { ok: false }> {
+): Promise<
+  | { ok: true; today: string; reservations: ReservationRow[]; tables: AssignableTable[] }
+  | { ok: false }
+> {
   const today = calendarDateInTimezone(now, timeZone);
-  const { data, error } = await admin
-    .from('reservations')
-    .select(RESERVATION_ROW_SELECT)
-    .eq('restaurant_id', restaurantId)
-    .gte('reservation_date', today)
-    .order('reservation_date', { ascending: true })
-    .order('slot_time', { ascending: true })
-    .order('created_at', { ascending: true })
-    .limit(UPCOMING_LIST_LIMIT);
+  const [{ data, error }, tableData] = await Promise.all([
+    admin
+      .from('reservations')
+      .select(RESERVATION_ROW_SELECT)
+      .eq('restaurant_id', restaurantId)
+      .gte('reservation_date', today)
+      .order('reservation_date', { ascending: true })
+      .order('slot_time', { ascending: true })
+      .order('created_at', { ascending: true })
+      .limit(UPCOMING_LIST_LIMIT),
+    loadAssignableReservationTables(admin, restaurantId),
+  ]);
   if (error || !data) return { ok: false };
-  return { ok: true, today, reservations: data as ReservationRow[] };
+  const reservations = await hydrateAssignedTables(
+    admin,
+    restaurantId,
+    data as Omit<ReservationRow, 'assigned_tables'>[],
+    tableData.allById,
+  );
+  return {
+    ok: true,
+    today,
+    reservations,
+    tables: tableData.assignable.filter((t) => !t.isTakeaway),
+  };
 }
 
-/** Status / merchant note; a status change stamps who handled it and when. */
+/** Status / merchant note; a status change stamps who handled it and when. Declining releases tables. */
 export async function updateReservation(
   admin: SupabaseClient,
   restaurantId: string,
@@ -188,7 +348,7 @@ export async function updateReservation(
   if (readError) return { ok: false, status: 500, error: 'reservation_update_failed' };
   if (!current) return { ok: false, status: 404, error: 'reservation_not_found' };
 
-  const currentRow = current as ReservationRow;
+  const currentRow = current as Omit<ReservationRow, 'assigned_tables'>;
   const nowIso = new Date().toISOString();
   const patch: Record<string, unknown> = {};
   const statusChanged = update.status !== undefined && update.status !== currentRow.status;
@@ -201,7 +361,7 @@ export async function updateReservation(
     patch.handled_at = nowIso;
   }
 
-  let latest: ReservationRow = currentRow;
+  let latestRaw: Omit<ReservationRow, 'assigned_tables'> = currentRow;
   if (Object.keys(patch).length > 0) {
     patch.updated_at = nowIso;
     const { data, error } = await admin
@@ -212,31 +372,208 @@ export async function updateReservation(
       .select(RESERVATION_ROW_SELECT)
       .maybeSingle();
     if (error || !data) return { ok: false, status: 500, error: 'reservation_update_failed' };
-    latest = data as ReservationRow;
+    latestRaw = data as Omit<ReservationRow, 'assigned_tables'>;
   }
 
-  const isDecision = latest.status === 'confirmed' || latest.status === 'declined';
+  if (statusChanged && update.status === 'declined') {
+    await admin
+      .from('reservation_tables')
+      .delete()
+      .eq('restaurant_id', restaurantId)
+      .eq('reservation_id', reservationId);
+  }
+
+  const isDecision = latestRaw.status === 'confirmed' || latestRaw.status === 'declined';
   const shouldAutoEmail =
-    statusChanged && isDecision && latest.last_emailed_status !== latest.status;
+    statusChanged && isDecision && latestRaw.last_emailed_status !== latestRaw.status;
   const shouldResend = update.resendEmail === true && isDecision;
 
-  if ((shouldAutoEmail || shouldResend) && latest.guest_email) {
-    const delivery = await deliverDecisionEmail(admin, restaurantId, latest, publicOrigin);
+  if ((shouldAutoEmail || shouldResend) && latestRaw.guest_email) {
+    const delivery = await deliverDecisionEmail(admin, restaurantId, latestRaw, publicOrigin);
     if (!delivery) return { ok: false, status: 500, error: 'reservation_email_status_save_failed' };
-    latest = delivery;
+    latestRaw = delivery;
   } else if (update.resendEmail) {
     return { ok: false, status: 409, error: 'reservation_email_not_sendable' };
   }
 
-  return { ok: true, reservation: latest };
+  const [hydrated] = await hydrateAssignedTables(admin, restaurantId, [latestRaw]);
+  return { ok: true, reservation: hydrated! };
+}
+
+/**
+ * Atomic table assignment via `assign_reservation_tables` RPC (per-store advisory lock + tstzrange overlap check).
+ */
+export async function assignReservationTables(
+  admin: SupabaseClient,
+  restaurantId: string,
+  reservationId: string,
+  input: {
+    tableIds: string[];
+    durationMinutes?: number | null;
+    updateDuration: boolean;
+  },
+  actorUserId: string,
+): Promise<
+  | { ok: true; reservation: ReservationRow }
+  | {
+      ok: false;
+      status: number;
+      error: string;
+      conflicts?: { table_id: string; reservation_id: string; reservation_date: string; slot_time: string; party_size: number }[];
+    }
+> {
+  const [store, currentRes] = await Promise.all([
+    loadReservationStore(admin, restaurantId),
+    admin
+      .from('reservations')
+      .select(RESERVATION_ROW_SELECT)
+      .eq('restaurant_id', restaurantId)
+      .eq('id', reservationId)
+      .maybeSingle(),
+  ]);
+  if (!store) return { ok: false, status: 500, error: 'reservation_update_failed' };
+  if (currentRes.error) return { ok: false, status: 500, error: 'reservation_update_failed' };
+  if (!currentRes.data) return { ok: false, status: 404, error: 'reservation_not_found' };
+
+  const currentRow = currentRes.data as Omit<ReservationRow, 'assigned_tables'>;
+  if (currentRow.status === 'declined') {
+    return { ok: false, status: 409, error: 'reservation_declined' };
+  }
+
+  const effectiveOverride = input.updateDuration
+    ? (input.durationMinutes ?? null)
+    : (currentRow.duration_minutes ?? null);
+
+  const window = resolveReservationTimeWindow({
+    reservationDate: currentRow.reservation_date,
+    slotTime: currentRow.slot_time,
+    timeZone: store.timeZone,
+    durationMinutesOverride: effectiveOverride,
+    isBuffetStore: store.isBuffetStore,
+    buffetTimeSlots: store.buffetTimeSlots,
+    hours: store.hours,
+    defaultDurationMinutes: store.settings.defaultDurationMinutes,
+  });
+
+  const { data, error } = await admin.rpc('assign_reservation_tables', {
+    p_restaurant_id: restaurantId,
+    p_reservation_id: reservationId,
+    p_table_ids: input.tableIds,
+    p_start_at: window.startIso,
+    p_end_at: window.endIso,
+    p_duration_minutes: effectiveOverride,
+    p_update_duration: input.updateDuration,
+    p_actor_user_id: actorUserId,
+  });
+  if (error || !data || typeof data !== 'object') {
+    return { ok: false, status: 500, error: 'reservation_table_assign_failed' };
+  }
+
+  const result = data as {
+    status?: string;
+    conflicts?: { table_id: string; reservation_id: string; reservation_date: string; slot_time: string; party_size: number }[];
+  };
+  if (result.status === 'conflict') {
+    return {
+      ok: false,
+      status: 409,
+      error: 'reservation_table_conflict',
+      conflicts: result.conflicts ?? [],
+    };
+  }
+  if (result.status === 'declined') return { ok: false, status: 409, error: 'reservation_declined' };
+  if (result.status === 'not_found') return { ok: false, status: 404, error: 'reservation_not_found' };
+  if (result.status === 'invalid_table' || result.status === 'takeaway_table' || result.status === 'invalid_duration') {
+    return { ok: false, status: 400, error: `reservation_${result.status}` };
+  }
+  if (result.status !== 'assigned') {
+    return { ok: false, status: 500, error: 'reservation_table_assign_failed' };
+  }
+
+  const { data: refreshed } = await admin
+    .from('reservations')
+    .select(RESERVATION_ROW_SELECT)
+    .eq('restaurant_id', restaurantId)
+    .eq('id', reservationId)
+    .maybeSingle();
+  if (!refreshed) return { ok: false, status: 500, error: 'reservation_table_assign_failed' };
+
+  const [hydrated] = await hydrateAssignedTables(
+    admin,
+    restaurantId,
+    [refreshed as Omit<ReservationRow, 'assigned_tables'>],
+  );
+  return { ok: true, reservation: hydrated! };
+}
+
+/**
+ * Sanitized upcoming confirmed reservation hints for the waiter floor board (zero guest PII).
+ * Fails open to `{}` on any error so reservation issues never block live floor operations.
+ */
+export async function loadUpcomingWaiterReservationHints(
+  admin: SupabaseClient,
+  restaurantId: string,
+  now = new Date(),
+): Promise<Record<string, WaiterTableReservationHint>> {
+  try {
+    const windowStartIso = new Date(
+      now.getTime() - WAITER_RESERVATION_HINT_GRACE_MINUTES * 60_000,
+    ).toISOString();
+    const windowEndIso = new Date(
+      now.getTime() + WAITER_RESERVATION_HINT_LEAD_MINUTES * 60_000,
+    ).toISOString();
+
+    const { data, error } = await admin
+      .from('reservation_tables')
+      .select('table_id, reservation_id, occupied_range, reservations!inner(slot_time, party_size, status)')
+      .eq('restaurant_id', restaurantId)
+      .eq('reservations.status', 'confirmed')
+      .filter('occupied_range', 'ov', `[${windowStartIso},${windowEndIso})`);
+
+    if (error || !data || data.length === 0) return {};
+
+    const candidatesByTable = new Map<string, (WaiterTableReservationHint & { startMs: number })[]>();
+    for (const row of data as Array<{
+      table_id: string;
+      reservation_id: string;
+      occupied_range: string;
+      reservations: { slot_time: string; party_size: number; status: string } | { slot_time: string; party_size: number; status: string }[];
+    }>) {
+      const res = Array.isArray(row.reservations) ? row.reservations[0] : row.reservations;
+      if (!res || res.status !== 'confirmed') continue;
+      // Postgres tstzrange wire format: ["2026-12-30 19:30:00+00","2026-12-30 22:30:00+00")
+      const lower = String(row.occupied_range ?? '').match(/^[[(]"?([^",]+)"?,/)?.[1];
+      const startMs = lower ? Date.parse(lower) : NaN;
+      if (!Number.isFinite(startMs)) continue;
+      const list = candidatesByTable.get(row.table_id);
+      const entry = {
+        reservationId: row.reservation_id,
+        slotTime: res.slot_time,
+        partySize: res.party_size,
+        startMs,
+      };
+      if (list) list.push(entry);
+      else candidatesByTable.set(row.table_id, [entry]);
+    }
+
+    const out: Record<string, WaiterTableReservationHint> = {};
+    const nowMs = now.getTime();
+    for (const [tableId, candidates] of Array.from(candidatesByTable.entries())) {
+      const picked = pickUpcomingWaiterReservationHint(candidates, nowMs);
+      if (picked) out[tableId] = picked;
+    }
+    return out;
+  } catch {
+    return {};
+  }
 }
 
 async function deliverDecisionEmail(
   admin: SupabaseClient,
   restaurantId: string,
-  row: ReservationRow,
+  row: Omit<ReservationRow, 'assigned_tables'>,
   publicOrigin: string | null | undefined,
-): Promise<ReservationRow | null> {
+): Promise<Omit<ReservationRow, 'assigned_tables'> | null> {
   if ((row.status !== 'confirmed' && row.status !== 'declined') || !row.guest_email) {
     return row;
   }
@@ -301,7 +638,7 @@ async function deliverDecisionEmail(
     .eq('status', row.status)
     .select(RESERVATION_ROW_SELECT)
     .maybeSingle();
-  return error ? null : (data as ReservationRow | null);
+  return error ? null : (data as Omit<ReservationRow, 'assigned_tables'> | null);
 }
 
 export async function setReservationOnlinePaused(

@@ -14,7 +14,10 @@ export function ReservationsRealtime(props: {
     props.supabase,
     `reservations-${props.restaurantId}`,
     props.enabled,
-    [{ table: 'reservations', filter: `restaurant_id=eq.${props.restaurantId}` }],
+    [
+      { table: 'reservations', filter: `restaurant_id=eq.${props.restaurantId}` },
+      { table: 'reservation_tables', filter: `restaurant_id=eq.${props.restaurantId}` },
+    ],
     props.onRefresh,
     800,
   );

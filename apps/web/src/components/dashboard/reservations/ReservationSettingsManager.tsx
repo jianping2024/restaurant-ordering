@@ -23,22 +23,30 @@ type Props = {
   today: string;
   hours: RestaurantBusinessHours;
   initialSettings: ReservationSettings;
+  isBuffetStore: boolean;
 };
 
 const FIELDS: {
   key: keyof ReservationNumberSettings;
-  label: 'slotInterval' | 'lastBeforeClose' | 'window' | 'minParty' | 'largeParty';
-  hint?: 'minPartyHint' | 'largePartyHint';
+  label: 'slotInterval' | 'lastBeforeClose' | 'window' | 'minParty' | 'largeParty' | 'defaultDuration';
+  hint?: 'minPartyHint' | 'largePartyHint' | 'defaultDurationHint';
+  hideForBuffet?: boolean;
 }[] = [
   { key: 'slotIntervalMinutes', label: 'slotInterval' },
   { key: 'lastSlotBeforeCloseMinutes', label: 'lastBeforeClose' },
   { key: 'bookingWindowDays', label: 'window' },
   { key: 'minPartySize', label: 'minParty', hint: 'minPartyHint' },
   { key: 'largePartyHintSize', label: 'largeParty', hint: 'largePartyHint' },
+  {
+    key: 'defaultDurationMinutes',
+    label: 'defaultDuration',
+    hint: 'defaultDurationHint',
+    hideForBuffet: true,
+  },
 ];
 
 /** Settings «订座»: the guest link to hand to the store + the booking rules. */
-export function ReservationSettingsManager({ link, today, hours, initialSettings }: Props) {
+export function ReservationSettingsManager({ link, today, hours, initialSettings, isBuffetStore }: Props) {
   const { api } = useDashboardStore();
   const { lang } = useLanguage();
   const t = getReservationMessages(lang).settings;
@@ -80,7 +88,7 @@ export function ReservationSettingsManager({ link, today, hours, initialSettings
         <p className="mt-1 text-[13px] text-brand-text-muted">{t.hoursNote}</p>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          {FIELDS.map(({ key, label, hint }) => {
+          {FIELDS.filter((f) => !(isBuffetStore && f.hideForBuffet)).map(({ key, label, hint }) => {
             const bounds = RESERVATION_SETTINGS_BOUNDS[key];
             return (
               <label key={key} className="block">
@@ -100,6 +108,12 @@ export function ReservationSettingsManager({ link, today, hours, initialSettings
             );
           })}
         </div>
+
+        {isBuffetStore ? (
+          <p className="mt-3 rounded-lg border border-brand-border/80 bg-brand-bg/50 px-3 py-2 text-xs text-brand-text-muted">
+            {t.buffetDurationNote}
+          </p>
+        ) : null}
 
         <ReservationClosedDatesField
           today={today}

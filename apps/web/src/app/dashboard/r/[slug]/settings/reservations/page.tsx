@@ -32,6 +32,7 @@ export default async function ReservationSettingsPage({ params }: { params: { sl
       today={calendarDateInTimezone(new Date(), reservationStore.timeZone)}
       hours={reservationStore.hours}
       initialSettings={reservationStore.settings}
+      isBuffetStore={reservationStore.isBuffetStore}
     />
   );
 }

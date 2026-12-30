@@ -45,6 +45,8 @@ import {
   type KitchenBoardMenuCatalogDbRow,
 } from '@/lib/kitchen-board-menu-catalog';
 import { kitchenReadyAfterMinutesFromConfig } from '@/lib/print-agent-config';
+import { loadUpcomingWaiterReservationHints } from '@/lib/reservations/reservations-server';
+import type { WaiterTableReservationHint } from '@/lib/reservations/reservation-table-assignment';
 
 export { enrichKitchenOrdersWithStations } from '@/lib/kitchen-order-station-enrich';
 export type { KitchenBoardMenuCatalogById } from '@/lib/kitchen-board-menu-catalog';
@@ -68,6 +70,8 @@ export type WaiterBoardData = {
   restaurantHasActiveBuffets: boolean;
   /** Restaurant-level seed for idle-table open sheet — avoids per-click full page fetch for display. */
   openTableDefaults: WaiterBoardOpenTableDefaults | null;
+  /** Sanitized read-only upcoming confirmed booking hint per table (no guest PII). */
+  upcomingReservationByTableId?: Record<string, WaiterTableReservationHint>;
 };
 
 type WaiterBoardOccupancyCore = {
@@ -120,7 +124,10 @@ export async function fetchWaiterBoardLive(
   admin: SupabaseClient,
   restaurantId: string,
 ): Promise<WaiterBoardLivePatch> {
-  const occupancy = await loadWaiterBoardOccupancyCore(admin, restaurantId);
+  const [occupancy, upcomingReservationByTableId] = await Promise.all([
+    loadWaiterBoardOccupancyCore(admin, restaurantId),
+    loadUpcomingWaiterReservationHints(admin, restaurantId),
+  ]);
   const stubTables = stubFloorTablesForLiveOccupancy(
     occupancy.sessionMetaByTableId,
     occupancy.orders,
@@ -136,6 +143,7 @@ export async function fetchWaiterBoardLive(
       occupancy.orders,
       occupancy.sessionMetaByTableId,
     ),
+    upcomingReservationByTableId,
   };
 }
 
@@ -236,7 +244,7 @@ export async function fetchKitchenBoard(
 
 /** Full board — floor static + live occupancy (SSR, resume, mutation, list re-entry). */
 export async function fetchWaiterBoard(admin: SupabaseClient, restaurantId: string) {
-  const [occupancy, { data: tableRows }, { data: groupRows }, { data: memberRows }, { data: buffetRows }] =
+  const [occupancy, { data: tableRows }, { data: groupRows }, { data: memberRows }, { data: buffetRows }, upcomingReservationByTableId] =
     await Promise.all([
       loadWaiterBoardOccupancyCore(admin, restaurantId),
       admin
@@ -259,6 +267,7 @@ export async function fetchWaiterBoard(admin: SupabaseClient, restaurantId: stri
         .select('id, restaurant_id, name, is_active, description, created_at, updated_at')
         .eq('restaurant_id', restaurantId)
         .order('name'),
+      loadUpcomingWaiterReservationHints(admin, restaurantId),
     ]);
 
   const tables = (tableRows || []) as RestaurantTableRow[];
@@ -292,6 +301,7 @@ export async function fetchWaiterBoard(admin: SupabaseClient, restaurantId: stri
     ),
     restaurantHasActiveBuffets,
     openTableDefaults,
+    upcomingReservationByTableId,
   };
 }
 

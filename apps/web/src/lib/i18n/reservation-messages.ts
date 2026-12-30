@@ -131,6 +131,42 @@ export type ReservationMessages = {
     printPopupBlocked: string;
     /** `{time}` */
     printedAt: string;
+    assignedTablesLabel: string;
+    unassignedBadge: string;
+    filterUnassigned: string;
+    assignTables: string;
+    changeTables: string;
+    tabInbox: string;
+    tabTimeline: string;
+    pickerTitle: string;
+    pickerSubtitle: string;
+    pickerSuggested: string;
+    pickerAllTables: string;
+    pickerNoTables: string;
+    pickerUngrouped: string;
+    pickerSave: string;
+    pickerClear: string;
+    pickerCancel: string;
+    pickerConflictLabel: string;
+    pickerConflictError: string;
+    pickerDeclinedError: string;
+    pickerCapacitySummary: string;
+    pickerDurationOverride: string;
+    pickerDurationAutoBuffet: string;
+    pickerDurationAutoDefault: string;
+    pickerDurationMinutesSuffix: string;
+    timelineUnassigned: string;
+    timelineNoHours: string;
+    timelineEmptyDay: string;
+    timelinePrevDay: string;
+    timelineNextDay: string;
+    timelineTapToAssign: string;
+    timelineSeats: string;
+    suggestionSingle: string;
+    suggestionComboSameGroup: string;
+    suggestionComboMixed: string;
+    suggestionWaste: string;
+    suggestionExact: string;
   };
   calendar: { prevMonth: string; nextMonth: string };
   settings: {
@@ -148,6 +184,9 @@ export type ReservationMessages = {
     minPartyHint: string;
     largeParty: string;
     largePartyHint: string;
+    defaultDuration: string;
+    defaultDurationHint: string;
+    buffetDurationNote: string;
     /** `{min}` `{max}` */
     range: string;
     save: string;
@@ -287,6 +326,42 @@ const ZH: ReservationMessages = {
     selectReservation: '选择订座 {when}',
     printPopupBlocked: '无法打开打印窗口，请允许浏览器弹窗后重试',
     printedAt: '打印时间 {time}',
+    assignedTablesLabel: '桌位',
+    unassignedBadge: '未排桌',
+    filterUnassigned: '未排桌',
+    assignTables: '安排桌位',
+    changeTables: '改桌',
+    tabInbox: '预订列表',
+    tabTimeline: '排桌时间轴',
+    pickerTitle: '安排桌位',
+    pickerSubtitle: '{when} · {party} 位 · 预计至 {end}',
+    pickerSuggested: '推荐方案',
+    pickerAllTables: '全部堂食桌',
+    pickerNoTables: '尚未配置可用堂食桌，请先到「桌台管理」添加。',
+    pickerUngrouped: '未分组',
+    pickerSave: '保存桌位',
+    pickerClear: '清空桌位',
+    pickerCancel: '取消',
+    pickerConflictLabel: '冲突：{time} · {party}位',
+    pickerConflictError: '所选桌位刚被其他预订占用，请重新选择。',
+    pickerDeclinedError: '已拒绝的预订不能排桌，请先改回待确认。',
+    pickerCapacitySummary: '已选 {count} 桌 · 最多 {seats} 座（需 {party} 座）',
+    pickerDurationOverride: '本次用餐时长（留空按默认）',
+    pickerDurationAutoBuffet: 'Buffet 店：默认吃到时段结束',
+    pickerDurationAutoDefault: '默认 {minutes} 分钟',
+    pickerDurationMinutesSuffix: '分钟',
+    timelineUnassigned: '当日待排桌',
+    timelineNoHours: '这一天未配置营业时间，暂时无法画时间轴。',
+    timelineEmptyDay: '当天没有预订。',
+    timelinePrevDay: '前一天',
+    timelineNextDay: '后一天',
+    timelineTapToAssign: '点一笔待排订单，再点下方绿色空桌即可安排',
+    timelineSeats: '{min}–{max}座',
+    suggestionSingle: '单桌推荐',
+    suggestionComboSameGroup: '同区拼桌',
+    suggestionComboMixed: '跨区拼桌',
+    suggestionWaste: '多 {waste} 座',
+    suggestionExact: '刚刚好',
   },
   calendar: { prevMonth: '上个月', nextMonth: '下个月' },
   settings: {
@@ -305,6 +380,9 @@ const ZH: ReservationMessages = {
     minPartyHint: '低于此人数的客人不能在线提交。',
     largeParty: '几人以上提示大桌',
     largePartyHint: '只提示，不拦截。',
+    defaultDuration: '堂食默认用餐时长（分钟）',
+    defaultDurationHint: '默认 180 分钟（3 小时），用于排桌时计算占桌时间。',
+    buffetDurationNote: '当前为 Buffet 店：排桌默认吃到该时段结束，无需另外设置时长。',
     range: '{min}～{max}',
     save: '保存',
     saved: '已保存',
@@ -442,6 +520,42 @@ const EN: ReservationMessages = {
     selectReservation: 'Select reservation {when}',
     printPopupBlocked: 'Could not open the print window. Please allow pop-ups and try again.',
     printedAt: 'Printed {time}',
+    assignedTablesLabel: 'Tables',
+    unassignedBadge: 'No table',
+    filterUnassigned: 'No table',
+    assignTables: 'Assign table',
+    changeTables: 'Change table',
+    tabInbox: 'List',
+    tabTimeline: 'Timeline',
+    pickerTitle: 'Assign tables',
+    pickerSubtitle: '{when} · {party} guests · until {end}',
+    pickerSuggested: 'Suggested',
+    pickerAllTables: 'All dining tables',
+    pickerNoTables: 'No dining tables configured yet. Add them in Table settings first.',
+    pickerUngrouped: 'Ungrouped',
+    pickerSave: 'Save tables',
+    pickerClear: 'Clear tables',
+    pickerCancel: 'Cancel',
+    pickerConflictLabel: 'Conflict: {time} · {party} guests',
+    pickerConflictError: 'One or more selected tables were just assigned to another booking. Please pick again.',
+    pickerDeclinedError: 'Declined bookings cannot be assigned tables. Reopen it first.',
+    pickerCapacitySummary: '{count} selected · up to {seats} seats (need {party})',
+    pickerDurationOverride: 'Duration override (leave blank for default)',
+    pickerDurationAutoBuffet: 'Buffet store: held until period end',
+    pickerDurationAutoDefault: 'Default {minutes} min',
+    pickerDurationMinutesSuffix: 'min',
+    timelineUnassigned: 'Unassigned today',
+    timelineNoHours: 'No opening hours configured for this day.',
+    timelineEmptyDay: 'No reservations for this day.',
+    timelinePrevDay: 'Previous day',
+    timelineNextDay: 'Next day',
+    timelineTapToAssign: 'Select an unassigned booking, then tap an available table to assign.',
+    timelineSeats: '{min}–{max} seats',
+    suggestionSingle: 'Best table',
+    suggestionComboSameGroup: 'Same zone combo',
+    suggestionComboMixed: 'Combined tables',
+    suggestionWaste: '+{waste} spare',
+    suggestionExact: 'Exact fit',
   },
   calendar: { prevMonth: 'Previous month', nextMonth: 'Next month' },
   settings: {
@@ -460,6 +574,9 @@ const EN: ReservationMessages = {
     minPartyHint: 'Smaller groups cannot book online.',
     largeParty: 'Large-group hint from',
     largePartyHint: 'Hint only, never blocks.',
+    defaultDuration: 'Default dining duration (min)',
+    defaultDurationHint: 'Default 180 min (3 hours), used to hold tables during scheduling.',
+    buffetDurationNote: 'Buffet store: tables are held until the end of the meal period automatically.',
     range: '{min}–{max}',
     save: 'Save',
     saved: 'Saved',
@@ -597,6 +714,42 @@ const PT: ReservationMessages = {
     selectReservation: 'Selecionar reserva {when}',
     printPopupBlocked: 'Não foi possível abrir a janela de impressão. Permita pop-ups e tente novamente.',
     printedAt: 'Impresso {time}',
+    assignedTablesLabel: 'Mesas',
+    unassignedBadge: 'Sem mesa',
+    filterUnassigned: 'Sem mesa',
+    assignTables: 'Atribuir mesa',
+    changeTables: 'Trocar mesa',
+    tabInbox: 'Lista',
+    tabTimeline: 'Linha do tempo',
+    pickerTitle: 'Atribuir mesas',
+    pickerSubtitle: '{when} · {party} pessoas · até {end}',
+    pickerSuggested: 'Sugeridas',
+    pickerAllTables: 'Todas as mesas de sala',
+    pickerNoTables: 'Ainda não há mesas configuradas. Adicione-as nas definições de mesas.',
+    pickerUngrouped: 'Sem grupo',
+    pickerSave: 'Guardar mesas',
+    pickerClear: 'Limpar mesas',
+    pickerCancel: 'Cancelar',
+    pickerConflictLabel: 'Conflito: {time} · {party} pessoas',
+    pickerConflictError: 'As mesas selecionadas acabaram de ser atribuídas a outra reserva. Escolha novamente.',
+    pickerDeclinedError: 'Reservas recusadas não podem ter mesas atribuídas. Reabra primeiro.',
+    pickerCapacitySummary: '{count} mesa(s) · até {seats} lugares (precisa {party})',
+    pickerDurationOverride: 'Duração desta reserva (vazio = padrão)',
+    pickerDurationAutoBuffet: 'Buffet: reserva até ao fim do período',
+    pickerDurationAutoDefault: 'Padrão {minutes} min',
+    pickerDurationMinutesSuffix: 'min',
+    timelineUnassigned: 'Por atribuir neste dia',
+    timelineNoHours: 'Sem horário de funcionamento configurado para este dia.',
+    timelineEmptyDay: 'Sem reservas neste dia.',
+    timelinePrevDay: 'Dia anterior',
+    timelineNextDay: 'Dia seguinte',
+    timelineTapToAssign: 'Escolha uma reserva sem mesa e depois toque numa mesa livre.',
+    timelineSeats: '{min}–{max} lugares',
+    suggestionSingle: 'Mesa ideal',
+    suggestionComboSameGroup: 'Juntar na zona',
+    suggestionComboMixed: 'Juntar mesas',
+    suggestionWaste: '+{waste} livres',
+    suggestionExact: 'Exato',
   },
   calendar: { prevMonth: 'Mês anterior', nextMonth: 'Mês seguinte' },
   settings: {
@@ -615,6 +768,9 @@ const PT: ReservationMessages = {
     minPartyHint: 'Grupos mais pequenos não podem reservar online.',
     largeParty: 'Aviso de grupo a partir de',
     largePartyHint: 'Só avisa, nunca bloqueia.',
+    defaultDuration: 'Duração padrão da mesa (min)',
+    defaultDurationHint: 'Padrão 180 min (3 horas), usado para bloquear mesas na agenda.',
+    buffetDurationNote: 'Loja buffet: a mesa fica reservada até ao fim do período automaticamente.',
     range: '{min}–{max}',
     save: 'Guardar',
     saved: 'Guardado',

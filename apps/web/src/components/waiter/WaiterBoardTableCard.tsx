@@ -22,6 +22,8 @@ import {
   WaiterSeatCapacityIcon,
 } from '@/components/waiter/waiter-table-detail-icons';
 import { WAITER_TEXT } from '@/components/waiter/waiter-messages';
+import { fillTemplate } from '@/lib/i18n/fill-template';
+import type { WaiterTableReservationHint } from '@/lib/reservations/reservation-table-assignment';
 import type { UILanguage } from '@/lib/i18n';
 
 type Props = {
@@ -35,6 +37,8 @@ type Props = {
   /** Sole € gate — host: floorCaps.canViewTableDetailAmounts. */
   showAmounts: boolean;
   pinned?: boolean;
+  /** Optional read-only upcoming confirmed booking hint (idle cards only, zero PII). */
+  upcomingReservation?: WaiterTableReservationHint | null;
   onOpenTable: () => void;
   onDisabledClick: () => void;
 };
@@ -64,6 +68,7 @@ export function WaiterBoardTableCard({
   lang,
   showAmounts,
   pinned = false,
+  upcomingReservation = null,
   onOpenTable,
   onDisabledClick,
 }: Props) {
@@ -138,6 +143,19 @@ export function WaiterBoardTableCard({
           {view.openerName ? (
             <p className={waiterBoardType.cardOpener} title={view.openerName}>
               {view.openerName}
+            </p>
+          ) : boardState === 'idle' && upcomingReservation ? (
+            <p
+              className="truncate text-[11px] font-medium text-amber-700"
+              title={fillTemplate(t.cardUpcomingReservation, {
+                time: upcomingReservation.slotTime,
+                count: upcomingReservation.partySize,
+              })}
+            >
+              {fillTemplate(t.cardUpcomingReservation, {
+                time: upcomingReservation.slotTime,
+                count: upcomingReservation.partySize,
+              })}
             </p>
           ) : null}
         </div>

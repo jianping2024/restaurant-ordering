@@ -375,7 +375,7 @@ export async function updateReservation(
     latestRaw = data as Omit<ReservationRow, 'assigned_tables'>;
   }
 
-  if (statusChanged && update.status === 'declined') {
+  if (statusChanged && update.status !== 'confirmed') {
     await admin
       .from('reservation_tables')
       .delete()
@@ -436,8 +436,8 @@ export async function assignReservationTables(
   if (!currentRes.data) return { ok: false, status: 404, error: 'reservation_not_found' };
 
   const currentRow = currentRes.data as Omit<ReservationRow, 'assigned_tables'>;
-  if (currentRow.status === 'declined') {
-    return { ok: false, status: 409, error: 'reservation_declined' };
+  if (currentRow.status !== 'confirmed') {
+    return { ok: false, status: 409, error: 'reservation_not_confirmed' };
   }
 
   const effectiveOverride = input.updateDuration
@@ -481,7 +481,9 @@ export async function assignReservationTables(
       conflicts: result.conflicts ?? [],
     };
   }
-  if (result.status === 'declined') return { ok: false, status: 409, error: 'reservation_declined' };
+  if (result.status === 'not_confirmed') {
+    return { ok: false, status: 409, error: 'reservation_not_confirmed' };
+  }
   if (result.status === 'not_found') return { ok: false, status: 404, error: 'reservation_not_found' };
   if (result.status === 'invalid_table' || result.status === 'takeaway_table' || result.status === 'invalid_duration') {
     return { ok: false, status: 400, error: `reservation_${result.status}` };

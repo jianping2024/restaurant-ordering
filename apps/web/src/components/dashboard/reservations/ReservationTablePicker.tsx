@@ -21,6 +21,8 @@ import {
 
 type Props = {
   reservation: ReservationRow;
+  /** When true (opened via「接受并排桌」on a `new` row), saving confirms first then assigns tables. */
+  acceptFirst?: boolean;
   onClose: () => void;
 };
 
@@ -28,7 +30,7 @@ type Props = {
  * Shared table-assignment modal for both ReservationsInbox and ReservationsTimelineView.
  * Uses the same pure conflict & combo rules enforced by the atomic DB RPC.
  */
-export function ReservationTablePicker({ reservation, onClose }: Props) {
+export function ReservationTablePicker({ reservation, acceptFirst = false, onClose }: Props) {
   const { api, timeZone } = useDashboardStore();
   const {
     reservations,
@@ -50,6 +52,7 @@ export function ReservationTablePicker({ reservation, onClose }: Props) {
     reservation.duration_minutes != null ? String(reservation.duration_minutes) : '',
   );
   const [saving, setSaving] = useState(false);
+  const [confirmedDuringFlow, setConfirmedDuringFlow] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const parsedOverride = useMemo(() => {
@@ -169,6 +172,25 @@ export function ReservationTablePicker({ reservation, onClose }: Props) {
     setSaving(true);
     setError(null);
     try {
+      if (acceptFirst && reservation.status !== 'confirmed' && !confirmedDuringFlow) {
+        const confirmRes = await fetch(api(`/reservations/${reservation.id}`), {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'confirmed' }),
+        });
+        const confirmJson = (await confirmRes.json().catch(() => ({}))) as {
+          reservation?: ReservationRow;
+        };
+        if (!confirmRes.ok || !confirmJson.reservation) {
+          setError(t.actionFailed);
+          void reload();
+          return;
+        }
+        applyReservation(confirmJson.reservation);
+        setConfirmedDuringFlow(true);
+      }
+
       const body: { table_ids: string[]; duration_minutes?: number | null } = {
         table_ids: tableIds,
       };
@@ -188,6 +210,7 @@ export function ReservationTablePicker({ reservation, onClose }: Props) {
       };
       if (!res.ok || !json.reservation) {
         if (json.error === 'reservation_table_conflict') setError(t.pickerConflictError);
+        else if (json.error === 'reservation_not_confirmed') setError(t.pickerNotConfirmedError);
         else if (json.error === 'reservation_declined') setError(t.pickerDeclinedError);
         else setError(t.actionFailed);
         void reload();
@@ -232,7 +255,9 @@ export function ReservationTablePicker({ reservation, onClose }: Props) {
           disabled={hasSelectedConflict || parsedOverride === undefined}
           onClick={() => void save(selectedIds)}
         >
-          {t.pickerSave}
+          {acceptFirst && reservation.status !== 'confirmed' && !confirmedDuringFlow
+            ? t.acceptAndAssign
+            : t.pickerSave}
         </Button>
       </div>
     </div>

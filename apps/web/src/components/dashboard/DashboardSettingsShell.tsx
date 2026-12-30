@@ -6,6 +6,7 @@ import { getMessages } from '@/lib/i18n/messages';
 import { getActiveSettingsNavItem } from '@/lib/settings-nav';
 import { STAFF_INBOX_COLUMN_CLASS } from '@/lib/staff-shell-layout';
 import { BuffetSettingsGuide } from '@/components/dashboard/settings/BuffetSettingsGuide';
+import { ReleaseNotesButton } from '@/components/dashboard/ReleaseNotesButton';
 import { SettingsTabs } from '@/components/dashboard/settings/SettingsTabs';
 import type { CapabilitiesPayload } from '@/lib/permissions/can';
 import type { PremiumKey } from '@mesa/shared';
@@ -35,9 +36,6 @@ export function DashboardSettingsShell({
       <BuffetSettingsGuide />
     ) : null;
   const showIntro = Boolean(pageSubtitle || pageHelpModal);
-  const versionLine = webAppVersion
-    ? hub.appVersion.replaceAll('{version}', webAppVersion)
-    : '';
 
   // No overflow-x-hidden here: it creates a scroll containing block and breaks
   // position:sticky under the staff top bar (settings profile save toolbar).
@@ -67,11 +65,7 @@ export function DashboardSettingsShell({
 
         {children}
 
-        {versionLine ? (
-          <p className="mt-8 text-[12px] tabular-nums text-brand-text-muted/80" data-testid="web-app-version">
-            {versionLine}
-          </p>
-        ) : null}
+        <ReleaseNotesButton webAppVersion={webAppVersion} />
       </div>
     </div>
   );

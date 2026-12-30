@@ -1214,7 +1214,6 @@ export const MESSAGES = {
       tabWelcome: '欢迎页',
       tabReservations: '订座设置',
       tabOnlineTakeaway: '线上外卖设置',
-      appVersion: 'Mesa Web {version}',
       hubEmpty:
         '已开通餐厅设置入口，但尚未授予任何设置子项。请在「角色权限」中勾选需要的子权限（如基本资料、后厨大屏）。',
     },
@@ -3008,7 +3007,6 @@ export const MESSAGES = {
       tabKitchenScreens: 'Kitchen screens',
       tabReservations: 'Reservation settings',
       tabOnlineTakeaway: 'Online takeaway settings',
-      appVersion: 'Mesa Web {version}',
       hubEmpty:
         'Restaurant settings entry is on, but no settings sub-permission is granted. Enable items under Roles (e.g. Profile, Kitchen screens).',
     },
@@ -4542,7 +4540,6 @@ export const MESSAGES = {
       tabKitchenScreens: 'Ecrans cozinha',
       tabReservations: 'Definições de reservas',
       tabOnlineTakeaway: 'Definições de takeaway online',
-      appVersion: 'Mesa Web {version}',
       hubEmpty:
         'A entrada de definições está ativa, mas nenhuma subpermissão foi concedida. Ative itens em Funções (ex.: Perfil, Ecrãs cozinha).',
     },

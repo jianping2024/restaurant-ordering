@@ -843,8 +843,7 @@ export const MESSAGES_DE = {
     "tabMenu": "Speisekarte",
     "tabBuffet": "Buffetpreise",
     "tabWelcome": "Willkommen",
-    "tabPrintAssistant": "Druck",
-    "appVersion": "Mesa Web {version}"
+    "tabPrintAssistant": "Druck"
   },
   "staffSettings": {
     "title": "Personalkonten",

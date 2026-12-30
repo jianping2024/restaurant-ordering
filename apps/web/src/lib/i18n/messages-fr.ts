@@ -845,8 +845,7 @@ export const MESSAGES_FR = {
     "tabMenu": "Menu",
     "tabBuffet": "Tarifs buffet",
     "tabWelcome": "Accueil QR",
-    "tabPrintAssistant": "Impression",
-    "appVersion": "Mesa Web {version}"
+    "tabPrintAssistant": "Impression"
   },
   "staffSettings": {
     "title": "Comptes du personnel",

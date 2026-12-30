@@ -100,12 +100,9 @@ export default function DashboardOnlineTakeawayPage() {
   }
 
   async function handleAction(orderId: string, action: StaffOnlineTakeawayAction) {
-    if (action === 'decline') {
-      const target = orders.find((o) => o.id === orderId);
-      if (target && !target.table_session_id && target.status === 'preparing') {
-        if (!window.confirm(t.cancelAfterAcceptConfirm)) {
-          return;
-        }
+    if (action === 'cancel') {
+      if (!window.confirm(t.cancelAfterAcceptConfirm)) {
+        return;
       }
     }
     setBusyId(orderId);
@@ -493,10 +490,10 @@ export default function DashboardOnlineTakeawayPage() {
                   order.payment_status !== 'paid' ? (
                     <Button
                       variant="outline"
-                      onClick={() => void handleAction(order.id, 'decline')}
+                      onClick={() => void handleAction(order.id, 'cancel')}
                       loading={busyId === order.id}
                     >
-                      {t.decline}
+                      {t.cancelLabel}
                     </Button>
                   ) : null}
                   {['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status) &&

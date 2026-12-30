@@ -9,6 +9,7 @@ import { loadOnlineTakeawayStaffContext } from '@/lib/online-takeaway/staff-cont
 const VALID_ACTIONS = new Set<StaffOnlineTakeawayAction>([
   'accept',
   'decline',
+  'cancel',
   'mark_ready',
   'complete',
   'collect_payment',

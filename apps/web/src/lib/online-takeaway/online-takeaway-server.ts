@@ -513,6 +513,7 @@ export async function countPendingOnlineTakeawayOrders(
 export type StaffOnlineTakeawayAction =
   | 'accept'
   | 'decline'
+  | 'cancel'
   | 'mark_ready'
   | 'complete'
   | 'collect_payment'
@@ -843,12 +844,14 @@ export async function updateOnlineTakeawayOrderStatus(
     return { ok: true, order: paidOrder as OnlineTakeawayOrderRow };
   }
 
-  if (params.action === 'decline') {
-    if (
-      !isOnlineTakeawayOrderPending(order.status) &&
-      order.status !== 'accepted' &&
-      order.status !== 'preparing'
-    ) {
+  if (params.action === 'decline' || params.action === 'cancel') {
+    const allowedStatus =
+      params.action === 'cancel'
+        ? order.status === 'accepted' || order.status === 'preparing'
+        : isOnlineTakeawayOrderPending(order.status) ||
+          order.status === 'accepted' ||
+          order.status === 'preparing';
+    if (!allowedStatus) {
       return { ok: false, status: 409, error: 'invalid_state_transition' };
     }
     if (order.table_session_id) {
@@ -874,7 +877,7 @@ export async function updateOnlineTakeawayOrderStatus(
     } else if (order.payment_status === 'paid') {
       return { ok: false, status: 409, error: 'cannot_decline_paid_order' };
     }
-    patch.status = 'declined';
+    patch.status = params.action === 'cancel' ? 'cancelled' : 'declined';
   } else if (params.action === 'mark_ready') {
     if (order.status !== 'preparing' && order.status !== 'accepted') {
       return { ok: false, status: 409, error: 'invalid_state_transition' };

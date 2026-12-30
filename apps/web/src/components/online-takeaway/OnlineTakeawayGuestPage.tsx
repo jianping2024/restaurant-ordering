@@ -518,8 +518,9 @@ export function OnlineTakeawayGuestPage({
         return t.trackStatusCompleted;
       case 'declined':
       case 'refunded':
-      case 'cancelled':
         return t.trackStatusDeclined;
+      case 'cancelled':
+        return t.trackStatusCancelled;
       default:
         return status;
     }

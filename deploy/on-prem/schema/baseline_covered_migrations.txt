@@ -228,3 +228,4 @@
 20261230160000_reservation_confirmed_only_tables.sql
 20261231173500_buffet_i18n_names.sql
 20261231193000_active_board_orders_rpc.sql
+20261231213500_order_history_dish_history_indexes.sql

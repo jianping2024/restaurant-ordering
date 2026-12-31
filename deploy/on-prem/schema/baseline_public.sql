@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 4oua0YgcT0wgX0AtUBr65kxC4bSxt5ufV5dcmvm1FF1Oy2ygzUZ42SVpopvkZI2
+\restrict X4yr1UtxT0JkOheF8OFMVg9vcCxg9lsZQH7tuWxKFd9StVeS3KJG0Lp6iH2sTje
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -10762,6 +10762,13 @@ CREATE INDEX idx_orders_restaurant ON public.orders USING btree (restaurant_id);
 
 
 --
+-- Name: idx_orders_restaurant_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_orders_restaurant_created_at ON public.orders USING btree (restaurant_id, created_at DESC);
+
+
+--
 -- Name: idx_orders_restaurant_status_updated_at; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -10993,6 +11000,13 @@ CREATE INDEX idx_table_session_events_restaurant_from_table ON public.table_sess
 
 
 --
+-- Name: idx_table_session_events_restaurant_type_occurred; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_table_session_events_restaurant_type_occurred ON public.table_session_events USING btree (restaurant_id, event_type, occurred_at DESC);
+
+
+--
 -- Name: idx_table_session_events_session_occurred; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -11004,6 +11018,13 @@ CREATE INDEX idx_table_session_events_session_occurred ON public.table_session_e
 --
 
 CREATE INDEX idx_table_sessions_merge_into ON public.table_sessions USING btree (merge_into_session_id);
+
+
+--
+-- Name: idx_table_sessions_merge_into_session_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_table_sessions_merge_into_session_id ON public.table_sessions USING btree (restaurant_id, merge_into_session_id) WHERE (merge_into_session_id IS NOT NULL);
 
 
 --
@@ -15869,7 +15890,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES 
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 4oua0YgcT0wgX0AtUBr65kxC4bSxt5ufV5dcmvm1FF1Oy2ygzUZ42SVpopvkZI2
+\unrestrict X4yr1UtxT0JkOheF8OFMVg9vcCxg9lsZQH7tuWxKFd9StVeS3KJG0Lp6iH2sTje
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

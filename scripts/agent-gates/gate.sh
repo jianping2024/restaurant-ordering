@@ -37,11 +37,17 @@ if [[ ! -d "$GATE_DIR" && -d "$LEGACY_GATE_DIR" ]]; then
 fi
 PRODUCT_PATHS_RE='^(apps|packages|supabase)/'
 
-# Rebind ROOT/BRANCH/GATE_DIR to the tree a shell command actually targets
-# (`cd <worktree> && git commit` / `git -C <worktree> …`). Hooks must not
-# fingerprint a dirty primary checkout when the commit is in another worktree.
-rebind_root_from_command() {
-  local command="$1" dir="" toplevel=""
+# Rebind ROOT/BRANCH/GATE_DIR to the tree a hook call actually targets. Hooks must not
+# fingerprint a dirty primary checkout when the work is in another worktree.
+# 1. the session's directory (`cwd` in the hook input), when it is a worktree of this repo;
+# 2. then the shell command's own target (`cd <worktree> && git commit` / `git -C <worktree> …`).
+rebind_root_from_hook() {
+  local input="$1" command cwd dir=""
+  cwd="$(jq -r '.cwd // ""' <<<"$input" 2>/dev/null || true)"
+  if [[ -n "$cwd" && "$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" == "$SELF_COMMON_DIR" ]]; then
+    rebind_root "$cwd"
+  fi
+  command="$(hook_command_from_stdin "$input")"
   if [[ "$command" =~ git[[:space:]]+-C[[:space:]]+[\"\']?([^\"\'[:space:]]+) ]]; then
     dir="${BASH_REMATCH[1]}"
   elif [[ "$command" =~ (^|[\;\&\|[:space:]])cd[[:space:]]+[\"\']?([^\"\'[:space:]\;\&\|]+) ]]; then
@@ -49,7 +55,11 @@ rebind_root_from_command() {
   else
     return 0
   fi
-  dir="${dir/#\~/$HOME}"
+  rebind_root "${dir/#\~/$HOME}"
+}
+
+rebind_root() {
+  local dir="$1" toplevel
   toplevel="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || return 0
   [[ -n "$toplevel" ]] || return 0
   ROOT="$toplevel"
@@ -293,10 +303,7 @@ hook_command_from_stdin() {
 }
 
 cmd_hook_browser() {
-  local input command
-  input="$(cat)"
-  command="$(hook_command_from_stdin "$input")"
-  [[ -n "$command" ]] && rebind_root_from_command "$command"
+  rebind_root_from_hook "$(cat)"
   # Only uncommitted product WIP blocks browser. Committed-on-branch (clean tree) may retest.
   [[ -n "$(wip_product_files)" ]] || exit 0
   marker_ok scan "$(fingerprint)" && exit 0
@@ -309,7 +316,7 @@ cmd_hook_commit() {
   command="$(hook_command_from_stdin "$input")"
   # Any `git … commit` segment (incl. `git -C dir commit`, `cd x && git commit`).
   grep -qE '(^|[;&|[:space:]])git[[:space:]][^;&|]*\bcommit([[:space:]]|$)' <<<"$command" || exit 0
-  rebind_root_from_command "$command"
+  rebind_root_from_hook "$input"
   # Another repository: its own gate decides (e.g. oulin: same stdin, its own markers);
   # one without a gate (e.g. farvoo-fatura) is not ours to block.
   if [[ "$(git rev-parse --path-format=absolute --git-common-dir)" != "$SELF_COMMON_DIR" ]]; then
@@ -334,7 +341,7 @@ cmd_hook_push() {
   # Remote `git push` only — not `git stash push` / `git stash push -u`.
   grep -qE 'git[[:space:]]+stash' <<<"$command" && exit 0
   grep -qE '(^|[;&|[:space:]])git[[:space:]]([^;&|]*[[:space:]])?push([[:space:]]|$)' <<<"$command" || exit 0
-  rebind_root_from_command "$command"
+  rebind_root_from_hook "$input"
   # Push build gate paused (Will): no production-build marker required.
   # Commit already required scan + uat + check (lint+typecheck). Pack still uses gate.sh build.
   exit 0

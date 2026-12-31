@@ -6,6 +6,11 @@ import { createClient } from '@/lib/supabase/client';
 import type { Order } from '@/types';
 import { fetchWaiterTablePageModelClient } from '@/lib/staff-board-client';
 import {
+  classifyStaffBoardFetchFailure,
+  type StaffBoardLoadFailureReason,
+} from '@/lib/staff-board-fetch-failure';
+import { dashboardSignOutAndRedirect } from '@/lib/auth/sign-out-client';
+import {
   STAFF_BOARD_SIGNAL_DEBOUNCE_MS,
   useDebouncedPostgresRealtimeRefresh,
 } from '@/lib/use-restaurant-realtime-refresh';
@@ -101,6 +106,9 @@ export function useWaiterTableDetail(
   const [checkoutRequestedAt, setCheckoutRequestedAt] = useState(boot.checkoutRequestedAt);
   const [detailLoaded, setDetailLoaded] = useState(isDemo || !!bootModel?.detail.table);
   const [entryPullCompleted, setEntryPullCompleted] = useState(false);
+  const [loadFailureReason, setLoadFailureReason] = useState<StaffBoardLoadFailureReason | null>(
+    null,
+  );
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
   const pathname = usePathname();
@@ -140,6 +148,7 @@ export function useWaiterTableDetail(
     setCheckoutRequested(next.checkoutRequested);
     setCheckoutRequestedAt(next.checkoutRequestedAt);
     setDetailLoaded(true);
+    setLoadFailureReason(null);
     return normalized;
   }, []);
 
@@ -165,15 +174,17 @@ export function useWaiterTableDetail(
         commitAuthoritativeWaiterTablePageModel(normalized);
         setEntryPullCompleted(true);
         return normalized;
-      } catch {
+      } catch (err) {
         if (seq !== reloadSeqRef.current) return null;
-        setModel(null);
-        setTable(null);
-        setOrderRows([]);
-        setSessionMeta(null);
-        setCheckoutRequested(false);
-        setCheckoutRequestedAt(null);
-        setDetailLoaded(true);
+        const kind = classifyStaffBoardFetchFailure(err);
+        console.error('[waiter-table-detail] refresh failed', kind, err);
+        if (kind === 'unauthorized') {
+          pendingRefreshRef.current = false;
+          void dashboardSignOutAndRedirect();
+          return null;
+        }
+        // Keep any already-rendered table/orders on screen instead of wiping to a fake empty table.
+        setLoadFailureReason(kind);
         setEntryPullCompleted(true);
         return null;
       }
@@ -209,6 +220,7 @@ export function useWaiterTableDetail(
     setCheckoutRequestedAt(null);
     setDetailLoaded(false);
     setEntryPullCompleted(false);
+    setLoadFailureReason(null);
   }, [tableId]);
 
   // Boot seed per table entry — published / idle board / SSR; omit initialModel from deps.
@@ -287,6 +299,7 @@ export function useWaiterTableDetail(
     detailLoaded,
     needsEntryPull,
     entryPullCompleted: isDemo || entryPullCompleted,
+    loadFailureReason,
   });
 
   return {
@@ -300,6 +313,7 @@ export function useWaiterTableDetail(
     checkoutRequestedAt,
     detailLoaded,
     paintPhase,
+    loadFailureReason,
     refresh,
     applyModel,
     supabase,

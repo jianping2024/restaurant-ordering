@@ -68,11 +68,22 @@ export function useRestaurantStaffEntryReconcile(
       }, STAFF_ENTRY_FOCUS_RECONCILE_DEBOUNCE_MS);
     };
 
+    const onOnline = () => {
+      if (!shouldReconcileStaffSurfaceOnAttention()) return;
+      if (focusTimer) {
+        clearTimeout(focusTimer);
+        focusTimer = null;
+      }
+      runResume();
+    };
+
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onOnline);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onOnline);
       if (focusTimer) clearTimeout(focusTimer);
     };
   }, [enabled, entryKey]);

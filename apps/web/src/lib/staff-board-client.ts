@@ -16,6 +16,9 @@ export type WaiterBoardClientResult =
   | { status: 'ok'; scope: 'full'; board: WaiterBoardData }
   | { status: 'ok'; scope: 'live'; live: WaiterBoardLivePatch };
 
+/** Read timeout for staff boards/details so a dead tunnel fails clearly instead of hanging ~60-90s. */
+export const STAFF_BOARD_READ_TIMEOUT_MS = 10_000;
+
 /** Attach HTTP status so board refresh can classify without parsing Error.message. */
 function staffBoardFetchError(
   status: number,
@@ -27,7 +30,11 @@ function staffBoardFetchError(
 }
 
 async function fetchStaffBoard<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { credentials: 'include', ...init });
+  const res = await fetchWithDependencyTimeout(
+    url,
+    { credentials: 'include', ...init },
+    STAFF_BOARD_READ_TIMEOUT_MS,
+  );
   if (!res.ok) throw staffBoardFetchError(res.status);
   return res.json() as Promise<T>;
 }
@@ -72,10 +79,14 @@ export async function fetchWaiterBoardClient(
   );
   if (scope === 'live') url.searchParams.set('scope', 'live');
 
-  const res = await fetch(url.toString(), {
-    credentials: 'include',
-    cache: 'no-store',
-  });
+  const res = await fetchWithDependencyTimeout(
+    url.toString(),
+    {
+      credentials: 'include',
+      cache: 'no-store',
+    },
+    STAFF_BOARD_READ_TIMEOUT_MS,
+  );
   if (!res.ok) throw staffBoardFetchError(res.status);
   const data = (await res.json()) as
     | { scope?: 'full'; board?: WaiterBoardData }
@@ -172,7 +183,11 @@ export async function fetchWaiterTableActionTargetsClient(
     window.location.origin,
   );
   url.searchParams.set('operation', operation);
-  const res = await fetch(url.toString(), { credentials: 'include' });
+  const res = await fetchWithDependencyTimeout(
+    url.toString(),
+    { credentials: 'include' },
+    STAFF_BOARD_READ_TIMEOUT_MS,
+  );
   if (!res.ok) throw new Error('staff_table_targets_fetch_failed');
   const data = (await res.json()) as { tables?: RestaurantTableRow[] };
   return sortRestaurantTables(data.tables || []);

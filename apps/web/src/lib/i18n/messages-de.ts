@@ -248,6 +248,15 @@ export const MESSAGES_DE = {
     "signOut": "Abmelden und neu anmelden",
     "backToLogin": "Zurück zur Anmeldung"
   },
+  "staffLoadNotice": {
+    "networkTitle": "Verbindung unterbrochen",
+    "networkBody": "Der Restaurant-Dienst ist derzeit nicht erreichbar. Prüfen Sie die Verbindung oder warten Sie auf die Wiederherstellung.",
+    "networkStaleBanner": "Verbindung unterbrochen. Es werden die letzten Daten angezeigt; automatische Aktualisierung sobald die Verbindung steht.",
+    "failedTitle": "Laden fehlgeschlagen",
+    "failedBody": "Dieser Inhalt konnte nicht geladen werden. Bitte erneut versuchen.",
+    "failedStaleBanner": "Aktualisierung fehlgeschlagen. Es werden die letzten Daten angezeigt; bitte erneut versuchen.",
+    "retry": "Erneut versuchen"
+  },
   "signOutConfirm": {
     "title": "Abmelden?",
     "message": "Sie müssen sich erneut anmelden, um fortzufahren.",

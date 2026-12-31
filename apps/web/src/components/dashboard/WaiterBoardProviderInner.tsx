@@ -69,7 +69,9 @@ export function WaiterBoardProviderInner({
   );
 
   const refresh = store.refresh;
-  const mutationRefreshScope = resolveWaiterBoardReconcileScope(store.boardSurface === 'ready');
+  const mutationRefreshScope = resolveWaiterBoardReconcileScope(
+    store.boardSurface.phase === 'ready',
+  );
 
   const refreshBoardAfterStaffMutation = useCallback(
     async (tableIds: readonly string[]) => {

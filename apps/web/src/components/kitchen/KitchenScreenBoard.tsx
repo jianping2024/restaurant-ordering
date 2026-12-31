@@ -220,6 +220,8 @@ function KitchenScreenBoardInner({
   const [printBusyStationIds, setPrintBusyStationIds] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const soundEnabledRef = useRef(true);
+  soundEnabledRef.current = soundEnabled;
   const supabase = useMemo(() => createClient(), []);
   /** Coalesce Realtime / focus doorbells into one in-flight board GET (+ one follow-up). */
   const boardRefreshGate = useRef<{ inflight: Promise<void> | null; queued: boolean }>({
@@ -294,7 +296,7 @@ function KitchenScreenBoardInner({
         nextPending.forEach((key) => {
           if (!grew && !prev.has(key)) grew = true;
         });
-        if (grew && soundEnabled) playStaffAlertChime();
+        if (grew && soundEnabledRef.current) playStaffAlertChime();
         prevPendingLineKeys.current = nextPending;
       }
       setOrders((prevOrders) =>
@@ -303,7 +305,7 @@ function KitchenScreenBoardInner({
       setMenuCatalogById(board.menu_catalog_by_id);
       setReadyAfterMinutes(board.kitchen_ready_after_minutes);
     },
-    [lang, paneStationIds, soundEnabled],
+    [lang, paneStationIds],
   );
 
   const refreshKitchenBoard = useCallback(async (opts?: { signal?: AbortSignal }) => {
@@ -362,7 +364,7 @@ function KitchenScreenBoardInner({
     !isDemo,
     reconcileKitchenBoard,
     undefined,
-    true,
+    false,
   );
 
   // Local clock for effective ready display — no API poll.
@@ -374,6 +376,7 @@ function KitchenScreenBoardInner({
   const postPrep = useCallback(async (
     printStationId: string,
     selections: Array<{ order_id: string; item_index: number }>,
+    opts?: { deferRefresh?: boolean },
   ): Promise<boolean> => {
     setError(null);
     try {
@@ -401,7 +404,9 @@ function KitchenScreenBoardInner({
         if (res.status === 409) await refreshKitchenBoard({ signal });
         return false;
       }
-      await refreshKitchenBoard({ signal });
+      if (!opts?.deferRefresh) {
+        await refreshKitchenBoard({ signal });
+      }
       return true;
     } catch (err) {
       if (isKitchenPrepRequestTimeout(err)) {
@@ -417,6 +422,7 @@ function KitchenScreenBoardInner({
     linesByStation,
     t,
     postPrep,
+    refreshBoard: isDemo ? undefined : () => refreshKitchenBoard(),
   });
 
   const openDishDetail = useCallback(

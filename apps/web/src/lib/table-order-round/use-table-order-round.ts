@@ -157,13 +157,20 @@ export function useTableOrderRound(params: {
     REALTIME_DEBOUNCE_MS,
   );
 
-  const prevRoundIdRef = useRef<string | null>(null);
+  const prevRoundIdRef = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (!realtimeEnabled) return;
+    if (prevRoundIdRef.current === undefined) {
+      // Initial mount already triggered refresh(); seed ref once snapshot settles.
+      if (snapshotReadyToken.sessionId === sessionId && snapshotReadyToken.ready) {
+        prevRoundIdRef.current = roundId;
+      }
+      return;
+    }
     if (prevRoundIdRef.current === roundId) return;
     prevRoundIdRef.current = roundId;
     void refresh();
-  }, [realtimeEnabled, refresh, roundId]);
+  }, [realtimeEnabled, refresh, roundId, sessionId, snapshotReadyToken]);
 
   const commitCartToRound = useCallback(
     async (items: RoundCartCommitItem[]) => {

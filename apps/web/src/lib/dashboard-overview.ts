@@ -576,14 +576,18 @@ export async function loadTodayKpisForRestaurants(
     idsByZone.set(zone, [...(idsByZone.get(zone) ?? []), id]);
   }
   const revenueByStore = new Map<string, TodayRevenueKpis | null>();
-  for (const [zone, zoneIds] of Array.from(idsByZone)) {
-    const zoneRevenue = await loadTodayRevenueKpisForRestaurants(
-      admin,
-      zoneIds,
-      resolveTodayZonedWindow(zone, now),
-      zone,
-      takeawayEnabledIds,
-    );
+  const zoneResults = await Promise.all(
+    Array.from(idsByZone).map(([zone, zoneIds]) =>
+      loadTodayRevenueKpisForRestaurants(
+        admin,
+        zoneIds,
+        resolveTodayZonedWindow(zone, now),
+        zone,
+        takeawayEnabledIds,
+      ),
+    ),
+  );
+  for (const zoneRevenue of zoneResults) {
     zoneRevenue.forEach((kpis, id) => revenueByStore.set(id, kpis));
   }
 

@@ -112,7 +112,7 @@ async function loadKitchenStationActionContext(params: {
 }): Promise<StationActionPreload> {
   const { admin, restaurantId, printStationId, orderIds } = params;
 
-  const [restaurantRes, ordersRes, stationRes, categories, menuRes] = await Promise.all([
+  const [restaurantRes, ordersRes, stationRes, categories] = await Promise.all([
     admin
       .from('restaurants')
       .select('id, print_locale, print_agent_config, timezone')
@@ -132,10 +132,6 @@ async function loadKitchenStationActionContext(params: {
       .eq('restaurant_id', restaurantId)
       .maybeSingle(),
     loadMenuCategoriesForEnqueue(restaurantId),
-    admin
-      .from('menu_items')
-      .select('id, category_id, print_station_ids, item_code')
-      .eq('restaurant_id', restaurantId),
   ]);
 
   if (restaurantRes.error || !restaurantRes.data) {
@@ -150,14 +146,34 @@ async function loadKitchenStationActionContext(params: {
   if (!stationRes.data) {
     return { ok: false, status: 404, error: 'station_not_found' };
   }
-  if (menuRes.error) {
-    return { ok: false, status: 500, error: 'menu_lookup_failed', message: menuRes.error.message };
-  }
 
   const orders = (ordersRes.data || []) as OrderRow[];
   const orderById = new Map(orders.map((row) => [row.id, row]));
   if (orderById.size !== orderIds.length) {
     return { ok: false, status: 404, error: 'order_not_found' };
+  }
+
+  const neededMenuIds = Array.from(
+    new Set(
+      orders.flatMap((order) =>
+        (Array.isArray(order.items) ? order.items : [])
+          .map((item) => item?.id)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0),
+      ),
+    ),
+  );
+  const menuRes =
+    neededMenuIds.length > 0
+      ? await fetchInPostgrestChunks<PrepEnqueueMenuRow>(neededMenuIds, (chunk) =>
+          admin
+            .from('menu_items')
+            .select('id, category_id, print_station_ids, item_code')
+            .eq('restaurant_id', restaurantId)
+            .in('id', chunk),
+        )
+      : { data: [] as PrepEnqueueMenuRow[], error: null };
+  if (menuRes.error) {
+    return { ok: false, status: 500, error: 'menu_lookup_failed', message: menuRes.error.message };
   }
 
   return {

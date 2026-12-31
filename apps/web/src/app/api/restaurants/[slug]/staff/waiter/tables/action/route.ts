@@ -108,6 +108,7 @@ export async function POST(
     restaurantId: ctx.restaurant_id,
     userId: ctx.user_id,
     role: ctx.role,
+    fallbackEmail: ctx.user_email,
   });
   if (sessionId && action === 'transfer') {
     scheduleRecordAudit(admin, AUDIT_EVENT.TABLE_TRANSFERRED, {

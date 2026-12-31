@@ -81,6 +81,7 @@ export async function POST(
     restaurantId: ctx.restaurant_id,
     userId: ctx.user_id,
     role: ctx.role,
+    fallbackEmail: ctx.user_email,
   });
 
   const menuDecrementAllowed = menuDecrementAllowedFromCaps(ctx.capabilities);

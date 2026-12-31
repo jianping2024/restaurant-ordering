@@ -5,6 +5,7 @@ import { AUDIT_EVENT, scheduleStaffRecordAudit } from '@/lib/audit';
 import type { KitchenLineAuditItem } from '@/lib/audit/builders/staff-operations';
 import { loadMenuCategoriesForEnqueue } from '@/lib/menu-categories-server';
 import { isBuffetBaseItem } from '@/lib/order-items';
+import { isUuid } from '@/lib/print-agent-auth';
 import { orderItemAuditLabel } from '@/lib/audit/order-item-audit-label';
 import { persistOrderItemsUpdate } from '@/lib/order-item-void/persist-order-items-update';
 import {
@@ -157,8 +158,8 @@ async function loadKitchenStationActionContext(params: {
     new Set(
       orders.flatMap((order) =>
         (Array.isArray(order.items) ? order.items : [])
-          .map((item) => item?.id)
-          .filter((id): id is string => typeof id === 'string' && id.length > 0),
+          .filter((item) => !isBuffetBaseItem(item) && typeof item?.id === 'string' && isUuid(item.id))
+          .map((item) => item.id),
       ),
     ),
   );

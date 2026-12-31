@@ -730,7 +730,7 @@ function ReservationCard({
               {row.status === 'confirmed' ? (
                 row.assigned_tables.length > 0 ? (
                   <span className="inline-flex items-center rounded-full border border-emerald-300/80 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                    {row.assigned_tables.map((tb) => tb.displayName).join(' + ')}
+                    {t.assignedTablesLabel} {row.assigned_tables.map((tb) => tb.displayName).join(' + ')}
                   </span>
                 ) : (
                   <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">

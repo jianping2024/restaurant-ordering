@@ -17,7 +17,11 @@ import {
   boardSupportsBuffetOpenTable,
   type WaiterBoardOpenTableDefaults,
 } from '@/lib/waiter-board-open-table';
-import { useRestaurantRealtimeRefresh } from '@/lib/use-restaurant-realtime-refresh';
+import {
+  STAFF_BOARD_SIGNAL_DEBOUNCE_MS,
+  useRestaurantRealtimeRefresh,
+  WAITER_BOARD_REALTIME_TABLES,
+} from '@/lib/use-restaurant-realtime-refresh';
 import { useRestaurantStaffEntryReconcile } from '@/lib/use-restaurant-staff-entry-reconcile';
 import type {
   RestaurantTableGroup,
@@ -361,6 +365,8 @@ export function useWaiterOrders(
     `waiter-${restaurant.id}`,
     enabled && liveFreshness,
     refreshLiveSlice,
+    STAFF_BOARD_SIGNAL_DEBOUNCE_MS,
+    WAITER_BOARD_REALTIME_TABLES,
   );
 
   return {

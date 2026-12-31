@@ -646,7 +646,11 @@ export async function loadUpcomingWaiterReservationHints(
       .eq('reservations.status', 'confirmed')
       .filter('occupied_range', 'ov', `[${windowStartIso},${windowEndIso})`);
 
-    if (error || !data || data.length === 0) return {};
+    if (error) {
+      console.error('[waiter-board] loadUpcomingWaiterReservationHints failed', error);
+      return {};
+    }
+    if (!data || data.length === 0) return {};
 
     const candidatesByTable = new Map<string, (WaiterTableReservationHint & { startMs: number })[]>();
     for (const row of data as Array<{
@@ -679,7 +683,8 @@ export async function loadUpcomingWaiterReservationHints(
       if (picked) out[tableId] = picked;
     }
     return out;
-  } catch {
+  } catch (err) {
+    console.error('[waiter-board] loadUpcomingWaiterReservationHints threw', err);
     return {};
   }
 }

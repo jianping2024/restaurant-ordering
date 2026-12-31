@@ -45,6 +45,7 @@ function normalizeWaiterBoard(board: WaiterBoardData): WaiterBoardData {
     tableSummaries: board.tableSummaries || [],
     restaurantHasActiveBuffets: board.restaurantHasActiveBuffets ?? false,
     openTableDefaults: board.openTableDefaults ?? null,
+    upcomingReservationByTableId: board.upcomingReservationByTableId ?? {},
   };
 }
 
@@ -56,6 +57,7 @@ function normalizeWaiterBoardLivePatch(live: WaiterBoardLivePatch): WaiterBoardL
     parties: live.parties || [],
     partyMembers: live.partyMembers || [],
     tableSummaries: live.tableSummaries || [],
+    upcomingReservationByTableId: live.upcomingReservationByTableId ?? {},
   };
 }
 

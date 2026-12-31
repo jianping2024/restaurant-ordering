@@ -256,9 +256,17 @@ export function useDebouncedPostgresRealtimeRefresh(
   }, [channelKey, debounceMs, enabled, supabase]);
 }
 
+export const STAFF_BOARD_REALTIME_TABLES = ['orders', 'table_sessions', 'bill_splits'] as const;
+export const WAITER_BOARD_REALTIME_TABLES = [
+  ...STAFF_BOARD_REALTIME_TABLES,
+  'reservations',
+  'reservation_tables',
+] as const;
+
 /**
- * Supabase Realtime for staff boards: orders / sessions / bill_splits → debounced refresh.
- * Entry and resume reload: `useRestaurantStaffEntryReconcile`.
+ * Supabase Realtime for staff boards: orders / sessions / bill_splits (plus optional
+ * surface-specific tables such as reservations / reservation_tables on the waiter board)
+ * → debounced refresh. Entry and resume reload: `useRestaurantStaffEntryReconcile`.
  */
 export function useRestaurantRealtimeRefresh(
   supabase: SupabaseClient,
@@ -267,17 +275,14 @@ export function useRestaurantRealtimeRefresh(
   enabled: boolean,
   onRefresh: () => void,
   debounceMs = STAFF_BOARD_SIGNAL_DEBOUNCE_MS,
+  tables: readonly string[] = STAFF_BOARD_REALTIME_TABLES,
 ) {
   const filter = `restaurant_id=eq.${restaurantId}`;
   useDebouncedPostgresRealtimeRefresh(
     supabase,
     channelKey,
     enabled,
-    [
-      { table: 'orders', filter },
-      { table: 'table_sessions', filter },
-      { table: 'bill_splits', filter },
-    ],
+    tables.map((table) => ({ table, filter })),
     onRefresh,
     debounceMs,
   );

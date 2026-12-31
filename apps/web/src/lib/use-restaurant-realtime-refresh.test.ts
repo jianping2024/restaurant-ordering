@@ -3,6 +3,8 @@ import { describe, it } from 'node:test';
 import {
   REALTIME_RECONNECT_BASE_MS,
   REALTIME_RECONNECT_MAX_MS,
+  STAFF_BOARD_REALTIME_TABLES,
+  WAITER_BOARD_REALTIME_TABLES,
   isRealtimeSubscribeHardFailure,
   realtimeChannelTopic,
   realtimeReconnectDelayMs,
@@ -35,5 +37,13 @@ describe('realtimeChannelTopic', () => {
     assert.equal(realtimeChannelTopic('waiter-abc', 0), 'waiter-abc:0');
     assert.equal(realtimeChannelTopic('waiter-abc', 1), 'waiter-abc:1');
     assert.notEqual(realtimeChannelTopic('waiter-abc', 0), realtimeChannelTopic('waiter-abc', 1));
+  });
+});
+
+describe('board realtime table lists', () => {
+  it('subscribes waiter board to reservations without widening shared staff board list', () => {
+    assert.equal(STAFF_BOARD_REALTIME_TABLES.includes('reservations' as never), false);
+    assert.equal(WAITER_BOARD_REALTIME_TABLES.includes('reservations'), true);
+    assert.equal(WAITER_BOARD_REALTIME_TABLES.includes('reservation_tables'), true);
   });
 });

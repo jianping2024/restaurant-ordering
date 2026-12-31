@@ -131,4 +131,33 @@ describe('waiter-board-live', () => {
     assert.equal(next.sessionMetaByTableId.t1?.sessionId, 's1');
     assert.equal(next.sessionMetaByTableId.t1?.openedByName, 'Ana');
   });
+
+  it('applyWaiterBoardLivePatch updates and clears upcomingReservationByTableId', () => {
+    const base = emptyBoard({
+      upcomingReservationByTableId: {
+        t1: { reservationId: 'res-1', slotTime: '14:00', partySize: 3 },
+      },
+    });
+    const baseLive: WaiterBoardLivePatch = {
+      sessionMetaByTableId: {},
+      checkoutRequestedTableIds: [],
+      checkoutRequestedAtByTableId: {},
+      parties: [],
+      partyMembers: [],
+      tableSummaries: [],
+      upcomingReservationByTableId: {
+        t2: { reservationId: 'res-2', slotTime: '15:00', partySize: 2 },
+      },
+    };
+    const updated = applyWaiterBoardLivePatch(base, baseLive);
+    assert.deepEqual(updated.upcomingReservationByTableId, {
+      t2: { reservationId: 'res-2', slotTime: '15:00', partySize: 2 },
+    });
+
+    const cleared = applyWaiterBoardLivePatch(updated, {
+      ...baseLive,
+      upcomingReservationByTableId: {},
+    });
+    assert.deepEqual(cleared.upcomingReservationByTableId, {});
+  });
 });

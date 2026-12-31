@@ -102,17 +102,21 @@ export async function listDishHistory(params: {
 > {
   const page = parseListPage(params.pageRaw);
   const pageSize = parseListPageSizeParam(params.pageSizeRaw);
-  const tableIdFilter = new Set(parseCommaSeparatedTableIds(params.tableIdsRaw));
+  const tableIds = Array.from(new Set(parseCommaSeparatedTableIds(params.tableIdsRaw)));
   const { startUtc, endExclusiveUtc } = resolveTodayZonedWindow(params.timeZone);
 
   const orderRows: DishHistoryOrderRow[] = [];
   for (let from = 0; ; from += ORDERS_FETCH_PAGE) {
-    const { data, error: oErr } = await params.admin
+    let ordersQuery = params.admin
       .from('orders')
       .select('id, table_id, display_name, items, session_id, created_at, status')
       .eq('restaurant_id', params.restaurantId)
       .gte('created_at', startUtc)
-      .lt('created_at', endExclusiveUtc)
+      .lt('created_at', endExclusiveUtc);
+    if (tableIds.length > 0) {
+      ordersQuery = ordersQuery.in('table_id', tableIds);
+    }
+    const { data, error: oErr } = await ordersQuery
       .order('created_at', { ascending: false })
       .range(from, from + ORDERS_FETCH_PAGE - 1);
     if (oErr) {
@@ -124,12 +128,16 @@ export async function listDishHistory(params: {
   }
 
   const openSessionIds = new Set<string>();
-  if (orderRows.length > 0) {
+  const sessionIds = Array.from(
+    new Set(orderRows.map((order) => order.session_id).filter((id): id is string => Boolean(id))),
+  );
+  if (sessionIds.length > 0) {
     const { data: sessions, error: sErr } = await params.admin
       .from('table_sessions')
       .select('id')
       .eq('restaurant_id', params.restaurantId)
-      .in('status', ['open', 'billing']);
+      .in('status', ['open', 'billing'])
+      .in('id', sessionIds);
     if (sErr) {
       return { ok: false, status: 500, error: 'session_lookup_failed', message: sErr.message };
     }
@@ -142,10 +150,6 @@ export async function listDishHistory(params: {
   const flat: FlatLine[] = [];
 
   for (const order of orderRows) {
-    if (tableIdFilter.size > 0) {
-      const orderTableId = parseTableIdParam(order.table_id ?? '');
-      if (!orderTableId || !tableIdFilter.has(orderTableId)) continue;
-    }
     const items = order.items || [];
     const sessionOpen = Boolean(order.session_id && openSessionIds.has(order.session_id));
     for (let itemIndex = 0; itemIndex < items.length; itemIndex += 1) {

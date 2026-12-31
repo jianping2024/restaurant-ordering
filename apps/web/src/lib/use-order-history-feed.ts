@@ -44,7 +44,9 @@ export function useOrderHistoryFeed(slug: string, initial: FeedState) {
   const [pageSize, setPageSize] = useState<ListPageSize>(initial.pageSize);
   const [loading, setLoading] = useState(false);
   const requestIdRef = useRef(0);
-  const skipFilterReloadRef = useRef(true);
+  const pageSizeRef = useRef<ListPageSize>(initial.pageSize);
+  const lastFiltersKeyRef = useRef<string>(JSON.stringify(initial.filters));
+  pageSizeRef.current = pageSize;
 
   const loadPage = useCallback(
     async (next: {
@@ -71,17 +73,16 @@ export function useOrderHistoryFeed(slug: string, initial: FeedState) {
 
   const reloadFromFilters = useCallback(
     async (nextFilters: OrderHistoryFilters) => {
-      await loadPage({ page: 1, pageSize, filters: nextFilters });
+      await loadPage({ page: 1, pageSize: pageSizeRef.current, filters: nextFilters });
     },
-    [loadPage, pageSize],
+    [loadPage],
   );
 
   useEffect(() => {
-    if (skipFilterReloadRef.current) {
-      skipFilterReloadRef.current = false;
-      return;
-    }
+    const nextKey = JSON.stringify(filters);
+    if (nextKey === lastFiltersKeyRef.current) return;
     const timer = window.setTimeout(() => {
+      lastFiltersKeyRef.current = nextKey;
       void reloadFromFilters(filters);
     }, FILTER_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);

@@ -1,7 +1,7 @@
 'use client';
 
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { getMessages } from '@/lib/i18n/messages';
 import type { RestaurantTableRow } from '@/lib/restaurant-tables';
@@ -103,14 +103,14 @@ export function OrdersHistoryManager({
   const [selectedTables, setSelectedTables] = useState<DashboardTableOption[]>([]);
   const [selectedEntry, setSelectedEntry] = useState<OrderHistoryEntry | null>(null);
 
-  useEffect(() => {
-    const tableIds = selectedTables.map((item) => item.value);
+  const onTablesChange = (next: DashboardTableOption[]) => {
+    setSelectedTables(next);
     setFilters({
-      tableIds,
+      tableIds: next.map((item) => item.value),
       closedFrom: todayRange.closedFrom,
       closedTo: todayRange.closedTo,
     });
-  }, [selectedTables, setFilters, todayRange]);
+  };
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -231,7 +231,7 @@ export function OrdersHistoryManager({
         <DashboardTableMultiSelect
           tables={tables}
           value={selectedTables}
-          onChange={setSelectedTables}
+          onChange={onTablesChange}
           tableWord={i18n.table}
           placeholder={i18n.filterTable}
           noOptionsMessage={i18n.empty}

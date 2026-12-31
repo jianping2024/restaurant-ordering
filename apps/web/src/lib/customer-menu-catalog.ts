@@ -103,6 +103,20 @@ export type CustomerMenuCatalogCached = CustomerMenuCatalogRows & {
   catalogVersion: number;
 };
 
+/**
+ * Guest-facing menu_items projection — excludes staff/internal fields
+ * (print_station_ids, station_print_*, vat_rate, created_at).
+ */
+const CUSTOMER_MENU_ITEM_SELECT =
+  'id, restaurant_id, name_pt, name_en, name_zh, description_pt, description_en, description_zh, price, per_person_qty_limit, over_limit_unit_price, category, category_id, item_code, category_en, category_zh, emoji, image_url, list_image_url, video_url, rail_video_url, video_effect, note_preset_group_ids, allergen_codes, flavor_codes, choice_bindings, topping_binding, is_vegetarian, blocked_availability, takeaway_role, takeaway_price, available, sort_order' as const;
+
+/**
+ * Guest-facing menu_categories projection — excludes staff/internal fields
+ * (print_station_id, created_at).
+ */
+const CUSTOMER_MENU_CATEGORY_SELECT =
+  'id, restaurant_id, parent_id, name_pt, name_en, name_zh, item_code, sort_order, active' as const;
+
 async function loadCustomerMenuCatalogUncached(
   restaurantId: string,
   catalogVersion: number,
@@ -121,13 +135,13 @@ async function loadCustomerMenuCatalogUncached(
   ] = await Promise.all([
     admin
       .from('menu_items')
-      .select('*')
+      .select(CUSTOMER_MENU_ITEM_SELECT)
       .eq('restaurant_id', restaurantId)
       .order('category_id')
       .order('sort_order'),
     admin
       .from('menu_categories')
-      .select('*')
+      .select(CUSTOMER_MENU_CATEGORY_SELECT)
       .eq('restaurant_id', restaurantId)
       .eq('active', true)
       .order('sort_order'),
@@ -184,7 +198,7 @@ export async function loadCustomerMenuCatalog(
   const catalogVersion = await loadCustomerMenuCatalogVersion(restaurantId);
   return unstable_cache(
     async () => loadCustomerMenuCatalogUncached(restaurantId, catalogVersion),
-    ['customer-menu-catalog', restaurantId, String(catalogVersion)],
+    ['customer-menu-catalog-v2', restaurantId, String(catalogVersion)],
     {
       revalidate: 60,
       tags: [customerMenuCatalogTag(restaurantId)],

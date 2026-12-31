@@ -5,6 +5,7 @@ import {
   activeSessionOrderScope,
   activeSessionOrdersOrFilter,
   chunkForPostgrestIn,
+  fetchInPostgrestChunks,
   loadOrdersForActiveKitchenBoard,
   loadOrdersForActiveWaiterBoardSessions,
   POSTGREST_IN_CHUNK_SIZE,
@@ -118,4 +119,29 @@ test('loadOrdersForActiveKitchenBoard calls load_active_board_orders RPC without
     },
   ]);
   assert.equal(orders.length, 1);
+});
+
+test('fetchInPostgrestChunks skips empty, dedupes, chunks, merges, and propagates error', async () => {
+  const emptyRes = await fetchInPostgrestChunks([], async () => {
+    throw new Error('should not run');
+  });
+  assert.deepEqual(emptyRes, { data: [], error: null });
+
+  const ids = Array.from({ length: 120 }, (_, i) => `id-${i}`);
+  ids.push('id-0', '');
+  const chunkSizes: number[] = [];
+  const mergedRes = await fetchInPostgrestChunks(ids, async (chunk) => {
+    chunkSizes.push(chunk.length);
+    return { data: chunk.map((id) => ({ id })), error: null };
+  });
+  assert.deepEqual(chunkSizes, [50, 50, 20]);
+  assert.equal(mergedRes.error, null);
+  assert.equal(mergedRes.data.length, 120);
+
+  const errRes = await fetchInPostgrestChunks(ids, async (chunk) =>
+    chunk[0] === 'id-50'
+      ? { data: null, error: { message: 'chunk_failed' } }
+      : { data: [{ id: chunk[0] }], error: null },
+  );
+  assert.deepEqual(errRes, { data: [], error: { message: 'chunk_failed' } });
 });

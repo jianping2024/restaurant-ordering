@@ -57,6 +57,24 @@ export function chunkForPostgrestIn<T>(
   return out;
 }
 
+/** Run a PostgREST `.in()` query in bounded parallel chunks (≤ 50 unique IDs each). */
+export async function fetchInPostgrestChunks<T>(
+  ids: readonly string[],
+  runChunk: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<{ data: T[]; error: { message: string } | null }> {
+  const unique = Array.from(new Set(ids.filter(Boolean)));
+  if (unique.length === 0) return { data: [], error: null };
+  const results = await Promise.all(
+    chunkForPostgrestIn(unique).map((chunk) => runChunk(chunk)),
+  );
+  const data: T[] = [];
+  for (const res of results) {
+    if (res.error) return { data: [], error: res.error };
+    if (res.data?.length) data.push(...res.data);
+  }
+  return { data, error: null };
+}
+
 /**
  * Board live/full occupancy: orders for active sessions only (not whole-restaurant scan).
  * Uses `load_active_board_orders` RPC (single DB JOIN, zero session/table UUIDs in URL).

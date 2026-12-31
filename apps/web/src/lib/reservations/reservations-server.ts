@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 
+import { fetchInPostgrestChunks } from '@/lib/waiter-board-active-orders';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { EmailDeliveryError, type PremiumKey } from '@mesa/shared';
 import { loadRestaurantProEntitledKeys, resolvePremiumGate } from '@/lib/premium/access';
@@ -263,11 +264,13 @@ async function hydrateAssignedTables(
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const [{ data: assignRows }, refMap] = await Promise.all([
-    admin
-      .from('reservation_tables')
-      .select('reservation_id, table_id')
-      .eq('restaurant_id', restaurantId)
-      .in('reservation_id', ids),
+    fetchInPostgrestChunks<{ reservation_id: string; table_id: string }>(ids, (chunk) =>
+      admin
+        .from('reservation_tables')
+        .select('reservation_id, table_id')
+        .eq('restaurant_id', restaurantId)
+        .in('reservation_id', chunk),
+    ),
     tableRefById
       ? Promise.resolve(tableRefById)
       : loadAssignableReservationTables(admin, restaurantId).then((res) => res.allById),

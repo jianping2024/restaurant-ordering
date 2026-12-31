@@ -1,3 +1,4 @@
+import { fetchInPostgrestChunks } from '@/lib/waiter-board-active-orders';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 import { AUDIT_EVENT, scheduleStaffRecordAudit } from '@/lib/audit';
@@ -117,11 +118,13 @@ async function loadKitchenStationActionContext(params: {
       .select('id, print_locale, print_agent_config, timezone')
       .eq('id', restaurantId)
       .maybeSingle(),
-    admin
-      .from('orders')
-      .select('id, restaurant_id, table_id, display_name, status, items, session_id, created_at, updated_at')
-      .eq('restaurant_id', restaurantId)
-      .in('id', orderIds),
+    fetchInPostgrestChunks<OrderRow>(orderIds, (chunk) =>
+      admin
+        .from('orders')
+        .select('id, restaurant_id, table_id, display_name, status, items, session_id, created_at, updated_at')
+        .eq('restaurant_id', restaurantId)
+        .in('id', chunk),
+    ),
     admin
       .from('print_stations')
       .select('id, name_pt, name_en, name_zh, kitchen_enabled')
@@ -498,11 +501,15 @@ export async function applyKitchenServe(params: {
   const nowIso = new Date(nowMs).toISOString();
 
   const orderIds = Array.from(new Set(selections.map((s) => s.orderId)));
-  const { data: orderRows, error: oErr } = await admin
-    .from('orders')
-    .select('id, restaurant_id, status, items, updated_at, display_name')
-    .eq('restaurant_id', restaurantId)
-    .in('id', orderIds);
+  const { data: orderRows, error: oErr } = await fetchInPostgrestChunks<
+    Pick<OrderRow, 'id' | 'restaurant_id' | 'status' | 'items' | 'updated_at' | 'display_name'>
+  >(orderIds, (chunk) =>
+    admin
+      .from('orders')
+      .select('id, restaurant_id, status, items, updated_at, display_name')
+      .eq('restaurant_id', restaurantId)
+      .in('id', chunk),
+  );
 
   if (oErr) {
     return { ok: false, status: 500, error: 'order_lookup_failed', message: oErr.message };

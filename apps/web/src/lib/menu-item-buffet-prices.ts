@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { fetchInPostgrestChunks } from '@/lib/waiter-board-active-orders';
 import type { MenuItemBuffetPriceMap } from '@/lib/instore-takeaway';
 import {
   coerceMenuBlockedAvailability,
@@ -59,16 +60,27 @@ export async function loadMenuItemBuffetConfigMaps(
   scope?: { buffetId: string; menuItemIds: readonly string[] },
 ): Promise<MenuItemBuffetConfigMaps> {
   if (scope && scope.menuItemIds.length === 0) return { prices: {}, availability: {} };
-  let query = admin
-    .from('menu_item_buffet_prices')
-    .select('menu_item_id, buffet_id, price, blocked_availability')
-    .eq('restaurant_id', restaurantId);
+  let data: MenuItemBuffetPriceRow[] | null;
+  let error: { message: string } | null;
   if (scope) {
-    query = query
-      .eq('buffet_id', scope.buffetId)
-      .in('menu_item_id', Array.from(new Set(scope.menuItemIds)));
+    ({ data, error } = await fetchInPostgrestChunks<MenuItemBuffetPriceRow>(
+      scope.menuItemIds,
+      (chunk) =>
+        admin
+          .from('menu_item_buffet_prices')
+          .select('menu_item_id, buffet_id, price, blocked_availability')
+          .eq('restaurant_id', restaurantId)
+          .eq('buffet_id', scope.buffetId)
+          .in('menu_item_id', chunk),
+    ));
+  } else {
+    const res = await admin
+      .from('menu_item_buffet_prices')
+      .select('menu_item_id, buffet_id, price, blocked_availability')
+      .eq('restaurant_id', restaurantId);
+    data = (res.data ?? []) as MenuItemBuffetPriceRow[];
+    error = res.error;
   }
-  const { data, error } = await query;
   if (error) throw new Error('menu_item_buffet_prices_query_failed');
   return buildMenuItemBuffetConfigMaps((data ?? []) as MenuItemBuffetPriceRow[]);
 }

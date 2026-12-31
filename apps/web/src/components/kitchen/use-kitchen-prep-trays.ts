@@ -36,9 +36,15 @@ export function useKitchenPrepTrays(input: {
   linesByStation: ReadonlyMap<string, readonly KitchenBoardLine[]>;
   t: Labels;
   /** One station per call; returns true when the prep API/demo succeeded. */
-  postPrep: (stationId: string, selections: Selection[]) => Promise<boolean>;
+  postPrep: (
+    stationId: string,
+    selections: Selection[],
+    opts?: { deferRefresh?: boolean },
+  ) => Promise<boolean>;
+  /** Called once after a multi-station prep loop succeeds for at least one batch. */
+  refreshBoard?: () => Promise<void>;
 }) {
-  const { stationIds, linesByStation, t, postPrep } = input;
+  const { stationIds, linesByStation, t, postPrep, refreshBoard } = input;
   const stationKey = stationIds.join(',');
   const [trays, setTrays] = useState<Record<string, PrepTrayState>>({});
   const [loaded, setLoaded] = useState(false);
@@ -161,29 +167,36 @@ export function useKitchenPrepTrays(input: {
       }
       setPrepInFlightKeys(new Set(all.map((l) => l.key)));
       const failed: string[] = [];
+      let anySucceeded = false;
+      const deferRefresh = Boolean(refreshBoard);
       try {
         for (const batch of batches) {
           const ok = await postPrep(
             batch.stationId,
             batch.lines.map((l) => ({ order_id: l.orderId, item_index: l.itemIndex })),
+            deferRefresh ? { deferRefresh: true } : undefined,
           );
           if (!ok) {
             failed.push(batch.stationId);
             continue;
           }
+          anySucceeded = true;
           const keys = new Set(batch.lines.map((l) => l.key));
           updateTray(batch.stationId, (prev) => ({
             selected: withoutKeys(prev.selected, keys),
             skipped: source === 'tray' ? new Set() : withoutKeys(prev.skipped, keys),
           }));
         }
-        if (failed.length < batches.length) showToast(t.prepSuccess, 'success');
+        if (anySucceeded) {
+          if (refreshBoard) await refreshBoard();
+          showToast(t.prepSuccess, 'success');
+        }
       } finally {
         setPrepInFlightKeys(new Set());
       }
       return failed;
     },
-    [postPrep, t, updateTray],
+    [postPrep, refreshBoard, t, updateTray],
   );
 
   return useMemo(

@@ -39,6 +39,31 @@ function leaseSecret(): string | null {
   return loadPlatformLicenseConfig()?.leaseSecret || null;
 }
 
+const LICENSE_RESTAURANT_SELECT =
+  'id, deployment_mode, suspended_at, suspension_reason, license_valid_until, license_checked_at, license_lease_until, license_lease_token';
+
+async function loadLicenseRestaurantRow(
+  admin: SupabaseClient,
+  restaurantId: string,
+): Promise<LicenseRestaurantRow | null> {
+  const { data: row, error } = await admin
+    .from('restaurants')
+    .select(LICENSE_RESTAURANT_SELECT)
+    .eq('id', restaurantId)
+    .maybeSingle();
+
+  if (error || !row) return null;
+  return row as LicenseRestaurantRow;
+}
+
+function licenseStateFromRow(row: LicenseRestaurantRow): ReconcileRestaurantLicenseResult {
+  return {
+    suspended_at: row.suspended_at ?? null,
+    suspension_reason: row.suspension_reason ?? null,
+    license_valid_until: row.license_valid_until ?? null,
+  };
+}
+
 /**
  * Apply decideLicenseMaterialize onto restaurants.suspended_at — sole runtime gate writer.
  * Prefer reconcileRestaurantLicense at business boundaries; this stays for sync/claim internals.
@@ -47,18 +72,12 @@ export async function applyLicenseMaterialize(
   admin: SupabaseClient,
   restaurantId: string,
   now = new Date(),
-): Promise<{ changed: boolean; action: string }> {
-  const { data: row, error } = await admin
-    .from('restaurants')
-    .select(
-      'id, deployment_mode, suspended_at, suspension_reason, license_valid_until, license_checked_at, license_lease_until, license_lease_token',
-    )
-    .eq('id', restaurantId)
-    .maybeSingle();
+  preloadedRow?: LicenseRestaurantRow | null,
+): Promise<{ changed: boolean; action: string; state: ReconcileRestaurantLicenseResult | null }> {
+  const restaurant = preloadedRow ?? (await loadLicenseRestaurantRow(admin, restaurantId));
+  if (!restaurant) return { changed: false, action: 'none', state: null };
 
-  if (error || !row) return { changed: false, action: 'none' };
-
-  const restaurant = row as LicenseRestaurantRow;
+  const currentState = licenseStateFromRow(restaurant);
   const mode: DeploymentMode =
     restaurant.deployment_mode === 'on_prem' ? 'on_prem' : 'cloud';
 
@@ -76,27 +95,52 @@ export async function applyLicenseMaterialize(
     deploymentMode: mode,
   });
 
-  if (decision.action === 'none') return { changed: false, action: 'none' };
+  if (decision.action === 'none') {
+    return { changed: false, action: 'none', state: currentState };
+  }
 
   if (decision.action === 'suspend') {
     if (isRestaurantSuspended(restaurant.suspended_at) && restaurant.suspension_reason === decision.reason) {
-      return { changed: false, action: 'suspend' };
+      return { changed: false, action: 'suspend', state: currentState };
     }
+    const suspendedAt = restaurant.suspended_at || now.toISOString();
     const { error: updateError } = await admin
       .from('restaurants')
       .update({
-        suspended_at: restaurant.suspended_at || now.toISOString(),
+        suspended_at: suspendedAt,
         suspension_reason: decision.reason,
       })
       .eq('id', restaurantId);
-    return { changed: !updateError, action: 'suspend' };
+    if (updateError) {
+      return { changed: false, action: 'suspend', state: currentState };
+    }
+    return {
+      changed: true,
+      action: 'suspend',
+      state: {
+        suspended_at: suspendedAt,
+        suspension_reason: decision.reason,
+        license_valid_until: currentState.license_valid_until,
+      },
+    };
   }
 
   const { error: updateError } = await admin
     .from('restaurants')
     .update({ suspended_at: null, suspension_reason: null })
     .eq('id', restaurantId);
-  return { changed: !updateError, action: 'clear' };
+  if (updateError) {
+    return { changed: false, action: 'clear', state: currentState };
+  }
+  return {
+    changed: true,
+    action: 'clear',
+    state: {
+      suspended_at: null,
+      suspension_reason: null,
+      license_valid_until: currentState.license_valid_until,
+    },
+  };
 }
 
 export type ReconcileRestaurantLicenseResult = {
@@ -117,31 +161,18 @@ export async function reconcileRestaurantLicense(
   options?: { checkIn?: boolean },
 ): Promise<ReconcileRestaurantLicenseResult | null> {
   const wantCheckIn = options?.checkIn !== false;
+  const row = await loadLicenseRestaurantRow(admin, restaurantId);
+  if (!row) return null;
 
-  const { data: modeRow } = await admin
-    .from('restaurants')
-    .select('deployment_mode')
-    .eq('id', restaurantId)
-    .maybeSingle();
-
-  if (wantCheckIn && modeRow?.deployment_mode === 'on_prem') {
+  let preloadedForMaterialize: LicenseRestaurantRow | null = row;
+  if (wantCheckIn && row.deployment_mode === 'on_prem') {
     await checkInOnce(restaurantId, () => syncOnPremLicenseFromPlatform(admin, restaurantId));
+    // Platform check-in may have updated license fields; reload once before materializing.
+    preloadedForMaterialize = null;
   }
-  await applyLicenseMaterialize(admin, restaurantId);
 
-  const { data } = await admin
-    .from('restaurants')
-    .select('suspended_at, suspension_reason, license_valid_until')
-    .eq('id', restaurantId)
-    .maybeSingle();
-
-  return data
-    ? {
-        suspended_at: data.suspended_at ?? null,
-        suspension_reason: data.suspension_reason ?? null,
-        license_valid_until: data.license_valid_until ?? null,
-      }
-    : null;
+  const result = await applyLicenseMaterialize(admin, restaurantId, new Date(), preloadedForMaterialize);
+  return result.state;
 }
 
 /**

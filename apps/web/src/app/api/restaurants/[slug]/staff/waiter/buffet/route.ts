@@ -298,6 +298,7 @@ export async function POST(
           restaurantId: ctx.restaurant_id,
           userId: ctx.user_id,
           role: ctx.role,
+          fallbackEmail: ctx.user_email,
         });
         const fromLabel = formatBuffetReceiptQtyLabel(previousAdultCount, previousChildCount) || '0';
         const toLabel = formatBuffetReceiptQtyLabel(adultCount, childCount) || '0';

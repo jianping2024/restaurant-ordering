@@ -153,7 +153,7 @@ function StaffBillDetailsView({
       sessionId,
       sessionStatus,
     },
-    { slug: restaurant.slug, tableId },
+    { slug: restaurant.slug, tableId, reconcileOnMount: false },
   );
   const detailLines = useMemo(
     () => checkoutLinesFromOrders(orders, lang, itemCodeByMenuId),
@@ -249,7 +249,7 @@ function GuestBillPage({
       sessionStatus,
       individualTickets: initialIndividualTickets,
     },
-    { slug: restaurant.slug, tableId, guestClientId, enabled: true },
+    { slug: restaurant.slug, tableId, guestClientId, enabled: true, reconcileOnMount: false },
   );
 
   // Own just-called ticket: its realtime signal must not pop a notice on this phone.

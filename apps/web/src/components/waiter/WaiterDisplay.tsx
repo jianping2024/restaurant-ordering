@@ -864,7 +864,6 @@ function WaiterBoardInner({
               headcountWings={item.filter === 'dining' ? diningKpiHeadcountWings : null}
               onClick={() => {
                 setBoardFilter(item.filter);
-                void refresh();
               }}
             />
           ))}

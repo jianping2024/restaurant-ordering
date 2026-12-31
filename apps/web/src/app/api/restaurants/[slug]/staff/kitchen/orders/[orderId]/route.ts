@@ -76,6 +76,7 @@ export async function PATCH(
     restaurantId: ctx.restaurant_id,
     userId: ctx.user_id,
     role: ctx.role,
+    fallbackEmail: ctx.user_email,
   });
 
   const result = await patchOrderItemsWithVoidAudit({

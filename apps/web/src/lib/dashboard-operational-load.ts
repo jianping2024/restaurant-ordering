@@ -3,9 +3,9 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   dashboardAccessPrincipal,
-  loadDashboardAccess,
   type DashboardOperationalContext,
 } from '@/lib/dashboard-access';
+import { getDashboardAccess } from '@/lib/dashboard-access-cached';
 import { resolveDashboardOperationalContext } from '@/lib/dashboard-operational-context';
 import type { PermissionKey } from '@/lib/permissions/registry';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -18,7 +18,7 @@ export async function loadDashboardOperationalContext(
   restaurantId: string,
   options?: { requireWritable?: boolean },
 ): Promise<DashboardOperationalContext> {
-  const access = await loadDashboardAccess(restaurantId);
+  const access = await getDashboardAccess(restaurantId);
   const loaded = dashboardAccessPrincipal(access);
   const resolved = resolveDashboardOperationalContext(
     access,

@@ -110,8 +110,8 @@ export function MenuPage({
       });
   }, [restaurant.id, restaurant.slug]);
 
-  // SSR seed paints first; still version-reconcile on mount + attention (cheap when unchanged).
-  useRestaurantStaffEntryReconcile(Boolean(!isDemo), refreshCatalog, restaurant.id, true);
+  // SSR seed already populated the catalog cache; skip mount refetch and keep attention resume.
+  useRestaurantStaffEntryReconcile(Boolean(!isDemo), refreshCatalog, restaurant.id, !seededCatalog);
 
   const {
     menuItems,

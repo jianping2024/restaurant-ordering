@@ -72,9 +72,12 @@ export function useCustomerBillReadModel(
     guestClientId?: string | null;
     /** Always reconcile on bill surfaces (incl. success page) so resume flips without hard reload. */
     enabled?: boolean;
+    /** Skip the immediate mount pull when SSR already seeded the bill (resume listeners stay on). */
+    reconcileOnMount?: boolean;
   },
 ) {
   const enabled = params.enabled ?? true;
+  const reconcileOnMount = params.reconcileOnMount ?? true;
   const [orders, setOrders] = useState(initial.orders);
   const [partyMemberCount, setPartyMemberCount] = useState(
     () => initial.partyMemberCount ?? 0,
@@ -313,7 +316,7 @@ export function useCustomerBillReadModel(
   }, [latchAwaitingThenRefresh]);
 
   // Entry + visibility: full bill truth (orders + split + ledger). Never disable for submitted.
-  useRestaurantStaffEntryReconcile(enabled, refreshBill, params.tableId);
+  useRestaurantStaffEntryReconcile(enabled, refreshBill, params.tableId, reconcileOnMount);
 
   return {
     orders,

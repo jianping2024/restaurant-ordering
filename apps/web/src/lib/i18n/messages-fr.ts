@@ -1412,7 +1412,11 @@ export const MESSAGES_FR = {
     "signOut": "Se déconnecter"
   },
   "customer": {
-    "maintenanceUnavailable": "Ce restaurant est momentanément indisponible. Veuillez réessayer plus tard."
+    "maintenanceUnavailable": "Ce restaurant est momentanément indisponible. Veuillez réessayer plus tard.",
+    "loadFailedTitle": "Page momentanément indisponible",
+    "loadFailedBody": "Le système ne répond pas pour le moment. Veuillez réessayer dans un instant.",
+    "loadFailedRetrying": "Nouvelle tentative en cours…",
+    "loadFailedRetry": "Réessayer"
   },
   "bill": {
     "notInvoiceNotice": "Pour vérification uniquement. Ne tient pas lieu de facture.",

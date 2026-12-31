@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { loadCustomerRestaurantGate } from '@/lib/customer-restaurant-gate';
+import { loadCustomerRestaurantForApi } from '@/lib/customer-restaurant-gate';
 import {
   loadOnlineTakeawayStore,
   resolveGuestOnlineTakeawayOpen,
@@ -19,12 +19,12 @@ export async function POST(
     return NextResponse.json({ error: 'server_misconfigured' }, { status: 503 });
   }
 
-  const gate = await loadCustomerRestaurantGate(admin, slug);
-  if (gate.kind !== 'found') {
-    return NextResponse.json({ error: 'store_unavailable' }, { status: 404 });
+  const loaded = await loadCustomerRestaurantForApi(admin, slug);
+  if (!loaded.ok) {
+    return NextResponse.json({ error: loaded.error }, { status: loaded.status });
   }
 
-  const store = await loadOnlineTakeawayStore(admin, gate.restaurant.id);
+  const store = await loadOnlineTakeawayStore(admin, loaded.restaurant.id);
   if (!store) return NextResponse.json({ error: 'store_unavailable' }, { status: 404 });
 
   const openGate = await resolveGuestOnlineTakeawayOpen(store);

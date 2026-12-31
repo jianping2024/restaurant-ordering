@@ -1410,7 +1410,11 @@ export const MESSAGES_DE = {
     "signOut": "Abmelden"
   },
   "customer": {
-    "maintenanceUnavailable": "Das Restaurant ist vorübergehend nicht erreichbar. Bitte später erneut versuchen."
+    "maintenanceUnavailable": "Das Restaurant ist vorübergehend nicht erreichbar. Bitte später erneut versuchen.",
+    "loadFailedTitle": "Seite vorübergehend nicht verfügbar",
+    "loadFailedBody": "Das System antwortet gerade nicht. Bitte in einem Moment erneut versuchen.",
+    "loadFailedRetrying": "Wird automatisch erneut versucht…",
+    "loadFailedRetry": "Erneut versuchen"
   },
   "bill": {
     "notInvoiceNotice": "Nur zur Kontrolle. Gilt nicht als Rechnung.",

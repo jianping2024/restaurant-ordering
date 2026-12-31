@@ -465,7 +465,7 @@ export function OnlineTakeawayGuestPage({
           }),
         },
       );
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         orderId?: string;
         trackingToken?: string;

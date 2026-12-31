@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { loadCustomerRestaurantGate } from '@/lib/customer-restaurant-gate';
+import { loadCustomerRestaurantForApi } from '@/lib/customer-restaurant-gate';
 import { onlineTakeawayRateLimitCheck } from '@/lib/online-takeaway/online-takeaway-rate-limit';
 import {
   submitGuestOnlineTakeawayOrder,
@@ -21,9 +21,9 @@ export async function POST(
     return NextResponse.json({ error: 'server_misconfigured' }, { status: 503 });
   }
 
-  const gate = await loadCustomerRestaurantGate(admin, slug);
-  if (gate.kind !== 'found') {
-    return NextResponse.json({ error: 'store_unavailable' }, { status: 404 });
+  const loaded = await loadCustomerRestaurantForApi(admin, slug);
+  if (!loaded.ok) {
+    return NextResponse.json({ error: loaded.error }, { status: loaded.status });
   }
 
   let raw: Record<string, unknown>;
@@ -76,7 +76,7 @@ export async function POST(
     items: Array.isArray(raw.items) ? (raw.items as GuestOnlineTakeawaySubmitInput['items']) : [],
   };
 
-  const result = await submitGuestOnlineTakeawayOrder(admin, gate.restaurant.id, input);
+  const result = await submitGuestOnlineTakeawayOrder(admin, loaded.restaurant.id, input);
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }

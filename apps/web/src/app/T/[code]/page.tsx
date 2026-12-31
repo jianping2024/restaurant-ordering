@@ -35,7 +35,8 @@ export default async function TableShortRedirectPage({
     .is('deleted_at', null)
     .maybeSingle();
 
-  if (error || !data) notFound();
+  if (error) throw new Error(`table short code read failed: ${error.message}`);
+  if (!data) notFound();
 
   const row = data as unknown as ShortCodeTableRow;
   const slug = extractRestaurantSlug(row.restaurants);

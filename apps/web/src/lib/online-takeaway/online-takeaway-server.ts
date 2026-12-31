@@ -87,7 +87,8 @@ export async function loadOnlineTakeawayStore(
     )
     .eq('id', restaurantId)
     .maybeSingle();
-  if (error || !data) return null;
+  if (error) throw new Error(`online takeaway store read failed: ${error.message}`);
+  if (!data) return null;
   return {
     restaurantId: data.id as string,
     slug: data.slug as string,

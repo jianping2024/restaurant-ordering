@@ -1408,7 +1408,11 @@ export const MESSAGES_ES = {
     "signOut": "Cerrar sesión"
   },
   "customer": {
-    "maintenanceUnavailable": "Este restaurante no está disponible temporalmente. Inténtalo de nuevo más tarde."
+    "maintenanceUnavailable": "Este restaurante no está disponible temporalmente. Inténtalo de nuevo más tarde.",
+    "loadFailedTitle": "Página no disponible temporalmente",
+    "loadFailedBody": "El sistema no responde en este momento. Vuelve a intentarlo en unos instantes.",
+    "loadFailedRetrying": "Reintentando automáticamente…",
+    "loadFailedRetry": "Reintentar"
   },
   "bill": {
     "notInvoiceNotice": "Solo para comprobar. No sirve como factura.",

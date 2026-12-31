@@ -9,6 +9,7 @@ import {
 } from '@/lib/guest-ordering-notice';
 import { normalizeGuestWelcomeConfig } from '@/lib/guest-welcome';
 import { reconcileRestaurantLicense } from '@/lib/license-materialize';
+import { DEPENDENCY_UNAVAILABLE } from '@/lib/dependency-unavailable';
 import type { CustomerRestaurantRow } from '@/lib/customer-session-context';
 import { mintPublicRestaurantId } from '@/lib/permissions/authorized-restaurant-id';
 import { parseRestaurantTimeZone } from '@/lib/zoned-time';
@@ -20,14 +21,17 @@ export type CustomerRestaurantGateResult =
   | { kind: 'not_found' }
   | { kind: 'suspended'; name: string; reason: string | null };
 
-/** Guest/menu boundary: reconcile then sole suspended_at gate. */
+/**
+ * Guest/menu boundary: reconcile then sole suspended_at gate.
+ * Throws when the read fails: `not_found` only ever means the store does not exist.
+ */
 export async function loadCustomerRestaurantGate(
   admin: AdminClient,
   slug: string,
 ): Promise<CustomerRestaurantGateResult> {
   noStore();
 
-  const { data } = await admin
+  const { data, error } = await admin
     .from('restaurants')
     .select(
       'id, name, slug, logo_url, cover_url, address, phone, geo_latitude, geo_longitude, order_radius_meters, feature_flags, order_cooldown_seconds, buffet_service_mode, timezone, business_hours, guest_order_stop, storefront_intro, guest_ordering_notice, guest_welcome_config, sushi_round_ordering_enabled, sushi_per_person_per_round_cap, sushi_round_confirm_timeout_seconds, sushi_round_cooldown_seconds, sushi_menu_vegetarian_filter_enabled, sushi_menu_allergen_filter_enabled, suspended_at, suspension_reason',
@@ -35,6 +39,7 @@ export async function loadCustomerRestaurantGate(
     .eq('slug', slug)
     .maybeSingle();
 
+  if (error) throw new Error(`customer restaurant read failed: ${error.message}`);
   if (!data) return { kind: 'not_found' };
 
   const suspension = await reconcileRestaurantLicense(admin, data.id as string, {
@@ -98,7 +103,7 @@ export async function loadCustomerRestaurantGate(
   };
 }
 
-/** API helper: 404 when missing, 403 when suspended. */
+/** API helper: 404 when missing, 403 when suspended, 503 when the read failed. */
 export async function loadCustomerRestaurantForApi(
   admin: AdminClient,
   slug: string,
@@ -106,7 +111,13 @@ export async function loadCustomerRestaurantForApi(
   | { ok: true; restaurant: CustomerRestaurantRow }
   | { ok: false; status: number; error: string }
 > {
-  const gate = await loadCustomerRestaurantGate(admin, slug);
+  let gate: CustomerRestaurantGateResult;
+  try {
+    gate = await loadCustomerRestaurantGate(admin, slug);
+  } catch (err) {
+    console.error('[customer-restaurant]', err);
+    return { ok: false, status: 503, error: DEPENDENCY_UNAVAILABLE };
+  }
   if (gate.kind === 'not_found') {
     return { ok: false, status: 404, error: 'restaurant_not_found' };
   }

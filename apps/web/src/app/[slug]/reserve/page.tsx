@@ -25,12 +25,7 @@ export default async function ReservePage({ params, searchParams }: Props) {
   const { slug } = await params;
   const { src } = await searchParams;
 
-  let admin;
-  try {
-    admin = createAdminClient();
-  } catch {
-    notFound();
-  }
+  const admin = createAdminClient();
   const gate = await loadCustomerRestaurantGate(admin, slug);
   if (gate.kind === 'not_found') notFound();
   if (gate.kind === 'suspended') {

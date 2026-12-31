@@ -180,10 +180,12 @@ async function loadCustomerTableRow(
     query = query.order('sort_order').limit(1);
   }
 
-  const { data } = await query.maybeSingle();
+  const { data, error } = await query.maybeSingle();
+  if (error) throw new Error(`customer table read failed: ${error.message}`);
   return data ? { id: data.id as string, display_name: data.display_name as string } : null;
 }
 
+/** `null` only means the table does not exist; throws when a read fails. */
 export async function resolveCustomerTableContext(params: {
   admin: AdminClient;
   restaurantId: string;
@@ -194,7 +196,7 @@ export async function resolveCustomerTableContext(params: {
   const requestedTable = await loadCustomerTableRow(admin, restaurantId, tableRequest);
   if (!requestedTable) return null;
 
-  const { data: activeSession } = await admin
+  const { data: activeSession, error } = await admin
     .from('table_sessions')
     .select(CUSTOMER_SESSION_SELECT)
     .eq('restaurant_id', restaurantId)
@@ -203,6 +205,7 @@ export async function resolveCustomerTableContext(params: {
     .order('opened_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (error) throw new Error(`customer table session read failed: ${error.message}`);
 
   return {
     tableId: requestedTable.id,

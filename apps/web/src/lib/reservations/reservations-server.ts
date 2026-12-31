@@ -90,7 +90,8 @@ export async function loadReservationStore(
       .eq('restaurant_id', restaurantId)
       .order('sort_order', { ascending: true }),
   ]);
-  if (error || !data) return null;
+  if (error) throw new Error(`reservation store read failed: ${error.message}`);
+  if (!data) return null;
   const timeZone = parseRestaurantTimeZone(data.timezone);
   const buffetTimeSlots: BuffetTimeSlotWindow[] = (slotRows ?? []).map((row) => ({
     startTime: String(row.start_time ?? '').slice(0, 5),

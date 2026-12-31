@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { loadCustomerRestaurantGate } from '@/lib/customer-restaurant-gate';
+import { loadCustomerRestaurantForApi } from '@/lib/customer-restaurant-gate';
 import { onlineTakeawayTrackRateLimitCheck } from '@/lib/online-takeaway/online-takeaway-rate-limit';
 import { isOnlineTakeawayUuid } from '@/lib/online-takeaway/online-takeaway-rules';
 import { getGuestOnlineTakeawayOrderByToken } from '@/lib/online-takeaway/online-takeaway-server';
@@ -43,12 +43,12 @@ export async function GET(
     return NextResponse.json({ error: 'server_misconfigured' }, { status: 503, headers: TRACKING_HEADERS });
   }
 
-  const gate = await loadCustomerRestaurantGate(admin, slug);
-  if (gate.kind !== 'found') {
-    return NextResponse.json({ error: 'store_unavailable' }, { status: 404, headers: TRACKING_HEADERS });
+  const loaded = await loadCustomerRestaurantForApi(admin, slug);
+  if (!loaded.ok) {
+    return NextResponse.json({ error: loaded.error }, { status: loaded.status, headers: TRACKING_HEADERS });
   }
 
-  const order = await getGuestOnlineTakeawayOrderByToken(admin, gate.restaurant.id, id, token);
+  const order = await getGuestOnlineTakeawayOrderByToken(admin, loaded.restaurant.id, id, token);
   if (!order) {
     return NextResponse.json({ error: 'order_not_found' }, { status: 404, headers: TRACKING_HEADERS });
   }

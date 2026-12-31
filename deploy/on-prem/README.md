@@ -4,7 +4,8 @@
 > Mode A（`compose.mode-a.yaml`）仅开发机捷径。
 
 **发布、装机、升级、回滚的唯一说明：** [`docs/technical/on-prem-pack-install-upgrade.zh.md`](../../docs/technical/on-prem-pack-install-upgrade.zh.md)  
-**安全基线：** [`docs/technical/on-prem-security-baseline.zh.md`](../../docs/technical/on-prem-security-baseline.zh.md)
+**安全基线：** [`docs/technical/on-prem-security-baseline.zh.md`](../../docs/technical/on-prem-security-baseline.zh.md)  
+**局域网 HTTPS 直连方案（`<店名>.lan.oulin.eu`，设计中 / Grande 试点）：** [`docs/technical/on-prem-lan-https.zh.md`](../../docs/technical/on-prem-lan-https.zh.md)
 
 正式入口：`http://<店内IP>/`（edge `:80`）。桌位二维码用局域网 IP 或公网域打开后台再生成，勿用 localhost。
 

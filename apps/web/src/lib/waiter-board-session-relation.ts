@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { chunkForPostgrestIn } from '@/lib/waiter-board-active-orders';
 import type {
   WaiterBoardSessionRelation,
   WaiterTableSessionMeta,
@@ -19,28 +20,37 @@ export async function loadBoardSessionRelationBySessionId(
   const unique = Array.from(new Set(sessionIds.filter(Boolean)));
   if (unique.length === 0) return out;
 
-  const [{ data: mergeRows }, { data: transferRows }] = await Promise.all([
-    admin
-      .from('table_sessions')
-      .select('merge_into_session_id')
-      .eq('restaurant_id', restaurantId)
-      .in('merge_into_session_id', unique)
-      .not('merge_into_session_id', 'is', null),
-    admin
-      .from('table_session_events')
-      .select('session_id')
-      .eq('restaurant_id', restaurantId)
-      .eq('event_type', 'transfer')
-      .in('session_id', unique),
-  ]);
+  const chunks = chunkForPostgrestIn(unique);
+  const perChunk = await Promise.all(
+    chunks.map((chunk) =>
+      Promise.all([
+        admin
+          .from('table_sessions')
+          .select('merge_into_session_id')
+          .eq('restaurant_id', restaurantId)
+          .in('merge_into_session_id', chunk)
+          .not('merge_into_session_id', 'is', null),
+        admin
+          .from('table_session_events')
+          .select('session_id')
+          .eq('restaurant_id', restaurantId)
+          .eq('event_type', 'transfer')
+          .in('session_id', chunk),
+      ]),
+    ),
+  );
 
-  for (const row of transferRows || []) {
-    const sid = row.session_id as string | undefined;
-    if (sid) out.set(sid, 'transferred');
+  for (const [, { data: transferRows }] of perChunk) {
+    for (const row of transferRows || []) {
+      const sid = row.session_id as string | undefined;
+      if (sid) out.set(sid, 'transferred');
+    }
   }
-  for (const row of mergeRows || []) {
-    const sid = row.merge_into_session_id as string | undefined;
-    if (sid) out.set(sid, 'merged');
+  for (const [{ data: mergeRows }] of perChunk) {
+    for (const row of mergeRows || []) {
+      const sid = row.merge_into_session_id as string | undefined;
+      if (sid) out.set(sid, 'merged');
+    }
   }
   return out;
 }

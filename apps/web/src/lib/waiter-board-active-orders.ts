@@ -40,37 +40,79 @@ export function activeSessionOrdersOrFilter(scope: ActiveSessionOrderScope): str
 }
 
 /**
+ * Max IDs per PostgREST `.in()` / `.or()` chunk.
+ * With both `session_id.in.(...)` and `table_id.in.(...)` in a single `.or()`,
+ * 50 sessions ≈ 100 UUIDs ≈ 3.9 KB encoded — safely under Kong/nginx 8 KB URI limit.
+ */
+export const POSTGREST_IN_CHUNK_SIZE = 50;
+
+/** Split a list into bounded chunks safe for PostgREST URL query strings. */
+export function chunkForPostgrestIn<T>(
+  items: readonly T[],
+  size = POSTGREST_IN_CHUNK_SIZE,
+): T[][] {
+  if (items.length === 0) return [];
+  const step = Math.max(1, size);
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += step) {
+    out.push(items.slice(i, i + step));
+  }
+  return out;
+}
+
+/**
  * Board live/full occupancy: orders for active sessions only (not whole-restaurant scan).
  * Includes orphan rows (session_id null) on tables with an open/billing session.
+ * Chunks session rows so busy floors (100+ open tables) never hit HTTP 414 URI too long.
  */
 export async function loadOrdersForActiveWaiterBoardSessions(
   admin: SupabaseClient,
   restaurantId: string,
   sessionRows: readonly WaiterTableSessionRow[],
 ): Promise<Order[]> {
-  const scope = activeSessionOrderScope(sessionRows);
-  if (!scope) return [];
+  if (sessionRows.length === 0) return [];
 
-  let query = admin
-    .from('orders')
-    .select(BOARD_ORDER_SELECT)
-    .eq('restaurant_id', restaurantId)
-    .in('status', [...ACTIVE_ORDER_STATUSES])
-    .order('updated_at', { ascending: false });
+  const chunks = chunkForPostgrestIn(sessionRows);
+  const perChunk = await Promise.all(
+    chunks.map(async (chunk) => {
+      const scope = activeSessionOrderScope(chunk);
+      if (!scope) return [] as Order[];
 
-  const orFilter = activeSessionOrdersOrFilter(scope);
-  if (orFilter.includes(',')) {
-    query = query.or(orFilter);
-  } else if (scope.activeSessionIds.length > 0) {
-    query = query.in('session_id', scope.activeSessionIds);
-  } else {
-    query = query.in('table_id', scope.activeTableIds).is('session_id', null);
+      let query = admin
+        .from('orders')
+        .select(BOARD_ORDER_SELECT)
+        .eq('restaurant_id', restaurantId)
+        .in('status', [...ACTIVE_ORDER_STATUSES])
+        .order('updated_at', { ascending: false });
+
+      const orFilter = activeSessionOrdersOrFilter(scope);
+      if (orFilter.includes(',')) {
+        query = query.or(orFilter);
+      } else if (scope.activeSessionIds.length > 0) {
+        query = query.in('session_id', scope.activeSessionIds);
+      } else {
+        query = query.in('table_id', scope.activeTableIds).is('session_id', null);
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        throw new Error(error.message);
+      }
+      return (data || []) as Order[];
+    }),
+  );
+
+  const byId = new Map<string, Order>();
+  for (const rows of perChunk) {
+    for (const row of rows) {
+      if (row.id && !byId.has(row.id)) {
+        byId.set(row.id, row);
+      }
+    }
   }
+  const merged = Array.from(byId.values()).sort((a, b) =>
+    String(b.updated_at || '').localeCompare(String(a.updated_at || '')),
+  );
 
-  const { data, error } = await query;
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  return filterOrdersInActiveSessions((data || []) as Order[], [...sessionRows]);
+  return filterOrdersInActiveSessions(merged, [...sessionRows]);
 }

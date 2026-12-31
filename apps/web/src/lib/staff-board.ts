@@ -10,7 +10,10 @@ import {
 import { compareRestaurantTables, sortRestaurantTables, type RestaurantTableRow } from '@/lib/restaurant-tables';
 import { fetchCheckoutRequestedBoard } from '@/lib/table-checkout-pending';
 import type { WaiterTableSessionMeta } from '@/lib/waiter-board-session';
-import { loadOrdersForActiveWaiterBoardSessions } from '@/lib/waiter-board-active-orders';
+import {
+  chunkForPostgrestIn,
+  loadOrdersForActiveWaiterBoardSessions,
+} from '@/lib/waiter-board-active-orders';
 import {
   buildActiveSessionMetaByTableId,
   type WaiterTableSessionRow,
@@ -194,27 +197,43 @@ export async function fetchKitchenBoard(
   );
   let rawOrders: Order[] = [];
   if (activeSessionIds.length > 0) {
-    const { data } = await admin
-      .from('orders')
-      .select('*')
-      .eq('restaurant_id', restaurantId)
-      .in('session_id', activeSessionIds)
-      .in('status', ['pending', 'cooking', 'done'])
-      .order('created_at', { ascending: true });
-    rawOrders = (data || []) as Order[];
+    const perChunk = await Promise.all(
+      chunkForPostgrestIn(activeSessionIds).map(async (chunk) => {
+        const { data } = await admin
+          .from('orders')
+          .select('*')
+          .eq('restaurant_id', restaurantId)
+          .in('session_id', chunk)
+          .in('status', ['pending', 'cooking', 'done'])
+          .order('created_at', { ascending: true });
+        return (data || []) as Order[];
+      }),
+    );
+    const byId = new Map<string, Order>();
+    for (const rows of perChunk) {
+      for (const row of rows) {
+        if (row.id && !byId.has(row.id)) byId.set(row.id, row);
+      }
+    }
+    rawOrders = Array.from(byId.values()).sort((a, b) =>
+      String(a.created_at || '').localeCompare(String(b.created_at || '')),
+    );
   }
   const orders = await enrichKitchenOrdersWithStations(admin, restaurantId, rawOrders);
   const menuItemIds = collectKitchenBoardMenuItemIds(orders);
   let menu_catalog_by_id: KitchenBoardMenuCatalogById = {};
   if (menuItemIds.length > 0) {
-    const { data: menuRows } = await admin
-      .from('menu_items')
-      .select(KITCHEN_BOARD_MENU_CATALOG_SELECT)
-      .eq('restaurant_id', restaurantId)
-      .in('id', menuItemIds);
-    menu_catalog_by_id = kitchenBoardMenuCatalogFromRows(
-      (menuRows || []) as KitchenBoardMenuCatalogDbRow[],
+    const perChunk = await Promise.all(
+      chunkForPostgrestIn(menuItemIds).map(async (chunk) => {
+        const { data: menuRows } = await admin
+          .from('menu_items')
+          .select(KITCHEN_BOARD_MENU_CATALOG_SELECT)
+          .eq('restaurant_id', restaurantId)
+          .in('id', chunk);
+        return (menuRows || []) as KitchenBoardMenuCatalogDbRow[];
+      }),
     );
+    menu_catalog_by_id = kitchenBoardMenuCatalogFromRows(perChunk.flat());
   }
   const tableById = new Map((tableRows || []).map((t) => [t.id as string, t as RestaurantTableRow]));
   const activeTableIds = Array.from(

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isMenuCatalogItem } from '@/lib/order-items';
+import { fetchInPostgrestChunks } from '@/lib/waiter-board-active-orders';
 import { loadMenuCategoriesForEnqueue } from '@/lib/menu-categories-server';
 import {
   normalizePrintStationIds,
@@ -28,12 +29,16 @@ export async function enrichKitchenOrdersWithStations(
     { print_station_ids: string[]; category_id: string | null }
   >();
   if (menuIds.size > 0) {
-    const { data: menuRows } = await admin
-      .from('menu_items')
-      .select('id, category_id, print_station_ids')
-      .eq('restaurant_id', restaurantId)
-      .in('id', Array.from(menuIds));
-    for (const row of menuRows || []) {
+    const { data: menuRows } = await fetchInPostgrestChunks(
+      Array.from(menuIds),
+      (chunk) =>
+        admin
+          .from('menu_items')
+          .select('id, category_id, print_station_ids')
+          .eq('restaurant_id', restaurantId)
+          .in('id', chunk),
+    );
+    for (const row of menuRows) {
       menuStationById.set(row.id as string, {
         print_station_ids: normalizePrintStationIds(
           (row as { print_station_ids?: string[] | null }).print_station_ids,

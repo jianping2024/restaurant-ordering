@@ -1,3 +1,4 @@
+import { fetchInPostgrestChunks } from '@/lib/waiter-board-active-orders';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { groupOrdersBySession } from '@/lib/analytics/analytics.repository';
 import { loadBillSplitsForOrderHistory } from '@/lib/order-history-bill-splits';
@@ -102,11 +103,15 @@ async function loadMenuItemCodeLookup(
   const itemIds = distinctMenuItemIdsFromOrders(orders);
   if (itemIds.length === 0) return {};
 
-  const { data, error } = await admin
-    .from('menu_items')
-    .select('id, item_code')
-    .eq('restaurant_id', restaurantId)
-    .in('id', itemIds);
+  const { data, error } = await fetchInPostgrestChunks<{ id: string; item_code: string | null }>(
+    itemIds,
+    (chunk) =>
+      admin
+        .from('menu_items')
+        .select('id, item_code')
+        .eq('restaurant_id', restaurantId)
+        .in('id', chunk),
+  );
 
   if (error || !data?.length) return {};
   return menuItemCodeLookupFromRows(data);
@@ -187,11 +192,15 @@ async function loadTransferSourceSessionMetaById(
   const map = new Map<string, TransferSourceSessionMetaRow>();
   if (uniqueSessionIds.length === 0) return map;
 
-  const { data, error } = await admin
-    .from('table_sessions')
-    .select('id, opened_at, opened_by_user_id, opened_by_name')
-    .eq('restaurant_id', restaurantId)
-    .in('id', uniqueSessionIds);
+  const { data, error } = await fetchInPostgrestChunks<TransferSourceSessionMetaRow>(
+    uniqueSessionIds,
+    (chunk) =>
+      admin
+        .from('table_sessions')
+        .select('id, opened_at, opened_by_user_id, opened_by_name')
+        .eq('restaurant_id', restaurantId)
+        .in('id', chunk),
+  );
 
   if (error || !data?.length) return map;
 
@@ -210,18 +219,22 @@ async function loadOrdersForOrderHistoryPage(
   const uniqueSessionIds = Array.from(new Set(sessionIds.filter(Boolean)));
   if (uniqueSessionIds.length === 0) return [];
 
-  const { data, error } = await admin
-    .from('orders')
-    .select('*')
-    .eq('restaurant_id', restaurantId)
-    .in('session_id', uniqueSessionIds)
-    .order('created_at', { ascending: true });
+  const { data, error } = await fetchInPostgrestChunks<Order>(uniqueSessionIds, (chunk) =>
+    admin
+      .from('orders')
+      .select('*')
+      .eq('restaurant_id', restaurantId)
+      .in('session_id', chunk)
+      .order('created_at', { ascending: true }),
+  );
 
   if (error) {
     throw new OrderHistoryLoadError(`orders_query_failed: ${error.message}`);
   }
 
-  return (data || []) as Order[];
+  return data.sort((a, b) =>
+    String(a.created_at || '').localeCompare(String(b.created_at || '')),
+  );
 }
 
 function parseClosedSessionPayload(payload: Record<string, unknown>): ClosedSessionRow {

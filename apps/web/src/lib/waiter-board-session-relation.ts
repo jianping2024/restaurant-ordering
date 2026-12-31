@@ -6,8 +6,13 @@ import type {
 
 export type { WaiterBoardSessionRelation };
 
+type BoardSessionRelationRow = {
+  session_id?: string | null;
+  relation?: string | null;
+};
+
 /**
- * Batch-load which active sessions received merges / transfers.
+ * Batch-load which active sessions received merges / transfers via single SQL RPC.
  * Sole board relation read; attach onto session meta (one field).
  */
 export async function loadBoardSessionRelationBySessionId(
@@ -19,28 +24,20 @@ export async function loadBoardSessionRelationBySessionId(
   const unique = Array.from(new Set(sessionIds.filter(Boolean)));
   if (unique.length === 0) return out;
 
-  const [{ data: mergeRows }, { data: transferRows }] = await Promise.all([
-    admin
-      .from('table_sessions')
-      .select('merge_into_session_id')
-      .eq('restaurant_id', restaurantId)
-      .in('merge_into_session_id', unique)
-      .not('merge_into_session_id', 'is', null),
-    admin
-      .from('table_session_events')
-      .select('session_id')
-      .eq('restaurant_id', restaurantId)
-      .eq('event_type', 'transfer')
-      .in('session_id', unique),
-  ]);
-
-  for (const row of transferRows || []) {
-    const sid = row.session_id as string | undefined;
-    if (sid) out.set(sid, 'transferred');
+  const { data, error } = await admin.rpc('load_active_board_session_relations', {
+    p_restaurant_id: restaurantId,
+  });
+  if (error) {
+    throw new Error(error.message);
   }
-  for (const row of mergeRows || []) {
-    const sid = row.merge_into_session_id as string | undefined;
-    if (sid) out.set(sid, 'merged');
+  const allowed = new Set(unique);
+  const rows = Array.isArray(data) ? (data as BoardSessionRelationRow[]) : [];
+  for (const row of rows) {
+    const sid = row.session_id ?? undefined;
+    if (!sid || !allowed.has(sid)) continue;
+    if (row.relation === 'merged' || row.relation === 'transferred') {
+      out.set(sid, row.relation);
+    }
   }
   return out;
 }

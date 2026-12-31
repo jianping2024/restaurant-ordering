@@ -38,6 +38,7 @@ import {
   activeSessionOrderScope,
   activeSessionOrdersOrFilter,
   BOARD_ORDER_SELECT,
+  chunkForPostgrestIn,
 } from '@/lib/waiter-board-active-orders';
 import { ACTIVE_ORDER_STATUSES, filterOrdersInActiveSessions } from '@/lib/waiter-board-query';
 import type { WaiterTableSessionRow } from '@/lib/waiter-table-session-meta';
@@ -328,9 +329,8 @@ export function computeTodayKpis(
 const DINING_REQUESTED_SPLIT_SELECT =
   'id, restaurant_id, order_ids, split_mode, persons, result, total_amount, status, created_at, session_id, table_id, display_name, discount_rate';
 
-/** PostgREST page size (≤ platform max-rows) and session-id chunk for `.in()` URLs. */
+/** PostgREST page size (≤ platform max-rows). */
 const BATCH_PAGE_SIZE = 1000;
-const BATCH_SESSION_CHUNK = 100;
 
 /** Read every page of a range-able query (stable `order` required by caller). */
 async function fetchAllPages<T>(
@@ -344,12 +344,6 @@ async function fetchAllPages<T>(
     rows.push(...chunk);
     if (chunk.length < BATCH_PAGE_SIZE) return rows;
   }
-}
-
-function chunked<T>(rows: readonly T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size));
-  return out;
 }
 
 type DiningSessionRow = WaiterTableSessionRow & { restaurant_id: string };
@@ -390,7 +384,7 @@ async function loadDiningFloorKpisForRestaurants(
       .range(from, to),
   ).catch(() => [] as DiningSessionRow[]);
 
-  const chunks = chunked(sessionRows, BATCH_SESSION_CHUNK);
+  const chunks = chunkForPostgrestIn(sessionRows);
   const perChunk = await Promise.all(
     chunks.map(async (chunk) => {
       const storeIds = Array.from(new Set(chunk.map((row) => row.restaurant_id)));

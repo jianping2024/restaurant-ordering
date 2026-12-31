@@ -1,3 +1,4 @@
+import { fetchInPostgrestChunks } from '@/lib/waiter-board-active-orders';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   MERGED_CLOSE_REASON,
@@ -36,14 +37,16 @@ export async function loadRestaurantTableDisplayNames(
   const uniqueTableIds = Array.from(new Set(tableIds.filter(Boolean)));
   if (uniqueTableIds.length === 0) return new Map();
 
-  const { data, error } = await admin
-    .from('restaurant_tables')
-    .select('id, display_name')
-    .eq('restaurant_id', restaurantId)
-    .in('id', uniqueTableIds);
+  const { data, error } = await fetchInPostgrestChunks<TableDisplayRow>(uniqueTableIds, (chunk) =>
+    admin
+      .from('restaurant_tables')
+      .select('id, display_name')
+      .eq('restaurant_id', restaurantId)
+      .in('id', chunk),
+  );
 
-  if (error || !data?.length) return new Map();
-  return tableDisplayNameMapFromRows(data as TableDisplayRow[]);
+  if (error || !data.length) return new Map();
+  return tableDisplayNameMapFromRows(data);
 }
 
 export async function loadMergeTargetSessionsById(
@@ -55,15 +58,19 @@ export async function loadMergeTargetSessionsById(
   const map = new Map<string, MergeTargetSessionRow>();
   if (uniqueSessionIds.length === 0) return map;
 
-  const { data, error } = await admin
-    .from('table_sessions')
-    .select('id, table_id, status')
-    .eq('restaurant_id', restaurantId)
-    .in('id', uniqueSessionIds);
+  const { data, error } = await fetchInPostgrestChunks<MergeTargetSessionRow>(
+    uniqueSessionIds,
+    (chunk) =>
+      admin
+        .from('table_sessions')
+        .select('id, table_id, status')
+        .eq('restaurant_id', restaurantId)
+        .in('id', chunk),
+  );
 
-  if (error || !data?.length) return map;
+  if (error || !data.length) return map;
 
-  for (const row of data as MergeTargetSessionRow[]) {
+  for (const row of data) {
     map.set(row.id, row);
   }
   return map;
@@ -79,17 +86,22 @@ export async function loadMergeSourceSessionsByTargetId(
   const map = new Map<string, MergeSourceSessionRow[]>();
   if (uniqueTargetIds.length === 0) return map;
 
-  const { data, error } = await admin
-    .from('table_sessions')
-    .select('id, table_id, closed_at, closed_by_user_id, merge_into_session_id')
-    .eq('restaurant_id', restaurantId)
-    .eq('closed_reason', MERGED_CLOSE_REASON)
-    .in('merge_into_session_id', uniqueTargetIds)
-    .order('closed_at', { ascending: true });
+  const { data, error } = await fetchInPostgrestChunks<MergeSourceSessionRow>(
+    uniqueTargetIds,
+    (chunk) =>
+      admin
+        .from('table_sessions')
+        .select('id, table_id, closed_at, closed_by_user_id, merge_into_session_id')
+        .eq('restaurant_id', restaurantId)
+        .eq('closed_reason', MERGED_CLOSE_REASON)
+        .in('merge_into_session_id', chunk)
+        .order('closed_at', { ascending: true }),
+  );
 
-  if (error || !data?.length) return map;
+  if (error || !data.length) return map;
 
-  for (const row of data as MergeSourceSessionRow[]) {
+  data.sort((a, b) => String(a.closed_at || '').localeCompare(String(b.closed_at || '')));
+  for (const row of data) {
     const targetId = row.merge_into_session_id;
     if (!targetId) continue;
     const list = map.get(targetId) ?? [];

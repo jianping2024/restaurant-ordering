@@ -10,7 +10,11 @@ import {
 import { compareRestaurantTables, sortRestaurantTables, type RestaurantTableRow } from '@/lib/restaurant-tables';
 import { fetchCheckoutRequestedBoard } from '@/lib/table-checkout-pending';
 import type { WaiterTableSessionMeta } from '@/lib/waiter-board-session';
-import { loadOrdersForActiveWaiterBoardSessions } from '@/lib/waiter-board-active-orders';
+import {
+  chunkForPostgrestIn,
+  loadOrdersForActiveKitchenBoard,
+  loadOrdersForActiveWaiterBoardSessions,
+} from '@/lib/waiter-board-active-orders';
 import {
   buildActiveSessionMetaByTableId,
   type WaiterTableSessionRow,
@@ -192,29 +196,25 @@ export async function fetchKitchenBoard(
   const activeSessionIds = Array.from(
     new Set((sessions || []).map((s) => s.id as string).filter(Boolean)),
   );
-  let rawOrders: Order[] = [];
-  if (activeSessionIds.length > 0) {
-    const { data } = await admin
-      .from('orders')
-      .select('*')
-      .eq('restaurant_id', restaurantId)
-      .in('session_id', activeSessionIds)
-      .in('status', ['pending', 'cooking', 'done'])
-      .order('created_at', { ascending: true });
-    rawOrders = (data || []) as Order[];
-  }
+  const rawOrders =
+    activeSessionIds.length > 0
+      ? await loadOrdersForActiveKitchenBoard(admin, restaurantId)
+      : [];
   const orders = await enrichKitchenOrdersWithStations(admin, restaurantId, rawOrders);
   const menuItemIds = collectKitchenBoardMenuItemIds(orders);
   let menu_catalog_by_id: KitchenBoardMenuCatalogById = {};
   if (menuItemIds.length > 0) {
-    const { data: menuRows } = await admin
-      .from('menu_items')
-      .select(KITCHEN_BOARD_MENU_CATALOG_SELECT)
-      .eq('restaurant_id', restaurantId)
-      .in('id', menuItemIds);
-    menu_catalog_by_id = kitchenBoardMenuCatalogFromRows(
-      (menuRows || []) as KitchenBoardMenuCatalogDbRow[],
+    const perChunk = await Promise.all(
+      chunkForPostgrestIn(menuItemIds).map(async (chunk) => {
+        const { data: menuRows } = await admin
+          .from('menu_items')
+          .select(KITCHEN_BOARD_MENU_CATALOG_SELECT)
+          .eq('restaurant_id', restaurantId)
+          .in('id', chunk);
+        return (menuRows || []) as KitchenBoardMenuCatalogDbRow[];
+      }),
     );
+    menu_catalog_by_id = kitchenBoardMenuCatalogFromRows(perChunk.flat());
   }
   const tableById = new Map((tableRows || []).map((t) => [t.id as string, t as RestaurantTableRow]));
   const activeTableIds = Array.from(

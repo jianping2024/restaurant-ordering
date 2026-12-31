@@ -1,3 +1,4 @@
+import { fetchInPostgrestChunks } from '@/lib/waiter-board-active-orders';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BillSplit, BillStatus, SplitMode, SplitPerson, SplitResult } from '@/types';
 
@@ -29,15 +30,21 @@ export async function loadBillSplitsForOrderHistory(
   const uniqueSessionIds = Array.from(new Set(sessionIds.filter(Boolean)));
   if (uniqueSessionIds.length === 0) return {};
 
-  const { data, error } = await admin
-    .from('bill_splits')
-    .select(BILL_SPLIT_SELECT)
-    .eq('restaurant_id', restaurantId)
-    .in('session_id', uniqueSessionIds)
-    .in('status', [...ORDER_HISTORY_BILL_SPLIT_STATUSES])
-    .order('created_at', { ascending: false });
+  const { data, error } = await fetchInPostgrestChunks<Record<string, unknown>>(
+    uniqueSessionIds,
+    (chunk) =>
+      admin
+        .from('bill_splits')
+        .select(BILL_SPLIT_SELECT)
+        .eq('restaurant_id', restaurantId)
+        .in('session_id', chunk)
+        .in('status', [...ORDER_HISTORY_BILL_SPLIT_STATUSES])
+        .order('created_at', { ascending: false }),
+  );
 
-  if (error || !data?.length) return {};
+  if (error || !data.length) return {};
+
+  data.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
 
   const bySession: Record<string, OrderHistoryBillSplitSummary> = {};
   for (const row of data) {

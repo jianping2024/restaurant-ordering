@@ -1,9 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Order } from '@/types';
-import {
-  ACTIVE_ORDER_STATUSES,
-  filterOrdersInActiveSessions,
-} from '@/lib/waiter-board-query';
+import { filterOrdersInActiveSessions } from '@/lib/waiter-board-query';
 import type { WaiterTableSessionRow } from '@/lib/waiter-table-session-meta';
 
 /** Live-order columns (waiter board + home floor KPIs). */
@@ -62,8 +59,8 @@ export function chunkForPostgrestIn<T>(
 
 /**
  * Board live/full occupancy: orders for active sessions only (not whole-restaurant scan).
+ * Uses `load_active_board_orders` RPC (single DB JOIN, zero session/table UUIDs in URL).
  * Includes orphan rows (session_id null) on tables with an open/billing session.
- * Chunks session rows so busy floors (100+ open tables) never hit HTTP 414 URI too long.
  */
 export async function loadOrdersForActiveWaiterBoardSessions(
   admin: SupabaseClient,
@@ -72,47 +69,31 @@ export async function loadOrdersForActiveWaiterBoardSessions(
 ): Promise<Order[]> {
   if (sessionRows.length === 0) return [];
 
-  const chunks = chunkForPostgrestIn(sessionRows);
-  const perChunk = await Promise.all(
-    chunks.map(async (chunk) => {
-      const scope = activeSessionOrderScope(chunk);
-      if (!scope) return [] as Order[];
-
-      let query = admin
-        .from('orders')
-        .select(BOARD_ORDER_SELECT)
-        .eq('restaurant_id', restaurantId)
-        .in('status', [...ACTIVE_ORDER_STATUSES])
-        .order('updated_at', { ascending: false });
-
-      const orFilter = activeSessionOrdersOrFilter(scope);
-      if (orFilter.includes(',')) {
-        query = query.or(orFilter);
-      } else if (scope.activeSessionIds.length > 0) {
-        query = query.in('session_id', scope.activeSessionIds);
-      } else {
-        query = query.in('table_id', scope.activeTableIds).is('session_id', null);
-      }
-
-      const { data, error } = await query;
-      if (error) {
-        throw new Error(error.message);
-      }
-      return (data || []) as Order[];
-    }),
-  );
-
-  const byId = new Map<string, Order>();
-  for (const rows of perChunk) {
-    for (const row of rows) {
-      if (row.id && !byId.has(row.id)) {
-        byId.set(row.id, row);
-      }
-    }
+  const { data, error } = await admin.rpc('load_active_board_orders', {
+    p_restaurant_id: restaurantId,
+    p_include_orphans: true,
+  });
+  if (error) {
+    throw new Error(error.message);
   }
-  const merged = Array.from(byId.values()).sort((a, b) =>
-    String(b.updated_at || '').localeCompare(String(a.updated_at || '')),
-  );
+  const rows = Array.isArray(data) ? (data as Order[]) : [];
+  return filterOrdersInActiveSessions(rows, [...sessionRows]);
+}
 
-  return filterOrdersInActiveSessions(merged, [...sessionRows]);
+/**
+ * Kitchen board active orders: uses `load_active_board_orders` RPC (single DB JOIN,
+ * `created_at ASC`, excludes orphan rows without a session).
+ */
+export async function loadOrdersForActiveKitchenBoard(
+  admin: SupabaseClient,
+  restaurantId: string,
+): Promise<Order[]> {
+  const { data, error } = await admin.rpc('load_active_board_orders', {
+    p_restaurant_id: restaurantId,
+    p_include_orphans: false,
+  });
+  if (error) {
+    throw new Error(error.message);
+  }
+  return Array.isArray(data) ? (data as Order[]) : [];
 }

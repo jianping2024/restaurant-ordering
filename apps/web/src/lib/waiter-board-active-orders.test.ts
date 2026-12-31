@@ -5,6 +5,7 @@ import {
   activeSessionOrderScope,
   activeSessionOrdersOrFilter,
   chunkForPostgrestIn,
+  loadOrdersForActiveKitchenBoard,
   loadOrdersForActiveWaiterBoardSessions,
   POSTGREST_IN_CHUNK_SIZE,
 } from '@/lib/waiter-board-active-orders';
@@ -51,60 +52,70 @@ test('chunkForPostgrestIn splits arrays into bounded chunks', () => {
   assert.equal(POSTGREST_IN_CHUNK_SIZE, 50);
 });
 
-test('loadOrdersForActiveWaiterBoardSessions chunks 120 open sessions, dedupes, and sorts desc', async () => {
-  const sessions = Array.from({ length: 120 }, (_, i) => ({
-    id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
-    table_id: `10000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
-    opened_at: '2026-12-31T18:00:00Z',
-    status: 'open' as const,
-  }));
-
-  const orFilters: string[] = [];
+test('loadOrdersForActiveWaiterBoardSessions skips RPC when no active sessions', async () => {
+  let called = false;
   const fakeAdmin = {
-    from() {
-      let chunkIdx = 0;
-      const builder = {
-        select() { return builder; },
-        eq() { return builder; },
-        in() { return builder; },
-        order() { return builder; },
-        or(expr: string) {
-          chunkIdx = orFilters.length;
-          orFilters.push(expr);
-          return Promise.resolve({
-            data: [
-              // Duplicate orphan row returned across chunks should be deduped.
-              {
-                id: 'ord-orphan',
-                session_id: null,
-                table_id: sessions[0].table_id,
-                status: 'pending',
-                updated_at: '2026-12-31T19:00:00Z',
-              },
-              {
-                id: `ord-chunk-${chunkIdx}`,
-                session_id: sessions[chunkIdx * 50].id,
-                table_id: sessions[chunkIdx * 50].table_id,
-                status: 'pending',
-                updated_at: `2026-12-31T19:0${chunkIdx + 1}:00Z`,
-              },
-            ],
-            error: null,
-          });
-        },
-      };
-      return builder;
+    rpc() {
+      called = true;
+      return Promise.resolve({ data: [], error: null });
     },
   } as unknown as SupabaseClient;
 
-  const orders = await loadOrdersForActiveWaiterBoardSessions(fakeAdmin, 'rest-1', sessions);
+  const orders = await loadOrdersForActiveWaiterBoardSessions(fakeAdmin, 'rest-1', []);
+  assert.deepEqual(orders, []);
+  assert.equal(called, false);
+});
 
-  assert.equal(orFilters.length, 3);
-  for (const expr of orFilters) {
-    assert.ok(encodeURIComponent(expr).length < 4500, `chunk filter too long: ${encodeURIComponent(expr).length}`);
-  }
+test('loadOrdersForActiveWaiterBoardSessions calls load_active_board_orders RPC and filters active sessions', async () => {
+  const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+  const fakeAdmin = {
+    rpc(fn: string, args: Record<string, unknown>) {
+      calls.push({ fn, args });
+      return Promise.resolve({
+        data: [
+          { id: 'ord-active', session_id: 'sess-1', table_id: 't1', status: 'pending' },
+          { id: 'ord-orphan', session_id: null, table_id: 't1', status: 'done' },
+          { id: 'ord-stale', session_id: 'sess-closed', table_id: 't2', status: 'pending' },
+        ],
+        error: null,
+      });
+    },
+  } as unknown as SupabaseClient;
+
+  const orders = await loadOrdersForActiveWaiterBoardSessions(fakeAdmin, 'rest-1', [
+    { id: 'sess-1', table_id: 't1', opened_at: '2026-12-31T18:00:00Z', status: 'open' },
+  ]);
+
+  assert.deepEqual(calls, [
+    {
+      fn: 'load_active_board_orders',
+      args: { p_restaurant_id: 'rest-1', p_include_orphans: true },
+    },
+  ]);
   assert.deepEqual(
     orders.map((o) => o.id),
-    ['ord-chunk-2', 'ord-chunk-1', 'ord-chunk-0', 'ord-orphan'],
+    ['ord-active', 'ord-orphan'],
   );
+});
+
+test('loadOrdersForActiveKitchenBoard calls load_active_board_orders RPC without orphans', async () => {
+  const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+  const fakeAdmin = {
+    rpc(fn: string, args: Record<string, unknown>) {
+      calls.push({ fn, args });
+      return Promise.resolve({
+        data: [{ id: 'ord-1', session_id: 'sess-1', table_id: 't1', status: 'cooking' }],
+        error: null,
+      });
+    },
+  } as unknown as SupabaseClient;
+
+  const orders = await loadOrdersForActiveKitchenBoard(fakeAdmin, 'rest-1');
+  assert.deepEqual(calls, [
+    {
+      fn: 'load_active_board_orders',
+      args: { p_restaurant_id: 'rest-1', p_include_orphans: false },
+    },
+  ]);
+  assert.equal(orders.length, 1);
 });

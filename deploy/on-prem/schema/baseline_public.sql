@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict D7BYVOFlcqJgmwZ6YQzhUBFFSxkN7JZoIYA6AlnbZwyll9fcLI25F2m7y6ZJUnO
+\restrict 6SY8te8huaGH6aHJG6UgMAjPWfaDcJ7Tlt9EKK7p1CqnkW9LPGV9HmktSfGHaGf
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 17.6
@@ -7906,7 +7906,10 @@ CREATE TABLE public.buffet_time_slots (
     end_time time without time zone NOT NULL,
     weekdays integer[] DEFAULT ARRAY[0, 1, 2, 3, 4, 5, 6] NOT NULL,
     sort_order integer DEFAULT 0 NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    name_pt text,
+    name_en text,
+    name_zh text
 );
 
 ALTER TABLE ONLY public.buffet_time_slots REPLICA IDENTITY FULL;
@@ -7926,6 +7929,9 @@ CREATE TABLE public.buffets (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     vat_rate numeric(5,2) DEFAULT 13 NOT NULL,
     min_guest_count integer DEFAULT 0 NOT NULL,
+    name_pt text,
+    name_en text,
+    name_zh text,
     CONSTRAINT buffets_description_length CHECK (((description IS NULL) OR (char_length(description) <= 40))),
     CONSTRAINT buffets_min_guest_count_range CHECK (((min_guest_count >= 0) AND (min_guest_count <= 99))),
     CONSTRAINT buffets_vat_rate_range CHECK (((vat_rate >= (0)::numeric) AND (vat_rate <= (100)::numeric)))
@@ -15742,7 +15748,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES 
 -- PostgreSQL database dump complete
 --
 
-\unrestrict D7BYVOFlcqJgmwZ6YQzhUBFFSxkN7JZoIYA6AlnbZwyll9fcLI25F2m7y6ZJUnO
+\unrestrict 6SY8te8huaGH6aHJG6UgMAjPWfaDcJ7Tlt9EKK7p1CqnkW9LPGV9HmktSfGHaGf
 
 
 -- Triggers on non-public tables calling public functions (not in --schema=public dump).

@@ -226,3 +226,4 @@
 20261230140000_online_takeaway_independent_checkout.sql
 20261230150000_reservation_table_assignments.sql
 20261230160000_reservation_confirmed_only_tables.sql
+20261231173500_buffet_i18n_names.sql

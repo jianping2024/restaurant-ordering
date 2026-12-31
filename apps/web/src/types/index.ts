@@ -344,6 +344,9 @@ export interface Buffet {
   id: string;
   restaurant_id: string;
   name: string;
+  name_pt?: string | null;
+  name_en?: string | null;
+  name_zh?: string | null;
   is_active: boolean;
   description: string | null;
   /** IVA percent points for headcount lines (0/6/13/23); default 13. */
@@ -358,6 +361,9 @@ export interface BuffetTimeSlot {
   id: string;
   restaurant_id: string;
   name: string;
+  name_pt?: string | null;
+  name_en?: string | null;
+  name_zh?: string | null;
   start_time: string;
   end_time: string;
   weekdays: number[];

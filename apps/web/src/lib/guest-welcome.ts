@@ -8,6 +8,7 @@ import {
 } from '@/lib/menu-image';
 import type { Buffet, BuffetPriceRule, BuffetTimeSlot } from '@/types';
 import type { MenuResolvedCalendarKind } from '@/lib/menu-time-slot';
+import { pickTrilingualName, type TrilingualName } from '@/lib/i18n/pick-trilingual-name';
 
 export const GUEST_WELCOME_LANGS = ['pt', 'en', 'zh'] as const;
 export type GuestWelcomeLang = (typeof GUEST_WELCOME_LANGS)[number];
@@ -41,6 +42,7 @@ export type GuestWelcomeBuffetPricingColumn = {
   key: string;
   slotId: string;
   slotName: string;
+  slotNames?: TrilingualName;
   calendar: GuestWelcomeColumnCalendar;
   startTime: string;
   endTime: string;
@@ -54,6 +56,7 @@ export type GuestWelcomeBuffetPricingColumn = {
 export type GuestWelcomeBuffetCard = {
   id: string;
   name: string;
+  names?: TrilingualName;
   columns: GuestWelcomeBuffetPricingColumn[];
   hasChildPricing: boolean;
 };
@@ -218,6 +221,30 @@ export function pickGuestWelcomeText(
     text.zh?.trim() ||
     ''
   );
+}
+
+/** Build a TrilingualName using optional name_pt/name_en/name_zh columns with base `name` fallback. */
+export function buildTrilingualDisplayName(row: {
+  name: string;
+  name_pt?: string | null;
+  name_en?: string | null;
+  name_zh?: string | null;
+}): TrilingualName {
+  return {
+    namePt: row.name_pt?.trim() || row.name.trim(),
+    nameEn: row.name_en?.trim() || null,
+    nameZh: row.name_zh?.trim() || null,
+  };
+}
+
+/** Resolve localized display label for a buffet card or pricing column. */
+export function resolveGuestWelcomeDisplayName(
+  fallbackName: string,
+  names: TrilingualName | undefined,
+  lang: GuestWelcomeLang,
+): string {
+  if (!names) return fallbackName;
+  return pickTrilingualName(names, lang) || fallbackName;
 }
 
 export function resolveGuestWelcomePosterUrl(
@@ -394,6 +421,7 @@ export function buildGuestWelcomeBuffetCards(params: {
         key: `${entry.slot.id}:${calendar}`,
         slotId: entry.slot.id,
         slotName: entry.slot.name,
+        slotNames: buildTrilingualDisplayName(entry.slot),
         calendar,
         startTime,
         endTime,
@@ -441,6 +469,7 @@ export function buildGuestWelcomeBuffetCards(params: {
     cards.push({
       id: buffet.id,
       name: buffet.name,
+      names: buildTrilingualDisplayName(buffet),
       columns: finalCols,
       hasChildPricing: finalCols.some((c) => c.childPrice != null),
     });

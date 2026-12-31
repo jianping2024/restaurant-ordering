@@ -30,9 +30,9 @@ export type BuffetDashboardData = {
 export type BuffetMutationResult = { patch: BuffetDashboardPatch } | MutationError;
 
 const BUFFETS_SELECT =
-  'id, restaurant_id, name, is_active, description, vat_rate, min_guest_count, created_at, updated_at';
+  'id, restaurant_id, name, name_pt, name_en, name_zh, is_active, description, vat_rate, min_guest_count, created_at, updated_at';
 const SLOTS_SELECT =
-  'id, restaurant_id, name, start_time, end_time, weekdays, sort_order, created_at';
+  'id, restaurant_id, name, name_pt, name_en, name_zh, start_time, end_time, weekdays, sort_order, created_at';
 const RULES_SELECT =
   'id, restaurant_id, buffet_id, time_slot_id, calendar_kind, valid_from, valid_to, adult_price, child_price, adult_enabled, child_enabled, priority, is_active, note, created_at';
 
@@ -268,9 +268,23 @@ export async function updateBuffetTimeSlot(
   const id = parseTableIdParam(slotId);
   if (!id) return { error: 'invalid_slot_id', status: 400 };
 
+  const cleanPatch: Partial<BuffetTimeSlot> = { ...patch };
+  for (const key of ['name_pt', 'name_en', 'name_zh'] as const) {
+    if (key in cleanPatch) {
+      const val = cleanPatch[key];
+      if (val === null || val === undefined) {
+        cleanPatch[key] = null;
+      } else if (typeof val === 'string') {
+        cleanPatch[key] = val.trim() || null;
+      } else {
+        return { error: 'invalid_slot_patch', status: 400 };
+      }
+    }
+  }
+
   const { error } = await admin
     .from('buffet_time_slots')
-    .update(patch)
+    .update(cleanPatch)
     .eq('id', id)
     .eq('restaurant_id', restaurantId);
   if (error) return { error: 'update_failed', message: error.message, status: 500 };

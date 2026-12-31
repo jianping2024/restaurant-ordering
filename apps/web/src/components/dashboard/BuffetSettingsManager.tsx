@@ -19,6 +19,7 @@ import { IntegerInput } from '@/components/ui/IntegerInput';
 import { NativeSelect } from '@/components/ui/NativeSelect';
 import { BuffetFridayWeekendPanel } from '@/components/dashboard/buffet/BuffetFridayWeekendPanel';
 import { BuffetTimeSlotsPanel } from '@/components/dashboard/buffet/BuffetTimeSlotsPanel';
+import { BuffetI18nNamesRow } from '@/components/dashboard/buffet/BuffetI18nNamesRow';
 import {
   BuffetSettingsTabs,
 } from '@/components/dashboard/buffet/BuffetSettingsTabs';
@@ -600,6 +601,14 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
                       className={buffetFieldClass}
                       onSave={(description) => void updateBuffetField(b.id, { description })}
                     />
+                    <BuffetI18nNamesRow
+                      id={b.id}
+                      baseName={b.name}
+                      namePt={b.name_pt}
+                      nameEn={b.name_en}
+                      nameZh={b.name_zh}
+                      onSave={(patch) => void updateBuffetField(b.id, patch)}
+                    />
                   </li>
                 ))}
               </ul>
@@ -615,6 +624,7 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
           t={t}
           onAdd={() => setPrompt({ kind: 'slot' })}
           onUpdateName={(id, name) => void updateSlotField(id, { name })}
+          onUpdateLocalizedNames={(id, patch) => void updateSlotField(id, patch)}
           onUpdateStart={(id, hm) => void updateSlotField(id, { start_time: `${hm}:00` })}
           onUpdateEnd={(id, hm) => void updateSlotField(id, { end_time: `${hm}:00` })}
           onUpdateSort={(id, n) => void updateSlotField(id, { sort_order: n })}

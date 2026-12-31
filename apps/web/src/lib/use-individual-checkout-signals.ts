@@ -49,12 +49,12 @@ export function useIndividualCheckoutSignals(params: {
     };
   }, [active, sessionId, supabase]);
 
-  const pull = useCallback(async () => {
+  const pull = useCallback(async (opts?: { skipEmptyCallback?: boolean }) => {
     if (!sessionId) return;
     // Baseline not read yet: treat the doorbell as a plain refresh with no rows.
     const since = lastSeenRef.current;
     if (since == null) {
-      onSignalsRef.current([]);
+      if (!opts?.skipEmptyCallback) onSignalsRef.current([]);
       return;
     }
     const { data, error } = await supabase
@@ -65,12 +65,17 @@ export function useIndividualCheckoutSignals(params: {
       .order('created_at', { ascending: true })
       .limit(20);
     if (error) {
-      onSignalsRef.current([]);
+      if (!opts?.skipEmptyCallback) onSignalsRef.current([]);
       return;
     }
     const rows = (data ?? []) as IndividualCheckoutSignal[];
-    if (rows.length > 0) lastSeenRef.current = rows[rows.length - 1]!.created_at;
-    onSignalsRef.current(rows);
+    if (rows.length > 0) {
+      lastSeenRef.current = rows[rows.length - 1]!.created_at;
+      onSignalsRef.current(rows);
+      return;
+    }
+    // Visibility resume already triggers useRestaurantStaffEntryReconcile on the host page.
+    if (!opts?.skipEmptyCallback) onSignalsRef.current([]);
   }, [sessionId, supabase]);
 
   useDebouncedPostgresRealtimeRefresh(
@@ -82,11 +87,12 @@ export function useIndividualCheckoutSignals(params: {
     DEBOUNCE_MS,
   );
 
-  // Back from the background: signals missed while hidden refresh the data (stale ones skip the modal).
+  // Back from the background: pull missed signals for the notice modal without firing a
+  // duplicate empty refresh alongside useRestaurantStaffEntryReconcile.
   useEffect(() => {
     if (!active) return;
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void pull();
+      if (document.visibilityState === 'visible') void pull({ skipEmptyCallback: true });
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);

@@ -336,7 +336,16 @@ export async function loadOrderHistoryEntries(
     ]),
   );
 
-  const [orderRows, transferMetaBySessionId] = await Promise.all([
+  const [
+    orderRows,
+    transferMetaBySessionId,
+    billSplitBySessionId,
+    collectedPaymentsBySession,
+    forcedCloseBySession,
+    mergeSourcesByTargetId,
+    transferEventsBySession,
+    continuedSessionById,
+  ] = await Promise.all([
     loadOrdersForOrderHistoryPage(admin, query.restaurantId, pageClosedSessionIds),
     pageTransferEvents.length > 0
       ? loadTransferSourceSessionMetaById(
@@ -345,46 +354,20 @@ export async function loadOrderHistoryEntries(
           pageTransferEvents.map((event) => event.session_id),
         )
       : Promise.resolve(new Map<string, TransferSourceSessionMetaRow>()),
-  ]);
-
-  const ordersBySession = groupOrdersBySession(orderRows);
-  const mergeTargetSessionIds = pageClosedSessions
-    .map((session) => session.merge_into_session_id)
-    .filter((id): id is string => !!id);
-
-  const [
-    billSplitBySessionId,
-    collectedPaymentsBySession,
-    forcedCloseBySession,
-    itemCodeByMenuId,
-    mergeTargetById,
-    mergeSourcesByTargetId,
-    transferEventsBySession,
-    continuedSessionById,
-  ] = await Promise.all([
     loadBillSplitsForOrderHistory(admin, query.restaurantId, pageClosedSessionIds),
     loadSessionCollectedPaymentsForOrderHistory(admin, query.restaurantId, pageClosedSessionIds),
     loadForcedUnpaidCloseAnnotations(admin, query.restaurantId, pageClosedSessionIds),
-    loadMenuItemCodeLookup(admin, query.restaurantId, orderRows),
-    loadMergeTargetSessionsById(admin, query.restaurantId, mergeTargetSessionIds),
     loadMergeSourceSessionsByTargetId(admin, query.restaurantId, pageClosedSessionIds),
     loadTransferEventsBySessionIds(admin, query.restaurantId, pageClosedSessionIds),
     loadMergeTargetSessionsById(admin, query.restaurantId, continuedSessionIds),
   ]);
 
+  const ordersBySession = groupOrdersBySession(orderRows);
+
   const transferTableIds = pageTransferEvents.flatMap((event) => [
     event.from_table_id,
     event.to_table_id,
   ]);
-
-  const tableDisplayById = await loadRestaurantTableDisplayNames(
-    admin,
-    query.restaurantId,
-    [
-      ...collectOrderHistoryTableIds(pageClosedSessions, mergeTargetById, mergeSourcesByTargetId),
-      ...transferTableIds,
-    ],
-  );
 
   const operatorIds = collectOrderHistoryOperatorIds(
     pageClosedSessions,
@@ -395,12 +378,23 @@ export async function loadOrderHistoryEntries(
     if (event.operator_user_id) operatorIds.push(event.operator_user_id);
   }
 
-  const operatorNames = await resolveStaffOperatorNames(admin, {
-    restaurantId: query.restaurantId,
-    ownerId: query.ownerId,
-    restaurantName: query.restaurantName,
-    userIds: operatorIds,
-  });
+  const [itemCodeByMenuId, tableDisplayById, operatorNames] = await Promise.all([
+    loadMenuItemCodeLookup(admin, query.restaurantId, orderRows),
+    loadRestaurantTableDisplayNames(admin, query.restaurantId, [
+      ...collectOrderHistoryTableIds(
+        pageClosedSessions,
+        continuedSessionById,
+        mergeSourcesByTargetId,
+      ),
+      ...transferTableIds,
+    ]),
+    resolveStaffOperatorNames(admin, {
+      restaurantId: query.restaurantId,
+      ownerId: query.ownerId,
+      restaurantName: query.restaurantName,
+      userIds: operatorIds,
+    }),
+  ]);
   attachTransferEventOperatorNames(transferEventsBySession, operatorNames);
 
   const closedById = new Map(pageClosedSessions.map((session) => [session.id, session]));
@@ -445,7 +439,7 @@ export async function loadOrderHistoryEntries(
       collectedPayments,
       closeAnnotation,
       tableDisplayById,
-      mergeTargetById,
+      continuedSessionById,
       mergeSourcesByTargetId,
       operatorNames,
       transferEventsBySession.get(session.id),

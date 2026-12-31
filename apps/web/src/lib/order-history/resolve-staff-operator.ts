@@ -44,15 +44,22 @@ export async function resolveStaffOperatorNames(
     if (label) names.set(userId, label);
   }
 
-  for (const userId of uniqueIds) {
-    if (names.has(userId)) continue;
-    const fromAuth = await resolveOperatorUsernameFromAuthUser(admin, userId);
-    if (fromAuth) {
-      names.set(userId, fromAuth);
-      continue;
-    }
-    if (params.ownerId && userId === params.ownerId) {
-      names.set(userId, resolveOwnerOperatorName(params.restaurantName, undefined));
+  const missingIds = uniqueIds.filter((userId) => !names.has(userId));
+  if (missingIds.length > 0) {
+    const resolved = await Promise.all(
+      missingIds.map(async (userId) => ({
+        userId,
+        fromAuth: await resolveOperatorUsernameFromAuthUser(admin, userId),
+      })),
+    );
+    for (const { userId, fromAuth } of resolved) {
+      if (fromAuth) {
+        names.set(userId, fromAuth);
+        continue;
+      }
+      if (params.ownerId && userId === params.ownerId) {
+        names.set(userId, resolveOwnerOperatorName(params.restaurantName, undefined));
+      }
     }
   }
 

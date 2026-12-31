@@ -23,7 +23,11 @@ import {
   playReservationAlertSound,
   unlockReservationAlertSound,
 } from '@/lib/reservations/reservation-alert-sound';
-import { printReservations } from '@/lib/reservations/print-reservation';
+import {
+  getPrintableDayReservations,
+  printReservation,
+  printReservationDayList,
+} from '@/lib/reservations/print-reservation';
 import {
   RESERVATION_MERCHANT_NOTE_MAX,
   reservationWhatsAppUrl,
@@ -125,18 +129,15 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
   const t = getReservationMessages(lang).staff;
   const [filter, setFilter] = useState<FilterTab>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('inbox');
-  const [timelineDate, setTimelineDate] = useState<string>(
-    () => today ?? new Date().toISOString().slice(0, 10),
-  );
+  const [dateOverride, setDateOverride] = useState<string | null>(null);
+  const activeDate = dateOverride ?? today ?? new Date().toISOString().slice(0, 10);
   const [createOpen, setCreateOpen] = useState(false);
   const [createToast, setCreateToast] = useState<string | null>(null);
   const [pickerState, setPickerState] = useState<{
     reservationId: string;
     acceptFirst: boolean;
   } | null>(null);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [printError, setPrintError] = useState<string | null>(null);
-  const selectAllRef = useRef<HTMLInputElement>(null);
 
   const pickerReservation = useMemo(
     () =>
@@ -193,41 +194,10 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
     () => [...pinned, ...groups.flatMap(([, rows]) => rows)],
     [pinned, groups],
   );
-  const selectedRows = useMemo(
-    () => visibleRows.filter((row) => selectedIds.has(row.id)),
-    [visibleRows, selectedIds],
+  const dayPrintableCount = useMemo(
+    () => getPrintableDayReservations(reservations, activeDate).length,
+    [reservations, activeDate],
   );
-  const allVisibleSelected = visibleRows.length > 0 && selectedRows.length === visibleRows.length;
-  const someVisibleSelected = selectedRows.length > 0 && !allVisibleSelected;
-
-  useEffect(() => {
-    if (selectAllRef.current) {
-      selectAllRef.current.indeterminate = someVisibleSelected;
-    }
-  }, [someVisibleSelected]);
-
-  const toggleSelect = (id: string) => {
-    setPrintError(null);
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const toggleSelectAllVisible = () => {
-    setPrintError(null);
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (allVisibleSelected) {
-        for (const row of visibleRows) next.delete(row.id);
-      } else {
-        for (const row of visibleRows) next.add(row.id);
-      }
-      return next;
-    });
-  };
 
   const dayLabel = (ymd: string) => {
     const day = formatCalendarDayWithWeekday(lang, ymd);
@@ -238,10 +208,12 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
 
   const whenLabelFor = (row: ReservationRow) => `${dayLabel(row.reservation_date)} ${row.slot_time}`;
 
-  const handleBatchPrint = () => {
+  const handlePrintDay = (targetDate: string) => {
     setPrintError(null);
-    const opened = printReservations({
-      items: selectedRows.map((row) => ({ row, whenLabel: whenLabelFor(row) })),
+    const opened = printReservationDayList({
+      date: targetDate,
+      dateLabel: dayLabel(targetDate),
+      reservations,
       restaurantName,
       lang,
       timeZone,
@@ -260,8 +232,6 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
       restaurantName={restaurantName}
       lang={lang}
       t={t}
-      selected={selectedIds.has(row.id)}
-      onToggleSelect={() => toggleSelect(row.id)}
       onAssignTables={(acceptFirst) => setPickerState({ reservationId: row.id, acceptFirst })}
     />
   );
@@ -344,10 +314,20 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
       {viewMode === 'timeline' ? (
         <div className="mt-4">
           <ReservationsTimelineView
-            activeDate={timelineDate}
-            onChangeDate={setTimelineDate}
+            activeDate={activeDate}
+            onChangeDate={(nextDate) => {
+              setPrintError(null);
+              setDateOverride(nextDate);
+            }}
+            onPrintDay={() => handlePrintDay(activeDate)}
+            printDayCount={dayPrintableCount}
             onSelectReservation={(row) => setPickerState({ reservationId: row.id, acceptFirst: false })}
           />
+          {printError ? (
+            <p className="mt-2 text-xs mesa-text-danger" role="alert">
+              {printError}
+            </p>
+          ) : null}
         </div>
       ) : (
         <>
@@ -380,33 +360,28 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
             ))}
           </div>
 
-          <div className="flex shrink-0 items-center gap-3">
-            <label
-              className={`flex select-none items-center gap-2 text-xs font-medium text-brand-text-muted ${
-                visibleRows.length === 0 ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:text-brand-text'
-              }`}
-            >
-              <input
-                ref={selectAllRef}
-                type="checkbox"
-                checked={allVisibleSelected}
-                disabled={visibleRows.length === 0}
-                onChange={toggleSelectAllVisible}
-                className="h-4 w-4 rounded border-brand-border text-brand-gold focus:ring-brand-gold/40 disabled:cursor-not-allowed"
-              />
-              {t.selectAll}
-            </label>
-            {/* ui-guard-ignore: no-button-disabled-without-loading 纯前置条件：未勾选任何预订 */}
+          <div className="flex shrink-0 items-center gap-2">
+            <input
+              type="date"
+              aria-label={t.printDayDateAria}
+              value={activeDate}
+              onChange={(event) => {
+                setPrintError(null);
+                if (event.target.value) setDateOverride(event.target.value);
+              }}
+              className="h-8 rounded-lg border border-brand-border bg-brand-card px-2.5 text-xs font-medium tabular-nums text-brand-text focus:border-brand-gold focus:outline-none focus:ring-1 focus:ring-brand-gold/40"
+            />
+            {/* ui-guard-ignore: no-button-disabled-without-loading 纯前置条件：所选日期无有效预订 */}
             <Button
               type="button"
               variant="outline"
               size="sm"
               className="gap-1.5 tabular-nums"
-              disabled={selectedRows.length === 0}
-              onClick={handleBatchPrint}
+              disabled={dayPrintableCount === 0}
+              onClick={() => handlePrintDay(activeDate)}
             >
               <PrinterIcon />
-              {fillTemplate(t.printSelected, { count: selectedRows.length })}
+              {fillTemplate(t.printDay, { count: dayPrintableCount })}
             </Button>
           </div>
         </div>
@@ -444,7 +419,7 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
 
       {createOpen ? (
         <CreateReservationModal
-          defaultDate={viewMode === 'timeline' ? timelineDate : (today ?? timelineDate)}
+          defaultDate={viewMode === 'timeline' ? activeDate : (today ?? activeDate)}
           onClose={() => setCreateOpen(false)}
           onCreated={(_row, tableError) => {
             setCreateOpen(false);
@@ -564,8 +539,6 @@ function ReservationCard({
   restaurantName,
   lang,
   t,
-  selected,
-  onToggleSelect,
   onAssignTables,
 }: {
   row: ReservationRow;
@@ -574,8 +547,6 @@ function ReservationCard({
   restaurantName: string;
   lang: UILanguage;
   t: StaffMessages;
-  selected: boolean;
-  onToggleSelect: () => void;
   onAssignTables: (acceptFirst: boolean) => void;
 }) {
   const { api, timeZone } = useDashboardStore();
@@ -647,8 +618,8 @@ function ReservationCard({
 
   const handlePrint = () => {
     setFailure(null);
-    const opened = printReservations({
-      items: [{ row, whenLabel }],
+    const opened = printReservation({
+      item: { row, whenLabel },
       restaurantName,
       lang,
       timeZone,
@@ -664,22 +635,15 @@ function ReservationCard({
 
   return (
     <article
-      className={`overflow-hidden rounded-xl border border-l-[3px] bg-brand-card transition-colors ${
+      className={`overflow-hidden rounded-xl border border-brand-border border-l-[3px] bg-brand-card transition-colors ${
         RESERVATION_STATUS_STYLE[row.status].accent
-      } ${selected ? 'border-brand-gold ring-1 ring-brand-gold/35' : 'border-brand-border'}`}
+      }`}
       data-testid="reservation-card"
       data-status={row.status}
     >
       <div className="flex flex-col gap-4 p-4 sm:flex-row sm:gap-5">
         {/* Left time & party anchor rail */}
         <div className="flex shrink-0 items-center gap-3 sm:w-36 sm:flex-col sm:items-start sm:gap-1 sm:border-r sm:border-brand-border/60 sm:pr-4">
-          <input
-            type="checkbox"
-            checked={selected}
-            onChange={onToggleSelect}
-            aria-label={fillTemplate(t.selectReservation, { when: whenLabel })}
-            className="h-4 w-4 shrink-0 cursor-pointer rounded border-brand-border text-brand-gold focus:ring-brand-gold/40 sm:mb-1.5"
-          />
           <div className="flex items-baseline gap-2.5 sm:flex-col sm:items-start sm:gap-0.5">
             <span className="text-2xl font-semibold leading-none tracking-tight text-brand-text tabular-nums">
               {row.slot_time}

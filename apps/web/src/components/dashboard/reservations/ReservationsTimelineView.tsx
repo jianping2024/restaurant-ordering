@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { useReservations } from '@/components/dashboard/reservations/reservations-context';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { Button } from '@/components/ui/Button';
 import { formatCalendarDayWithWeekday } from '@/lib/format-dashboard-date';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getReservationMessages } from '@/lib/i18n/reservation-messages';
@@ -20,6 +21,8 @@ import { addCalendarDays, zonedWeekdayMinutes } from '@/lib/zoned-time';
 type Props = {
   activeDate?: string;
   onChangeDate?: (nextDate: string) => void;
+  onPrintDay?: () => void;
+  printDayCount?: number;
   onSelectReservation: (row: ReservationRow) => void;
 };
 
@@ -44,6 +47,8 @@ function formatTick(totalMin: number): string {
 export function ReservationsTimelineView({
   activeDate,
   onChangeDate,
+  onPrintDay,
+  printDayCount = 0,
   onSelectReservation,
 }: Props) {
   const { timeZone } = useDashboardStore();
@@ -340,6 +345,21 @@ export function ReservationsTimelineView({
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden />
               {t.timelineAllAssigned}
             </span>
+          ) : null}
+          {onPrintDay ? (
+            <>
+              {/* ui-guard-ignore: no-button-disabled-without-loading 纯前置条件：所选日期无有效预订 */}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="tabular-nums"
+                disabled={printDayCount === 0}
+                onClick={onPrintDay}
+              >
+                {fillTemplate(t.printDay, { count: printDayCount })}
+              </Button>
+            </>
           ) : null}
         </div>
       </div>

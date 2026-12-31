@@ -121,12 +121,18 @@ export type ReservationMessages = {
     missingLogoHint: string;
     uploadLogoLink: string;
     print: string;
-    printSelected: string;
-    selectAll: string;
     /** `{count}` */
-    selectedCount: string;
-    /** `{when}` */
-    selectReservation: string;
+    printDay: string;
+    printDayDateAria: string;
+    /** `{count}` `{guests}` */
+    printDaySummary: string;
+    printDayColTime: string;
+    printDayColGuests: string;
+    printDayColTable: string;
+    printDayColName: string;
+    printDayColPhone: string;
+    printDayColStatus: string;
+    printDayColNote: string;
     printPopupBlocked: string;
     /** `{time}` */
     printedAt: string;
@@ -360,10 +366,16 @@ const ZH: ReservationMessages = {
     missingLogoHint: '本店尚未上传 Logo，客人邮件将显示店名首字母徽标。',
     uploadLogoLink: '去上传 Logo',
     print: '打印',
-    printSelected: '打印所选 ({count})',
-    selectAll: '全选',
-    selectedCount: '已选 {count} 条',
-    selectReservation: '选择订座 {when}',
+    printDay: '打印当日 ({count})',
+    printDayDateAria: '选择打印日期',
+    printDaySummary: '共 {count} 组 · {guests} 位',
+    printDayColTime: '时间',
+    printDayColGuests: '人数',
+    printDayColTable: '桌号',
+    printDayColName: '客人',
+    printDayColPhone: '电话',
+    printDayColStatus: '状态',
+    printDayColNote: '备注',
     printPopupBlocked: '无法打开打印窗口，请允许浏览器弹窗后重试',
     printedAt: '打印时间 {time}',
     assignedTablesLabel: '桌位',
@@ -595,10 +607,16 @@ const EN: ReservationMessages = {
     missingLogoHint: 'No store logo uploaded yet — guest emails will use a letter badge.',
     uploadLogoLink: 'Upload logo',
     print: 'Print',
-    printSelected: 'Print selected ({count})',
-    selectAll: 'Select all',
-    selectedCount: '{count} selected',
-    selectReservation: 'Select reservation {when}',
+    printDay: 'Print day ({count})',
+    printDayDateAria: 'Select date to print',
+    printDaySummary: '{count} bookings · {guests} guests',
+    printDayColTime: 'Time',
+    printDayColGuests: 'Guests',
+    printDayColTable: 'Table',
+    printDayColName: 'Guest',
+    printDayColPhone: 'Phone',
+    printDayColStatus: 'Status',
+    printDayColNote: 'Notes',
     printPopupBlocked: 'Could not open the print window. Please allow pop-ups and try again.',
     printedAt: 'Printed {time}',
     assignedTablesLabel: 'Tables',
@@ -830,10 +848,16 @@ const PT: ReservationMessages = {
     missingLogoHint: 'A loja ainda não tem logo — os emails usarão a inicial do nome.',
     uploadLogoLink: 'Carregar logo',
     print: 'Imprimir',
-    printSelected: 'Imprimir selecionadas ({count})',
-    selectAll: 'Selecionar todas',
-    selectedCount: '{count} selecionada(s)',
-    selectReservation: 'Selecionar reserva {when}',
+    printDay: 'Imprimir dia ({count})',
+    printDayDateAria: 'Selecionar data para imprimir',
+    printDaySummary: '{count} reservas · {guests} pessoas',
+    printDayColTime: 'Hora',
+    printDayColGuests: 'Pessoas',
+    printDayColTable: 'Mesa',
+    printDayColName: 'Cliente',
+    printDayColPhone: 'Telefone',
+    printDayColStatus: 'Estado',
+    printDayColNote: 'Notas',
     printPopupBlocked: 'Não foi possível abrir a janela de impressão. Permita pop-ups e tente novamente.',
     printedAt: 'Impresso {time}',
     assignedTablesLabel: 'Mesas',

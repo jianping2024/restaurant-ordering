@@ -200,22 +200,33 @@ export async function fetchKitchenBoard(
     activeSessionIds.length > 0
       ? await loadOrdersForActiveKitchenBoard(admin, restaurantId)
       : [];
-  const orders = await enrichKitchenOrdersWithStations(admin, restaurantId, rawOrders);
-  const menuItemIds = collectKitchenBoardMenuItemIds(orders);
-  let menu_catalog_by_id: KitchenBoardMenuCatalogById = {};
+  const menuItemIds = collectKitchenBoardMenuItemIds(rawOrders);
+  type KitchenBoardJoinedMenuRow = KitchenBoardMenuCatalogDbRow & {
+    category_id: string | null;
+    print_station_ids?: string[] | null;
+  };
+  let joinedMenuRows: KitchenBoardJoinedMenuRow[] = [];
   if (menuItemIds.length > 0) {
     const perChunk = await Promise.all(
       chunkForPostgrestIn(menuItemIds).map(async (chunk) => {
         const { data: menuRows } = await admin
           .from('menu_items')
-          .select(KITCHEN_BOARD_MENU_CATALOG_SELECT)
+          .select(`${KITCHEN_BOARD_MENU_CATALOG_SELECT}, category_id, print_station_ids`)
           .eq('restaurant_id', restaurantId)
           .in('id', chunk);
-        return (menuRows || []) as KitchenBoardMenuCatalogDbRow[];
+        return (menuRows || []) as KitchenBoardJoinedMenuRow[];
       }),
     );
-    menu_catalog_by_id = kitchenBoardMenuCatalogFromRows(perChunk.flat());
+    joinedMenuRows = perChunk.flat();
   }
+  const orders = await enrichKitchenOrdersWithStations(
+    admin,
+    restaurantId,
+    rawOrders,
+    joinedMenuRows,
+  );
+  const menu_catalog_by_id: KitchenBoardMenuCatalogById =
+    joinedMenuRows.length > 0 ? kitchenBoardMenuCatalogFromRows(joinedMenuRows) : {};
   const tableById = new Map((tableRows || []).map((t) => [t.id as string, t as RestaurantTableRow]));
   const activeTableIds = Array.from(
     new Set(

@@ -8,11 +8,18 @@ import {
 } from '@/lib/print-station-resolve';
 import type { Order, OrderItem } from '@/types';
 
+export type KitchenOrderStationMenuRow = {
+  id?: string | null;
+  category_id: string | null;
+  print_station_ids?: string[] | null;
+};
+
 /** Resolve print_station_ids onto order lines (menu → category fallback). Shared by kitchen + guest progress. */
 export async function enrichKitchenOrdersWithStations(
   admin: SupabaseClient,
   restaurantId: string,
   orders: Order[],
+  preloadedMenuRows?: readonly KitchenOrderStationMenuRow[],
 ): Promise<Order[]> {
   const menuIds = new Set<string>();
   for (const order of orders) {
@@ -29,15 +36,19 @@ export async function enrichKitchenOrdersWithStations(
     { print_station_ids: string[]; category_id: string | null }
   >();
   if (menuIds.size > 0) {
-    const { data: menuRows } = await fetchInPostgrestChunks(
-      Array.from(menuIds),
-      (chunk) =>
-        admin
-          .from('menu_items')
-          .select('id, category_id, print_station_ids')
-          .eq('restaurant_id', restaurantId)
-          .in('id', chunk),
-    );
+    const menuRows = preloadedMenuRows
+      ? preloadedMenuRows.filter((row): row is KitchenOrderStationMenuRow & { id: string } =>
+          typeof row.id === 'string' && menuIds.has(row.id),
+        )
+      : (
+          await fetchInPostgrestChunks(Array.from(menuIds), (chunk) =>
+            admin
+              .from('menu_items')
+              .select('id, category_id, print_station_ids')
+              .eq('restaurant_id', restaurantId)
+              .in('id', chunk),
+          )
+        ).data;
     for (const row of menuRows) {
       menuStationById.set(row.id as string, {
         print_station_ids: normalizePrintStationIds(

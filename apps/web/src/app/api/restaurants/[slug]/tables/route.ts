@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { loadDashboardTables } from '@/lib/dashboard-tables';
+import { loadDashboardTables, reloadDashboardTableRows } from '@/lib/dashboard-tables';
 import {
   deleteRestaurantTables,
   parseDeleteTableIds,
@@ -59,7 +59,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     return NextResponse.json({ error: 'insert_failed', message: error.message }, { status: 500 });
   }
 
-  const next = await loadDashboardTables(storeId);
+  const next = await reloadDashboardTableRows(loaded.admin, loaded.restaurantId);
   if ('error' in next) {
     return NextResponse.json({ error: next.error, message: next.message }, { status: next.status });
   }
@@ -100,27 +100,33 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
     return NextResponse.json({ error: 'invalid_tables' }, { status: 400 });
   }
 
-  for (const row of parsed.updates) {
+  const changedRows = parsed.updates.filter((row) => {
     const existing = currentById.get(row.id);
-    if (existing && restaurantTableSettingsEqual(existing, row)) {
-      continue;
-    }
-    const { error } = await loaded.admin
-      .from('restaurant_tables')
-      .update({
-        display_name: row.display_name,
-        seat_min: row.seat_min,
-        seat_max: row.seat_max,
-      })
-      .eq('id', row.id)
-      .eq('restaurant_id', loaded.restaurantId)
-      .is('deleted_at', null);
-    if (error) {
-      return NextResponse.json({ error: 'update_failed', message: error.message }, { status: 500 });
-    }
+    return !existing || !restaurantTableSettingsEqual(existing, row);
+  });
+  const updateResults = await Promise.all(
+    changedRows.map((row) =>
+      loaded.admin
+        .from('restaurant_tables')
+        .update({
+          display_name: row.display_name,
+          seat_min: row.seat_min,
+          seat_max: row.seat_max,
+        })
+        .eq('id', row.id)
+        .eq('restaurant_id', loaded.restaurantId)
+        .is('deleted_at', null),
+    ),
+  );
+  const failedUpdate = updateResults.find((result) => result.error);
+  if (failedUpdate?.error) {
+    return NextResponse.json(
+      { error: 'update_failed', message: failedUpdate.error.message },
+      { status: 500 },
+    );
   }
 
-  const next = await loadDashboardTables(storeId);
+  const next = await reloadDashboardTableRows(loaded.admin, loaded.restaurantId);
   if ('error' in next) {
     return NextResponse.json({ error: next.error, message: next.message }, { status: next.status });
   }
@@ -181,7 +187,7 @@ export async function DELETE(req: Request, { params }: { params: { slug: string 
     return NextResponse.json({ error: deleted.error }, { status: 400 });
   }
 
-  const next = await loadDashboardTables(storeId);
+  const next = await reloadDashboardTableRows(loaded.admin, loaded.restaurantId);
   if ('error' in next) {
     return NextResponse.json({ error: next.error, message: next.message }, { status: next.status });
   }

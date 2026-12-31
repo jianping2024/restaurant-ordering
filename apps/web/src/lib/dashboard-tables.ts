@@ -46,43 +46,19 @@ async function loadOccupiedTableIds(
   return (data || []).map((row) => row.table_id as string);
 }
 
-export async function loadDashboardTables(restaurantId: string): Promise<DashboardTables> {
-  const ctx = await getDashboardOperationalContext('dashboard.tables.view', restaurantId);
-  if ('error' in ctx) {
-    return { error: ctx.error, status: ctx.status };
-  }
+/** Sole reader for live (non-deleted) restaurant tables in dashboard QR/settings shape. */
+export async function reloadDashboardTableRows(
+  admin: SupabaseClient,
+  restaurantId: string,
+): Promise<{ tables: RestaurantTableQrRow[] } | { error: string; status: number; message?: string }> {
+  const { data, error } = await admin
+    .from('restaurant_tables')
+    .select('id, restaurant_id, display_name, short_code, sort_order, seat_min, seat_max, deleted_at, created_at')
+    .eq('restaurant_id', restaurantId)
+    .is('deleted_at', null);
 
-  const [restaurantResult, tablesResult, groupData, occupiedTableIds] = await Promise.all([
-    ctx.admin
-      .from('restaurants')
-      .select('id, name, slug, owner_id, print_locale, feature_flags')
-      .eq('id', ctx.restaurantId)
-      .maybeSingle(),
-    ctx.admin
-      .from('restaurant_tables')
-      .select('id, restaurant_id, display_name, short_code, sort_order, seat_min, seat_max, deleted_at, created_at')
-      .eq('restaurant_id', ctx.restaurantId)
-      .is('deleted_at', null),
-    loadRestaurantTableGroups(ctx.admin, ctx.restaurantId),
-    loadOccupiedTableIds(ctx.admin, ctx.restaurantId),
-  ]);
-
-  const { data: restaurant, error: restaurantError } = restaurantResult;
-  if (restaurantError || !restaurant) {
-    return { error: 'restaurant_not_found', status: 404, message: restaurantError?.message };
-  }
-
-  const { data, error } = tablesResult;
   if (error) {
     return { error: 'tables_query_failed', status: 500, message: error.message };
-  }
-
-  if ('error' in groupData) {
-    return {
-      error: groupData.error,
-      status: groupData.status,
-      message: groupData.message,
-    };
   }
 
   const tables: RestaurantTableQrRow[] = sortRestaurantTables((data || []) as RestaurantTable[]).map(
@@ -95,6 +71,42 @@ export async function loadDashboardTables(restaurantId: string): Promise<Dashboa
       seat_max,
     }),
   );
+  return { tables };
+}
+
+export async function loadDashboardTables(restaurantId: string): Promise<DashboardTables> {
+  const ctx = await getDashboardOperationalContext('dashboard.tables.view', restaurantId);
+  if ('error' in ctx) {
+    return { error: ctx.error, status: ctx.status };
+  }
+
+  const [restaurantResult, tablesResult, groupData, occupiedTableIds] = await Promise.all([
+    ctx.admin
+      .from('restaurants')
+      .select('id, name, slug, owner_id, print_locale, feature_flags')
+      .eq('id', ctx.restaurantId)
+      .maybeSingle(),
+    reloadDashboardTableRows(ctx.admin, ctx.restaurantId),
+    loadRestaurantTableGroups(ctx.admin, ctx.restaurantId),
+    loadOccupiedTableIds(ctx.admin, ctx.restaurantId),
+  ]);
+
+  const { data: restaurant, error: restaurantError } = restaurantResult;
+  if (restaurantError || !restaurant) {
+    return { error: 'restaurant_not_found', status: 404, message: restaurantError?.message };
+  }
+
+  if ('error' in tablesResult) {
+    return tablesResult;
+  }
+
+  if ('error' in groupData) {
+    return {
+      error: groupData.error,
+      status: groupData.status,
+      message: groupData.message,
+    };
+  }
 
   return {
     admin: ctx.admin,
@@ -107,7 +119,7 @@ export async function loadDashboardTables(restaurantId: string): Promise<Dashboa
       print_locale: 'zh' | 'en' | 'pt' | null;
       feature_flags?: Record<string, unknown> | null;
     },
-    tables,
+    tables: tablesResult.tables,
     groups: groupData.groups,
     members: groupData.members,
     occupiedTableIds,

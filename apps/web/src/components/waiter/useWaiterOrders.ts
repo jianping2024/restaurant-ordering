@@ -349,7 +349,7 @@ export function useWaiterOrders(
   }, [refresh]);
 
   const reconcileOnListActive = useCallback(() => {
-    void refresh(resolveWaiterBoardReconcileScope(boardSurfaceRef.current === 'ready'));
+    void refresh(resolveWaiterBoardReconcileScope(boardSurfaceRef.current.phase === 'ready'));
   }, [refresh]);
 
   useRestaurantStaffEntryReconcile(

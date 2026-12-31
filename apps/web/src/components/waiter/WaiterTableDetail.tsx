@@ -23,6 +23,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { UI_LOCALE_BY_LANG, getMessages } from '@/lib/i18n/messages';
 import { fiscalInvoiceOutcomeMessage } from '@/lib/fiscal-invoice-outcome-message';
 import { WaiterTableDetailHeader } from '@/components/waiter/WaiterTableDetailHeader';
+import { StaffSurfaceLoadNotice } from '@/components/dashboard/StaffSurfaceLoadNotice';
 import { Modal } from '@/components/ui/Modal';
 import { NativeSelect } from '@/components/ui/NativeSelect';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -191,6 +192,7 @@ function WaiterTableDetailInner({
     supabase,
     detailLoaded,
     paintPhase,
+    loadFailureReason,
     activeSessionByTableId,
     demoTables,
   } = useWaiterTableDetail(
@@ -1235,6 +1237,14 @@ function WaiterTableDetailInner({
       <div className={waiterDetailLayout.pageBodySlot}>
         {paintPhase === 'cold' ? (
           <WaiterTableDetailContentSkeleton label={t.tableDetailLoading} />
+        ) : paintPhase === 'failed' ? (
+          <StaffSurfaceLoadNotice
+            reason={loadFailureReason ?? 'failed'}
+            variant="card"
+            onRetry={() => {
+              void refresh();
+            }}
+          />
         ) : !selectedTable ? (
           paintPhase === 'ready' ? (
             <div className={`${waiterUi.cardSurface} p-4 text-sm text-brand-text-muted`}>
@@ -1245,6 +1255,15 @@ function WaiterTableDetailInner({
           )
         ) : (
           <div className={`space-y-4${detailActionsArmed ? '' : ' pointer-events-none'}`}>
+            {!isDemo && loadFailureReason ? (
+              <StaffSurfaceLoadNotice
+                reason={loadFailureReason}
+                variant="banner"
+                onRetry={() => {
+                  void refresh();
+                }}
+              />
+            ) : null}
             {isCheckoutPending ? <WaiterCheckoutPendingBanner message={t.checkoutPendingBanner} /> : null}
 
             {detailActions.buffetPanel === 'pending' ? (

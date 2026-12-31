@@ -143,12 +143,14 @@ export function isAuthoritativeIdleWaiterTableBoot(
   return model != null && model.detail.table != null && model.detail.sessionMeta == null;
 }
 
+import type { StaffBoardLoadFailureReason } from '@/lib/staff-board-fetch-failure';
+
 /** Sole paint phase for table detail shell (header / body slot / footer slot). */
-export type WaiterTableDetailPaintPhase = 'cold' | 'chrome' | 'ready';
+export type WaiterTableDetailPaintPhase = 'cold' | 'chrome' | 'failed' | 'ready';
 
 /**
  * Sole UI readiness representation — cold skeleton, chrome (toolbar ok, body waiting),
- * or ready (footer + authoritative body). Replaces parallel showColdContent / detailBodyReady.
+ * failed (cold load failed without wiping existing data), or ready (footer + authoritative body).
  */
 export function resolveWaiterTableDetailPaintPhase(input: {
   isDemo: boolean;
@@ -157,9 +159,13 @@ export function resolveWaiterTableDetailPaintPhase(input: {
   /** Mount will run Staff entry reconcile (occupied stub / cold pull). */
   needsEntryPull: boolean;
   entryPullCompleted: boolean;
+  /** Cold load failed before any table detail could be shown. */
+  loadFailureReason?: StaffBoardLoadFailureReason | null;
 }): WaiterTableDetailPaintPhase {
   if (input.isDemo) return 'ready';
-  if (!input.detailLoaded) return 'cold';
+  if (!input.detailLoaded) {
+    return input.loadFailureReason ? 'failed' : 'cold';
+  }
   if (input.needsEntryPull && !input.entryPullCompleted) return 'chrome';
   return 'ready';
 }

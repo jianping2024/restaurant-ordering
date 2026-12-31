@@ -248,6 +248,15 @@ export const MESSAGES_FR = {
     "signOut": "Se déconnecter et se reconnecter",
     "backToLogin": "Retour à la connexion"
   },
+  "staffLoadNotice": {
+    "networkTitle": "Connexion interrompue",
+    "networkBody": "Impossible de joindre le service du restaurant. Vérifiez le réseau ou attendez le rétablissement.",
+    "networkStaleBanner": "Connexion interrompue. Dernières données affichées ; mise à jour automatique dès le retour du réseau.",
+    "failedTitle": "Échec du chargement",
+    "failedBody": "Impossible de charger ce contenu pour le moment. Veuillez réessayer.",
+    "failedStaleBanner": "Échec de la mise à jour. Dernières données affichées ; veuillez réessayer.",
+    "retry": "Réessayer"
+  },
   "signOutConfirm": {
     "title": "Se déconnecter ?",
     "message": "Vous devrez vous reconnecter pour continuer.",

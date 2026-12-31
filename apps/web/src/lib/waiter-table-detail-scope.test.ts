@@ -73,6 +73,26 @@ describe('waiter-table-detail-scope', () => {
       }),
       'cold',
     );
+    assert.equal(
+      resolveWaiterTableDetailPaintPhase({
+        isDemo: false,
+        detailLoaded: false,
+        needsEntryPull: true,
+        entryPullCompleted: true,
+        loadFailureReason: 'network',
+      }),
+      'failed',
+    );
+    assert.equal(
+      resolveWaiterTableDetailPaintPhase({
+        isDemo: false,
+        detailLoaded: true,
+        needsEntryPull: true,
+        entryPullCompleted: true,
+        loadFailureReason: 'network',
+      }),
+      'ready',
+    );
   });
 
   it('attachOpenTableDefaultsToPageModel fills empty buffets only', () => {

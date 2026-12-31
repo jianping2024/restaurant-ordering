@@ -248,6 +248,15 @@ export const MESSAGES_ES = {
     "signOut": "Cerrar sesión y volver a entrar",
     "backToLogin": "Volver al acceso"
   },
+  "staffLoadNotice": {
+    "networkTitle": "Conexión interrumpida",
+    "networkBody": "No se puede conectar con el servicio del local. Revisa la red o espera a que se restablezca.",
+    "networkStaleBanner": "Conexión interrumpida. Se muestran los últimos datos; se actualizará automáticamente al reconectar.",
+    "failedTitle": "Error al cargar",
+    "failedBody": "No se ha podido cargar este contenido. Inténtalo de nuevo.",
+    "failedStaleBanner": "Error al actualizar. Se muestran los últimos datos; inténtalo de nuevo.",
+    "retry": "Reintentar"
+  },
   "signOutConfirm": {
     "title": "¿Cerrar sesión?",
     "message": "Tendrás que volver a iniciar sesión para continuar.",

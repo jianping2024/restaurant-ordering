@@ -9,11 +9,11 @@ import { WaiterBoardTableCard } from '@/components/waiter/WaiterBoardTableCard';
 import { WaiterBoardPartyListPage } from '@/components/waiter/WaiterBoardPartyListPage';
 import { WaiterBoardPartySections, type WaiterBoardPartySectionHandle } from '@/components/waiter/WaiterBoardPartySections';
 import { useWaiterBoardOptional } from '@/components/dashboard/WaiterBoardProvider';
+import { StaffSurfaceLoadNotice } from '@/components/dashboard/StaffSurfaceLoadNotice';
 import { useWaiterOrders } from '@/components/waiter/useWaiterOrders';
 import { useWaiterOpenableBuffetIds } from '@/components/waiter/useWaiterOpenableBuffetIds';
 import { WAITER_TEXT } from '@/components/waiter/waiter-messages';
 import { Input } from '@/components/ui/Input';
-import { Button } from '@/components/ui/Button';
 import { showToast } from '@/components/ui/Toast';
 import { getMessages } from '@/lib/i18n/messages';
 import { resolveWaiterBoardCardAction } from '@/lib/waiter-board-card-action';
@@ -773,27 +773,20 @@ function WaiterBoardInner({
     return tables.find((row) => tableIdsEqual(row.id, openTableTarget.tableId)) ?? null;
   }, [openTableTarget, tables]);
 
-  if (!isDemo && boardSurface !== 'ready') {
-    const coldFailed = boardSurface === 'failed';
+  if (!isDemo && boardSurface.phase !== 'ready') {
     return (
       <div className={isDemo ? 'min-h-screen bg-brand-bg p-4' : ''}>
         {!embeddedInDashboard ? (
           <h1 className={`${waiterBoardType.pageTitle} mb-6`}>{t.boardTitle}</h1>
         ) : null}
-        {coldFailed ? (
-          <div className={`${waiterUi.cardSurface} p-6`} role="alert">
-            <p className="text-sm text-brand-text">{t.boardLoadFailed}</p>
-            <Button
-              type="button"
-              variant="gold"
-              className="mt-4"
-              onClick={() => {
-                void refresh('full');
-              }}
-            >
-              {t.boardRetry}
-            </Button>
-          </div>
+        {boardSurface.phase === 'failed' ? (
+          <StaffSurfaceLoadNotice
+            reason={boardSurface.reason}
+            variant="card"
+            onRetry={() => {
+              void refresh('full');
+            }}
+          />
         ) : (
           <>
             <div
@@ -820,6 +813,16 @@ function WaiterBoardInner({
         .filter(Boolean)
         .join(' ')}
     >
+      {!isDemo && boardSurface.phase === 'ready' && boardSurface.staleReason ? (
+        <StaffSurfaceLoadNotice
+          reason={boardSurface.staleReason}
+          variant="banner"
+          className="mb-3"
+          onRetry={() => {
+            void refresh('full');
+          }}
+        />
+      ) : null}
       {isDemo && (
         <div className="mb-4 rounded-xl border border-brand-ink/35 bg-brand-ink/10 px-4 py-3">
           <p className="text-[13px] text-brand-text">{t.step}</p>

@@ -36,7 +36,9 @@ export function isDependencyFailure(err: unknown): boolean {
   if (err instanceof Error) {
     if (err.name === 'AbortError' || err.name === 'TimeoutError') return true;
     if (err.name === 'TypeError' && /fetch/i.test(err.message)) return true;
-    if (messageLooksLikeDependencyFailure(err.message)) return true;
+    if (isDependencyUnavailableCode(err.message) || messageLooksLikeDependencyFailure(err.message)) {
+      return true;
+    }
     const cause = (err as Error & { cause?: unknown }).cause;
     if (cause && cause !== err && isDependencyFailure(cause)) return true;
   }
@@ -44,6 +46,9 @@ export function isDependencyFailure(err: unknown): boolean {
   if (typeof err === 'object') {
     const rec = err as Record<string, unknown>;
     if (typeof rec.message === 'string' && messageLooksLikeDependencyFailure(rec.message)) {
+      return true;
+    }
+    if (typeof rec.code === 'string' && isDependencyUnavailableCode(rec.code)) {
       return true;
     }
     if (typeof rec.status === 'number' && (rec.status === 502 || rec.status === 503 || rec.status === 504)) {
@@ -73,6 +78,15 @@ export async function fetchWithDependencyTimeout(
   timeoutMs: number = DEPENDENCY_FETCH_TIMEOUT_MS,
 ): Promise<Response> {
   const controller = new AbortController();
+  const callerSignal = init.signal;
+  const onCallerAbort = () => controller.abort(callerSignal?.reason);
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(input, { ...init, signal: controller.signal });
@@ -88,5 +102,6 @@ export async function fetchWithDependencyTimeout(
     throw err;
   } finally {
     clearTimeout(timer);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
   }
 }

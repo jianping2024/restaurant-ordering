@@ -4,10 +4,22 @@ import type { Buffet } from '@/types';
 
 /** Fields a dashboard PATCH may change on one buffet — never restaurant_id / id / timestamps. */
 export type BuffetUpdatePatch = Partial<
-  Pick<Buffet, 'name' | 'is_active' | 'vat_rate' | 'description' | 'min_guest_count'>
+  Pick<
+    Buffet,
+    'name' | 'name_pt' | 'name_en' | 'name_zh' | 'is_active' | 'vat_rate' | 'description' | 'min_guest_count'
+  >
 >;
 
-const BUFFET_PATCH_KEYS = new Set(['name', 'is_active', 'vat_rate', 'description', 'min_guest_count']);
+const BUFFET_PATCH_KEYS = new Set([
+  'name',
+  'name_pt',
+  'name_en',
+  'name_zh',
+  'is_active',
+  'vat_rate',
+  'description',
+  'min_guest_count',
+]);
 
 /** 套餐最少人数上限（含），同 DB CHECK `buffets_min_guest_count_range`。 */
 export const BUFFET_MIN_GUEST_COUNT_MAX = 99;
@@ -39,6 +51,12 @@ export function parseBuffetUpdatePatch(
     if (key === 'name') {
       if (typeof value !== 'string' || !value.trim()) return { error: 'name_required', status: 400 };
       patch.name = value.trim();
+    } else if (key === 'name_pt' || key === 'name_en' || key === 'name_zh') {
+      if (value !== null && typeof value !== 'string') {
+        return { error: 'invalid_buffet_patch', status: 400 };
+      }
+      const trimmed = typeof value === 'string' ? value.trim() : '';
+      patch[key] = trimmed || null;
     } else if (key === 'is_active') {
       if (typeof value !== 'boolean') return { error: 'invalid_buffet_patch', status: 400 };
       patch.is_active = value;

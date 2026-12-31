@@ -4,6 +4,7 @@ import {
   buildGuestWelcomeBuffetCards,
   defaultGuestWelcomeConfig,
   normalizeGuestWelcomeConfig,
+  resolveGuestWelcomeDisplayName,
   resolveGuestWelcomePosterUrl,
 } from '@/lib/guest-welcome';
 import type { Buffet, BuffetPriceRule, BuffetTimeSlot } from '@/types';
@@ -261,5 +262,76 @@ describe('guest-welcome config & live buffet pricing', () => {
     assert.equal(allDay.isNow, true);
     assert.equal(allDay.adultPrice, 19.95);
     assert.equal(allDay.childPrice, 10.0);
+  });
+
+  it('resolves trilingual buffet and time-slot names with base name fallback', () => {
+    const buffets: Buffet[] = [
+      {
+        id: 'b-nye',
+        restaurant_id: 'r1',
+        name: '元旦套餐',
+        name_pt: 'Passagem do Ano',
+        name_en: 'New Year Eve',
+        name_zh: '元旦套餐',
+        is_active: true,
+        description: null,
+        min_guest_count: 0,
+        created_at: '',
+        updated_at: '',
+      },
+    ];
+    const slots: BuffetTimeSlot[] = [
+      {
+        id: 's-dinner',
+        restaurant_id: 'r1',
+        name: '晚餐',
+        name_pt: 'Jantar',
+        name_en: 'Dinner',
+        name_zh: '晚餐',
+        start_time: '18:00:00',
+        end_time: '23:00:00',
+        weekdays: [0, 1, 2, 3, 4, 5, 6],
+        sort_order: 1,
+        created_at: '',
+      },
+    ];
+    const rules: BuffetPriceRule[] = [
+      {
+        id: 'rule-1',
+        restaurant_id: 'r1',
+        buffet_id: 'b-nye',
+        time_slot_id: 's-dinner',
+        calendar_kind: 'weekday',
+        valid_from: '2026-01-01',
+        valid_to: null,
+        adult_price: 60,
+        child_price: 30,
+        adult_enabled: true,
+        child_enabled: true,
+        priority: 10,
+        is_active: true,
+        note: null,
+        created_at: '',
+      },
+    ];
+
+    const [card] = buildGuestWelcomeBuffetCards({
+      buffets,
+      slots,
+      rules,
+      config: { hidden_buffet_ids: [] },
+      todayDate: '2026-12-31',
+      currentSlotId: 's-dinner',
+      currentCalendarKind: 'weekday',
+    });
+
+    assert.equal(resolveGuestWelcomeDisplayName(card.name, card.names, 'pt'), 'Passagem do Ano');
+    assert.equal(resolveGuestWelcomeDisplayName(card.name, card.names, 'en'), 'New Year Eve');
+    assert.equal(resolveGuestWelcomeDisplayName(card.name, card.names, 'zh'), '元旦套餐');
+
+    const [col] = card.columns;
+    assert.equal(resolveGuestWelcomeDisplayName(col.slotName, col.slotNames, 'pt'), 'Jantar');
+    assert.equal(resolveGuestWelcomeDisplayName(col.slotName, col.slotNames, 'en'), 'Dinner');
+    assert.equal(resolveGuestWelcomeDisplayName(col.slotName, col.slotNames, 'zh'), '晚餐');
   });
 });

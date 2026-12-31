@@ -56,13 +56,13 @@ export async function loadGuestWelcomeBuffetCards(
   const [buffetsRes, slotsRes, rulesRes, calendarRes, restaurantRes] = await Promise.all([
     admin
       .from('buffets')
-      .select('id, restaurant_id, name, is_active, description, vat_rate, min_guest_count, created_at, updated_at')
+      .select('id, restaurant_id, name, name_pt, name_en, name_zh, is_active, description, vat_rate, min_guest_count, created_at, updated_at')
       .eq('restaurant_id', restaurantId)
       .eq('is_active', true)
       .order('name'),
     admin
       .from('buffet_time_slots')
-      .select('id, restaurant_id, name, start_time, end_time, weekdays, sort_order, created_at')
+      .select('id, restaurant_id, name, name_pt, name_en, name_zh, start_time, end_time, weekdays, sort_order, created_at')
       .eq('restaurant_id', restaurantId)
       .order('sort_order')
       .order('name'),

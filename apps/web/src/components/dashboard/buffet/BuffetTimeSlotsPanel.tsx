@@ -4,6 +4,7 @@ import type { BuffetTimeSlot } from '@/types';
 import type { getMessages } from '@/lib/i18n/messages';
 import { IntegerInput } from '@/components/ui/IntegerInput';
 import { SlotTimeHmField } from '@/components/dashboard/buffet/SlotTimeHmField';
+import { BuffetI18nNamesRow } from '@/components/dashboard/buffet/BuffetI18nNamesRow';
 import {
   buffetFieldClass,
   buffetSlotHeaderGrid,
@@ -22,6 +23,10 @@ type Props = {
   t: BuffetAdminMessages;
   onAdd: () => void;
   onUpdateName: (slotId: string, name: string) => void;
+  onUpdateLocalizedNames: (
+    slotId: string,
+    patch: Partial<Record<'name_pt' | 'name_en' | 'name_zh', string | null>>,
+  ) => void;
   onUpdateStart: (slotId: string, hm: string) => void;
   onUpdateEnd: (slotId: string, hm: string) => void;
   onUpdateSort: (slotId: string, sort: number) => void;
@@ -36,6 +41,7 @@ export function BuffetTimeSlotsPanel({
   t,
   onAdd,
   onUpdateName,
+  onUpdateLocalizedNames,
   onUpdateStart,
   onUpdateEnd,
   onUpdateSort,
@@ -74,8 +80,9 @@ export function BuffetTimeSlotsPanel({
             {slots.map((slot) => (
               <li
                 key={slot.id}
-                className={`border border-brand-border/60 rounded-lg px-3 py-2.5 space-y-2 ${buffetSlotRowGrid}`}
+                className="border border-brand-border/60 rounded-lg px-3 py-2.5 space-y-2"
               >
+                <div className={`space-y-2 ${buffetSlotRowGrid}`}>
                 <div className="min-w-0">
                   <span className="md:sr-only text-[11px] text-brand-text-muted block mb-1">{t.slotName}</span>
                   <input
@@ -153,6 +160,15 @@ export function BuffetTimeSlotsPanel({
                     {t.delete}
                   </button>
                 </div>
+                </div>
+                <BuffetI18nNamesRow
+                  id={slot.id}
+                  baseName={slot.name}
+                  namePt={slot.name_pt}
+                  nameEn={slot.name_en}
+                  nameZh={slot.name_zh}
+                  onSave={(patch) => onUpdateLocalizedNames(slot.id, patch)}
+                />
               </li>
             ))}
           </ul>

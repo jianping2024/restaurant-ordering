@@ -7,6 +7,7 @@ import {
   defaultGuestWelcomeConfig,
   GUEST_WELCOME_LANGS,
   pickGuestWelcomeText,
+  resolveGuestWelcomeDisplayName,
   resolveGuestWelcomePosterUrl,
   sampleGuestWelcomeBuffetCards,
   type GuestWelcomeBuffetCard,
@@ -396,7 +397,7 @@ export function CustomerWelcomeSurface({
                 >
                   <div className="mb-3 border-b border-brand-border/80 pb-2">
                     <h3 className="font-heading text-[15px] font-bold tracking-wide text-brand-gold">
-                      {card.name}
+                      {resolveGuestWelcomeDisplayName(card.name, card.names, lang)}
                     </h3>
                   </div>
 
@@ -407,6 +408,9 @@ export function CustomerWelcomeSurface({
                       const childParts =
                         col.childPrice != null ? formatEuroParts(col.childPrice) : null;
                       const solidIcon = col.icon === 'sun';
+                      const colLabel = col.isAllDay
+                        ? ui.calendarLabels[col.calendar]
+                        : resolveGuestWelcomeDisplayName(col.slotName, col.slotNames, lang);
 
                       return (
                         <div
@@ -433,9 +437,9 @@ export function CustomerWelcomeSurface({
 
                           <div
                             className="mb-1.5 w-full truncate border-b border-brand-border pb-1 text-[11px] font-extrabold tracking-wide text-brand-text"
-                            title={col.isAllDay ? ui.calendarLabels[col.calendar] : col.slotName}
+                            title={colLabel}
                           >
-                            {col.isAllDay ? ui.calendarLabels[col.calendar] : col.slotName}
+                            {colLabel}
                           </div>
 
                           <div className="mb-2 flex min-h-[30px] w-full flex-col items-center justify-center">

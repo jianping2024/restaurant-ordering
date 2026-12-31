@@ -360,11 +360,14 @@ function KitchenScreenBoardInner({
     void refreshKitchenBoard();
   }, [refreshKitchenBoard]);
 
+  // Keep mount reconcile enabled: it seeds prevPendingLineKeys for the first
+  // new-order chime, recovers when SSR loadKitchenBoardInitial swallows an error,
+  // and catches orders placed before Realtime subscribes.
   useRestaurantStaffEntryReconcile(
     !isDemo,
     reconcileKitchenBoard,
     undefined,
-    false,
+    true,
   );
 
   // Local clock for effective ready display — no API poll.

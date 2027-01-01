@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useDashboardQueueBadges } from '@/components/dashboard/DashboardQueueBadgesProvider';
 import {
   ReservationsContext,
   type ReservationsLoadStatus,
@@ -13,15 +14,8 @@ import {
   type AssignableTable,
   type BuffetTimeSlotWindow,
 } from '@/lib/reservations/reservation-table-assignment';
-import {
-  loadReservationSoundEnabled,
-  playReservationAlertSound,
-  saveReservationSoundEnabled,
-  unlockReservationAlertSound,
-} from '@/lib/reservations/reservation-alert-sound';
 import type { ReservationRow } from '@/lib/reservations/reservation-rules';
 import { createClient } from '@/lib/supabase/client';
-import { useRestaurantStaffEntryReconcile } from '@/lib/use-restaurant-staff-entry-reconcile';
 
 const ReservationsRealtime = dynamic(
   () =>
@@ -52,11 +46,13 @@ type Props = {
 };
 
 /**
- * Store-layout provider: Realtime on `reservations` is only a doorbell → one GET of the list;
- * entry / visibility / focus reconcile catches up after a hidden tab. No interval polling.
+ * Route-scoped reservation detail provider mounted only under `/dashboard/r/[slug]/reservations`.
+ * Subscribes only to `reservation_tables`; `reservations` Realtime, badges, banner, and voice alert
+ * live in `DashboardQueueBadgesProvider`.
  */
 export function ReservationsProvider({ restaurantId, restaurantSlug, enabled, children }: Props) {
-  const [status, setStatus] = useState<ReservationsLoadStatus>('loading');
+  const { reservationsChangeSeq, refreshBadges } = useDashboardQueueBadges();
+  const [status, setStatus] = useState<ReservationsLoadStatus>(enabled ? 'loading' : 'ready');
   const [today, setToday] = useState<string | null>(null);
   const [reservations, setReservations] = useState<ReservationRow[]>([]);
   const [tables, setTables] = useState<AssignableTable[]>([]);
@@ -67,42 +63,10 @@ export function ReservationsProvider({ restaurantId, restaurantSlug, enabled, ch
   const [buffetTimeSlots, setBuffetTimeSlots] = useState<BuffetTimeSlotWindow[]>([]);
   const [hours, setHours] = useState<RestaurantBusinessHours | null>(null);
   const [onlinePaused, setOnlinePaused] = useState(false);
-  const [arrivalSeq, setArrivalSeq] = useState(0);
-  const [soundEnabled, setSoundEnabledState] = useState(true);
-  const seenIdsRef = useRef<Set<string> | null>(null);
-  const lastPlayedArrivalRef = useRef(0);
+
   const reloadSeqRef = useRef(0);
+  const lastSeenChangeSeqRef = useRef(reservationsChangeSeq);
   const supabase = useMemo(() => createClient(), []);
-
-  useEffect(() => {
-    setSoundEnabledState(loadReservationSoundEnabled());
-  }, []);
-
-  const setSoundEnabled = useCallback((next: boolean) => {
-    setSoundEnabledState(next);
-    saveReservationSoundEnabled(next);
-    if (next) unlockReservationAlertSound();
-  }, []);
-
-  useEffect(() => {
-    if (!enabled || !soundEnabled) return;
-    const unlock = () => {
-      unlockReservationAlertSound();
-    };
-    window.addEventListener('pointerdown', unlock, { capture: true, passive: true, once: true });
-    window.addEventListener('keydown', unlock, { capture: true, passive: true, once: true });
-    return () => {
-      window.removeEventListener('pointerdown', unlock, { capture: true });
-      window.removeEventListener('keydown', unlock, { capture: true });
-    };
-  }, [enabled, soundEnabled]);
-
-  useEffect(() => {
-    if (!enabled || !soundEnabled || arrivalSeq === 0) return;
-    if (arrivalSeq === lastPlayedArrivalRef.current) return;
-    lastPlayedArrivalRef.current = arrivalSeq;
-    playReservationAlertSound();
-  }, [arrivalSeq, enabled, soundEnabled]);
 
   const reload = useCallback(async () => {
     if (!enabled) return;
@@ -118,13 +82,7 @@ export function ReservationsProvider({ restaurantId, restaurantSlug, enabled, ch
         setStatus((prev) => (prev === 'ready' ? prev : 'failed'));
         return;
       }
-      const rows = data.reservations;
-      const seen = seenIdsRef.current;
-      if (seen && rows.some((row) => row.status === 'new' && !seen.has(row.id))) {
-        setArrivalSeq((n) => n + 1);
-      }
-      seenIdsRef.current = new Set(rows.map((row) => row.id));
-      setReservations(rows);
+      setReservations(data.reservations);
       if (Array.isArray(data.tables)) setTables(data.tables);
       if (typeof data.is_buffet_store === 'boolean') setIsBuffetStore(data.is_buffet_store);
       if (typeof data.default_duration_minutes === 'number') {
@@ -141,11 +99,26 @@ export function ReservationsProvider({ restaurantId, restaurantSlug, enabled, ch
     }
   }, [enabled, restaurantSlug]);
 
-  useRestaurantStaffEntryReconcile(enabled, reload);
+  useEffect(() => {
+    void reload();
+    return () => {
+      reloadSeqRef.current += 1;
+    };
+  }, [reload]);
 
-  const applyReservation = useCallback((row: ReservationRow) => {
-    setReservations((prev) => prev.map((item) => (item.id === row.id ? row : item)));
-  }, []);
+  useEffect(() => {
+    if (reservationsChangeSeq === lastSeenChangeSeqRef.current) return;
+    lastSeenChangeSeqRef.current = reservationsChangeSeq;
+    void reload();
+  }, [reservationsChangeSeq, reload]);
+
+  const applyReservation = useCallback(
+    (row: ReservationRow) => {
+      setReservations((prev) => prev.map((item) => (item.id === row.id ? row : item)));
+      void refreshBadges();
+    },
+    [refreshBadges],
+  );
 
   const value = useMemo(
     () => ({
@@ -160,9 +133,6 @@ export function ReservationsProvider({ restaurantId, restaurantSlug, enabled, ch
       hours,
       newCount: reservations.filter((row) => row.status === 'new').length,
       onlinePaused,
-      arrivalSeq,
-      soundEnabled,
-      setSoundEnabled,
       reload,
       applyReservation,
       setOnlinePaused,
@@ -178,9 +148,6 @@ export function ReservationsProvider({ restaurantId, restaurantSlug, enabled, ch
       buffetTimeSlots,
       hours,
       onlinePaused,
-      arrivalSeq,
-      soundEnabled,
-      setSoundEnabled,
       reload,
       applyReservation,
     ],

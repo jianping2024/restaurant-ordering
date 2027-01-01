@@ -11,8 +11,8 @@ import type { ReservationRow } from '@/lib/reservations/reservation-rules';
 export type ReservationsLoadStatus = 'loading' | 'ready' | 'failed';
 
 /**
- * Sole dashboard reservation read model (one provider in the store layout): the top-nav
- * badge, the «新预订» banner and the 「预订」 page all read this — none subscribes on its own.
+ * Route-scoped reservation detail model mounted only under `/dashboard/r/[slug]/reservations`.
+ * Nav badge, banner, arrival voice alert, and `reservations` Realtime live in `DashboardQueueBadgesProvider`.
  */
 type ReservationsContextValue = {
   enabled: boolean;
@@ -29,10 +29,6 @@ type ReservationsContextValue = {
   /** Upcoming requests still `new`. */
   newCount: number;
   onlinePaused: boolean;
-  /** Bumps when a reload brings a reservation id not seen before (banner highlight). */
-  arrivalSeq: number;
-  soundEnabled: boolean;
-  setSoundEnabled: (enabled: boolean) => void;
   reload: () => Promise<void>;
   /** Apply a row returned by a staff PATCH/PUT without waiting for the Realtime doorbell. */
   applyReservation: (row: ReservationRow) => void;
@@ -45,10 +41,4 @@ export function useReservations(): ReservationsContextValue {
   const ctx = useContext(ReservationsContext);
   if (!ctx) throw new Error('useReservations must be used within ReservationsProvider');
   return ctx;
-}
-
-/** Top bar badge — does not import the realtime-heavy provider module. */
-export function useReservationsNewCount(): number {
-  const ctx = useContext(ReservationsContext);
-  return ctx?.enabled ? ctx.newCount : 0;
 }

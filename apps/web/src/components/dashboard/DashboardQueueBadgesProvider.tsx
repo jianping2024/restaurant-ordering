@@ -28,6 +28,12 @@ import {
   saveTakeawaySoundEnabled,
   unlockTakeawayAlertSound,
 } from '@/lib/online-takeaway/online-takeaway-alert-sound';
+import {
+  loadReservationSoundEnabled,
+  playReservationAlertSound,
+  saveReservationSoundEnabled,
+  unlockReservationAlertSound,
+} from '@/lib/reservations/reservation-alert-sound';
 import { createClient } from '@/lib/supabase/client';
 import { useDebouncedPostgresRealtimeRefresh } from '@/lib/use-restaurant-realtime-refresh';
 import {
@@ -40,6 +46,12 @@ const ATTENTION_REFRESH_COOLDOWN_MS = 5000;
 export type DashboardQueueBadgesContextValue = {
   checkoutPendingCount: number;
   checkoutChangeSeq: number;
+  reservationsEnabled: boolean;
+  reservationsNewCount: number;
+  reservationsArrivalSeq: number;
+  reservationsChangeSeq: number;
+  reservationsSoundEnabled: boolean;
+  setReservationsSoundEnabled: (enabled: boolean) => void;
   onlineTakeawayPendingCount: number;
   onlineTakeawayChangeSeq: number;
   onlineTakeawaySoundEnabled: boolean;
@@ -61,33 +73,48 @@ export function useDashboardQueueBadges(): DashboardQueueBadgesContextValue {
 type Props = {
   restaurantId: string;
   restaurantSlug: string;
-  /** Phase 1+2: owns checkout and online-takeaway badges/banner/sound/Realtime. */
   checkoutEnabled: boolean;
+  reservationsEnabled: boolean;
   onlineTakeawayEnabled: boolean;
   children: ReactNode;
 };
 
+/**
+ * Sole store-layout queue badge, banner, voice-alert, and Realtime layer
+ * for checkout (`bill_splits`), reservations (`reservations`), and online takeaway
+ * (`online_takeaway_orders`).
+ */
 export function DashboardQueueBadgesProvider({
   restaurantId,
   restaurantSlug,
   checkoutEnabled,
+  reservationsEnabled,
   onlineTakeawayEnabled,
   children,
 }: Props) {
-  const enabled = checkoutEnabled || onlineTakeawayEnabled;
+  const enabled = checkoutEnabled || reservationsEnabled || onlineTakeawayEnabled;
   const [checkoutPendingCount, setCheckoutPendingCount] = useState(0);
   const [checkoutChangeSeq, setCheckoutChangeSeq] = useState(0);
+  const [reservationsNewCount, setReservationsNewCount] = useState(0);
+  const [reservationsArrivalSeq, setReservationsArrivalSeq] = useState(0);
+  const [reservationsChangeSeq, setReservationsChangeSeq] = useState(0);
+  const [reservationsSoundEnabled, setReservationsSoundEnabledState] = useState(true);
   const [onlineTakeawayPendingCount, setOnlineTakeawayPendingCount] = useState(0);
   const [onlineTakeawayChangeSeq, setOnlineTakeawayChangeSeq] = useState(0);
   const [onlineTakeawaySoundEnabled, setOnlineTakeawaySoundEnabledState] = useState(true);
 
-  const soundEnabledRef = useRef(true);
+  const reservationsSoundRef = useRef(true);
+  const takeawaySoundRef = useRef(true);
   const requestSeqRef = useRef(0);
   const lastSuccessAtRef = useRef(0);
   const lastCheckoutCountRef = useRef<number | null>(null);
+  const reservationsArrivalRef = useRef(createEmptyBadgeArrivalState());
   const takeawayArrivalRef = useRef(createEmptyBadgeArrivalState());
+
   const checkoutEnabledRef = useRef(checkoutEnabled);
   checkoutEnabledRef.current = checkoutEnabled;
+  const reservationsEnabledRef = useRef(reservationsEnabled);
+  reservationsEnabledRef.current = reservationsEnabled;
   const onlineTakeawayEnabledRef = useRef(onlineTakeawayEnabled);
   onlineTakeawayEnabledRef.current = onlineTakeawayEnabled;
 
@@ -96,9 +123,13 @@ export function DashboardQueueBadgesProvider({
     requestSeqRef.current += 1;
     lastSuccessAtRef.current = 0;
     lastCheckoutCountRef.current = null;
+    reservationsArrivalRef.current = createEmptyBadgeArrivalState();
     takeawayArrivalRef.current = createEmptyBadgeArrivalState();
     setCheckoutPendingCount(0);
     setCheckoutChangeSeq(0);
+    setReservationsNewCount(0);
+    setReservationsArrivalSeq(0);
+    setReservationsChangeSeq(0);
     setOnlineTakeawayPendingCount(0);
     setOnlineTakeawayChangeSeq(0);
     return () => {
@@ -107,28 +138,49 @@ export function DashboardQueueBadgesProvider({
   }, [restaurantId]);
 
   useEffect(() => {
-    const initial = loadTakeawaySoundEnabled();
-    setOnlineTakeawaySoundEnabledState(initial);
-    soundEnabledRef.current = initial;
+    const initialReservation = loadReservationSoundEnabled();
+    setReservationsSoundEnabledState(initialReservation);
+    reservationsSoundRef.current = initialReservation;
+
+    const initialTakeaway = loadTakeawaySoundEnabled();
+    setOnlineTakeawaySoundEnabledState(initialTakeaway);
+    takeawaySoundRef.current = initialTakeaway;
+  }, []);
+
+  const setReservationsSoundEnabled = useCallback((next: boolean) => {
+    setReservationsSoundEnabledState(next);
+    reservationsSoundRef.current = next;
+    saveReservationSoundEnabled(next);
+    if (next) unlockReservationAlertSound();
   }, []);
 
   const setOnlineTakeawaySoundEnabled = useCallback((next: boolean) => {
     setOnlineTakeawaySoundEnabledState(next);
-    soundEnabledRef.current = next;
+    takeawaySoundRef.current = next;
     saveTakeawaySoundEnabled(next);
     if (next) unlockTakeawayAlertSound();
   }, []);
 
   useEffect(() => {
-    if (!onlineTakeawayEnabled || !onlineTakeawaySoundEnabled) return;
-    const unlock = () => unlockTakeawayAlertSound();
+    const unlockReservation = reservationsEnabled && reservationsSoundEnabled;
+    const unlockTakeaway = onlineTakeawayEnabled && onlineTakeawaySoundEnabled;
+    if (!unlockReservation && !unlockTakeaway) return;
+    const unlock = () => {
+      if (unlockReservation) unlockReservationAlertSound();
+      if (unlockTakeaway) unlockTakeawayAlertSound();
+    };
     window.addEventListener('pointerdown', unlock, { capture: true, passive: true, once: true });
     window.addEventListener('keydown', unlock, { capture: true, passive: true, once: true });
     return () => {
       window.removeEventListener('pointerdown', unlock, { capture: true });
       window.removeEventListener('keydown', unlock, { capture: true });
     };
-  }, [onlineTakeawayEnabled, onlineTakeawaySoundEnabled]);
+  }, [
+    onlineTakeawayEnabled,
+    onlineTakeawaySoundEnabled,
+    reservationsEnabled,
+    reservationsSoundEnabled,
+  ]);
 
   const fetchBadges = useCallback(
     async (options?: { reason?: StaffEntryReconcileReason }) => {
@@ -158,8 +210,30 @@ export function DashboardQueueBadgesProvider({
           const prevCount = lastCheckoutCountRef.current;
           lastCheckoutCountRef.current = data.checkoutPendingCount;
           setCheckoutPendingCount(data.checkoutPendingCount);
-          if ((prevCount !== null && prevCount !== data.checkoutPendingCount) || reason === 'online') {
+          if (
+            (prevCount !== null && prevCount !== data.checkoutPendingCount) ||
+            reason === 'online'
+          ) {
             setCheckoutChangeSeq((prev) => prev + 1);
+          }
+        }
+
+        if (reservationsEnabledRef.current && Array.isArray(data.reservationNew)) {
+          const { hasNewArrival, listChanged } = evaluateBadgeChannelArrival(
+            reservationsArrivalRef.current,
+            data.reservationNew,
+            data.serverNow,
+          );
+          setReservationsNewCount(data.reservationNew.length);
+          if (hasNewArrival) {
+            setReservationsArrivalSeq((prev) => prev + 1);
+            // Play directly at arrival time so unmuting later never replays old arrivals.
+            if (reservationsSoundRef.current) {
+              playReservationAlertSound();
+            }
+          }
+          if (listChanged || reason === 'online') {
+            setReservationsChangeSeq((prev) => prev + 1);
           }
         }
 
@@ -170,7 +244,7 @@ export function DashboardQueueBadgesProvider({
             data.serverNow,
           );
           setOnlineTakeawayPendingCount(data.onlineTakeawayPending.length);
-          if (hasNewArrival && soundEnabledRef.current) {
+          if (hasNewArrival && takeawaySoundRef.current) {
             playTakeawayAlertSound();
           }
           if (listChanged || reason === 'online') {
@@ -197,13 +271,16 @@ export function DashboardQueueBadgesProvider({
   const refreshBadges = useCallback(() => fetchBadges(), [fetchBadges]);
 
   const onCheckoutRealtime = useCallback(() => {
-    // Emit detail change signal immediately (never wait for badge API to succeed).
     setCheckoutChangeSeq((prev) => prev + 1);
     void fetchBadges();
   }, [fetchBadges]);
 
+  const onReservationsRealtime = useCallback(() => {
+    setReservationsChangeSeq((prev) => prev + 1);
+    void fetchBadges();
+  }, [fetchBadges]);
+
   const onTakeawayRealtime = useCallback(() => {
-    // Emit detail change signal immediately (never wait for badge API to succeed).
     setOnlineTakeawayChangeSeq((prev) => prev + 1);
     void fetchBadges();
   }, [fetchBadges]);
@@ -221,6 +298,15 @@ export function DashboardQueueBadgesProvider({
 
   useDebouncedPostgresRealtimeRefresh(
     supabase,
+    `queue-badges-reservations:${restaurantId}`,
+    reservationsEnabled,
+    [{ table: 'reservations', filter: `restaurant_id=eq.${restaurantId}` }],
+    onReservationsRealtime,
+    800,
+  );
+
+  useDebouncedPostgresRealtimeRefresh(
+    supabase,
     `queue-badges-takeaway:${restaurantId}`,
     onlineTakeawayEnabled,
     [{ table: 'online_takeaway_orders', filter: `restaurant_id=eq.${restaurantId}` }],
@@ -232,6 +318,12 @@ export function DashboardQueueBadgesProvider({
     () => ({
       checkoutPendingCount,
       checkoutChangeSeq,
+      reservationsEnabled,
+      reservationsNewCount,
+      reservationsArrivalSeq,
+      reservationsChangeSeq,
+      reservationsSoundEnabled,
+      setReservationsSoundEnabled,
       onlineTakeawayPendingCount,
       onlineTakeawayChangeSeq,
       onlineTakeawaySoundEnabled,
@@ -241,6 +333,12 @@ export function DashboardQueueBadgesProvider({
     [
       checkoutPendingCount,
       checkoutChangeSeq,
+      reservationsEnabled,
+      reservationsNewCount,
+      reservationsArrivalSeq,
+      reservationsChangeSeq,
+      reservationsSoundEnabled,
+      setReservationsSoundEnabled,
       onlineTakeawayPendingCount,
       onlineTakeawayChangeSeq,
       onlineTakeawaySoundEnabled,

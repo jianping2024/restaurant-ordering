@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
-import { useReservations } from '@/components/dashboard/reservations/reservations-context';
+import { useDashboardQueueBadges } from '@/components/dashboard/DashboardQueueBadgesProvider';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { shouldPrefetchDashboardNav } from '@/lib/dashboard-paths';
 import { dashboardStorePage } from '@/lib/dashboard-store-routes';
@@ -18,7 +18,11 @@ const ARRIVAL_HIGHLIGHT_MS = 4000;
  * hidden on the 「预订」 page itself. Flashes when a new request arrives.
  */
 export function ReservationsBanner() {
-  const { enabled, newCount, arrivalSeq } = useReservations();
+  const {
+    reservationsEnabled: enabled,
+    reservationsNewCount: newCount,
+    reservationsArrivalSeq: arrivalSeq,
+  } = useDashboardQueueBadges();
   const { href: storeHref } = useDashboardStore();
   const pathname = usePathname();
   const { lang } = useLanguage();

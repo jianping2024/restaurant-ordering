@@ -5,7 +5,6 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { getMessages } from '@/lib/i18n/messages';
 import type { DashboardNavRestaurant, DashboardShellMode } from '@/lib/dashboard-access';
 import { useDashboardQueueBadges } from '@/components/dashboard/DashboardQueueBadgesProvider';
-import { useReservationsNewCount } from '@/components/dashboard/reservations/reservations-context';
 import { dashboardSignOutAndRedirect } from '@/lib/auth/sign-out-client';
 import { DashboardLicenseRenewalHost } from '@/components/dashboard/DashboardLicenseRenewalHost';
 import { PersonalSettingsMenu } from '@/components/staff/PersonalSettingsMenu';
@@ -41,8 +40,7 @@ export function DashboardTopBar({
 }: Props) {
   const { lang } = useLanguage();
   const navT = getMessages(lang).nav;
-  const { checkoutPendingCount: pendingCount } = useDashboardQueueBadges();
-  const reservationsNewCount = useReservationsNewCount();
+  const { checkoutPendingCount: pendingCount, reservationsNewCount } = useDashboardQueueBadges();
   const navItems = buildDashboardTopNavItems({
     capabilities,
     restaurantSlug: restaurant.slug,

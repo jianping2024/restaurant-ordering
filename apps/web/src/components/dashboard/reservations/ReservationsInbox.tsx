@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDashboardQueueBadges } from '@/components/dashboard/DashboardQueueBadgesProvider';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { CreateReservationModal } from '@/components/dashboard/reservations/CreateReservationModal';
 import { ReservationTablePicker } from '@/components/dashboard/reservations/ReservationTablePicker';
@@ -123,8 +124,11 @@ function PrinterIcon() {
  */
 export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: Props) {
   const { timeZone } = useDashboardStore();
-  const { status, today, reservations, onlinePaused, soundEnabled, setSoundEnabled, reload } =
-    useReservations();
+  const {
+    reservationsSoundEnabled: soundEnabled,
+    setReservationsSoundEnabled: setSoundEnabled,
+  } = useDashboardQueueBadges();
+  const { status, today, reservations, onlinePaused, reload } = useReservations();
   const { lang } = useLanguage();
   const t = getReservationMessages(lang).staff;
   const [filter, setFilter] = useState<FilterTab>('all');

@@ -12,7 +12,6 @@ import {
 } from '@/components/dashboard/DashboardQueueBadgesProvider';
 import { GlobalCheckoutPrintAskHost } from '@/components/dashboard/checkout/GlobalCheckoutPrintAskHost';
 import { WaiterBoardProvider } from '@/components/dashboard/WaiterBoardProvider';
-import { ReservationsProvider } from '@/components/dashboard/reservations/ReservationsProvider';
 import { ReservationsBanner } from '@/components/dashboard/reservations/ReservationsBanner';
 import { getPrintAgentDevicesNeedingRenewal } from '@/lib/print-agent-devices-server';
 import { can, toCapabilitiesPayload } from '@/lib/permissions/can';
@@ -75,16 +74,12 @@ export default async function DashboardStoreLayout({
       restaurantId={access.restaurant.id}
       restaurantSlug={access.restaurant.slug}
       checkoutEnabled={gates.checkoutEnabled}
+      reservationsEnabled={gates.reservationsEnabled}
       onlineTakeawayEnabled={gates.onlineTakeawayEnabled}
     >
       <WaiterBoardProvider
         restaurant={{ id: access.restaurant.id, slug: access.restaurant.slug }}
         enabled={waiterBoardEnabled}
-      >
-      <ReservationsProvider
-        restaurantId={access.restaurant.id}
-        restaurantSlug={access.restaurant.slug}
-        enabled={gates.reservationsEnabled}
       >
         <DashboardShell
           restaurant={access.restaurant}
@@ -111,7 +106,6 @@ export default async function DashboardStoreLayout({
             enabled={gates.checkoutEnabled}
           />
         </DashboardShell>
-      </ReservationsProvider>
       </WaiterBoardProvider>
     </DashboardQueueBadgesProvider>
     </DashboardStoreProvider>

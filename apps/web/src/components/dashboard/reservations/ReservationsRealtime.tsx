@@ -3,7 +3,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useDebouncedPostgresRealtimeRefresh } from '@/lib/use-restaurant-realtime-refresh';
 
-/** Isolated so ReservationsProvider does not statically import the Realtime transport. */
+/**
+ * Route-scoped table-assignment Realtime listener for `/reservations`.
+ * The `reservations` table itself is subscribed once globally by `DashboardQueueBadgesProvider`.
+ */
 export function ReservationsRealtime(props: {
   supabase: SupabaseClient;
   restaurantId: string;
@@ -12,12 +15,9 @@ export function ReservationsRealtime(props: {
 }) {
   useDebouncedPostgresRealtimeRefresh(
     props.supabase,
-    `reservations-${props.restaurantId}`,
+    `reservation-tables-${props.restaurantId}`,
     props.enabled,
-    [
-      { table: 'reservations', filter: `restaurant_id=eq.${props.restaurantId}` },
-      { table: 'reservation_tables', filter: `restaurant_id=eq.${props.restaurantId}` },
-    ],
+    [{ table: 'reservation_tables', filter: `restaurant_id=eq.${props.restaurantId}` }],
     props.onRefresh,
     800,
   );

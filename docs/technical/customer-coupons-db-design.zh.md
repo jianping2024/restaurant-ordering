@@ -1,8 +1,8 @@
 # 客户计划 · 数据库设计（终极版 · 定稿）
 
-> **状态：评审修订定稿（2026-12-30）· 待迁移落库**  
-> **产品口径**：[`../product/customer-registration-coupons.zh.md`](../product/customer-registration-coupons.zh.md)（冲突以产品文档为准）  
-> **领域边界**：[`./customer-program-domain-model.zh.md`](./customer-program-domain-model.zh.md)  
+> **状态：评审修订定稿（2027-01-01 瘦身统一版 · 唯一技术与库表权威）· 待迁移落库**  
+> **产品与排期（唯一产品权威）**：[`../product/customer-registration-coupons.zh.md`](../product/customer-registration-coupons.zh.md)（含三大轨道与 6 期顺序 §16）  
+> **预订升级联动**：[`../product/reservation-checkin-and-events.zh.md`](../product/reservation-checkin-and-events.zh.md)  
 > **落库后**：同步 [`../ai-schema.md`](../ai-schema.md)；迁移只新增，不改历史。
 
 ---
@@ -27,7 +27,7 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
      ├── customer_program_settings   店内风控与通知设置（1 店 1 行：发券邮件开关默认关、手动发券上限）
      ├── coupon_campaigns            店内活动（注册/生日/邀请/主题，自动开关默认全关）← coupon_campaign_themes
      ├── customers                   顾客档案（guest / member · 未验证不占坑 · 不做 90 天自动删）
-     │      ├── customer_wallet_passes  Apple / Google Wallet 会员卡（pass_token 哈希，仅收银可扫）
+     │      ├── customer_wallet_passes  数字会员卡（先做 Apple Wallet `.pkpass`，Google 后置；pass_token 哈希仅收银可扫）
      │      ├── customer_sessions       浏览器长会话（mesa_customer_session）
      │      ├── customer_auth_tokens    6 位数字验证码哈希 + 一键链接哈希 + 待验证入会草稿
      │      ├── customer_referrals      邀请关系（首笔实付完成后发邀请人券）
@@ -45,6 +45,21 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 > **已作废不建**：`loyalty_claim_codes`（纸质小票底部积分认领二维码已取消）。
 
 所有新表：`RLS on，无 policy`，撤销 `anon` / `authenticated` 直接读写权限——只走服务端 API / `SECURITY DEFINER` RPC（`service_role`）。
+
+### 1.1 六个限界上下文（唯一拆法）与聚合不变量
+
+| 上下文 | 拥有 | 禁止 / 核心不变量 |
+|---|---|---|
+| **A. 能力开关与风控参数** | `restaurants.customer_program_enabled`、`customer_program_settings` | 禁止塞进 `feature_flags` 或在开关表堆活动细则 |
+| **B. 顾客身份与钱包卡** | `customers`（`guest`/`member`、`member_code`、`email_hmac`、`acquisition_source`）、`customer_wallet_passes`（先做 `web_preview` + Apple `.pkpass`，Google 枚举占位后置）、`customer_sessions`、`customer_auth_tokens`、`customer_auth_attempts` | 未验证邮箱前不落 `customers` 占坑；禁止向顾客端暴露 `tags`/`preference_note`/历史订座；`pass_token` 仅限收银扫码不可网页免登；不进 Supabase Auth；不把平台私钥放 on-prem 店机；不做 90 天自动删，仅一键匿名化（留 `email_hmac`） |
+| **C. 发券运营** | `coupon_campaign_themes`、`coupon_campaigns`、`customer_referrals` | 所有自动发券开关默认 `false`；`signup`/`birthday`/`referral` 每店每种至多 1 条；改活动配置不改已发券快照；邀请人券须等被邀请人首笔实付完成后发放 |
+| **D. 券资产** | `coupons` | 必属 1 个 Customer；`issued → redeemed \| voided`（过期由日期实时推导）；禁止抵销 ≥ 100% 消费（抵后实付必 `> €0`）；单品/人头券必须足额整份且单价 `> €0`；员工手发现金券受权限与上限约束 |
+| **E. 三线业务衔接（防腐层）** | `checkout_coupon_selections`；`reservations.customer_id`；`online_takeaway_orders.customer_id/coupon_id/coupon_amount`；`session_collected_payments.customer_id/coupon_id/coupon_amount`（复用已有 `gross_amount`） | 不复制预订/外卖/分单/收款/发票主流程；一张券全局同时最多挂一处；仅报手机号只能攒分不能选券；取消呼叫/恢复点单/并台/转台/外卖拒单自动释放未核销券；券与员工 `discount_rate` 互斥；所有营业额按扣券后实收算 |
+| **F. 积分账本** | `loyalty_rules`、`loyalty_reward_tiers`、`customer_loyalty_ledger` | 全程整数分，按扣券后实收（外卖不含配送费）；无流水禁止改余额；退单冲回最低至 0 不出负分；不做自动扣分发券，一律由客人主动点兑换 |
+
+**明确不建的表与列**：不建 `loyalty_claim_codes`（小票认领二维码已作废）；不在 `customer_program_settings` 建 `coupon_discount_mode`（固定互斥）；不在 `loyalty_reward_tiers` 建 `deduct_points`（固定主动扣分兑换）；不为整桌/均摊/按菜各建一套选券表；不在 `customers` 冗余当前桌/party；不在 `coupons` 存 `table_id`/`session_id`；不用 Realtime presence 认会员。
+
+**改表评审自检（新增任何列前必过）**：① 新列归属 A–F 哪一个？答不出不准加；② 是否复制了现有结账/发票主数据？禁止；③ 是否让游客 Realtime 承担会员身份或向店机下发私钥？禁止；④ 核心不变量能否用唯一索引 / CHECK / 单一 RPC 守住？须指明落点；⑤ 总闸关时能否完全不读新表且旧结账与报表不变？必须能。
 
 ---
 
@@ -133,6 +148,7 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 | `password_hash` | `text null` | **可空**（主路径为钱包卡 + 邮箱验证码/链接，不强制密码） |
 | `password_changed_at` | `timestamptz null` | |
 | `invite_code` | `text null` | `member` 专属短邀请码（不暴露 `customer_id`） |
+| `acquisition_source` | `text null` | **可空首次获客来源标签**（`CHECK (acquisition_source IS NULL OR acquisition_source ~ '^[a-z0-9_-]{1,32}$')`，与 `reservations.source` 同构；如 `uber` / `glovo` / `dinein` / `whatsapp` / `reservation` / `referral`）；非 PII，RGPD 匿名化后可保留用于统计拉新效果 |
 | `marketing_email_opt_in_at` | `timestamptz null` | 单独勾选同意接收优惠通知邮件的时间；`null` = 不发；退订置 `null` |
 | `preferred_locale` | `text not null default 'pt'` | `'pt' \| 'en' \| 'zh'` |
 | `privacy_accepted_at` / `privacy_version` | `timestamptz null` / `text null` | 入会隐私告知确认记录 |
@@ -160,18 +176,18 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 - 生日扫描索引：`(restaurant_id, extract(month from birthday), extract(day from birthday)) WHERE status = 'active' AND enrollment_status = 'member' AND birthday IS NOT NULL`。
 - **不做 90 天自动清理**：不自动改动 `customers`、`reservations`、`online_takeaway_orders`（同步移除现网 `create_reservation` 内的 90 天自动擦除与前端“90 天自动删除”文案，统一由后台「一键匿名化」响应 RGPD 删除请求）。
 
-### 2.6 `customer_wallet_passes`（Apple / Google Wallet 数字会员卡）
+### 2.6 `customer_wallet_passes`（数字会员卡 · 先做 Apple Wallet，Google 后置）
 
 | 列 | 类型 | 说明 |
 |---|---|---|
 | `id` | `uuid PK default gen_random_uuid()` | |
 | `restaurant_id` / `customer_id` | `uuid not null FK` | 所属门店与正式会员 |
-| `platform` | `text not null` | `'apple' \| 'google' \| 'web_preview'` |
+| `platform` | `text not null` | `'apple' \| 'google' \| 'web_preview'`（首期实现 `web_preview` 与 `apple`；枚举预留 `google` 避免后续改表） |
 | `pass_token_hash` | `text not null unique` | 正面二维码随机明文 `pass_token` 的 SHA-256 哈希；**仅员工端收银接口可识别**，不可用于顾客网页登录；挂失/换手机时可轮换吊销 |
 | `apple_serial_number` | `text null unique` | Apple `.pkpass` 序列号 |
 | `apple_auth_token_hash` | `text null` | Apple PassKit Web Service 设备回调鉴权哈希 |
 | `apple_push_tokens` | `jsonb not null default '[]'` | 已注册设备的 APNs 推送令牌列表（实际推送由中央 Ops 持有证书发出） |
-| `google_object_id` | `text null unique` | Google Wallet Loyalty Object ID |
+| `google_object_id` | `text null unique` | 占位字段：Google Wallet 后置阶段启用 |
 | `last_synced_at` | `timestamptz null` | 最近一次推送卡面更新的时间 |
 | `revoked_at` | `timestamptz null` | 挂失/轮换/匿名化时置非空停用 |
 | `created_at` / `updated_at` | `timestamptz not null default now()` | |
@@ -398,4 +414,8 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
    - `coupons.issue`：手动发券、创建/发放主题活动（预制默认：**仅店主**；非店主即使被勾选，现金券单张不得超过 `manual_coupon_max_amount_eur`）。
    - `coupons.void`：手动生前作废未核销券（预制默认：店主）。
 2. **收银台核销硬门禁**：收银台关联会员若带 `coupon_id` 或代客积分兑券，服务端强制要求本次关联凭证为 `wallet_qr`（`pass_token`）或 `member_code`（6 位短码）；凭证为 `phone` 时只允许绑定 `customer_id` 攒积分，传 `coupon_id` 直接 `403 coupon_requires_card_or_code`。
-3. **私钥零下发**：on-prem 店机环境变量不含 `RESEND_API_KEY`、Apple Pass 证书私钥或 Google Service Account 私钥，一律经中央 Ops 鉴权中继。
+3. **私钥零下发**：on-prem 店机环境变量不含 `RESEND_API_KEY` 或 Apple Pass 证书私钥（及后续 Google Wallet 私钥），一律经中央 Ops 鉴权中继。
+4. **认证通道与 Realtime 复用约束**：
+   - `middleware-session-policy.ts` 已对 `^/api/restaurants/[^/]+/(customer|staff)` 跳过员工会话，顾客会员 API 直接挂 `/api/restaurants/[id]/customer/...` 下即可，**无需改动 middleware**。
+   - 桌台 Realtime 唯一客户端 `createGuestClient()` 永远保持 **anon**（`persistSession: false`），不读员工 cookie 也不读会员 cookie；前端判断登录态只调顾客 `me` 接口，禁止用 Realtime 在线状态判断。
+5. **开票 Agent 契约核实（第 3 期上线前置）**：编码第 3 期核销与发票行级 `discount_amount` 前，须核实 `farvoo-fatura` 的 `bill_sync` payload 对折后金额/券抵扣行的支持状态，必要时同步发版 Agent。

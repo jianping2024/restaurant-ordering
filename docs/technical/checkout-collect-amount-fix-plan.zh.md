@@ -87,7 +87,7 @@
 - 读取收款记录的地方补上 `gross_amount`
 - 页面：`StaffByItemSplitWorkbench.tsx`、`StaffCheckoutSplitEditor.tsx`，只换取数，不改样子
 
-**文档：** `ai-schema.md`、`agent-sole-index.zh.md`、开票方案第 33 行和第 4 节。`customer-coupons-tech-plan.zh.md` 引用了被删函数，也要更新。
+**文档：** `ai-schema.md`、`agent-sole-index.zh.md`、开票方案第 33 行和第 4 节。（旧 `customer-coupons-tech-plan.zh.md` 已于 2027-01-01 瘦身删除。）
 
 开票方案的票据表不变：票据的原价合计 = 它包含的几条收款记录 `gross_amount` 之和。
 

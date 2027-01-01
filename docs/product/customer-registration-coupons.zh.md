@@ -1,7 +1,9 @@
 # 客户计划 · 三线合一会员、钱包卡、积分与优惠券（终极版 · 定稿）
 
-> **状态：定稿（2026-12-30 评审修订版）· 未实现**  
-> **权威：是**（本附加模块的产品唯一口径；与实现冲突时以本文为准，改行为先改本文）  
+> **状态：定稿（2027-01-01 瘦身统一版 · 唯一产品与排期权威）· 未实现**  
+> **权威：是**（会员、钱包卡、积分、优惠券与跨模块三大轨道排期的唯一权威；与技术细节冲突时产品口径以本文为准）  
+> **技术与库表（唯一技术权威）**：[`../technical/customer-coupons-db-design.zh.md`](../technical/customer-coupons-db-design.zh.md)  
+> **预订升级联动**：[`./reservation-checkin-and-events.zh.md`](./reservation-checkin-and-events.zh.md)  
 > **读者**：产品、开发、AI 代理  
 > **性质**：可选附加能力。Ops 总闸关闭时，店面行为与现在完全一致——只有扫码点餐 / 订座 / 外卖 / 现有结账，无会员入口、无发卡、无积分、无券核销。  
 > **部署**：云端店与 **on-prem 店均提供**（总闸由 Ops 控制；发信与钱包卡私钥统一走中央 Ops 中继，见 §4.6、§15.2）。
@@ -99,7 +101,7 @@
 
 | 项 | 约定 |
 |---|---|
-| 到店认人主路径 | **Apple / Google Wallet 数字会员卡**（正面二维码仅含随机 `pass_token`，供店员扫码识别；无扫码枪时看卡面 **6 位短会员码**） |
+| 到店认人主路径 | **Apple Wallet 数字会员卡（`.pkpass`，Google Wallet 后置）**；正面二维码仅含随机 `pass_token`，供店员扫码识别；无扫码枪时看卡面 **6 位短会员码** |
 | 手机网页激活 / 登录 / 找回 | **验证邮件同时包含「6 位数字验证码 + 一键登录链接」**：客人在微信或手机浏览器结账页领卡时，直接看通知栏输入 **6 位数字验证码** 即可在本页激活，**不跳去系统默认浏览器、不丢当前桌台上下文**；在电脑或换手机找回时也可直接点邮件内一键链接。浏览器长期记住会话 cookie |
 | 攒分 vs 花券分离 | 收银台**仅报手机号只能关联消费攒积分，禁止仅凭报手机号核销优惠券**；收银台代客选券或代客积分兑券，客人必须出示**钱包卡二维码**或卡面 **6 位短会员码** |
 | 不做 | 短信 / WhatsApp 日常 OTP；强制设密码 |
@@ -196,7 +198,7 @@
 
 | 项 | 约定 |
 |---|---|
-| **主通知（默认开 · 免费不限量）** | 券发放到账后，若会员已添加 Apple / Google Wallet 会员卡，通过中央 Ops 中继推送卡面刷新信号，更新可用券数与锁屏提醒 |
+| **主通知（默认开 · 免费不限量）** | 券发放到账后，若会员已添加 Apple Wallet 会员卡（Google Wallet 后置），通过中央 Ops 中继推送卡面刷新信号，更新可用券数与锁屏提醒 |
 | **邮件通知开关（默认关闭）** | 店内独立开关 `coupon_email_notification_enabled`（**默认 `false`**，保护免费档发信额度不被群发耗尽） |
 | 邮件发给谁（开关开启时） | 有 **已验证邮箱** 且 **勾选同意接收优惠通知** 的 `member`；群发必须走 Resend Batch API 分批（每批 ≤ 100 封），每封带一键退订链接（RGPD 必须，退订只清 `marketing_email_opt_in_at`，不影响登录验证码邮件）；发送失败不回滚已发出的券 |
 
@@ -341,7 +343,7 @@ issued（可用；过期由 valid_until < 门店今日日期 实时推导，不�
 |---|---|
 | 1 | 总闸 = Ops 餐厅详情 **独立开关**（非 PlanFeature、非店主 `feature_flags`） |
 | 2 | 身份 = **三线合一**（预订 / 外卖 / 堂食），区分 `guest`（客档）与 `member`（正式会员）；**未完成邮箱验证前不落库占坑**；顾客端永不回显店员备注与旧 `guest` 订座历史 |
-| 2b | 登录与认人 = **Apple / Google Wallet 数字会员卡** + **邮箱「6 位数字验证码 + 一键链接」**（结账页输 6 位码原地激活不跳丢浏览器）；**报手机号仅限攒积分，核销优惠券必须扫钱包卡或输卡面 6 位短码** |
+| 2b | 登录与认人 = **Apple Wallet 数字会员卡（`.pkpass`，Google Wallet 后置）** + **邮箱「6 位数字验证码 + 一键链接」**（结账页输 6 位码原地激活不跳丢浏览器）；**报手机号仅限攒积分，核销优惠券必须扫钱包卡或输卡面 6 位短码** |
 | 2c | 发信与私钥中继 = 统一 **`noreply@mail.oulin.eu`**（Reply-To `hello@oulin.eu`，走 Resend，不走 OVH SMTP）；**on-prem 店机不存任何平台私钥**（发信与钱包卡统一走中央 Ops 中继） |
 | 3 | 券种 = **`cash`（现金券）/ `menu_item`（单品券）/ `buffet_headcount`（堂食人头费券）** |
 | 4 | 核销金额硬门槛 = **禁止抵销或超出本笔消费 100%（抵后实收必须 `> €0.00`）**，且**必须足额抵扣**（单品/人头券必须点够完整份数，半份不可抵） |
@@ -351,6 +353,7 @@ issued（可用；过期由 valid_until < 门店今日日期 实时推导，不�
 | 8 | 堂食拉新 = 仅保留 **手机结账页非阻塞引导卡** + **收银台现场关联**；**作废纸质小票底部积分认领二维码** |
 | 9 | 隐私合规（RGPD）= **不做 90 天自动删除**；订座/外卖/入会页如实说明服务记录用途（同步去掉现网订座页“90 天自动删”旧文案），后台提供**一键匿名化清除个人资料**（仅留 `email_hmac` 防重复骗新人券） |
 | 10 | 风控 = 手动发券走 `coupons.issue` 权限且**普通员工受单张现金券上限（默认 €100，店主不限）约束**；取消呼叫/并台/转台/外卖拒单自动释放未核销选券；钱包卡正面二维码仅收银可扫、背面链接仅普通网页跳转 |
+| 11 | 统一口径（2027-01-01）：数字会员卡**先做 Apple Wallet `.pkpass`**（Google Wallet 后置）；客档新增可空来源标签 `acquisition_source`（如 `uber`/`glovo`/`dinein`/`whatsapp`/`reservation`/`referral`，用于追踪塞卡拉新效果）；第三方支付（外卖配送阶段 2、活动线上预付）**后期再做** |
 
 ---
 
@@ -384,19 +387,19 @@ issued（可用；过期由 valid_until < 门店今日日期 实时推导，不�
 
 | 通道 | 自动建档时机 | 默认状态 | 升级为 `member` 路径 |
 |---|---|---|---|
-| **线上预订**（`reservations`） | 提交预订时按 `guest_phone`（E.164）匹配/建档 | `guest` | 预订确认页「1 秒领会员卡」→ 补填并验证 Email |
-| **线上外卖**（`online_takeaway_orders`） | 下单时按 `guest_phone`（E.164）匹配/建档 | `guest` | 下单完成/追踪页「1 秒领会员卡」；正式会员在 `/{slug}/order`（on-prem `/order`）可选现金券/单品券、完单攒分 |
-| **到店堂食**（`table_sessions`） | 结账页引导卡领卡 / 收银台扫钱包码、输 6 位短码或报手机号 | 未登记保持匿名；关联后绑定 `customer_id` | 结账页填名字 + Email + 6 位邮箱验证码原地领卡 |
+| **线上预订**（`reservations`） | 提交预订时按 `guest_phone`（E.164）匹配/建档（记录 `acquisition_source = 'reservation'` 或链接自带 `?src=`） | `guest` | 预订确认页「1 秒领会员卡」→ 补填并验证 Email；与 [`reservation-checkin-and-events.zh.md`](./reservation-checkin-and-events.zh.md) 共享 `customers` 客档，扫码识别今日已确认预订后可直达「到店入座」 |
+| **线上外卖**（`online_takeaway_orders`） | 下单时按 `guest_phone`（E.164）匹配/建档（记录 `acquisition_source = 'whatsapp'` 或链接自带 `?src=`，如 `uber` / `glovo`） | `guest` | 下单完成/追踪页「1 秒领会员卡」；当前为 WhatsApp 自取到店付（第三方支付后期再做），正式会员在 `/{slug}/order`（on-prem `/order`）可选现金券/单品券、完单攒分 |
+| **到店堂食**（`table_sessions`） | 结账页引导卡领卡（默认 `acquisition_source = 'dinein'`）/ 收银台扫钱包码、输 6 位短码或报手机号 | 未登记保持匿名；关联后绑定 `customer_id` | 结账页填名字 + Email + 6 位邮箱验证码原地领卡 |
 
-### 15.2 Apple / Google Wallet 数字会员卡（主卡与安全边界）
+### 15.2 数字会员卡（先做 Apple Wallet `.pkpass`，Google Wallet 后置）
 
 | 项 | 约定 |
 |---|---|
-| 卡片形态 | Apple Wallet `.pkpass` + Google Wallet Object；未配证书阶段提供同款「网页二维码会员卡」用于开发与测试 |
+| 卡片形态 | **首期做 Apple Wallet `.pkpass`**（未配证书阶段与开发期提供同款「网页二维码会员卡」`web_preview`）；**Google Wallet 后置**（库表枚举保留占位，暂不接入 Google API） |
 | 正面展示 | 门店 Logo、会员名、当前整数积分、可用券数、专属二维码（**只放不可猜随机 `pass_token`，禁止放手机号/UUID**）、**6 位短会员码 `member_code`**（无扫码枪时核销凭证） |
 | 背面快捷入口 | ① **点外卖 / 自取**（云端 `/{slug}/order`，on-prem `/order`）② **线上订座**（云端 `/{slug}/reserve`，on-prem `/reserve`）③ **我的会员卡（券与积分兑换）** ④ 门店地址 / 电话 / 营业时间 |
 | **正背面权限隔离** | **正面 `pass_token` 仅限员工收银接口扫码识别**，绝不可用于顾客网页免密登录（防他人偷拍二维码进后台看家庭地址或盗券）；**背面链接仅为普通公开网址**，依赖顾客自己手机浏览器已保存的 `mesa_customer_session` 会话（未登录则输 6 位邮箱验证码） |
-| 地理围栏与实时刷新 | 靠近门店坐标锁屏浮出；积分变动或发券后，通过**中央 Ops 中继**调用 Apple APNs / Google Wallet API 免费刷新卡面（on-prem 店机不存 Apple/Google 证书私钥；Apple PassKit `webServiceURL` 统一指向公网可达端点） |
+| 地理围栏与实时刷新 | 靠近门店坐标锁屏浮出；积分变动或发券后，通过**中央 Ops 中继**调用 Apple APNs 免费刷新卡面（on-prem 店机不存 Apple 证书私钥；Apple PassKit `webServiceURL` 统一指向公网可达端点） |
 
 ### 15.3 积分获取与顾客自助换券（每店独立配置）
 
@@ -410,11 +413,54 @@ issued（可用；过期由 valid_until < 门店今日日期 实时推导，不�
 
 ---
 
-## 14. 文档状态
+## 16. 全局三大轨道与开发步骤
+
+### 16.1 全局三大轨道（按领域拆分，互不搅在一起）
+
+| 轨道 | 内容 | 当前决策 | 权威文档 |
+|---|---|---|---|
+| **A. 预订升级包（R1–R3）** | 预订搜人 + 一键到店入座开桌 + 特殊活动预订（母亲节/情人节/跨年；**入座自动生成账单，不做线上预付**） | 独立 3 步实施，不混进会员第 1 期 | [`reservation-checkin-and-events.zh.md`](./reservation-checkin-and-events.zh.md) |
+| **B. 会员系统（1–6 期）** | 三线客档（含 `acquisition_source` 来源标签）+ 客户 360 + 邮箱 6 位码/链接 + **Apple Wallet 先行** + 券引擎 + 整数积分自助换券 + 可选活动开关 | 按下表 6 期逐期推进；**Google Wallet 后置** | 本文 + [`customer-coupons-db-design.zh.md`](../technical/customer-coupons-db-design.zh.md) |
+| **C. 第三方支付与后期扩展** | ① 线上外卖第 2 阶段（在线支付 + Uber Direct / Glovo 纯叫骑手）；② 特殊活动线上预付/定金；③ Google Wallet 数字会员卡 | **后期再做**（等第三方支付审批通过 / Apple Wallet 跑稳后再评估） | [`../uber-direct-glovo-delivery-onboarding.zh.md`](../uber-direct-glovo-delivery-onboarding.zh.md) |
+
+### 16.2 轨道 B：会员系统 6 期开发顺序
+
+| 期 | 名称 | 交付物一句话 |
+|---|---|---|
+| **1** | **底座迁移 + 三线认人 + 客户 360** | 落 Ops 总闸、`customer_program_settings`、`customers`（`guest`/`member` + `member_code` + `email_hmac` + 可空 `acquisition_source`）、三张业务表可空扩展列、`customer_wallet_passes`（先支持 `web_preview`/`apple` 路径，表枚举预留 `google`）、`loyalty_*`、`coupons` 表壳与交付清库 `clear_restaurant_business_data` 同步；预订/外卖按 E.164 自动建 `guest` 档并更新隐私说明（去掉 90 天自动删承诺）；后台客户列表、360 详情页与 RGPD 一键匿名化 |
+| **2** | **邮箱 6 位码/链接登录 + 网页二维码会员卡** | 复用中央 Ops 中继 + `noreply@mail.oulin.eu` 发送「6 位数字验证码 + 一键链接」邮件（未验证通过前不落 `customers` 占坑）；`mesa_customer_session` 长会话 cookie；`web_preview` 二维码会员卡（随机 `pass_token`）；收银台扫码/6 位短码（可花券）与手机号（仅攒分）分级认人；验证登录不替换游客 Realtime；支持扫码识别当日已确认预订并直达「到店入座」（若轨道 A 已落地） |
+| **3** | **券引擎 + 店方主动发券 + 全渠道足额核销** | 支持 `cash`（含可选 `min_spend_eur`）/ `menu_item` / `buffet_headcount` 三类券；后台手动发券（含非店主单张现金券上限风控）与主题活动手动发放；堂食与线上外卖（`/{slug}/order`）结账选券与足额核销（强制实收 `> €0.00` 禁 100% 免单；单品/人头券定向扣对应行 IVA，现金券按比例扣 IVA；按菜解锁/恢复点单/并台/外卖拒单自动释放未核销券；营业额报表与连锁同步统一按实收统计） |
+| **4** | **整数积分账本 + 顾客自助积分换券** | `per_visit` / `per_amount` 实收整数积分配置 + `customer_loyalty_ledger` 只追加流水 + 外卖退单冲回（最低扣至 0 分不出现负分）+ `loyalty_reward_tiers` 兑换菜单（客人主动点「兑换」扣分生券，无系统自动乱扣分） |
+| **5** | **真 Apple Wallet（`.pkpass`）数字会员卡** | **先做苹果版本（Google Wallet 后置）**：在中央 Ops 配置 Apple Pass Type ID 签名证书（on-prem 店机零私钥下发）；签发 `.pkpass`、积分/发券变动经 APNs 免费推送刷新卡面、门店地理围栏锁屏浮出；正面二维码仅收银可扫、背面公开快捷链接直达外卖/订座/会员页 |
+| **6** | **UI 收口与可选拉新活动开关** | 默认关闭的注册礼 / 生日礼 / 邀请礼 / 节日定时发放 / 发券邮件通知（Batch API 分批）独立开关；修复夜间任务 `/api/cron/nightly-close-sessions` 冬夏令时与多时区生日扫描门闸（不新增第 3 条 Vercel Cron）；三语（zh/en/pt）全面收口 |
+
+### 16.3 全程硬约束与当前进度
+
+1. **身份与会话隔离**：顾客不进 Supabase Auth；`mesa_customer_session` 与员工会话彻底隔离；顾客端 API 永不返回 `tags` / `preference_note` 与历史订座记录。
+2. **Realtime 隔离**：桌台 Realtime 永远只走 `createGuestClient`（anon，`persistSession: false`）；登录或登出严禁替换。
+3. **数据与私钥安全**：所有新表 `RLS on，无 policy`，只走服务端 `service_role`；on-prem 店机不存 Resend / Apple 任何平台私钥，一律经中央 Ops 中继。
+4. **金额与税务红线**：禁止抵销或超出本笔消费额 100%（抵后实付必须 `> €0.00`），且必须足额抵扣；券与整桌员工 `discount_rate` 一律互斥；所有营业额统计一律取扣券后实收。
+5. **分期演进边界**：第 3 期之前禁止改动现有收款金额语义与核销 RPC；全程禁止在 `vercel.json` 新增第 3 条定时任务；第三方支付未接通前，外卖维持 WhatsApp 自取到店付、活动预订维持到店入座生成账单。
+6. **钱包卡先行顺序**：先做 Apple Wallet（`.pkpass`）；Google Wallet 仅保留数据库枚举占位，不在第 5 期实施。
+
+| 轨道 / 期 | 状态 |
+|---|---|
+| 轨道 A：预订升级包（R1–R3） | **方案已定稿，待确认开工顺序** |
+| 轨道 B：会员第 1 期底座迁移 | **方案已定稿（含 `acquisition_source`），待确认开工顺序** |
+| 轨道 B：会员第 2–6 期 | 按上表顺序逐期实施与本地 UAT（第 5 期仅做 Apple Wallet） |
+| 轨道 C：第三方支付 / Google Wallet | **后期再做** |
+
+确认先开工哪一条轨道后：开专用功能分支 → 本地迁移验证（`db push --local`）→ 更新 `docs/ai-schema.md`。Apple Developer 账号（\$99/年）可与前期开发同步申请并配置在中央 Ops（Google Wallet 暂不急申请）。
+
+---
+
+## 14. 文档状态与唯一真源（2027-01-01 已瘦身）
 
 | 项 | 状态 |
 |---|---|
-| 本文 | **定稿（2026-12-30 评审修订版）** |
+| 会员产品与全局排期（唯一权威） | **本文**（已合并原 `customer-program-build-order.zh.md`） |
+| 会员领域边界与库表（唯一权威） | [`../technical/customer-coupons-db-design.zh.md`](../technical/customer-coupons-db-design.zh.md)（已合并原 `customer-program-domain-model.zh.md` 与旧版有效约束） |
+| 预订搜人 / 一键入座 / 特殊活动预订 | [`./reservation-checkin-and-events.zh.md`](./reservation-checkin-and-events.zh.md) |
+| 旧版冗余文件 | 已删除：`customer-program-build-order.zh.md`、`customer-program-domain-model.zh.md`、`customer-program-phase-1-migration.zh.md`、`customer-coupons-tech-plan.zh.md` |
 | 实现 | **未开始** |
-| 下一步 | 按 [`customer-program-build-order.zh.md`](../technical/customer-program-build-order.zh.md) 分 6 期落地；Apple 开发者账号与 Google Wallet Issuer 凭证可与开发并行申请 |
 | 索引 | [`02-feature-map.md`](./02-feature-map.md)；`.cursor/rules/project-rules.mdc` 文档表 |

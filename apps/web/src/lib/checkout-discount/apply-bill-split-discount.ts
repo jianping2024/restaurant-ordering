@@ -7,6 +7,7 @@ import {
 } from '@/lib/checkout-discount/record-discount-audit';
 import { validateDiscountReason } from '@/lib/checkout-discount/validate-discount-reason';
 import { checkoutDiscountLeavesPayable, clampCheckoutDiscountRate } from '@/lib/checkout-split-math';
+import { billSplitHasCoupons } from '@/lib/coupons/bill-coupons-server';
 import { checkoutErrorStatus } from '@/lib/checkout-error-codes';
 
 export type ApplyBillSplitDiscountResult =
@@ -24,6 +25,7 @@ export type ApplyBillSplitDiscountResult =
         | 'bill_split_cancelled'
         | 'discount_locked_after_payment'
         | 'discount_must_leave_payable'
+        | 'coupon_release_required'
         | 'reason_required'
         | 'invalid_reason'
         | 'reason_detail_required'
@@ -66,6 +68,8 @@ export async function applyBillSplitDiscount(params: {
   discountRate: number;
   discountReason?: string | null;
   discountReasonDetail?: string | null;
+  /** Staff agreed that the discount replaces the coupons on this bill. */
+  releaseCoupons: boolean;
   actor?: AuditActor;
 }): Promise<ApplyBillSplitDiscountResult> {
   const normalizedRate = clampCheckoutDiscountRate(params.discountRate);
@@ -121,6 +125,15 @@ export async function applyBillSplitDiscount(params: {
 
   const nextReason = normalizedRate > 0 ? reason : null;
   const nextDetail = normalizedRate > 0 ? reasonDetail : null;
+
+  // Saving the discount gives the coupons back (SQL trigger); never without asking.
+  if (
+    normalizedRate > 0 &&
+    !params.releaseCoupons &&
+    (await billSplitHasCoupons(params.admin, params.billSplitId))
+  ) {
+    return discountFailure('coupon_release_required');
+  }
 
   const { error: updateErr } = await params.admin
     .from('bill_splits')

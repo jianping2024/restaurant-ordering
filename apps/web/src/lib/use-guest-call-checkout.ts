@@ -31,6 +31,8 @@ type Messages = {
   splitUnassignedItems?: string;
   splitIncompleteQty?: string;
   splitAmountMismatch?: string;
+  couponUnusable: string;
+  checkoutAlreadyCalled: string;
 };
 
 type Params = {
@@ -47,7 +49,12 @@ type Params = {
   getTicket: () => MyTicket;
   /** Even roster payload; read at submit time. */
   getEvenPayload: () => { persons: SplitPerson[]; result: SplitResult[] } | null;
+  /** Bill total before coupons. */
   total: number;
+  /** Coupons picked for a whole-table call. */
+  couponIds: string[];
+  /** A whole-table call was refused; nothing was called. */
+  onWholeTableRefused: (error: string) => void;
   /** by_item ticket accepted. */
   onByItemCalled: () => Promise<void>;
   /** whole_table / even plan accepted. */
@@ -71,6 +78,8 @@ export function useGuestCallCheckout(params: Params) {
     getTicket,
     getEvenPayload,
     total,
+    couponIds,
+    onWholeTableRefused,
     onByItemCalled,
     onTablePlanCalled,
     onBusyChange,
@@ -188,9 +197,11 @@ export function useGuestCallCheckout(params: Params) {
           persons: payload.persons,
           result: payload.result,
           guestClientId,
+          couponIds,
         });
         if (!outcome.ok) {
           void refreshOrders();
+          onWholeTableRefused(outcome.error);
           showToast(
             messageForCheckoutRequestError(outcome.error, {
               guestCountRequired: messages.guestCountRequired,
@@ -202,7 +213,8 @@ export function useGuestCallCheckout(params: Params) {
               splitUnassignedItems: messages.splitUnassignedItems,
               splitIncompleteQty: messages.splitIncompleteQty,
               splitAmountMismatch: messages.splitAmountMismatch,
-
+              couponUnusable: messages.couponUnusable,
+              checkoutAlreadyCalled: messages.checkoutAlreadyCalled,
               fallback: messages.actionFailed,
             }),
             'error',
@@ -255,10 +267,12 @@ export function useGuestCallCheckout(params: Params) {
       inFlightRef.current = false;
     }
   }, [
+    couponIds,
     getEvenPayload,
     getTicket,
     guestClientId,
     messages,
+    onWholeTableRefused,
     onByItemCalled,
     onTablePlanCalled,
     refreshOrders,

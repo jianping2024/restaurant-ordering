@@ -12,7 +12,7 @@ describe('buildSplitSettlementRows', () => {
   it('marks settled when ledger covers obligation', () => {
     const rows = buildSplitSettlementRows(
       [{ name: '客人 1', amount: 201.27 }],
-      [{ id: '1', party_id: null, person_index: 0, person_name: '客人 1', amount: 201.27, gross_amount: 201.27, created_at: '', payment_method: null, payment_lines: null }],
+      [{ id: '1', party_id: null, person_index: 0, person_name: '客人 1', amount: 201.27, gross_amount: 201.27, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null }],
       0,
       201.27,
     );
@@ -24,7 +24,7 @@ describe('buildSplitSettlementRows', () => {
     // Pre-discount 22.45 @ 10% → 20.21; collecting 20.21 must settle (not leave €2.24 partial).
     const rows = buildSplitSettlementRows(
       [{ name: 'J', amount: 22.45 }],
-      [{ id: '1', party_id: null, person_index: 0, person_name: 'J', amount: 20.21, gross_amount: 22.45, created_at: '', payment_method: null, payment_lines: null }],
+      [{ id: '1', party_id: null, person_index: 0, person_name: 'J', amount: 20.21, gross_amount: 22.45, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null }],
       10,
       22.45,
     );
@@ -41,8 +41,8 @@ describe('buildSplitSettlementRows', () => {
         { name: 'J', amount: 1.85 },
       ],
       [
-        { id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 20.21, gross_amount: 22.45, created_at: '', payment_method: null, payment_lines: null },
-        { id: '2', party_id: null, person_index: 1, person_name: 'Tom', amount: 29.7, gross_amount: 33, created_at: '', payment_method: null, payment_lines: null },
+        { id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 20.21, gross_amount: 22.45, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null },
+        { id: '2', party_id: null, person_index: 1, person_name: 'Tom', amount: 29.7, gross_amount: 33, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null },
       ],
       10,
       57.3,
@@ -65,10 +65,10 @@ describe('buildSplitSettlementRows', () => {
     const rows = buildSplitSettlementRows(
       pre,
       [
-        { id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 17.96, gross_amount: 19.95, created_at: '', payment_method: null, payment_lines: null },
-        { id: '2', party_id: null, person_index: 1, person_name: 'Tom', amount: 25.37, gross_amount: 28.18, created_at: '', payment_method: null, payment_lines: null },
-        { id: '3', party_id: null, person_index: 2, person_name: 'Jim', amount: 7.56, gross_amount: 8.4, created_at: '', payment_method: null, payment_lines: null },
-        { id: '4', party_id: null, person_index: 3, person_name: 'Jimmy', amount: 1.1, gross_amount: 1.23, created_at: '', payment_method: null, payment_lines: null },
+        { id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 17.96, gross_amount: 19.95, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null },
+        { id: '2', party_id: null, person_index: 1, person_name: 'Tom', amount: 25.37, gross_amount: 28.18, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null },
+        { id: '3', party_id: null, person_index: 2, person_name: 'Jim', amount: 7.56, gross_amount: 8.4, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null },
+        { id: '4', party_id: null, person_index: 3, person_name: 'Jimmy', amount: 1.1, gross_amount: 1.23, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null },
       ],
       10,
       61.65,
@@ -84,7 +84,7 @@ describe('buildSplitSettlementRows', () => {
   it('shows partial when obligation was inflated after resume merge bug', () => {
     const rows = buildSplitSettlementRows(
       [{ name: '客人 1', amount: 301.9 }],
-      [{ id: '1', party_id: null, person_index: 0, person_name: '客人 1', amount: 201.27, gross_amount: 201.27, created_at: '', payment_method: null, payment_lines: null }],
+      [{ id: '1', party_id: null, person_index: 0, person_name: '客人 1', amount: 201.27, gross_amount: 201.27, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null }],
       0,
       301.9,
     );
@@ -99,7 +99,7 @@ describe('buildSplitSettlementRows', () => {
         { name: '客人 2', amount: 201.27 },
         { name: '客人 3', amount: 201.26 },
       ],
-      [{ id: '1', party_id: null, person_index: 0, person_name: '客人 1', amount: 201.27, gross_amount: 201.27, created_at: '', payment_method: null, payment_lines: null }],
+      [{ id: '1', party_id: null, person_index: 0, person_name: '客人 1', amount: 201.27, gross_amount: 201.27, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null }],
       0,
       603.8,
     );
@@ -130,7 +130,7 @@ describe('seat dues: discount belongs to the dishes, not to whoever claimed firs
   const seat = (n: number, amount: number) => ({ name: 'Ana', party_id: party(n), amount });
   const paid = (n: number, gross: number, amount: number) => ({
     id: `p${n}-${gross}`, party_id: party(n), person_index: null, person_name: 'Ana', amount,
-    gross_amount: gross, created_at: '', payment_method: null, payment_lines: null,
+    gross_amount: gross, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null,
   });
   const due = (rows: ReturnType<typeof buildSplitSettlementRows>) =>
     rows.map((row) => row.outstandingAmount);
@@ -168,7 +168,7 @@ describe('splitSettlementCollectAmount', () => {
   it('returns outstanding for partial rows', () => {
     const row = buildSplitSettlementRows(
       [{ name: 'Ana', amount: 27.45 }],
-      [{ id: '1', party_id: null, person_index: 0, person_name: 'Ana', amount: 19.95, gross_amount: 19.95, created_at: '', payment_method: null, payment_lines: null }],
+      [{ id: '1', party_id: null, person_index: 0, person_name: 'Ana', amount: 19.95, gross_amount: 19.95, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null }],
       0,
       27.45,
     )[0]!;

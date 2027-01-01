@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { GUEST_PAGE_SECTION_CLASS } from '@/components/customer/GuestStorePage';
 import { MarketingOptIn } from '@/components/member/MarketingOptIn';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
@@ -26,12 +25,14 @@ export function MemberJoinForm({
   url,
   source,
   leftNotice,
+  initialName = '',
   onJoined,
 }: {
   url: string;
   source: string | null;
   /** Set when this phone just removed its card or reported it lost: the next step is 找回. */
   leftNotice: string | null;
+  initialName?: string;
   onJoined: () => Promise<void>;
 }) {
   const { lang } = useLanguage();
@@ -39,7 +40,7 @@ export function MemberJoinForm({
   const [mode, setMode] = useState<'join' | 'find'>(leftNotice ? 'find' : 'join');
   const [notice, setNotice] = useState(leftNotice);
   const [step, setStep] = useState<'details' | 'code'>('details');
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [email, setEmail] = useState('');
   const [optIn, setOptIn] = useState(false);
   const [code, setCode] = useState('');
@@ -118,7 +119,7 @@ export function MemberJoinForm({
     <form
       noValidate
       onSubmit={submit}
-      className={`${GUEST_PAGE_SECTION_CLASS} space-y-3.5`}
+      className="space-y-3.5"
       data-testid={`member-${step}`}
     >
       {notice ? (

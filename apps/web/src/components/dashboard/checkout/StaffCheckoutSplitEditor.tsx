@@ -57,6 +57,9 @@ import { deriveBillView } from '@/lib/customer-bill-sync';
 import { getGuestSplitGuidance } from '@/lib/i18n/guest-split-mode-messages';
 import { getMessages } from '@/lib/i18n/messages';
 import { resolveMenuItemLocalizedName } from '@/lib/menu-item-display';
+import { CheckoutCouponPanel } from '@/components/dashboard/checkout/CheckoutCouponPanel';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { getCouponMessages } from '@/lib/i18n/coupon-messages';
 import { requestCheckoutRequest } from '@/lib/request-checkout-request';
 import { messageForCheckoutRequestError } from '@/lib/checkout-request-error-message';
 import type { CheckoutSettlementSummary } from '@/lib/checkout-settlement';
@@ -66,7 +69,7 @@ import {
 } from '@/lib/checkout-session-payments';
 import { billSplitDraftAuthorityKey } from '@/lib/bill-split-local-draft';
 import { useBillSplitDraft } from '@/lib/use-bill-split-draft';
-import type { BillSplit, Order, SplitPerson, SplitResult } from '@/types';
+import type { BillSplit, Order, SplitMode, SplitPerson, SplitResult } from '@/types';
 
 type Props = {
   restaurantId: string;
@@ -94,6 +97,11 @@ type Props = {
   onDiscountRateCommit: (rate: number) => void;
   onDiscountRateFocus: () => void;
   onResumeOrderingClick: () => void;
+  /** Coupons can be added, swapped or removed: nothing collected yet, and may collect. */
+  couponsEditable: boolean;
+  onCouponsChanged: () => Promise<void>;
+  /** Coupons are for the whole table: give them back before splitting. */
+  onReleaseCouponsForSplit: () => Promise<boolean>;
   /** Individual-checkout plans: staff「解锁」for called, uncollected tickets. */
   ticketUnlock?: StaffTicketUnlock;
   /**
@@ -167,6 +175,9 @@ export function StaffCheckoutSplitEditor({
   onDiscountRateCommit,
   onDiscountRateFocus,
   onResumeOrderingClick,
+  couponsEditable,
+  onCouponsChanged,
+  onReleaseCouponsForSplit,
   ticketUnlock,
   supplyCharge,
   onCollectPerson,
@@ -178,6 +189,7 @@ export function StaffCheckoutSplitEditor({
   const { lang } = useLanguage();
   const billT = getMessages(lang).bill;
   const checkoutT = getMessages(lang).checkout;
+  const couponT = getCouponMessages(lang);
   const guestName = useCallback((n: number) => `${billT.guest} ${n}`, [billT.guest]);
 
   const { splitOrderLines, lineSpecs, total } = useMemo(
@@ -207,6 +219,9 @@ export function StaffCheckoutSplitEditor({
     submitting,
     discountRate,
   });
+
+  const isWholeTableDraft = (splitDraft.splitMode ?? 'whole_table') === 'whole_table';
+  const [splitModeReleasingCoupons, setSplitModeReleasingCoupons] = useState<SplitMode | null>(null);
 
   const staffByItemLabels = useMemo(
     () => ({
@@ -758,6 +773,7 @@ export function StaffCheckoutSplitEditor({
         discountLocked={discountLocked}
         detailLocked={detailLocked || submitting}
         t={checkoutT}
+        couponLabel={couponT.billCoupon}
         tableDisplayName={request.display_name}
         stickyShellClass={stickyShellClass}
         onDiscountRateCommit={onDiscountRateCommit}
@@ -775,6 +791,33 @@ export function StaffCheckoutSplitEditor({
             </button>
           ) : null
         }
+      />
+      {isWholeTableDraft ? (
+        <CheckoutCouponPanel
+          restaurantSlug={restaurantSlug}
+          request={request}
+          sessionOrders={sessionOrders}
+          canChange={couponsEditable}
+          disabled={detailLocked || submitting}
+          onBeforeAdd={async () =>
+            request.split_mode === 'whole_table' || (await persistSplit()) !== null
+          }
+          onChanged={onCouponsChanged}
+        />
+      ) : null}
+      <ConfirmModal
+        open={splitModeReleasingCoupons != null}
+        onClose={() => setSplitModeReleasingCoupons(null)}
+        title={couponT.splitReleasesTitle}
+        message={couponT.splitReleasesBody}
+        confirmLabel={couponT.tillConfirm}
+        cancelLabel={couponT.tillCancel}
+        onConfirm={async () => {
+          const mode = splitModeReleasingCoupons;
+          const released = await onReleaseCouponsForSplit();
+          setSplitModeReleasingCoupons(null);
+          if (released && mode) splitDraft.handleSplitModeClick(mode);
+        }}
       />
       <div className="rounded-lg border border-brand-border bg-brand-card px-2 py-3 space-y-3">
       <BillSplitPanel
@@ -812,7 +855,10 @@ export function StaffCheckoutSplitEditor({
         guestName={guestName}
         editingSplitNameIndex={splitDraft.editingSplitNameIndex}
         editingSplitNameValue={splitDraft.editingSplitNameValue}
-        onSplitModeClick={splitDraft.handleSplitModeClick}
+        onSplitModeClick={(mode) => {
+          if (mode !== 'whole_table' && request.coupons?.length) setSplitModeReleasingCoupons(mode);
+          else splitDraft.handleSplitModeClick(mode);
+        }}
         onDecrementPersonCount={splitDraft.decrementPersonCount}
         onIncrementPersonCount={splitDraft.incrementPersonCount}
         onStartInlineRename={splitDraft.startInlineRename}

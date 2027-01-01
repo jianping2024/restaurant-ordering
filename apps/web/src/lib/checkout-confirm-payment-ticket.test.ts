@@ -145,7 +145,7 @@ describe('collecting saves an invoice ticket', () => {
         split_mode: 'whole_table', total: 30, items: [dish(10, 3)],
         result: [{ name: 'Total', amount: 30, party_id: A } as SplitResult],
         payments: [{
-          id: 'p1', party_id: A, person_index: 0, person_name: 'Total', amount: 10, gross_amount: 10,
+          id: 'p1', party_id: A, person_index: 0, person_name: 'Total', amount: 10, gross_amount: 10, coupon_amount: 0,
           created_at: '2026-12-25T12:00:00Z', payment_method: 'CASH', payment_lines: null,
           invoice_ticket_id: PRIOR_TICKET,
         }],

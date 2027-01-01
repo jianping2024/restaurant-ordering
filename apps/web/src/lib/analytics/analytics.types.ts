@@ -94,6 +94,8 @@ export type ClosedSessionRow = {
   settled_payable_amount?: number | null;
   /** Stamped at open: dine_in | takeaway (legacy rows omit → treat as dine_in). */
   ordering_channel?: string | null;
+  /** Paid with coupons (database-computed `public.coupon_amount`); never part of revenue. */
+  coupon_amount: number;
 };
 
 export type AnalyticsDailyRestaurantStatRow = {

@@ -12,12 +12,23 @@ export async function requestCheckoutRequest(params: {
   allowCutChange?: boolean;
   /** Guest phone id — individual-checkout sessions bind the called tickets to it. */
   guestClientId?: string | null;
+  /** Guest whole-table call: coupons of the member on this phone, saved together with the call. */
+  couponIds?: string[];
 }): Promise<
   | { ok: true; bill_split_id: string; session_id: string; result: SplitResult[] }
   | { ok: false; error: string; lineKeys?: string[]; names?: string[] }
 > {
-  const { slug, tableId, splitMode, persons, result, allowPartialByItem, allowCutChange, guestClientId } =
-    params;
+  const {
+    slug,
+    tableId,
+    splitMode,
+    persons,
+    result,
+    allowPartialByItem,
+    allowCutChange,
+    guestClientId,
+    couponIds,
+  } = params;
   try {
     const res = await fetch(
       `/api/restaurants/${encodeURIComponent(slug)}/checkout/request`,
@@ -33,6 +44,7 @@ export async function requestCheckoutRequest(params: {
           ...(allowPartialByItem ? { allow_partial_by_item: true } : {}),
           ...(allowCutChange ? { allow_cut_change: true } : {}),
           ...(guestClientId ? { guest_client_id: guestClientId } : {}),
+          ...(couponIds?.length ? { coupon_ids: couponIds } : {}),
         }),
       },
     );

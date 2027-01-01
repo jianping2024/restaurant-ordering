@@ -1,3 +1,4 @@
+import { centsToEuros, eurosToCents } from '@/lib/money-allocation';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   ANALYTICS_MAX_CLOSED_SESSIONS,
@@ -225,7 +226,9 @@ export function todayRevenueSessionIds(
 
     const orders = bundle.ordersBySession.get(session.id) || [];
     const splits = bundle.splitsBySession.get(session.id) || [];
-    if (sessionRevenue(orders, splits, true, session.settled_payable_amount) <= 0) continue;
+    if (sessionRevenue(session.coupon_amount, orders, splits, true, session.settled_payable_amount) <= 0) {
+      continue;
+    }
     ids.push(session.id);
   }
   return ids;
@@ -283,6 +286,8 @@ export function todayRevenueFromBundle(
   itemOrdersBySession: Map<string, AnalyticsItemOrder[]> = new Map(),
 ): {
   todayRevenue: number;
+  /** What coupons took off those same sessions; not part of the revenue. */
+  todayCouponTotal: number;
   revenueSessionCount: number;
   todayGuests: BuffetGuestHeadcount;
 } {
@@ -293,8 +298,15 @@ export function todayRevenueFromBundle(
   );
   const trend = revenueTrendFromQualifying([todayDateKey], timeZone, bundle, qualifying);
   const sessionIds = todayRevenueSessionIds(bundle, todayDateKey, timeZone, qualifying);
+  const todayIds = new Set(sessionIds);
   return {
     todayRevenue: trend[0]?.revenue ?? 0,
+    todayCouponTotal: centsToEuros(
+      bundle.sessions.reduce(
+        (sum, session) => sum + (todayIds.has(session.id) ? eurosToCents(session.coupon_amount) : 0),
+        0,
+      ),
+    ),
     revenueSessionCount: sessionIds.length,
     todayGuests: todayGuestsForRevenueSessions(sessionIds, itemOrdersBySession),
   };

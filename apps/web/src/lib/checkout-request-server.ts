@@ -27,6 +27,7 @@ import {
   normalizeCheckoutRequestPayload,
 } from '@/lib/checkout-split-intent';
 import type { CheckoutRequestPayload } from '@/lib/checkout-split-intent';
+import { billSplitHasCoupons, checkCouponsFitBill } from '@/lib/coupons/bill-coupons-server';
 import { enqueueReceiptPrint } from '@/lib/order-receipt-enqueue';
 import { isPartyMemberCountAllowedForCheckout } from '@/lib/table-party-groups';
 import { countPartyMembersForTable } from '@/lib/table-party-groups-server';
@@ -93,6 +94,8 @@ export async function submitCheckoutRequestForTable(
     allowCutChange?: boolean;
     /** Staff floor reopen of preserved active plan. Guest must not set this. */
     staffReopenActivePlan?: boolean;
+    /** Guest whole-table call: this member's own coupons, saved together with the call. */
+    guestCoupons?: { customerId: string; couponIds: string[] };
   },
 ): Promise<CheckoutRequestResult> {
   const normalizedPayload = normalizeCheckoutRequestPayload(payload);
@@ -240,20 +243,48 @@ export async function submitCheckoutRequestForTable(
     }
   }
 
-  const orderIds = orders.map((order) => order.id);
-  const { data: rpcData, error: rpcErr } = await admin.rpc('upsert_bill_split_request', {
+  const guestCoupons = options?.guestCoupons;
+  if (guestCoupons) {
+    if (payloadForPersist.splitMode !== 'whole_table') {
+      return checkoutFailure('coupon_whole_table_only');
+    }
+    const fit = await checkCouponsFitBill(admin, {
+      restaurantId,
+      orders,
+      kept: [],
+      addIds: guestCoupons.couponIds,
+    });
+    if (!fit.ok) return fit;
+  } else if (
+    existingSplitRow &&
+    payloadForPersist.splitMode !== 'whole_table' &&
+    (await billSplitHasCoupons(admin, existingSplitRow.id))
+  ) {
+    return checkoutFailure('coupon_release_required');
+  }
+
+  const call = {
     p_restaurant_id: restaurantId,
     p_session_id: sessionId,
     p_table_id: tableId,
     p_display_name: tableRow.display_name as string,
-    p_order_ids: orderIds,
-    p_split_mode: payloadForPersist.splitMode,
+    p_order_ids: orders.map((order) => order.id),
     p_persons: payloadForPersist.persons,
     p_result: payloadForPersist.result,
     p_total_amount: total,
-    // Unused since tax numbers live on invoices only; still sent so PostgREST picks this overload.
-    p_customer_nif: null,
-  });
+  };
+  const { data: rpcData, error: rpcErr } = guestCoupons
+    ? await admin.rpc('request_whole_table_checkout_with_coupons', {
+        ...call,
+        p_coupon_ids: guestCoupons.couponIds,
+        p_customer_id: guestCoupons.customerId,
+      })
+    : await admin.rpc('upsert_bill_split_request', {
+        ...call,
+        p_split_mode: payloadForPersist.splitMode,
+        // Unused since tax numbers live on invoices only; still sent so PostgREST picks this overload.
+        p_customer_nif: null,
+      });
 
   if (rpcErr) {
     return { ok: false, error: 'upsert_failed', status: 500, message: rpcErr.message };

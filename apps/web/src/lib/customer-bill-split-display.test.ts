@@ -16,7 +16,7 @@ describe('buildGuestSplitDisplayRows', () => {
     person_index: 0,
     person_name: 'Ana',
     amount,
-    gross_amount: gross,
+    gross_amount: gross, coupon_amount: 0,
     created_at: '',
     payment_method: null,
   });

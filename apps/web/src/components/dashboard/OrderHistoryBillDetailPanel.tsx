@@ -1,5 +1,6 @@
 'use client';
 
+import { getCouponMessages } from '@/lib/i18n/coupon-messages';
 import { useMemo, type ReactNode } from 'react';
 import { CheckoutTableItemsSection } from '@/components/dashboard/checkout/CheckoutTableItemsSection';
 import { OrderHistoryPersonLedgerSection } from '@/components/dashboard/OrderHistoryPersonLedgerSection';
@@ -78,6 +79,7 @@ export function OrderHistoryBillDetailPanel({
           variant={detail.settlement.variant}
           summary={detail.settlement.summary}
           checkoutT={checkoutT}
+          couponLabel={getCouponMessages(lang).billCoupon}
           orderHistoryT={orderHistoryT}
         />
       ) : null,

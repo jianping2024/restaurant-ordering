@@ -9,13 +9,19 @@ import { Button } from '@/components/ui/Button';
 import { DecimalInput } from '@/components/ui/DecimalInput';
 import { IntegerInput } from '@/components/ui/IntegerInput';
 import { showToast } from '@/components/ui/Toast';
-import type { CouponSettings } from '@/lib/coupons/coupon-rules';
+import { COUPONS_PER_TABLE_MAX, type CouponSettings } from '@/lib/coupons/coupon-rules';
 import { customerApi } from '@/lib/customers/client-api';
 import { useCustomerData } from '@/lib/customers/use-customer-data';
 import { getCouponMessages } from '@/lib/i18n/coupon-messages';
 import { customerErrorText, getCustomerMessages } from '@/lib/i18n/customer-messages';
 
-/** Per-coupon limits and the store's verification e-mail cap. */
+const TABLE_LIMITS = [
+  ['max_cash_coupons_per_table', 'typeCash'],
+  ['max_menu_item_coupons_per_table', 'typeDish'],
+  ['max_buffet_headcount_coupons_per_table', 'typeHeadcount'],
+] as const;
+
+/** Per-coupon limits, per-table limits and the store's verification e-mail cap. */
 export function CouponSettingsPanel() {
   const { api } = useDashboardStore();
   const { lang } = useLanguage();
@@ -68,6 +74,21 @@ export function CouponSettingsPanel() {
           onChange={(value) => patch({ manual_coupon_max_headcount: value })}
         />
       </CouponField>
+      <div>
+        <h2 className="text-base font-semibold text-brand-text">{t.tableLimitTitle}</h2>
+        <p className="mt-1 text-brand-text-muted">{t.tableLimitHint}</p>
+      </div>
+      {TABLE_LIMITS.map(([key, label]) => (
+        <CouponField key={key} label={t[label]}>
+          <IntegerInput
+            className={COUPON_FIELD_CLASS}
+            min={0}
+            max={COUPONS_PER_TABLE_MAX}
+            value={settings[key]}
+            onChange={(value) => patch({ [key]: value })}
+          />
+        </CouponField>
+      ))}
       <h2 className="text-base font-semibold text-brand-text">{t.emailTitle}</h2>
       <CouponField label={t.emailLimit}>
         <IntegerInput

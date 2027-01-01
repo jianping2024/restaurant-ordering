@@ -499,7 +499,7 @@ issued（可用；过期由 valid_until < 门店今日日期 实时推导，不�
 | 会员领域边界与库表（唯一权威） | [`../technical/customer-coupons-db-design.zh.md`](../technical/customer-coupons-db-design.zh.md)（已合并原 `customer-program-domain-model.zh.md` 与旧版有效约束） |
 | 预订搜人 / 一键入座 / 特殊活动预订 | [`./reservation-checkin-and-events.zh.md`](./reservation-checkin-and-events.zh.md) |
 | 旧版冗余文件 | 已删除：`customer-program-build-order.zh.md`、`customer-program-domain-model.zh.md`、`customer-program-phase-1-migration.zh.md`、`customer-coupons-tech-plan.zh.md` |
-| 实现 | 第 1、2 期与第 3a 期第 1 步（发券）已实现，未上线；见 §16.3 |
+| 实现 | 第 1、2 期与第 3a 期（发券、用券）已实现，未上线；见 §16.3 |
 | 索引 | [`02-feature-map.md`](./02-feature-map.md)；`.cursor/rules/project-rules.mdc` 文档表 |
 
 ---
@@ -577,8 +577,8 @@ issued（可用；过期由 valid_until < 门店今日日期 实时推导，不�
 |---|---|
 | 轨道 A：预订升级包（R1–R3） | **方案已定稿，待确认开工顺序** |
 | 轨道 B：会员第 1、2 期 | **已实现，未上线** |
-| 轨道 B：第 3a 期第 1 步「发券」（三类券、手动发放、主题活动、作废、上限设置、客人「我的优惠券」） | **已实现，未上线**；顾客端入口仍不显示，券还不能使用 |
-| 轨道 B：第 3a 期第 2 步「用券」（选券、核销、预结单、发票、营业额、开放顾客端入口） | **待开工**。任何门店打开总闸前，须先完成与发票程序的用券联调；店机退回旧版本前，须先关总闸 |
+| 轨道 B：第 3a 期第 1 步「发券」（三类券、手动发放、主题活动、作废、上限设置、客人「我的优惠券」） | **已实现，未上线** |
+| 轨道 B：第 3a 期第 2 步「用券」（选券、核销、预结单、发票、营业额、开放顾客端入口） | **已实现，未上线**。任何门店打开总闸前，须先完成：① farvoo-fatura 的普通预结单改为打印原价、优惠明细与实付（网页端已传 `subtotal`、`discounts`、`amount_due`，旧打印程序会把原价也印成实付）；② 与发票程序的用券联调。店机退回旧版本前，须先关总闸 |
 | 轨道 B：会员其余各期 | 按 §16.2 顺序逐期实施与本地 UAT（第 5 期仅做 Apple Wallet） |
 | 轨道 C：第三方支付 / Google Wallet | **后期再做** |
 

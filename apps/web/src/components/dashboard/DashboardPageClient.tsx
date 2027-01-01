@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DatePicker, DATE_PICKER_COMPACT_TRIGGER_CLASS } from '@mesa/ui';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { getCouponMessages } from '@/lib/i18n/coupon-messages';
 import { getMessages } from '@/lib/i18n/messages';
 import { FeedbackInsightsPanel } from '@/components/dashboard/FeedbackInsightsPanel';
 import { DashboardTopSellingPanel } from '@/components/dashboard/DashboardTopSellingPanel';
@@ -185,6 +186,7 @@ export function DashboardOverviewPrimaryClient({
   const {
     todayTableCount,
     todayRevenue,
+    todayCouponTotal,
     revenueAvailable,
     todayGuests,
     diningTableCount,
@@ -354,6 +356,14 @@ export function DashboardOverviewPrimaryClient({
                   .replace('{takeaway}', revenueByChannel.takeaway.toFixed(2))}
               </p>
             ) : null}
+            {todayCouponTotal > 0 && revenueChannel === 'all' ? (
+              <p
+                className="mt-2 text-[12px] text-brand-text-muted tabular-nums"
+                data-testid="today-coupon-total"
+              >
+                {getCouponMessages(lang).redeemedTotal} €{todayCouponTotal.toFixed(2)}
+              </p>
+            ) : null}
             </>
           ) : (
             <p className={`${moneyClass} text-3xl sm:text-4xl text-brand-text-muted`}>
@@ -435,10 +445,8 @@ export function DashboardOverviewPrimaryClient({
             variant="outline"
             size="sm"
             onClick={() => void applyRevenueInterval()}
-            disabled={
-              intervalLoading ||
-              (draftStartDate === appliedStartDate && draftEndDate === appliedEndDate)
-            }
+            loading={intervalLoading}
+            disabled={draftStartDate === appliedStartDate && draftEndDate === appliedEndDate}
           >
             {intervalLoading ? i18n.revenueIntervalLoading : i18n.revenueIntervalApply}
           </Button>

@@ -59,7 +59,12 @@ export function CouponList({
       onFetchError: () => showToast(customerT.loadFailed, 'error'),
     });
 
-  const stateLabels = { usable: t.stateUsable, expired: t.stateExpired, voided: t.stateVoided };
+  const stateLabels = {
+    usable: t.stateUsable,
+    redeemed: t.stateRedeemed,
+    expired: t.stateExpired,
+    voided: t.stateVoided,
+  };
   const columns = [
     ...(customerId ? [] : [t.colCustomer]),
     t.colReward,
@@ -97,9 +102,18 @@ export function CouponList({
           <option value="">{t.filterAll}</option>
           <option value="usable">{t.stateUsable}</option>
           <option value="expiring">{t.filterExpiring}</option>
+          <option value="redeemed">{t.stateRedeemed}</option>
           <option value="expired">{t.stateExpired}</option>
           <option value="voided">{t.stateVoided}</option>
         </NativeSelect>
+        {data && data.redeemed_total > 0 ? (
+          <p className="text-sm text-brand-text-muted" data-testid="coupon-redeemed-total">
+            {t.redeemedTotal}{' '}
+            <span className="font-semibold tabular-nums text-brand-text">
+              €{data.redeemed_total.toFixed(2)}
+            </span>
+          </p>
+        ) : null}
       </div>
       <div
         className={`overflow-x-auto rounded-lg border border-brand-border ${loading && data ? 'opacity-60' : ''}`}
@@ -142,6 +156,13 @@ export function CouponList({
                 <td className="whitespace-nowrap px-3 py-2 tabular-nums">{row.valid_until}</td>
                 <td className="px-3 py-2">
                   <span className="whitespace-nowrap">{stateLabels[row.state]}</span>
+                  {row.redeemed_at ? (
+                    <span className="whitespace-nowrap tabular-nums text-brand-text-muted">
+                      {' '}
+                      · {calendarDateInTimezone(new Date(row.redeemed_at), timeZone)} · −€
+                      {Number(row.redeemed_amount_total).toFixed(2)}
+                    </span>
+                  ) : null}
                   {row.void_reason && row.void_reason !== 'customer_erased' ? (
                     <span className="text-brand-text-muted"> · {row.void_reason}</span>
                   ) : null}

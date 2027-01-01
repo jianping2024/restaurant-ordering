@@ -4,6 +4,8 @@ export async function requestCheckoutApplyDiscount(params: {
   discountRate: number;
   discountReason?: string;
   discountReasonDetail?: string;
+  /** Staff agreed that the discount replaces the coupons on this bill. */
+  releaseCoupons: boolean;
 }): Promise<
   | {
       ok: true;
@@ -13,7 +15,8 @@ export async function requestCheckoutApplyDiscount(params: {
     }
   | { ok: false; error: string }
 > {
-  const { slug, billSplitId, discountRate, discountReason, discountReasonDetail } = params;
+  const { slug, billSplitId, discountRate, discountReason, discountReasonDetail, releaseCoupons } =
+    params;
   try {
     const res = await fetch(
       `/api/restaurants/${encodeURIComponent(slug)}/checkout/apply-discount`,
@@ -24,6 +27,7 @@ export async function requestCheckoutApplyDiscount(params: {
         body: JSON.stringify({
           bill_split_id: billSplitId,
           discount_rate: discountRate,
+          release_coupons: releaseCoupons,
           ...(discountReason ? { discount_reason: discountReason } : {}),
           ...(discountReasonDetail ? { discount_reason_detail: discountReasonDetail } : {}),
         }),

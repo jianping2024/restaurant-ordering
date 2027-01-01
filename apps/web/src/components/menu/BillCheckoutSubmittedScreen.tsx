@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import type {
   CustomerSplitRowDisplay,
   CustomerTableSettlementSummary,
@@ -47,6 +48,10 @@ interface Props {
   /** By-item only: whole-table collected / called / unclaimed under the total. */
   tableSummary: CustomerTableSettlementSummary | null;
   tableSummaryCopy: { collected: string; called: string; unclaimed: string; mine: string };
+  /** Whole table with coupons: what the total was made of. */
+  couponSummary: { originalLabel: string; original: number; couponLabel: string; saved: number } | null;
+  /** Membership card slot under the total. */
+  memberCard?: ReactNode;
   /** By-item only: dishes of this phone's current unpaid called ticket, above the total. */
   calledTicket: GuestCalledTicket | null;
   /** `{name}` template, e.g. `{name} 的账单`. */
@@ -76,7 +81,9 @@ function SummaryLine({ label, amount }: { label: string; amount: number }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <dt className="text-brand-text-muted">{label}</dt>
-      <dd className="mesa-money text-brand-text">€{amount.toFixed(2)}</dd>
+      <dd className="mesa-money text-brand-text">
+        {amount < 0 ? '−' : ''}€{Math.abs(amount).toFixed(2)}
+      </dd>
     </div>
   );
 }
@@ -91,6 +98,8 @@ export function BillCheckoutSubmittedScreen({
   splitRows,
   tableSummary,
   tableSummaryCopy,
+  couponSummary,
+  memberCard = null,
   calledTicket,
   calledTicketTitle,
   buffetGuestCounts,
@@ -183,7 +192,18 @@ export function BillCheckoutSubmittedScreen({
               ) : null}
             </dl>
           ) : null}
+          {couponSummary ? (
+            <dl
+              className="mt-4 space-y-1.5 border-t border-brand-border pt-3 text-[13px]"
+              data-testid="bill-coupon-summary"
+            >
+              <SummaryLine label={couponSummary.originalLabel} amount={couponSummary.original} />
+              <SummaryLine label={couponSummary.couponLabel} amount={-couponSummary.saved} />
+            </dl>
+          ) : null}
         </section>
+
+        {memberCard}
 
         <CustomerSplitResultList
           rows={splitRows}

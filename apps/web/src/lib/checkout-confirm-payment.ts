@@ -13,6 +13,7 @@ import {
   parseSessionCollectedPayments,
   type SessionCollectedPayment,
 } from '@/lib/checkout-session-payments';
+import { changeBillCoupons } from '@/lib/coupons/bill-coupons-server';
 import { AUDIT_EVENT, scheduleRecordAudit, type AuditActor } from '@/lib/audit';
 import { purgeTablePartyMembership } from '@/lib/table-party-groups-server';
 import { notifyOnlineTakeawayOrdersForSession } from '@/lib/online-takeaway/online-takeaway-server';
@@ -104,6 +105,7 @@ type ConfirmBillSplitPaymentRpc = {
   row_name?: string;
   row_amount?: number;
   row_gross_amount?: number;
+  row_coupon_amount?: number;
   collected_payment_id?: string | null;
   invoice_ticket_id?: string | null;
   confirmed_party_id?: string | null;
@@ -137,6 +139,7 @@ function parseCollectionRecord(
     person_name: payload.row_name ?? '',
     amount: Number(payload.row_amount) || 0,
     gross_amount: Number(payload.row_gross_amount) || 0,
+    coupon_amount: Number(payload.row_coupon_amount) || 0,
     created_at: new Date().toISOString(),
     payment_method: parseBillSyncPaymentMethod(payload.payment_method),
     payment_lines: parseBillSyncPaymentLines(
@@ -173,7 +176,8 @@ type CollectRpcAnswer<Payload> = { data: Payload | null; error: { message: strin
 /**
  * Read the bill → build the ticket → collect. The payment function refuses with `bill_changed` when
  * the ticket is not for exactly what is owed; the bill is then read once more. Without a ticket it
- * can only replay an attempt that already collected.
+ * can only replay an attempt that already collected. Coupons the bill no longer satisfies are given
+ * back instead of collecting: staff confirm the new amount first.
  */
 async function collectWithInvoiceTicket<Payload extends { ok: boolean; code?: string }>(params: {
   admin: SupabaseClient;
@@ -189,11 +193,25 @@ async function collectWithInvoiceTicket<Payload extends { ok: boolean; code?: st
     context: CheckoutCollectContext | null,
   ) => PromiseLike<CollectRpcAnswer<Payload>>;
 }): Promise<CollectRpcAnswer<Payload>> {
-  const attempt = async () => {
+  const attempt = async (): Promise<CollectRpcAnswer<Payload>> => {
     let context: CheckoutCollectContext | null = null;
     let ticket: CheckoutInvoiceTicket | null = null;
     try {
       context = await loadCheckoutCollectContext(params);
+      const unfit = (context?.split.coupons ?? []).filter((coupon) => coupon.discount_eur <= 0);
+      if (unfit.length > 0) {
+        const released = await changeBillCoupons(params.admin, {
+          restaurantId: params.restaurantId,
+          billSplitId: params.billSplitId,
+          addIds: [],
+          removeIds: unfit.map((coupon) => coupon.coupon_id),
+          customerId: null,
+          replaceDiscount: false,
+          handler: null,
+        });
+        const code = released.ok ? 'coupon_released_bill_changed' : released.error;
+        return { data: { ok: false, code } as Payload, error: null };
+      }
       ticket = context && (await buildCollectionInvoiceTicket({ ...params, context }));
     } catch (err) {
       console.warn('[confirm-payment] bill could not be read', err instanceof Error ? err.message : err);
@@ -459,6 +477,7 @@ export async function confirmBillSplitRemainingPayments(params: {
         person_name: '',
         amount: collectedTotal,
         gross_amount: Number(payload.collected_gross_total) || 0,
+        coupon_amount: 0,
         created_at: new Date().toISOString(),
         payment_method: resolvedMethod,
         payment_lines: [{ method: lineMethod, amount: collectedTotal.toFixed(2) }],

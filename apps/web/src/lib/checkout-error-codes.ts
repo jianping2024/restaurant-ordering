@@ -45,15 +45,19 @@ export const CHECKOUT_ERROR_STATUS = {
   reason_detail_required: 400,
   // 401 — no session
   unauthorized: 401,
+  /** Guest call with coupons: the card on this phone is gone. */
+  member_required: 401,
   // 403 — not allowed
   staff_only: 403,
   staff_checkout_request_forbidden: 403,
   not_your_ticket: 403,
+  coupon_requires_card_or_code: 403,
   // 404 — nothing to act on
   no_active_session: 404,
   no_session: 404,
   bill_split_not_found: 404,
   ticket_not_found: 404,
+  customer_not_found: 404,
   // 409 — state conflict
   claim_conflict: 409,
   by_item_unit_mismatch: 409,
@@ -74,6 +78,22 @@ export const CHECKOUT_ERROR_STATUS = {
   discount_locked_after_payment: 409,
   even_split_locked: 409,
   bill_changed: 409,
+  // coupons: statuses of SQL `change_checkout_coupons`, then the ones the server adds
+  coupon_whole_table_only: 409,
+  coupon_after_payment: 409,
+  coupon_takeaway_refused: 409,
+  customer_program_disabled: 409,
+  member_not_active: 409,
+  coupon_unavailable: 409,
+  coupon_expired: 409,
+  coupon_in_use: 409,
+  coupon_discount_active: 409,
+  coupon_limit_reached: 409,
+  checkout_already_called: 409,
+  coupon_not_applicable: 409,
+  coupon_release_required: 409,
+  coupon_released_bill_changed: 409,
+  card_revoked: 410,
   // 500 — server fault
   session_lookup_failed: 500,
   party_lookup_failed: 500,
@@ -124,7 +144,9 @@ export type CheckoutErrorCopyKey =
   | 'individualCallRefused'
   | 'splitUnassignedItems'
   | 'splitIncompleteQty'
-  | 'splitAmountMismatch';
+  | 'splitAmountMismatch'
+  | 'couponUnusable'
+  | 'checkoutAlreadyCalled';
 
 export const CHECKOUT_ERROR_COPY: Partial<Record<CheckoutErrorCode, CheckoutErrorCopyKey>> = {
   guest_count_required: 'guestCountRequired',
@@ -150,4 +172,15 @@ export const CHECKOUT_ERROR_COPY: Partial<Record<CheckoutErrorCode, CheckoutErro
   locked_allocation_changed: 'splitPlanLocked',
   split_shape_locked: 'splitPlanLocked',
   even_split_locked: 'evenSplitLocked',
+  checkout_already_called: 'checkoutAlreadyCalled',
+  coupon_takeaway_refused: 'couponUnusable',
+  customer_program_disabled: 'couponUnusable',
+  member_required: 'couponUnusable',
+  member_not_active: 'couponUnusable',
+  coupon_unavailable: 'couponUnusable',
+  coupon_expired: 'couponUnusable',
+  coupon_in_use: 'couponUnusable',
+  coupon_discount_active: 'couponUnusable',
+  coupon_limit_reached: 'couponUnusable',
+  coupon_not_applicable: 'couponUnusable',
 };

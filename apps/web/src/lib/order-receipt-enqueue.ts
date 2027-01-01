@@ -2,6 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 import type { BillSplit, Order, OrderItem, PrintJobType } from '@/types';
 import { enqueueConsultaJob } from '@/lib/bill-sync-enqueue';
+import { loadActiveBillSplitForSession } from '@/lib/checkout-active-bill-split';
+import { billCouponTotal } from '@/lib/coupons/bill-coupons';
+import { attachBillCoupons, loadRedeemedCoupons } from '@/lib/coupons/bill-coupons-server';
 import {
   formatBuffetReceiptQtyLabel,
 } from '@/lib/buffet-order';
@@ -17,6 +20,7 @@ import {
   grossLineQuantityLabel,
 } from '@/lib/checkout-split-person-lines';
 import { normalizePrintLocale, type PrintLocale } from '@/lib/i18n';
+import { couponRewardLabel } from '@/lib/i18n/coupon-messages';
 import {
   EMPTY_ORDER_LINE_VAT_RATES,
   loadOrderLineVatRates,
@@ -57,7 +61,10 @@ export type OrderReceiptJobPayload = {
   payer_name?: string;
   order_time?: string;
   print_time?: string;
+  /** Before coupons and discount; `amount_due` = what is really to pay. */
   subtotal: number;
+  /** Coupons by name, each with what it takes off. */
+  discounts?: Array<{ label: string; amount: number }>;
   amount_due: number;
   amount_paid?: number;
   payment_method?: string;
@@ -171,9 +178,11 @@ export function checkoutReceiptIdempotencyKey(
   billSplitId: string,
   personIndex?: number,
   collectedPaymentId?: string | null,
+  /** A new call with other coupons is another sheet. */
+  couponIds: readonly string[] = [],
 ): string | undefined {
   if (variant === 'pre_bill') {
-    return `checkout:${billSplitId}:pre_bill`;
+    return ['checkout', billSplitId, 'pre_bill', ...couponIds].join(':');
   }
   if (variant === 'split_payment' && personIndex != null && personIndex >= 0) {
     const paymentSuffix = collectedPaymentId?.trim()
@@ -324,22 +333,6 @@ export async function enqueueReceiptPrint(
   const locale = normalizePrintLocale(printLocale);
   const jobType: PrintJobType = variant === 'pre_bill' ? 'pre_bill' : 'order_receipt';
 
-  const idempotencyKey =
-    billSplitId != null
-      ? checkoutReceiptIdempotencyKey(variant, billSplitId, personIndex, collectedPaymentId)
-      : undefined;
-  if (idempotencyKey) {
-    const existingId = await findCheckoutReceiptJobId(
-      admin,
-      restaurantId,
-      idempotencyKey,
-      jobType,
-    );
-    if (existingId) {
-      return { ok: true, job_id: existingId, deduped: true };
-    }
-  }
-
   let billSplit: BillSplit | null = null;
   if (billSplitId) {
     const { data: split, error: splitErr } = await admin
@@ -372,6 +365,41 @@ export async function enqueueReceiptPrint(
   }
 
   const orderRows = orders as Order[];
+  // Coupons belong to the whole table: selected ones before payment, used ones on a reprint.
+  const plan = billSplit ?? (await loadActiveBillSplitForSession({ admin, restaurantId, sessionId }));
+  const [[priced], redeemed] =
+    variant === 'split_payment'
+      ? [[], []]
+      : await Promise.all([
+          attachBillCoupons(admin, plan ? [plan] : [], { orders: orderRows }),
+          loadRedeemedCoupons(admin, restaurantId, sessionId),
+        ]);
+  const coupons = [...(priced?.coupons ?? []), ...redeemed].filter(
+    (coupon) => coupon.discount_eur > 0,
+  );
+
+  const idempotencyKey =
+    billSplitId != null
+      ? checkoutReceiptIdempotencyKey(
+          variant,
+          billSplitId,
+          personIndex,
+          collectedPaymentId,
+          coupons.map((coupon) => coupon.coupon_id),
+        )
+      : undefined;
+  if (idempotencyKey) {
+    const existingId = await findCheckoutReceiptJobId(
+      admin,
+      restaurantId,
+      idempotencyKey,
+      jobType,
+    );
+    if (existingId) {
+      return { ok: true, job_id: existingId, deduped: true };
+    }
+  }
+
   const vatRates = await loadOrderLineVatRates(admin, restaurantId, orderRows);
 
   const linesResult = buildReceiptLinesFromOrders(orderRows, locale, vatRates);
@@ -432,7 +460,8 @@ export async function enqueueReceiptPrint(
   const printTime = formatStationTicketOrderTime(new Date().toISOString(), timeZone);
 
   const subtotal = variant === 'split_payment' ? amountDue : lines.reduce((s, ln) => s + ln.unit_price * ln.qty, 0);
-  const due = variant === 'final' && amountPaid != null ? subtotal : amountDue;
+  const due =
+    (variant === 'final' && amountPaid != null ? subtotal : amountDue) - billCouponTotal(coupons);
 
   const splitPayerPrinted =
     variant === 'split_payment'
@@ -456,6 +485,14 @@ export async function enqueueReceiptPrint(
     ...(orderTime ? { order_time: orderTime } : {}),
     print_time: printTime,
     subtotal,
+    ...(coupons.length > 0
+      ? {
+          discounts: coupons.map((coupon) => ({
+            label: couponRewardLabel(locale, coupon),
+            amount: coupon.discount_eur,
+          })),
+        }
+      : {}),
     amount_due: due,
     lines,
     ordered_by: 'Customer/Merchant',

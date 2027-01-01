@@ -121,6 +121,7 @@ import { CustomerMenuFooter } from '@/components/menu/CustomerMenuFooter';
 import { useCustomerMenuSubmitFeedback } from '@/lib/customer-menu-submit-feedback';
 import { CustomerMenuCatalogSkeleton } from '@/components/menu/CustomerMenuCatalogSkeleton';
 import { CustomerOrderingIntroModal } from '@/components/menu/CustomerOrderingIntroModal';
+import { MemberEntryLink } from '@/components/member/MemberEntryLink';
 import { CustomerGuestOrderingNotice } from '@/components/menu/CustomerGuestOrderingNotice';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { useSubmitCooldownRemaining } from '@/lib/use-submit-cooldown-remaining';
@@ -220,6 +221,7 @@ interface Props {
   orderCooldownSeconds: number;
   initialSessionContext?: CustomerSessionContext | null;
   welcomeBuffetCards?: GuestWelcomeBuffetCard[];
+  memberEntry?: boolean;
   isDemo?: boolean;
   staffAssisted?: StaffAssistedFlow | null;
   presentationMode?: MenuOrderingPresentationMode;
@@ -249,6 +251,7 @@ export function MenuOrderingController({
   orderCooldownSeconds,
   initialSessionContext = null,
   welcomeBuffetCards = [],
+  memberEntry = false,
   isDemo,
   staffAssisted = null,
   presentationMode = 'page',
@@ -1221,9 +1224,14 @@ export function MenuOrderingController({
               }
             : null
         }
-        notice={
-          guestNotice && !isDemo && !isEmbedded && staffAssisted === null ? (
-            <CustomerGuestOrderingNotice restaurantId={restaurant.id} notice={guestNotice} lang={lang} />
+        leadingActions={
+          !isDemo && !isEmbedded && staffAssisted === null ? (
+            <>
+              {memberEntry ? <MemberEntryLink slug={restaurant.slug} source="menu" /> : null}
+              {guestNotice ? (
+                <CustomerGuestOrderingNotice restaurantId={restaurant.id} notice={guestNotice} lang={lang} />
+              ) : null}
+            </>
           ) : null
         }
       />

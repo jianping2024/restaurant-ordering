@@ -5,6 +5,7 @@
 export type { RestaurantTable, RestaurantTableRow } from '@/lib/restaurant-tables';
 import type { RestaurantTimeZone } from '@/lib/zoned-time';
 import type { BuffetServiceMode } from '@mesa/shared';
+import type { BillCoupon } from '@/lib/coupons/bill-coupons';
 export type { BuffetServiceMode };
 
 export type Plan = 'basic' | 'pro';
@@ -488,6 +489,8 @@ export interface BillSplit {
     name: string;
     state: 'called' | 'unlocked';
   }>;
+  /** Coupons selected for this whole-table bill; attached on read, priced against the bill as it is. */
+  coupons?: BillCoupon[];
 }
 
 export interface FeedbackSession {

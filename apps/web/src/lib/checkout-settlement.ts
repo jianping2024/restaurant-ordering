@@ -1,4 +1,5 @@
 import { sumBillableSessionTotal } from '@/lib/billable-session-lines';
+import { billCouponTotal } from '@/lib/coupons/bill-coupons';
 import {
   checkoutPayableAmount,
   resolveCheckoutDiscountMoneyView,
@@ -6,6 +7,8 @@ import {
 import {
   outstandingAmount,
   totalCollectedAmount,
+  totalCouponAmount,
+  totalSettledAmount,
   hasConfirmedPerson,
   type SessionCollectedPayment,
 } from '@/lib/checkout-session-payments';
@@ -17,11 +20,16 @@ export type CheckoutSettlementSummary = {
   discountRate: number;
   /** Euro amount removed by discount (0 when rate is 0). */
   discountSaved: number;
+  /** Euro amount covered by coupons, selected or already redeemed. */
+  couponSaved: number;
   collected: number;
   pending: number;
 };
 
-/** Sole summary「待收」:折后应收 − 已收台账. Person collect uses obligation − prior only. */
+/**
+ * Sole summary「待收」:应收（折扣、优惠券之后）− 已收台账. Person collect uses obligation − prior only.
+ * Pass `split_mode` other than whole-table and the selected coupons no longer count.
+ */
 export function buildCheckoutSettlementSummary(
   request: BillSplit,
   discountRate: number,
@@ -29,13 +37,18 @@ export function buildCheckoutSettlementSummary(
 ): CheckoutSettlementSummary {
   const consumption = Number(request.total_amount);
   const discount = resolveCheckoutDiscountMoneyView(consumption, discountRate);
-  const payable = checkoutPayableAmount(request, discountRate);
+  const couponSaved = outstandingAmount(
+    billCouponTotal(request.coupons) + totalCouponAmount(collectedPayments),
+    0,
+  );
+  const payable = outstandingAmount(checkoutPayableAmount(request, discountRate), couponSaved);
   const collected = totalCollectedAmount(collectedPayments);
   return {
     consumption,
     payable,
     discountRate: discount.rate,
     discountSaved: discount.savedAmount,
+    couponSaved,
     collected,
     pending: outstandingAmount(payable, collected),
   };
@@ -61,14 +74,14 @@ export function liveSessionUncollectedAmount(params: {
   }
   return outstandingAmount(
     sumBillableSessionTotal(orders),
-    totalCollectedAmount(collectedPayments),
+    totalSettledAmount(collectedPayments),
   );
 }
 
 /**
- * Sole guest/staff-assisted bill-card rows under 合计 when the ledger has collections.
- * Null when nothing collected (UI keeps a single 合计 row).
- * Pending = {@link liveSessionUncollectedAmount}; payable only when requested split has discount.
+ * Sole guest/staff-assisted bill-card rows under 合计 when something was collected or coupons are on
+ * the bill. Null otherwise (UI keeps a single 合计 row).
+ * Pending = {@link liveSessionUncollectedAmount}; payable only when a discount or coupon lowers it.
  */
 export function resolveGuestBillCollectionFooter(params: {
   orders: Order[];
@@ -80,12 +93,14 @@ export function resolveGuestBillCollectionFooter(params: {
   payable: number | null;
   discountRate: number;
   discountSaved: number;
+  couponSaved: number;
 } | null {
   const collected = totalCollectedAmount(params.collectedPayments);
-  if (collected <= 0) return null;
-  const pending = liveSessionUncollectedAmount(params);
   const split = params.billSplit;
-  if (split?.status === 'requested' && (split.discount_rate ?? 0) > 0) {
+  const hasCoupons = billCouponTotal(split?.coupons) > 0;
+  if (collected <= 0 && !hasCoupons) return null;
+  const pending = liveSessionUncollectedAmount(params);
+  if (split?.status === 'requested' && ((split.discount_rate ?? 0) > 0 || hasCoupons)) {
     const summary = buildCheckoutSettlementSummary(
       split,
       split.discount_rate ?? 0,
@@ -97,6 +112,7 @@ export function resolveGuestBillCollectionFooter(params: {
       payable: summary.payable,
       discountRate: summary.discountRate,
       discountSaved: summary.discountSaved,
+      couponSaved: summary.couponSaved,
     };
   }
   return {
@@ -105,6 +121,7 @@ export function resolveGuestBillCollectionFooter(params: {
     payable: null,
     discountRate: 0,
     discountSaved: 0,
+    couponSaved: 0,
   };
 }
 

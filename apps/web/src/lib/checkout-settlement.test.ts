@@ -43,7 +43,7 @@ describe('buildCheckoutSettlementSummary', () => {
     const summary = buildCheckoutSettlementSummary(
       billSplit(),
       0,
-      [{ id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 30, gross_amount: 30, created_at: '', payment_method: null,
+      [{ id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 30, gross_amount: 30, coupon_amount: 0, created_at: '', payment_method: null,
       payment_lines: null }],
     );
     assert.equal(summary.payable, 60);
@@ -76,7 +76,7 @@ describe('buildCheckoutSettlementSummary', () => {
           person_index: 0,
           person_name: '客人 1',
           amount: 69.17,
-          gross_amount: 69.17,
+          gross_amount: 69.17, coupon_amount: 0,
           created_at: '',
           payment_method: 'CASH',
         },
@@ -94,7 +94,7 @@ describe('liveSessionUncollectedAmount', () => {
       orders: [],
       billSplit: billSplit({ discount_rate: 10 }),
       collectedPayments: [
-        { id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 27, gross_amount: 27, created_at: '', payment_method: null,
+        { id: '1', party_id: null, person_index: 0, person_name: 'John', amount: 27, gross_amount: 27, coupon_amount: 0, created_at: '', payment_method: null,
       payment_lines: null },
       ],
     });
@@ -128,7 +128,7 @@ describe('liveSessionUncollectedAmount', () => {
       ],
       billSplit: null,
       collectedPayments: [
-        { id: '1', party_id: null, person_index: null, person_name: '', amount: 3, gross_amount: 3, created_at: '', payment_method: null,
+        { id: '1', party_id: null, person_index: null, person_name: '', amount: 3, gross_amount: 3, coupon_amount: 0, created_at: '', payment_method: null,
       payment_lines: null },
       ],
     });
@@ -159,7 +159,7 @@ describe('resolveGuestBillCollectionFooter', () => {
           person_index: 0,
           person_name: 'John',
           amount: 30,
-          gross_amount: 30,
+          gross_amount: 30, coupon_amount: 0,
           created_at: '',
           payment_method: null,
           payment_lines: null,
@@ -172,6 +172,7 @@ describe('resolveGuestBillCollectionFooter', () => {
       payable: null,
       discountRate: 0,
       discountSaved: 0,
+      couponSaved: 0,
     });
   });
 
@@ -186,7 +187,7 @@ describe('resolveGuestBillCollectionFooter', () => {
           person_index: 0,
           person_name: 'John',
           amount: 27,
-          gross_amount: 27,
+          gross_amount: 27, coupon_amount: 0,
           created_at: '',
           payment_method: null,
           payment_lines: null,
@@ -264,7 +265,7 @@ describe('groupCollectedPaymentsBySession', () => {
         person_index: 0,
         person_name: 'John',
         amount: 10,
-        gross_amount: 10,
+        gross_amount: 10, coupon_amount: 0,
         created_at: '',
         payment_method: 'CASH',
       },
@@ -274,7 +275,7 @@ describe('groupCollectedPaymentsBySession', () => {
         person_index: 1,
         person_name: 'Mary',
         amount: 5,
-        gross_amount: 5,
+        gross_amount: 5, coupon_amount: 0,
         created_at: '',
         payment_method: 'MULTIBANCO',
       },
@@ -283,5 +284,30 @@ describe('groupCollectedPaymentsBySession', () => {
     assert.equal(map.get('s2')?.[0]?.amount, 5);
     assert.equal(map.get('s1')?.[0]?.payment_method, 'CASH');
     assert.equal(map.get('s2')?.[0]?.payment_method, 'MULTIBANCO');
+  });
+});
+
+describe('coupons in the settlement', () => {
+  const coupon = { coupon_id: 'c', customer_id: null, customer_name: null, reward_type: 'cash', amount: 5, reward_payload: {}, discount_eur: 5 } as const;
+  const whole = (extra: Partial<BillSplit>) =>
+    billSplit({ split_mode: 'whole_table', total_amount: 40, result: [{ name: '__whole_table__', amount: 40 }], ...extra });
+  const paid = {
+    id: '1', party_id: null, person_index: 0, person_name: '', amount: 35, gross_amount: 40, coupon_amount: 5,
+    created_at: '', payment_method: null, payment_lines: null, invoice_ticket_id: null,
+  };
+
+  it('€40 with a selected €5 coupon: €35 to pay; paid: nothing left, €35 received', () => {
+    const before = buildCheckoutSettlementSummary(whole({ coupons: [{ ...coupon }] }), 0, []);
+    assert.deepEqual([before.consumption, before.couponSaved, before.payable, before.pending], [40, 5, 35, 35]);
+    const after = buildCheckoutSettlementSummary(whole({}), 0, [paid]);
+    assert.deepEqual([after.couponSaved, after.payable, after.collected, after.pending], [5, 35, 35, 0]);
+  });
+
+  it('guest bill shows the coupon and what is left to pay before anything is collected', () => {
+    const footer = resolveGuestBillCollectionFooter({
+      orders: [], billSplit: whole({ coupons: [{ ...coupon }] }), collectedPayments: [],
+    });
+    assert.deepEqual([footer?.couponSaved, footer?.payable, footer?.pending, footer?.collected], [5, 35, 35, 0]);
+    assert.equal(resolveGuestBillCollectionFooter({ orders: [], billSplit: whole({}), collectedPayments: [] }), null);
   });
 });

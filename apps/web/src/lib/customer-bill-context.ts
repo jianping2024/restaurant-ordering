@@ -10,6 +10,7 @@ import {
   type CustomerBillScope,
   type CustomerResolvedTableContext,
 } from '@/lib/customer-session-context';
+import { attachBillCoupons } from '@/lib/coupons/bill-coupons-server';
 import { loadIndividualTickets } from '@/lib/individual-checkout-reads';
 import { countPartyMembersForTable } from '@/lib/table-party-groups-server';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -122,17 +123,23 @@ export async function loadCustomerBillContext(params: {
       .then(({ data }) => parseSessionCollectedPayments(data)),
   ]);
 
-  const individualTickets = await loadIndividualTickets(params.admin, {
-    billSplitId: existingSplit?.id,
-    clientId: params.guestClientId,
-  });
+  const [individualTickets, [pricedSplit]] = await Promise.all([
+    loadIndividualTickets(params.admin, {
+      billSplitId: existingSplit?.id,
+      clientId: params.guestClientId,
+    }),
+    attachBillCoupons(params.admin, existingSplit ? [existingSplit] : [], {
+      orders,
+      forGuest: true,
+    }),
+  ]);
 
   return {
     table_id: tableContext.tableId,
     display_name: tableContext.displayName,
     active_session: tableContext.activeSession,
     orders,
-    existing_split: existingSplit,
+    existing_split: pricedSplit ?? null,
     collected_payments: collectedPayments,
     party_member_count: partyMemberCount,
     individual_tickets: individualTickets,

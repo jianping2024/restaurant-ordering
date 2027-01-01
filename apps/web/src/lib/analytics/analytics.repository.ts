@@ -133,7 +133,7 @@ export async function fetchClosedSessionsInWindow(
     restaurantId,
     startUtc,
     endExclusiveUtc,
-    'id, opened_at, closed_at, closed_reason, settled_payable_amount, ordering_channel',
+    'id, opened_at, closed_at, closed_reason, settled_payable_amount, ordering_channel, coupon_amount',
     { orderById: true },
   );
   if (!result.ok) return result;

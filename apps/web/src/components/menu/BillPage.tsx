@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SessionCollectedPayment } from '@/lib/checkout-session-payments';
+import { totalCouponAmount, type SessionCollectedPayment } from '@/lib/checkout-session-payments';
 import {
   buildGuestSplitDisplayRows,
   buildCustomerTableSettlementSummary,
@@ -56,11 +56,19 @@ import { type GuestBillSplitMode, resolveGuestBillSplitMode } from '@/lib/guest-
 import { guestBillSurfaceShowsSubmitted } from '@/lib/guest-bill-surface-phase';
 import { useGuestEvenSplit } from '@/lib/use-guest-even-split';
 import type { SplitMode } from '@/types';
+import { CouponChoiceList } from '@/components/coupons/CouponChoiceList';
+import { MemberJoinCard } from '@/components/member/MemberJoinCard';
+import { CHECKOUT_ERROR_COPY, type CheckoutErrorCode } from '@/lib/checkout-error-codes';
+import { billCouponTotal } from '@/lib/coupons/bill-coupons';
+import { useGuestCheckoutCoupons } from '@/lib/coupons/use-guest-checkout-coupons';
+import { restaurantApiPath } from '@/lib/dashboard-store-routes';
+import { getCouponMessages, type CouponMessages } from '@/lib/i18n/coupon-messages';
 
 /** Sole UI binder for bill-card collection rows (money already from resolveGuestBillCollectionFooter). */
 function billDetailsCollectionFooterProps(
   money: NonNullable<ReturnType<typeof resolveGuestBillCollectionFooter>>,
   checkoutT: ReturnType<typeof getMessages>['checkout'],
+  couponT: CouponMessages,
 ): BillDetailsCollectionFooter {
   return {
     collected: money.collected,
@@ -77,6 +85,8 @@ function billDetailsCollectionFooterProps(
             money.discountSaved,
           )
         : null,
+    couponLabel:
+      money.couponSaved > 0 ? `${couponT.billCoupon} −€${money.couponSaved.toFixed(2)}` : null,
   };
 }
 
@@ -110,6 +120,8 @@ interface Props {
   initialCollectedPayments?: SessionCollectedPayment[];
   /** Waiter opened the bill from the floor: read-only bill details, no claiming or calling. */
   staffAssisted?: StaffAssistedFlow | null;
+  /** Store has the membership program: join card and coupons at checkout. */
+  memberEntry?: boolean;
   initialFeedbackSubmitted?: boolean;
   initialFeedbackSkipped?: boolean;
   itemCodeByMenuId?: Record<string, string>;
@@ -144,6 +156,7 @@ function StaffBillDetailsView({
   const { lang } = useLanguage();
   const t = getMessages(lang).bill;
   const checkoutT = getMessages(lang).checkout;
+  const couponT = getCouponMessages(lang);
   const { orders, total, existingSplit: liveSplit, collectedPayments } = useCustomerBillReadModel(
     {
       orders: initialOrders,
@@ -189,7 +202,7 @@ function StaffBillDetailsView({
         total={total}
         formatChargeableHint={(qty, unitPrice) => formatChargeableShareHint(lang, qty, unitPrice)}
         collectionFooter={
-          collectionMoney ? billDetailsCollectionFooterProps(collectionMoney, checkoutT) : null
+          collectionMoney ? billDetailsCollectionFooterProps(collectionMoney, checkoutT, couponT) : null
         }
       />
     </div>
@@ -205,6 +218,7 @@ function GuestBillPage({
   sessionStatus,
   existingSplit,
   initialCollectedPayments = [],
+  memberEntry = false,
   initialFeedbackSubmitted = false,
   initialFeedbackSkipped = false,
   itemCodeByMenuId = {},
@@ -215,6 +229,7 @@ function GuestBillPage({
   const { lang } = useLanguage();
   const t = getMessages(lang).bill;
   const checkoutT = getMessages(lang).checkout;
+  const couponT = getCouponMessages(lang);
   const backHref = `/${restaurant.slug}/menu?table_id=${encodeURIComponent(tableId)}`;
   const guestClientId = useGuestClientId(restaurant.id, tableId);
 
@@ -353,6 +368,13 @@ function GuestBillPage({
 
   const billSubmitted = guestBillSurfaceShowsSubmitted(surfacePhase);
 
+  const canChooseCoupons = !billSubmitted && guestMode === 'whole_table' && !modeLocked;
+  const checkoutCoupons = useGuestCheckoutCoupons({
+    memberUrl: memberEntry ? restaurantApiPath(restaurant.slug, '/customer/member') : null,
+    orders,
+    canChoose: canChooseCoupons,
+  });
+
   const { myTicket } = claim;
   const { isCallBillBusy, submitCall } = useGuestCallCheckout({
     restaurant,
@@ -367,6 +389,12 @@ function GuestBillPage({
     getTicket: () => myTicket,
     getEvenPayload: () => evenSplit.buildPayload(),
     total,
+    couponIds: checkoutCoupons.couponIds,
+    onWholeTableRefused: (error) => {
+      const slot = CHECKOUT_ERROR_COPY[error as CheckoutErrorCode];
+      if (slot === 'couponUnusable') checkoutCoupons.reset();
+      if (slot === 'checkoutAlreadyCalled') void refreshBill();
+    },
     onByItemCalled: async () => {
       ownCalledKeysRef.current.add(splitPartyKey(claim.claim.partyId, claim.claim.name));
       await commitIndividualCalled();
@@ -391,6 +419,8 @@ function GuestBillPage({
       splitUnassignedItems: t.splitUnassignedItems,
       splitIncompleteQty: t.splitIncompleteQty,
       splitAmountMismatch: t.splitAmountMismatch,
+      couponUnusable: couponT.callUnusable,
+      checkoutAlreadyCalled: couponT.alreadyCalled,
     },
   });
 
@@ -420,9 +450,11 @@ function GuestBillPage({
     if (!billSubmitted) return null;
     const results = (liveSplit?.result ?? []) as SplitResult[];
     if (guestMode !== 'by_item') {
-      const rows = buildGuestSplitDisplayRows(results, collectedPayments, total);
+      const selected = billCouponTotal(liveSplit?.coupons);
+      const rows = buildGuestSplitDisplayRows(results, collectedPayments, total, selected);
       if (rows.length === 0) return null;
       return {
+        couponSaved: selected || totalCouponAmount(collectedPayments),
         rows,
         total: Math.round(rows.reduce((sum, row) => sum + row.obligationAmount, 0) * 100) / 100,
         tableSummary: null,
@@ -456,6 +488,7 @@ function GuestBillPage({
     return {
       rows,
       total,
+      couponSaved: 0,
       tableSummary: buildCustomerTableSettlementSummary(rows, total),
       calledTicket,
     };
@@ -464,6 +497,7 @@ function GuestBillPage({
     guestMode,
     liveSplit?.result,
     liveSplit?.persons,
+    liveSplit?.coupons,
     individualTickets,
     collectedPayments,
     total,
@@ -802,6 +836,33 @@ function GuestBillPage({
     );
   }
 
+  const memberCard = memberEntry ? (
+    <MemberJoinCard
+      slug={restaurant.slug}
+      source="bill"
+      member={checkoutCoupons.member}
+      dismissKey={sessionId ?? tableId}
+    >
+      {checkoutCoupons.limits && checkoutCoupons.choices.length > 0 ? (
+        <div className="space-y-2" data-testid="guest-coupon-choice">
+          <p className="text-sm text-brand-text-muted">{couponT.choose}</p>
+          <CouponChoiceList
+            choices={checkoutCoupons.choices}
+            limits={checkoutCoupons.limits}
+            disabled={isCallBillBusy}
+            onToggle={checkoutCoupons.toggle}
+          />
+        </div>
+      ) : surfacePhase === 'awaiting_payment' ? (
+        <p className="text-sm text-brand-text-muted">
+          {calledMine && calledMine.couponSaved > 0 ? couponT.askStaffToChange : couponT.askStaff}
+        </p>
+      ) : surfacePhase === 'editing' && !canChooseCoupons ? (
+        <p className="text-sm text-brand-text-muted">{couponT.wholeTableOnly}</p>
+      ) : null}
+    </MemberJoinCard>
+  ) : null;
+
   if (billSubmitted) {
     return (
       <>
@@ -837,6 +898,17 @@ function GuestBillPage({
         total={calledMine?.total ?? total}
         splitRows={calledMine?.rows ?? []}
         tableSummary={calledMine?.tableSummary ?? null}
+        couponSummary={
+          calledMine && calledMine.couponSaved > 0
+            ? {
+                originalLabel: couponT.billOriginal,
+                original: total,
+                couponLabel: couponT.billCoupon,
+                saved: calledMine.couponSaved,
+              }
+            : null
+        }
+        memberCard={memberCard}
         calledTicket={calledMine?.calledTicket ?? null}
         calledTicketTitle={t.claimDockTitle}
         buffetGuestCounts={t.buffetGuestCounts}
@@ -902,7 +974,7 @@ function GuestBillPage({
           formatChargeableShareHint(lang, qty, unitPrice)
         }
         collectionFooter={
-          collectionMoney ? billDetailsCollectionFooterProps(collectionMoney, checkoutT) : null
+          collectionMoney ? billDetailsCollectionFooterProps(collectionMoney, checkoutT, couponT) : null
         }
       />
 
@@ -969,6 +1041,8 @@ function GuestBillPage({
         <p className="px-4 pb-2 text-[13px] text-brand-text-muted">{claimIssueBanner}</p>
       ) : null}
 
+      {memberCard ? <div className="px-4 pb-4 pt-2">{memberCard}</div> : null}
+
       <GuestBillBottomDock
         backHref={backHref}
         backLabel={t.backToMenu}
@@ -979,7 +1053,7 @@ function GuestBillPage({
         callCheckout={byItemDockCta ?? {
           label: t.callBill,
           icon: '🔔',
-          amountLabel: `€${total.toFixed(2)}`,
+          amountLabel: `€${(total - checkoutCoupons.savedEur).toFixed(2)}`,
           busy: isCallBillBusy,
           disabled:
             orderLines.length === 0

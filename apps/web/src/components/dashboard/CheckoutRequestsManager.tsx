@@ -52,6 +52,8 @@ interface Props {
   billSyncToFiscal?: boolean;
   /** Store on signed bills: no unsigned bill or receipt can be printed. */
   consultaViaFiscal?: boolean;
+  /** Store has the membership program: coupons at checkout. */
+  customerProgram: boolean;
   /** URL intent: auto-open this checkout request after queue is fresh. */
   initialFocus?: CheckoutQueueFocus;
 }
@@ -62,6 +64,7 @@ export function CheckoutRequestsManager({
   capabilities: capabilitiesPayload,
   billSyncToFiscal = false,
   consultaViaFiscal = false,
+  customerProgram,
   initialFocus,
 }: Props) {
   const capabilities = fromCapabilitiesPayload(capabilitiesPayload);
@@ -287,6 +290,7 @@ export function CheckoutRequestsManager({
                 capabilities={capabilities}
                 billSyncToFiscal={billSyncToFiscal}
                 consultaViaFiscal={consultaViaFiscal}
+                customerProgram={customerProgram}
                 showBackButton={!!selectedRequestId}
                 onBack={showList}
               />

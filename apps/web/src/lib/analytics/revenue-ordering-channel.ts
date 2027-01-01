@@ -38,7 +38,13 @@ export function revenueByOrderingChannel(
     if (options?.dateKey && sessionRevenueDateKey(session, options.timeZone) !== options.dateKey) continue;
     const orders = bundle.ordersBySession.get(session.id) || [];
     const splits = bundle.splitsBySession.get(session.id) || [];
-    const amount = sessionRevenue(orders, splits, true, session.settled_payable_amount);
+    const amount = sessionRevenue(
+      session.coupon_amount,
+      orders,
+      splits,
+      true,
+      session.settled_payable_amount,
+    );
     if (amount <= 0) continue;
     if (sessionChannel(session) === 'takeaway') takeaway += amount;
     else dineIn += amount;

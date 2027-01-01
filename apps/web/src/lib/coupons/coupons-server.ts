@@ -14,6 +14,7 @@ import {
   type GuestCoupon,
   type IssueCouponsInput,
   type IssueCouponsResult,
+  type MemberCoupons,
   type OverCouponLimit,
   type SaveCampaignResult,
 } from '@/lib/coupons/coupon-rules';
@@ -85,33 +86,57 @@ export async function searchCoupons(
     p_offset: params.offset,
   });
   if (error) return null;
-  const rows = (data ?? []) as (CouponListItem & { total_count: number })[];
+  const rows = (data ?? []) as (CouponListItem & {
+    total_count: number;
+    redeemed_total: number;
+  })[];
   return {
     total: Number(rows[0]?.total_count ?? 0),
+    redeemed_total: Number(rows[0]?.redeemed_total ?? 0),
     items: rows.map((row) => ({
       ...guestCoupon(row),
       customer_id: row.customer_id,
       customer_name: row.customer_name,
       void_reason: row.void_reason,
       created_at: row.created_at,
+      redeemed_at: row.redeemed_at,
+      redeemed_amount_total: row.redeemed_amount_total,
     })),
   };
 }
 
-/** Own coupons for the membership page: no staff-only fields. */
-export async function loadGuestCoupons(
+/** One member's coupons and the table limits, without staff-only fields. */
+export async function loadMemberCoupons(
   admin: SupabaseClient,
   restaurantId: string,
   customerId: string,
-): Promise<GuestCoupon[] | null> {
-  const list = await searchCoupons(admin, restaurantId, {
-    customerId,
-    q: '',
-    filter: null,
-    limit: GUEST_COUPON_LIMIT,
-    offset: 0,
-  });
-  return list?.items.map(guestCoupon) ?? null;
+  filter: CouponFilter | null,
+): Promise<MemberCoupons | null> {
+  const [list, settings, onBill] = await Promise.all([
+    searchCoupons(admin, restaurantId, {
+      customerId,
+      q: '',
+      filter,
+      limit: GUEST_COUPON_LIMIT,
+      offset: 0,
+    }),
+    loadCouponSettings(admin, restaurantId),
+    admin
+      .from('checkout_coupon_selections')
+      .select('coupon_id')
+      .eq('restaurant_id', restaurantId)
+      .eq('customer_id', customerId),
+  ]);
+  if (!list || !settings || onBill.error) return null;
+  return {
+    items: list.items.map(guestCoupon),
+    on_bill_ids: onBill.data.map((row) => row.coupon_id as string),
+    limits: {
+      max_cash_coupons_per_table: settings.max_cash_coupons_per_table,
+      max_menu_item_coupons_per_table: settings.max_menu_item_coupons_per_table,
+      max_buffet_headcount_coupons_per_table: settings.max_buffet_headcount_coupons_per_table,
+    },
+  };
 }
 
 export async function searchCouponRecipients(
@@ -187,6 +212,7 @@ export async function voidCoupon(
     ...operatorArgs(handler),
   });
   if (error) return { ok: false, status: 500, error: 'coupon_action_failed' };
+  if (data === 'redeemed') return { ok: false, status: 409, error: 'coupon_redeemed' };
   return data === 'done' ? { ok: true } : { ok: false, status: 404, error: 'coupon_not_found' };
 }
 
@@ -248,7 +274,7 @@ export async function loadCouponSettings(
   const { data, error } = await admin
     .from('customer_program_settings')
     .select(
-      'auth_email_daily_limit, manual_coupon_max_amount_eur, manual_coupon_max_item_qty, manual_coupon_max_headcount',
+      'auth_email_daily_limit, manual_coupon_max_amount_eur, manual_coupon_max_item_qty, manual_coupon_max_headcount, max_cash_coupons_per_table, max_menu_item_coupons_per_table, max_buffet_headcount_coupons_per_table',
     )
     .eq('restaurant_id', restaurantId)
     .maybeSingle();
@@ -267,6 +293,9 @@ export async function saveCouponSettings(
     p_max_amount_eur: settings.manual_coupon_max_amount_eur,
     p_max_item_qty: settings.manual_coupon_max_item_qty,
     p_max_headcount: settings.manual_coupon_max_headcount,
+    p_max_cash_per_table: settings.max_cash_coupons_per_table,
+    p_max_menu_item_per_table: settings.max_menu_item_coupons_per_table,
+    p_max_buffet_headcount_per_table: settings.max_buffet_headcount_coupons_per_table,
     ...operatorArgs(handler),
   });
   return !error;

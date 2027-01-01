@@ -4,6 +4,7 @@ import {
   SESSION_COLLECTED_PAYMENT_SELECT,
   type SessionCollectedPaymentWithSession,
 } from '@/lib/checkout-session-payments';
+import { attachBillCoupons } from '@/lib/coupons/bill-coupons-server';
 import type { BillSplit } from '@/types';
 
 const CHECKOUT_REQUESTS_LIMIT = 100;
@@ -23,7 +24,7 @@ export async function fetchCheckoutRequestsQueue(
     .limit(CHECKOUT_REQUESTS_LIMIT);
 
   if (error) throw new Error(error.message);
-  const rows = (data || []) as BillSplit[];
+  const rows = await attachBillCoupons(client, (data || []) as BillSplit[]);
   if (rows.length === 0) return rows;
 
   // Individual-checkout plans carry per-ticket call state (never the phone id).

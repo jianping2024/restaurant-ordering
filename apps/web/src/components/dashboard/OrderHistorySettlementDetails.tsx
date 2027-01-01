@@ -10,6 +10,7 @@ type Props = {
   variant: OrderHistorySettlementVariant;
   summary: CheckoutSettlementSummary;
   checkoutT: CheckoutT;
+  couponLabel: string;
   orderHistoryT: OrderHistoryT;
 };
 
@@ -40,6 +41,7 @@ export function OrderHistorySettlementDetails({
   variant,
   summary,
   checkoutT,
+  couponLabel,
   orderHistoryT,
 }: Props) {
   return (
@@ -69,6 +71,11 @@ export function OrderHistorySettlementDetails({
             summary.discountRate,
             summary.discountSaved,
           )}
+        </p>
+      ) : null}
+      {summary.couponSaved > 0 ? (
+        <p className="pt-1 text-[13px] text-brand-text-muted border-t border-brand-gold/20 tabular-nums">
+          {couponLabel} −€{summary.couponSaved.toFixed(2)}
         </p>
       ) : null}
     </div>

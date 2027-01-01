@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { GUEST_PAGE_SECTION_CLASS } from '@/components/customer/GuestStorePage';
+import { MemberJoinAfterOrder } from '@/components/member/MemberJoinCard';
 import { ReservationPausedView } from '@/components/reservations/ReservationPausedView';
 import {
   ReservationDateSheet,
@@ -52,6 +53,7 @@ type InvalidField = 'name' | 'phone' | 'email' | null;
 
 type Props = {
   slug: string;
+  memberEntry: boolean;
   timeZone: string;
   hours: RestaurantBusinessHours;
   settings: ReservationSettings;
@@ -128,7 +130,7 @@ function toggleNoteTag(note: string, tag: string): string {
  * `client_request_id` is kept across retries of the same payload.
  */
 export function ReservationForm(props: Props) {
-  const { slug, timeZone, hours, settings, source } = props;
+  const { slug, memberEntry, timeZone, hours, settings, source } = props;
   const router = useRouter();
   const { lang } = useLanguage();
   const t = getReservationMessages(lang).guest;
@@ -240,6 +242,16 @@ export function ReservationForm(props: Props) {
           <Fact label={t.doneTime}>{`${dayText(sent.date)} ${sent.time}`}</Fact>
           <Fact label={t.donePhone}>{sent.phone}</Fact>
         </div>
+        {memberEntry ? (
+          <div className="mt-5">
+            <MemberJoinAfterOrder
+              slug={slug}
+              source="reserve"
+              dismissKey={`${sent.date}-${sent.time}`}
+              contact={{ name: contact.name, phone: sent.phone }}
+            />
+          </div>
+        ) : null}
         <Button
           type="button"
           variant="outline"

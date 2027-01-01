@@ -20,6 +20,7 @@ export function SettlementBar({
   discountLocked,
   detailLocked,
   t,
+  couponLabel,
   onDiscountRateCommit,
   onDiscountRateFocus,
   tableDisplayName,
@@ -34,6 +35,7 @@ export function SettlementBar({
   discountLocked: boolean;
   detailLocked: boolean;
   t: CheckoutT;
+  couponLabel: string;
   /** Sole path: IntegerInput blur parse → commit (no business onBlur). */
   onDiscountRateCommit: (rate: number) => void;
   onDiscountRateFocus: () => void;
@@ -70,6 +72,12 @@ export function SettlementBar({
                   summary.discountRate,
                   summary.discountSaved,
                 )}
+              </span>
+            ) : null}
+            {summary.couponSaved > 0 ? (
+              <span className="text-brand-text-muted">
+                {couponLabel}{' '}
+                <span className="tabular-nums">−€{summary.couponSaved.toFixed(2)}</span>
               </span>
             ) : null}
             <span className="text-brand-text-muted">

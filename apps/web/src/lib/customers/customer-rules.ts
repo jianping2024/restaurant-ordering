@@ -89,6 +89,8 @@ export type AnonymizePreview =
       status: 'in_progress';
       reservations: { date: string; time: string }[];
       takeaways: string[];
+      /** Tables with this customer's coupons selected and not paid yet. */
+      tables: string[];
     }
   | {
       status: 'ready';

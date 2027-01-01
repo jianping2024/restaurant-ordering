@@ -23,6 +23,8 @@ export type SessionCollectedPayment = {
   amount: number;
   /** Menu price of the dishes this payment covered (= amount without discount). */
   gross_amount: number;
+  /** Paid with coupons, on top of `amount`. Settled = amount + coupon_amount. */
+  coupon_amount: number;
   created_at: string;
   /** Tender at confirm; null on legacy rows. */
   payment_method: import('@/lib/bill-sync-payload').BillSyncPaymentMethod | null;
@@ -33,7 +35,7 @@ export type SessionCollectedPayment = {
 };
 
 export const SESSION_COLLECTED_PAYMENT_SELECT =
-  'id, session_id, party_id, person_index, person_name, amount, gross_amount, created_at, payment_method, payment_lines, invoice_ticket_id' as const;
+  'id, session_id, party_id, person_index, person_name, amount, gross_amount, coupon_amount, created_at, payment_method, payment_lines, invoice_ticket_id' as const;
 
 function parseLedgerPartyId(raw: unknown): string | null {
   return parseOptionalPartyId(raw) ?? null;
@@ -47,6 +49,7 @@ type SessionCollectedPaymentRow = {
   person_name: unknown;
   amount: unknown;
   gross_amount: unknown;
+  coupon_amount: unknown;
   created_at: unknown;
   payment_method?: unknown;
   payment_lines?: unknown;
@@ -64,6 +67,7 @@ function parseSessionCollectedPayment(row: SessionCollectedPaymentRow): SessionC
     person_name: row.person_name as string,
     amount: Number(row.amount),
     gross_amount: Number(row.gross_amount),
+    coupon_amount: Number(row.coupon_amount),
     created_at: row.created_at as string,
     payment_method: parseBillSyncPaymentMethod(
       typeof row.payment_method === 'string' ? row.payment_method : null,
@@ -125,8 +129,18 @@ export function paymentsForResultSeat(
   });
 }
 
-export function totalCollectedAmount(payments: SessionCollectedPayment[]): number {
+/** Money received. What the guests still owe uses {@link totalSettledAmount}. */
+export function totalCollectedAmount(payments: readonly SessionCollectedPayment[]): number {
   return payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
+}
+
+export function totalCouponAmount(payments: readonly SessionCollectedPayment[]): number {
+  return payments.reduce((sum, payment) => sum + Number(payment.coupon_amount), 0);
+}
+
+/** Sole「已结清」: money received + what coupons covered (SQL `checkout_seat_dues`). */
+export function totalSettledAmount(payments: readonly SessionCollectedPayment[]): number {
+  return totalCollectedAmount(payments) + totalCouponAmount(payments);
 }
 
 /** Menu price of everything these payments covered. */

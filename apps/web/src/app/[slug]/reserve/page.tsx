@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { RestaurantMaintenancePage } from '@/components/customer/RestaurantMaintenancePage';
 import { ReservationRequestPage } from '@/components/reservations/ReservationRequestPage';
 import { loadCustomerRestaurantGate } from '@/lib/customer-restaurant-gate';
+import { showsMemberEntry } from '@/lib/customers/customers-server';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getReservationMessages } from '@/lib/i18n/reservation-messages';
 import { getServerLanguage } from '@/lib/i18n.server';
@@ -34,7 +35,10 @@ export default async function ReservePage({ params, searchParams }: Props) {
   const restaurant = gate.restaurant;
   const store = await loadReservationStore(admin, restaurant.id);
   if (!store) notFound();
-  const open = await resolveGuestReservationOpen(store);
+  const [open, memberEntry] = await Promise.all([
+    resolveGuestReservationOpen(store),
+    showsMemberEntry(admin, restaurant.id),
+  ]);
 
   return (
     <ReservationRequestPage
@@ -52,6 +56,7 @@ export default async function ReservePage({ params, searchParams }: Props) {
         storefront_intro: restaurant.storefront_intro,
       }}
       open={open}
+      memberEntry={memberEntry}
       hours={store.hours}
       settings={store.settings}
       source={parseReservationSource(src)}

@@ -1,5 +1,6 @@
 'use client';
 
+import { billCouponTotal } from '@/lib/coupons/bill-coupons';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { validateSplitDraft } from '@/lib/bill-split-draft';
 import type { BillSplitDraftInput } from '@/lib/bill-split-draft';
@@ -505,9 +506,17 @@ export function useBillSplitDraft(params: {
 
   const results = computedResults;
 
+  const selectedCouponAmount = billCouponTotal(existingSplit?.coupons);
   const splitDisplayRows = useMemo(
-    () => buildSplitSettlementRows(results, collectedPayments, discountRate, total),
-    [results, collectedPayments, discountRate, total],
+    () =>
+      buildSplitSettlementRows(
+        results,
+        collectedPayments,
+        discountRate,
+        total,
+        splitMode == null || splitMode === 'whole_table' ? selectedCouponAmount : 0,
+      ),
+    [results, collectedPayments, discountRate, total, splitMode, selectedCouponAmount],
   );
 
   const syncNameAcrossModes = useCallback((index: number, name: string) => {

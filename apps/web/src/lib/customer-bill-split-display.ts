@@ -22,18 +22,24 @@ export type CustomerSplitRowDisplay = {
 
 /**
  * Guest phone rows, all at menu price (the phone never shows the staff discount): a ticket is
- * settled once payments cover its dishes, whatever discount was given at the till.
+ * settled once payments cover its dishes, whatever discount was given at the till. Coupons are the
+ * guest's own, so the coupons selected for a whole-table call do lower what is still to pay.
  */
 export function buildGuestSplitDisplayRows(
   resultRows: SplitResult[],
   collectedPayments: ReadonlyArray<SessionCollectedPayment>,
   billTotalAmount: number,
+  selectedCouponAmount = 0,
 ): CustomerSplitRowDisplay[] {
   return buildSplitSettlementRows(
     resultRows,
-    collectedPayments.map((payment) => ({ ...payment, amount: payment.gross_amount })),
+    collectedPayments.map((payment) => ({
+      ...payment,
+      amount: payment.gross_amount - payment.coupon_amount,
+    })),
     0,
     billTotalAmount,
+    selectedCouponAmount,
   );
 }
 

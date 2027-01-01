@@ -13,6 +13,8 @@ export type BillDetailsCollectionFooter = {
   pendingLabel: string;
   /** Preformatted discount line; null when no discount. */
   discountLabel: string | null;
+  /** Preformatted coupon line; null without coupons. */
+  couponLabel: string | null;
 };
 
 type Props = {
@@ -84,6 +86,9 @@ export function BillDetailsSection({
               ) : null}
               {collectionFooter.discountLabel ? (
                 <p className="text-[12px] text-brand-text-muted">{collectionFooter.discountLabel}</p>
+              ) : null}
+              {collectionFooter.couponLabel ? (
+                <p className="text-[12px] text-brand-text-muted">{collectionFooter.couponLabel}</p>
               ) : null}
               <div className="flex items-center justify-between gap-2 text-sm">
                 <span className="text-brand-text-muted">{collectionFooter.collectedLabel}</span>

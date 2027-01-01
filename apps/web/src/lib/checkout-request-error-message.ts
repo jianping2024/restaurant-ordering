@@ -31,6 +31,9 @@ export type CheckoutRequestErrorLabels = {
   splitUnassignedItems?: string;
   splitIncompleteQty?: string;
   splitAmountMismatch?: string;
+  /** Guest call with coupons refused: nothing was called, choose again. */
+  couponUnusable?: string;
+  checkoutAlreadyCalled?: string;
   /** Network / unknown — last resort only. */
   fallback: string;
 };

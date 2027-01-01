@@ -62,6 +62,7 @@ import { coerceCartQty } from '@/lib/cart-totals';
 import { bumpCartAddFeedbackKeyIfIncreased } from '@/lib/customer-cart-add-feedback';
 import {
   applyCartItemQty,
+  findPlainCartLine,
   repriceCartLines,
   setCartLineQtyByLineId,
   updateCartLineNoteByLineId,
@@ -509,7 +510,7 @@ export function MenuOrderingController({
 
       const targetLine = lineId
         ? cart.find((c) => c.lineId === lineId)
-        : cart.find((c) => c.menuItemId === menuItemId);
+        : findPlainCartLine(cart, menuItemId);
       const current = coerceCartQty(targetLine?.qty);
       let nextQty = Number(rawNextQty);
       if (!Number.isFinite(nextQty) || nextQty <= 0) {
@@ -588,7 +589,7 @@ export function MenuOrderingController({
   );
 
   const bumpCartItem = (item: MenuItem, delta: number) => {
-    const current = coerceCartQty(cart.find((c) => c.menuItemId === item.id)?.qty);
+    const current = coerceCartQty(findPlainCartLine(cart, item.id)?.qty);
     void requestCartQtyChange(item.id, current + delta);
   };
 
@@ -1243,7 +1244,7 @@ export function MenuOrderingController({
               });
               const cartQty = needsConfig
                 ? 0
-                : coerceCartQty(cart.find((c) => c.menuItemId === item.id)?.qty);
+                : coerceCartQty(findPlainCartLine(cart, item.id)?.qty);
               const hintParts = sushiLimitHintParts(buffetServiceMode, item);
               const limitHint = hintParts
                 ? t.sushiLimitHint

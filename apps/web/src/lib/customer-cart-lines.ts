@@ -126,6 +126,19 @@ function buildCartLine(
  * Sole pure cart-line qty write for plain list ± (empty config identity).
  * nextQty ≤ 0 removes the empty-config line for this dish.
  */
+/** Find the plain (no choice, no toppings, no note, no presets) cart line for a dish. */
+export function findPlainCartLine(
+  cart: readonly CartItem[],
+  menuItemId: string,
+): CartItem | undefined {
+  const emptyKey = cartLineIdentityKey({ menuItemId, ...emptyConfig() });
+  return cart.find((c) => cartLineIdentityKey(c) === emptyKey);
+}
+
+/**
+ * Add/replace plain (no choice, no toppings, no note) cart line qty.
+ * Preserves any configured/noted lines for the same dish.
+ */
 export function upsertCartItemQty(
   prev: readonly CartItem[],
   item: PricedMenuItem,

@@ -60,6 +60,7 @@ import { coerceCartQty } from '@/lib/cart-totals';
 import { bumpCartAddFeedbackKeyIfIncreased } from '@/lib/customer-cart-add-feedback';
 import {
   applyCartItemQty,
+  findPlainCartLine,
   repriceCartLines,
   setCartLineQtyByLineId,
   upsertCartItemQty,
@@ -646,7 +647,7 @@ export function SushiMenuPage({
       return;
     }
     if (isSushiRoundFreeMenuPrice(item.price)) {
-      const cartEntry = cart.find((c) => c.menuItemId === item.id);
+      const cartEntry = findPlainCartLine(cart, item.id);
       const current = sushiFreeItemDisplayQty({
         cartHasItem: !!cartEntry,
         cartQty: cartEntry?.qty,
@@ -654,7 +655,7 @@ export function SushiMenuPage({
       void requestQtyChange(item.id, current + delta);
       return;
     }
-    const current = coerceCartQty(cart.find((c) => c.menuItemId === item.id)?.qty);
+    const current = coerceCartQty(findPlainCartLine(cart, item.id)?.qty);
     void requestQtyChange(item.id, current + delta);
   };
 
@@ -1517,7 +1518,7 @@ export function SushiMenuPage({
                 toppingBinding: item.topping_binding,
                 choiceCatalog,
               });
-              const cartEntry = cart.find((c) => c.menuItemId === item.id);
+              const cartEntry = findPlainCartLine(cart, item.id);
               const cartQty = needsConfig
                 ? 0
                 : isSushiRoundFreeMenuPrice(item.price)

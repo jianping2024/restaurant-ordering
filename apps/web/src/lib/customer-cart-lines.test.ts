@@ -4,6 +4,7 @@ import type { TablePriced } from '@/lib/instore-takeaway';
 import type { CartItem, MenuItem } from '@/types';
 import {
   applyCartItemQty,
+  findPlainCartLine,
   upsertCartLineByConfig,
 } from '@/lib/customer-cart-lines';
 
@@ -81,5 +82,30 @@ describe('applyCartItemQty', () => {
     assert.equal(next.length, 2);
     assert.equal(next.find((c) => c.lineId === noted.lineId)?.qty, 3);
     assert.equal(next.find((c) => c.lineId === plain.lineId)?.qty, 2);
+  });
+});
+
+describe('findPlainCartLine', () => {
+  it('ignores noted and preset lines and only returns the plain emptyConfig line', () => {
+    const dish = makeDish();
+    let cart: CartItem[] = [];
+    cart = upsertCartLineByConfig(cart, dish, { note: '少蒜' }, 1, [dish]);
+    cart = upsertCartLineByConfig(cart, dish, { selectedNotePresetIds: ['p1'] }, 2, [dish]);
+    assert.equal(findPlainCartLine(cart, dish.id), undefined);
+
+    // Simulates list-card `+`: reads plain qty (0), adds 1 → creates plain line qty=1 (NOT qty=2!)
+    const plainBefore = findPlainCartLine(cart, dish.id)?.qty ?? 0;
+    assert.equal(plainBefore, 0);
+    const afterListPlus = applyCartItemQty(cart, dish, plainBefore + 1);
+    assert.equal(afterListPlus.length, 3);
+    assert.equal(findPlainCartLine(afterListPlus, dish.id)?.qty, 1);
+    assert.equal(afterListPlus.find((c) => c.note === '少蒜')?.qty, 1);
+    assert.equal(afterListPlus.find((c) => c.selectedNotePresetIds?.includes('p1'))?.qty, 2);
+
+    // Simulates list-card `−`: removes plain line without touching noted/preset lines
+    const afterListMinus = applyCartItemQty(afterListPlus, dish, 0);
+    assert.equal(afterListMinus.length, 2);
+    assert.equal(findPlainCartLine(afterListMinus, dish.id), undefined);
+    assert.equal(afterListMinus.find((c) => c.note === '少蒜')?.qty, 1);
   });
 });

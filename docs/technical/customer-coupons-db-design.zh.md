@@ -79,7 +79,7 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 |---|---|---|
 | `restaurant_id` | `uuid PK FK → restaurants(id) ON DELETE CASCADE` | |
 | `coupon_email_notification_enabled` | `boolean not null default false` | 发券时是否顺带发促销通知邮件；**默认关闭**（平时发券仅免费推送刷新手机钱包卡面，保护 Resend 发信额度） |
-| `auth_email_daily_limit` | `int not null default 200 CHECK (auth_email_daily_limit > 0)` | 每店 24 小时验证码邮件总量上限 |
+| `auth_email_daily_limit` | `int not null default 20 CHECK (auth_email_daily_limit > 0)` | 每店 24 小时验证码邮件总量上限；另有全平台上限，见 §4 第 11 条 |
 | `manual_coupon_max_amount_eur` | `numeric(10,2) not null default 100 CHECK (> 0)` | 手动发放单张现金券的最高面额；具备 `coupons.settings` 权限者不受限（按权限判断，不按角色名或 `owner_id`） |
 | `manual_coupon_max_item_qty` | `int not null default 1 CHECK (> 0)` | 单张食品券最多几份 |
 | `manual_coupon_max_headcount` | `int not null default 1 CHECK (> 0)` | 单张人头费券最多几位 |
@@ -439,14 +439,14 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 | 申请领卡 / 找回会员卡发码 | 先查发码上限 → 邮箱属于 `disabled` 会员：计入上限并返回相同结果，但**不写 token、不发信**，到此结束 → 同邮箱旧的未用 token 全部作废 → 不论邮箱是否已是会员，统一返回「验证码已发送」→ 写 `customer_auth_tokens`（已有会员用 `magic_login`，否则 `enroll_verify`）→ 经 Ops/Resend (`noreply@mail.oulin.eu`) 发信（**此时不写 `customers`**） |
 | 输 6 位码，或打开链接后按确认 | 链接的 `GET` 只读，不建会员、不写 `used_at`；输码或确认页 `POST` 才进入以下流程。经链接新入会时，营销授权取确认页的勾选，不用草稿里的 → 锁 token 行，在同一把锁内检查 `used_at IS NULL`、`expires_at > now()`、`attempt_count < 5`，三项都满足才比对；成功立即写 `used_at`，同一验证码或链接只能成功一次。**输错时 `attempt_count + 1` 必须提交**：RPC 返回错误码，不抛异常，否则回滚会让计数失效 → 已有会员：`status = 'active'` 则恢复会话，`'disabled'` 则消费该 token 后返回 `member_disabled`（不建会话、不新建会员）；新客**新建** `customers`（`member` + `member_code` + `email_hmac`，自填手机号 `phone_verified_at = null`，不动已有 `guest` 档）→ 若 `signup` 活动开，且该 `email_hmac` **既没出现在本店任何其他 `customers` 行（含已匿名化），也没出现在已发的 `signup` 券上**，则发 `coupons` → 写 `customer_sessions` |
 | 店员核实手机号并合并客档 | 锁会员行与同号 `guest` 行 → 把该 `guest` 名下**全部**记录改指会员：`reservations`、`online_takeaway_orders`、`session_collected_payments`、`customer_loyalty_ledger`、`coupons`（后三张自建表那一期起），并入 `tags` / `preference_note`，`acquisition_source` 取两份档案中 `created_at` 较早且非空的那个（会员档可能早于客档，不能固定优先 `guest`） → 确认已无任何表引用该 `guest` 后删除它 → 置 `phone_verified_at` → 写 `operation_logs`。同一笔收款两边都有同类积分流水时，先相抵为净额再并入，避免撞唯一索引；**合并前后积分总和必须相等**。若号码已被另一会员核实占用，走改绑流程 |
-| 店员改绑邮箱 | 锁会员行 → 新邮箱已被本店活跃会员占用则拒绝 → 发 `email_change` 验证码 → 验证通过时在同一事务再查一次占用，更新 `email`、`email_verified_at`、`email_hmac` → 按挂失流程作废全部旧卡与会话、更换 `member_code`、删除未核销 `checkout_coupon_selections` → 写 `operation_logs`。已发券的 `customer_email_hmac` 不回改 |
+| 店长改绑邮箱 | 校验 `customers.email_change` 权限（发起时） → 锁会员行 → 新邮箱已被本店活跃会员占用则拒绝 → 发 `email_change` 验证码 → 验证通过时在同一事务再查一次占用，更新 `email`、`email_verified_at`、`email_hmac` → 按挂失流程作废全部旧卡与会话、更换 `member_code`、删除未核销 `checkout_coupon_selections` → 写 `operation_logs`；提交后给原邮箱发更改提醒（失败不回滚）。已发券的 `customer_email_hmac` 不回改 |
 | 停用 / 启用会员 | 停用：置 `status = 'disabled'` → 作废其未用 `customer_auth_tokens` → 删除其未核销 `checkout_coupon_selections`；会话与钱包卡不吊销，靠状态拦截，启用后直接恢复。启用：置回 `active`。均写 `operation_logs`。顾客端 `me` 接口对停用会员只返回 `member_disabled`，前端据此隐藏找回按钮；收银认人、选券、积分兑换与入账、自动发券都在服务端要求 `active`；**已下单的带券外卖单例外**，照常收款核销，只是不加分 |
 | 客人主动积分换券 | 锁 `customers` 行 → 查请求编号是否已处理 → 核积分余额足够 → 插 `coupons(source='loyalty_redeem')` → 插 `customer_loyalty_ledger(reason='tier_redeem', source_id=coupon.id)` → 推钱包卡刷新 |
 | 堂食确认收款（`confirm_bill_split_payment`、`confirm_bill_split_remaining_payments` 共用同一段用券逻辑） | 有选券时，会话锁下核验（`whole_table` 且本次付清整桌、本桌未收过款、`issued`、满足 `< 100%` 实付 `> €0` 且整份足额、`discount_rate = 0`）→ 按券种定向（单品/人头）或按比例（现金）写 `checkout_invoice_tickets` 行级 `discount_amount` → 插 `session_collected_payments` → 所选券置 `redeemed` 并写 `redeemed_session_id` / `redeemed_amount_total`、删其 `checkout_coupon_selections` → 按实收写积分流水 → 若为被邀请人首笔达标收款且邀请活动开则发邀请人券 |
 | 外卖下单与收款 | 下单锁券行并占用；拒单/取消释放；`collect_payment` 使用与堂食共用票据的**单一收款 RPC**（先按 [`checkout-invoice-ticket-plan.zh.md`](./checkout-invoice-ticket-plan.zh.md) §14 落地，第 3b 期在其中加入券与积分），同一事务内：保存 `checkout_invoice_tickets`、订单置 `paid`（已备好则同时 `completed`）、券置 `redeemed`、按 §2.13 B 的计算基数写积分、触发邀请奖励。已下单的带券单不受总闸与会员停用拦截（§2.13 B）。完单动作不再涉及券与积分 |
 | RGPD 一键匿名化 | 先查在途：未完结外卖、未收款挂券、未来预订（`new`/`confirmed`）→ 有则拒绝并返回单号。通过后同一事务：清空 `customers` 明文资料与备注并置 `anonymized`；按 `customer_id` 清空 `reservations` 的姓名/电话/邮箱/备注，以及 `online_takeaway_orders` 的姓名/电话/邮箱/NIF/地址/备注；按 `customer_id` 或同邮箱删除 `customer_auth_tokens` 与对应限流行；吊销 `customer_sessions` 与 `customer_wallet_passes`；删除其外卖单的厨房票打印任务；保留 `email_hmac`、金额、菜品、日期与已开发票。同手机号但未关联的记录列出由店员确认。`operation_logs` 只记 `customer_id`，不写个人资料 |
 | 单条清除客人信息（预订 / 外卖详情，**不检查总闸**） | 服务端校验 `customers.manage` 与门店归属 → 锁该行 → 预订为当日及以后的 `new` / `confirmed`，或外卖状态不是 `completed` / `declined` / `cancelled` / `refunded` 时拒绝 → 姓名、电话、邮箱、NIF、地址、客人与店员备注置 `NULL`，不动 `customer_id`、金额、菜品与已开发票 → 写 `operation_logs`（只记单据 ID）。外卖单同时删除其厨房票打印任务（`print_jobs.table_id` = 外卖订单 ID；票面备注含客人姓名与留言，现网不会定期清理）。与一键匿名化共用同一套清空函数 |
-| 批量清除 90 天前的客人信息（预订 + 外卖，**不检查总闸，只由店员点击触发**） | 预览与执行用同一套条件：`created_at < now() - 90 天`、尚未清空，且符合上一行的单条清除规则 → 执行时在事务内重新筛选并锁行，调用同一套清空函数（含删除厨房票打印任务） → 返回预订与外卖各清多少条 → 写一条 `operation_logs`（只记条数与截止时间）。不动 `customers`。现网 `create_reservation` 里的自动清除照 §2.5 删除，不改成定时任务 |
+| 批量清除 90 天前的客人信息（预订 + 外卖 + 未入会客人档案，**不检查总闸，只由店员点击触发**） | 预览与执行用同一套条件：`created_at < now() - 90 天`、尚未清空，且符合上一行的单条清除规则 → 执行时在事务内重新筛选并锁行，调用同一套清空函数（含删除厨房票打印任务） → 再匿名化符合条件的 `guest` 档（复用一键匿名化函数）：`enrollment_status = 'guest'`、未匿名化、`created_at` 满 90 天、积分流水合计为 0，且按 `customer_id` 查 90 天内无预订 / 外卖 / 收款、无未来预订与未完结外卖（积分与收款条件自相应表建立的那一期起加入） → 返回预订、外卖、客人档案各清多少 → 写一条 `operation_logs`（只记条数与截止时间）。不动 `member`。现网 `create_reservation` 里的自动清除照 §2.5 删除，不改成定时任务 |
 | 删除菜品（`delete_menu_items`，第 3a 期起） | 查绑定该菜品的 `issued` 且未过期的券、活动与兑换档位（第 4 期起）；有则先返回数量，店员确认后再次请求才删除，并在同一事务停用相关活动与档位。券不自动作废；选券与收款校验找不到菜品时按「不满足条件」处理 |
 | **新店交付清库**（`clear_restaurant_business_data`） | 顺序：`checkout_coupon_selections`、`customer_loyalty_ledger`、`customer_referrals` → `session_collected_payments`、`online_takeaway_orders`（先删其开票任务与票据）、`reservations`（后两张现网函数未清，本次补上）→ 按现有顺序删到 `table_sessions` → `coupons` → `customer_wallet_passes`、`customer_sessions`、`customer_auth_tokens`、`customer_auth_attempts` → `customers`（保留 `customer_program_settings` / `loyalty_rules` / `loyalty_reward_tiers` / `coupon_campaigns`） |
 
@@ -456,8 +456,8 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 
 | 期 | 本期新建 |
 |---|---|
-| **1** | `restaurants.customer_program_enabled`；`customers`；`reservations.customer_id`；`online_takeaway_orders.customer_id`，并放开 `guest_name` / `guest_phone` 的 `NOT NULL`（匿名化需要） |
-| **2** | `customer_program_settings`（仅 `auth_email_daily_limit` 与更新信息列）；`customer_auth_tokens`、`customer_auth_attempts`、`customer_sessions`；`customer_wallet_passes`（仅网页卡所需列） |
+| **1** | `restaurants.customer_program_enabled`；`customers`；`reservations.customer_id`；`online_takeaway_orders.customer_id`，并放开 `guest_name` / `guest_phone` 的 `NOT NULL`（匿名化需要）。同期**删除** `bill_splits.customer_nif`（§4 第 12 条） |
+| **2** | `customer_program_settings`（仅 `auth_email_daily_limit` 与更新信息列）；`customer_auth_tokens`、`customer_auth_attempts`、`customer_sessions`；`customer_wallet_passes`（仅网页卡所需列）；中央库 `platform_auth_email_usage`（§4 第 11 条） |
 | **3a** | `customer_program_settings` 的用券与发券列（不含 `coupon_email_notification_enabled` 与 `manual_points_max_delta`）；`coupon_campaign_themes`、`coupon_campaigns`；`coupons`（不含 `loyalty_tier_id`）；`checkout_coupon_selections`；`session_collected_payments.customer_id` / `coupon_amount` |
 | **4** | `loyalty_rules`、`loyalty_reward_tiers`、`customer_loyalty_ledger`；`coupons.loyalty_tier_id`；`customer_program_settings.manual_points_max_delta` |
 | **3b** | `online_takeaway_orders.coupon_id` / `coupon_amount` 及其唯一索引；作废券、堂食选券的 RPC 同期加上「未被外卖单占用」检查。前置：外卖开票已完成 |
@@ -473,7 +473,8 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 
 1. **新增员工权限键**（接入 `ROLE_PERMISSION_PAGE_TREE` 与 `ROLE_TEMPLATES`）：
    - `customers.view`：查看客户列表与 360 详情（预制默认：店主、前台、收银；**后厨无此权限**）。**返回内容不含 `member_code`**：任何员工接口都不返回短码，只接受输入核对。
-   - `customers.manage`：改客户标签/偏好、当面核实改绑手机号/邮箱、执行 RGPD 匿名化、单条与批量清除预订与外卖的客人信息（清除不受总闸影响；预制默认：店主、前台）。
+   - `customers.manage`：改客户标签/偏好、当面核实改绑手机号、执行 RGPD 匿名化、单条与批量清除预订与外卖的客人信息（清除不受总闸影响；预制默认：店主、前台）。
+   - `customers.email_change`（第 2 期）：改绑会员邮箱（预制默认：仅店主角色，可分配）。
    - `coupons.issue`：手动发券、创建/发放主题活动、手动调积分（预制默认：**仅店主角色，即店长**；可由具备 `settings.staff.manage` 的角色分配给其他角色）。
    - `coupons.settings`：修改每桌张数上限、单张上限、活动开关与积分规则（预制默认：仅店主角色）。
    - `coupons.void`：手动生前作废未核销券（预制默认：店主）。
@@ -496,3 +497,13 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 10. **总闸下发到 on-prem 店机（第 1 期）**：中央在 `/api/platform/license/claim` 与 `/api/platform/license/check-in` 的返回中加 `customerProgramEnabled`，店机写入本地 `restaurants.customer_program_enabled`。
     - 「开变关」时，店机在更新开关的同一事务内删除本店全部选券行（第 3a 期起）；云端店由 Ops 关闸走同一个函数。
     - 授权检查失败或返回中没有此字段（中央版本较旧）时保持原值，不当作关闭。
+11. **验证码邮件全平台限量（第 2 期）**：中央库一张计数表 `platform_auth_email_usage(usage_date date PK, sent_count int not null default 0)`，按 UTC 日期计数，一条 SQL 原子「未满才加 1」，满了返回 `auth_email_platform_limit`，不发信。
+    - 上限取中央环境变量，默认 50；升级付费档后只改这个值。
+    - on-prem 店经 `/api/platform/email/send` 发信时标明用途为会员验证码，由中央计数；云端店发信前直接调用同一个函数。`enroll_verify`、`magic_login`、`email_change` 都计入；订座、发票与改绑提醒不计入。
+    - 先查店级上限，再查全平台上限。
+12. **删除 `bill_splits.customer_nif`（第 1 期，与总闸无关）**：该列没有页面写入，开票也不读取；发票税号来自收款 / 开票弹窗，随 `bill_sync_jobs.payload` 提交。
+    - 新迁移删除该列（旧数据随之清除），并以不含 `p_customer_nif` 的签名重建 `upsert_bill_split_request`，同时 `DROP` 旧签名，不留两个版本；权限按现有函数重新授予 `service_role`。
+    - 同步移除 `checkout/request` 接口的 `customer_nif`、`requestCheckoutRequest` / `checkout-split-intent` / `checkout-active-bill-split` / `checkout-request-server` 中的 `customerNif` 与 `BillSplit` 类型字段。**不动**开票链路（`bill-syncs`、`bill-sync-payload`、收款与开票弹窗）里的同名字段。
+    - `bill_sync_jobs.payload` 与发票属于开票记录，匿名化不清除。`customers.nif` 与 `online_takeaway_orders.guest_nif` 仍按匿名化规则清除。
+
+**客户列表「近 30 天攒分次数」（第 4 期）**：直接统计 `customer_loyalty_ledger` 中 30 天内 `reason` 为 `earn_dine_in` / `earn_takeaway` 的条数，不在 `customers` 存冗余列。

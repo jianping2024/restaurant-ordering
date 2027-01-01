@@ -121,4 +121,16 @@ describe('sortBySortOrderThenCreatedAt', () => {
       ['a', 'b'],
     );
   });
+
+  it('does not throw when created_at is omitted on tied sort_order rows', () => {
+    const rows: Array<{ id: string; sort_order: number; created_at?: string | null }> = [
+      { id: 'first', sort_order: 0 },
+      { id: 'second', sort_order: 0, created_at: null },
+      { id: 'third', sort_order: 1 },
+    ];
+    assert.deepEqual(
+      sortBySortOrderThenCreatedAt(rows).map((row) => row.id),
+      ['first', 'second', 'third'],
+    );
+  });
 });

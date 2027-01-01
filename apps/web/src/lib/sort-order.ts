@@ -12,15 +12,15 @@ export function compareSortOrder(
 }
 
 export function compareSortOrderThenCreatedAt(
-  a: { sort_order: number; created_at: string },
-  b: { sort_order: number; created_at: string },
+  a: { sort_order: number; created_at?: string | null },
+  b: { sort_order: number; created_at?: string | null },
 ): number {
-  return compareSortOrder(a, b) || a.created_at.localeCompare(b.created_at);
+  return compareSortOrder(a, b) || (a.created_at ?? '').localeCompare(b.created_at ?? '');
 }
 
-export function sortBySortOrderThenCreatedAt<T extends { sort_order: number; created_at: string }>(
-  rows: readonly T[],
-): T[] {
+export function sortBySortOrderThenCreatedAt<
+  T extends { sort_order: number; created_at?: string | null },
+>(rows: readonly T[]): T[] {
   return [...rows].sort(compareSortOrderThenCreatedAt);
 }
 

@@ -1,7 +1,7 @@
 # 客户计划 · 数据库设计（终极版 · 定稿）
 
 > **状态：评审修订定稿（2027-01-01 瘦身统一版 · 唯一技术与库表权威）· 待迁移落库**  
-> **产品与排期（唯一产品权威）**：[`../product/customer-registration-coupons.zh.md`](../product/customer-registration-coupons.zh.md)（含三大轨道与 6 期顺序 §16）  
+> **产品与排期（唯一产品权威）**：[`../product/customer-registration-coupons.zh.md`](../product/customer-registration-coupons.zh.md)（含三大轨道与开发顺序 §16）  
 > **预订升级联动**：[`../product/reservation-checkin-and-events.zh.md`](../product/reservation-checkin-and-events.zh.md)  
 > **落库后**：同步 [`../ai-schema.md`](../ai-schema.md)；迁移只新增，不改历史。
 
@@ -437,7 +437,7 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 | 停用 / 启用会员 | 停用：置 `status = 'disabled'` → 作废其未用 `customer_auth_tokens` → 删除其未核销 `checkout_coupon_selections`；会话与钱包卡不吊销，靠状态拦截，启用后直接恢复。启用：置回 `active`。均写 `operation_logs`。顾客端 `me` 接口对停用会员只返回 `member_disabled`，前端据此隐藏找回按钮；收银认人、选券、积分兑换与入账、自动发券都在服务端要求 `active`；**已下单的带券外卖单例外**，照常收款核销，只是不加分 |
 | 客人主动积分换券 | 锁 `customers` 行 → 核积分余额足够 → 插 `coupons(source='loyalty_redeem')` → 插 `customer_loyalty_ledger(reason='tier_redeem', source_id=coupon.id)` → 推钱包卡刷新 |
 | 堂食确认收款（`confirm_bill_split_payment`、`confirm_bill_split_remaining_payments` 共用同一段用券逻辑） | 有选券时，会话锁下核验（`whole_table` 且本次付清整桌、本桌未收过款、`issued`、满足 `< 100%` 实付 `> €0` 且整份足额、`discount_rate = 0`）→ 按券种定向（单品/人头）或按比例（现金）写 `checkout_invoice_tickets` 行级 `discount_amount` → 插 `session_collected_payments` → 所选券置 `redeemed` 并写 `redeemed_session_id` / `redeemed_amount_total`、删其 `checkout_coupon_selections` → 按实收写积分流水 → 若为被邀请人首笔达标收款且邀请活动开则发邀请人券 |
-| 外卖下单与收款 | 下单锁券行并占用；拒单/取消释放；`collect_payment` 使用与堂食共用票据的**单一收款 RPC**（先按 [`checkout-invoice-ticket-plan.zh.md`](./checkout-invoice-ticket-plan.zh.md) §14 落地，第 3 期在其中加入券），同一事务内：保存 `checkout_invoice_tickets`、订单置 `paid`（已备好则同时 `completed`）、券置 `redeemed`、按 §2.13 B 的计算基数写积分、触发邀请奖励。已下单的带券单不受总闸与会员停用拦截（§2.13 B）。完单动作不再涉及券与积分 |
+| 外卖下单与收款 | 下单锁券行并占用；拒单/取消释放；`collect_payment` 使用与堂食共用票据的**单一收款 RPC**（先按 [`checkout-invoice-ticket-plan.zh.md`](./checkout-invoice-ticket-plan.zh.md) §14 落地，第 3b 期在其中加入券与积分），同一事务内：保存 `checkout_invoice_tickets`、订单置 `paid`（已备好则同时 `completed`）、券置 `redeemed`、按 §2.13 B 的计算基数写积分、触发邀请奖励。已下单的带券单不受总闸与会员停用拦截（§2.13 B）。完单动作不再涉及券与积分 |
 | RGPD 一键匿名化 | 先查在途：未完结外卖、未收款挂券、未来预订（`new`/`confirmed`）→ 有则拒绝并返回单号。通过后同一事务：清空 `customers` 明文资料与备注并置 `anonymized`；按 `customer_id` 清空 `reservations` 的姓名/电话/邮箱/备注，以及 `online_takeaway_orders` 的姓名/电话/邮箱/NIF/地址/备注；按 `customer_id` 或同邮箱删除 `customer_auth_tokens` 与对应限流行；吊销 `customer_sessions` 与 `customer_wallet_passes`；删除其外卖单的厨房票打印任务；保留 `email_hmac`、金额、菜品、日期与已开发票。同手机号但未关联的记录列出由店员确认。`operation_logs` 只记 `customer_id`，不写个人资料 |
 | 单条清除客人信息（预订 / 外卖详情，**不检查总闸**） | 服务端校验 `customers.manage` 与门店归属 → 锁该行 → 预订为当日及以后的 `new` / `confirmed`，或外卖状态不是 `completed` / `declined` / `cancelled` / `refunded` 时拒绝 → 姓名、电话、邮箱、NIF、地址、客人与店员备注置 `NULL`，不动 `customer_id`、金额、菜品与已开发票 → 写 `operation_logs`（只记单据 ID）。外卖单同时删除其厨房票打印任务（`print_jobs.table_id` = 外卖订单 ID；票面备注含客人姓名与留言，现网不会定期清理）。与一键匿名化共用同一套清空函数 |
 | **新店交付清库**（`clear_restaurant_business_data`） | 顺序：`checkout_coupon_selections`、`customer_loyalty_ledger`、`customer_referrals` → `session_collected_payments`、`online_takeaway_orders`（先删其开票任务与票据）、`reservations`（后两张现网函数未清，本次补上）→ 按现有顺序删到 `table_sessions` → `coupons` → `customer_wallet_passes`、`customer_sessions`、`customer_auth_tokens`、`customer_auth_attempts` → `customers`（保留 `customer_program_settings` / `loyalty_rules` / `loyalty_reward_tiers` / `coupon_campaigns`） |
@@ -450,13 +450,14 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 |---|---|
 | **1** | `restaurants.customer_program_enabled`；`customers`；`reservations.customer_id`；`online_takeaway_orders.customer_id`，并放开 `guest_name` / `guest_phone` 的 `NOT NULL`（匿名化需要） |
 | **2** | `customer_program_settings`（仅 `auth_email_daily_limit` 与更新信息列）；`customer_auth_tokens`、`customer_auth_attempts`、`customer_sessions`；`customer_wallet_passes`（仅网页卡所需列） |
-| **3** | `customer_program_settings` 的用券与发券列（不含 `coupon_email_notification_enabled`）；`coupon_campaign_themes`、`coupon_campaigns`；`coupons`（不含 `loyalty_tier_id`）；`checkout_coupon_selections`；`session_collected_payments.customer_id` / `coupon_amount`；`online_takeaway_orders.coupon_id` / `coupon_amount` |
+| **3a** | `customer_program_settings` 的用券与发券列（不含 `coupon_email_notification_enabled`）；`coupon_campaign_themes`、`coupon_campaigns`；`coupons`（不含 `loyalty_tier_id`）；`checkout_coupon_selections`；`session_collected_payments.customer_id` / `coupon_amount` |
 | **4** | `loyalty_rules`、`loyalty_reward_tiers`、`customer_loyalty_ledger`；`coupons.loyalty_tier_id` |
+| **3b** | `online_takeaway_orders.coupon_id` / `coupon_amount` 及其唯一索引；作废券、堂食选券的 RPC 同期加上「未被外卖单占用」检查。前置：外卖开票已完成 |
 | **5** | `customer_wallet_passes` 的 `apple_*` 列与 `last_synced_at`。开工前置：用真机验证公网能访问 on-prem 店机的 PassKit 接口 |
 | **6** | `customer_referrals`；`customer_program_settings.coupon_email_notification_enabled`；注册礼、生日礼、邀请礼沿用第 3 期的 `coupon_campaigns`，不另建表 |
 | 后置 | `customer_wallet_passes.google_object_id`，做 Google Wallet 时再加 |
 
-店员核实手机号并合并客档在**第 2 期**交付（第 1 期还没有正式会员）。第 3 期的前置条件是线上外卖开票（[`checkout-invoice-ticket-plan.zh.md`](./checkout-invoice-ticket-plan.zh.md) §14，目前暂缓）已完成。
+店员核实手机号并合并客档在**第 2 期**交付（第 1 期还没有正式会员）。实施顺序为 1 → 2 → 3a → 4 → 外卖开票（[`checkout-invoice-ticket-plan.zh.md`](./checkout-invoice-ticket-plan.zh.md) §14）→ 3b → 5 → 6；文中单写「第 3 期」均指 3a（堂食）。
 
 ---
 

@@ -35,6 +35,7 @@ chmod 600 deploy/central/.env
 - **最关键的一把钥匙（公章）**：`MESA_LICENSE_LEASE_SECRET` —— 必须和已认领的本地店信任的签发密钥一致，这样各本地店才认中央机签的授权票。
 - **Supabase 自托管密钥**：`POSTGRES_PASSWORD`、`JWT_SECRET`、`ANON_KEY`、`SERVICE_ROLE_KEY`、`SECRET_KEY_BASE`、`VAULT_ENC_KEY`、`PG_META_CRYPTO_KEY`（可用随机密钥生成工具生成）。
 - **欧邻小程序取数（可选）**：`CHAIN_PARTNER_SECRET`，至少 32 位随机数（如 `openssl rand -hex 32`），与 oulin API 的同名变量一致。只在中央机配置；不配时 `/api/partner/*` 返回 404。
+- **会员总密钥（可选）**：`MESA_CUSTOMER_MASTER_KEY`，用 `openssl rand -hex 32` 生成，与云端 `mesa-web`（Vercel）填同一个值，并离线备份；丢失或更换后所有会员卡失效。不配时只是不能发会员卡，其他功能照常。会员验证码邮件每天上限 `MESA_AUTH_EMAIL_DAILY_LIMIT`：中央机默认 30，云端默认 20。
 - **发信配置**：`RESEND_API_KEY`、`EMAIL_FROM`（用于给本地店转发邮件）。
 
 ### 2. 启动三件套（Supabase + Web + Ops）

@@ -56,6 +56,7 @@ export async function POST(req: Request) {
     error?: string;
     detail?: string;
     leaseSecret?: string;
+    customerKey?: string | null;
   };
   const leaseSecret =
     typeof claimJson.leaseSecret === 'string' ? claimJson.leaseSecret.trim() : '';
@@ -112,6 +113,7 @@ export async function POST(req: Request) {
       platformUrl,
       checkinCredential: claimJson.checkinCredential,
       leaseSecret,
+      ...(typeof claimJson.customerKey === 'string' ? { customerKey: claimJson.customerKey } : {}),
     },
   });
 

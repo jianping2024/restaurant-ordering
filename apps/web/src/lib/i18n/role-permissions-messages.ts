@@ -66,6 +66,7 @@ const ROLE_PERMISSION_MESSAGES = {
       onlineTakeawayManage: '接单与处理外卖',
       onlineTakeawayToggle: '开关线上外卖',
       customersManage: '编辑、清除客人资料',
+      customersEmailChange: '更改会员邮箱',
     },
   },
   en: {
@@ -134,6 +135,7 @@ const ROLE_PERMISSION_MESSAGES = {
       onlineTakeawayManage: 'Accept & manage online orders',
       onlineTakeawayToggle: 'Pause / resume online takeaway',
       customersManage: 'Edit & erase guest details',
+      customersEmailChange: 'Change member e-mail',
     },
   },
   pt: {
@@ -201,6 +203,7 @@ const ROLE_PERMISSION_MESSAGES = {
       onlineTakeawayManage: 'Aceitar e gerir pedidos online',
       onlineTakeawayToggle: 'Pausar / retomar takeaway online',
       customersManage: 'Editar e apagar dados de clientes',
+      customersEmailChange: 'Alterar email do membro',
     },
   },
   es: {
@@ -269,6 +272,7 @@ const ROLE_PERMISSION_MESSAGES = {
       onlineTakeawayManage: 'Aceptar y gestionar pedidos online',
       onlineTakeawayToggle: 'Pausar / reanudar takeaway online',
       customersManage: 'Editar y borrar datos de clientes',
+      customersEmailChange: 'Cambiar el correo del socio',
     },
   },
   fr: {
@@ -338,6 +342,7 @@ const ROLE_PERMISSION_MESSAGES = {
       onlineTakeawayManage: 'Accepter et gérer les commandes en ligne',
       onlineTakeawayToggle: 'Mettre en pause / reprendre le takeaway en ligne',
       customersManage: 'Modifier et effacer les données clients',
+      customersEmailChange: 'Modifier l’e-mail du membre',
     },
   },
   de: {
@@ -407,6 +412,7 @@ const ROLE_PERMISSION_MESSAGES = {
       onlineTakeawayManage: 'Online-Bestellungen annehmen & verwalten',
       onlineTakeawayToggle: 'Online-Takeaway pausieren / fortsetzen',
       customersManage: 'Gästedaten bearbeiten & löschen',
+      customersEmailChange: 'Mitglieder-E-Mail ändern',
     },
   },
 } as const;

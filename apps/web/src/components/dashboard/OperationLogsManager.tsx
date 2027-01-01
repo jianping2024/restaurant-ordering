@@ -193,6 +193,7 @@ export function OperationLogsManager({ restaurantId, retentionDays }: Props) {
           aria-label={t.searchPlaceholder}
           autoComplete="off"
         />
+        {/* ui-guard-ignore: no-button-disabled-without-loading 冷却倒计时，按钮上要显示剩余秒数 */}
         <Button
           type="button"
           variant="outline"
@@ -242,7 +243,7 @@ export function OperationLogsManager({ restaurantId, retentionDays }: Props) {
                   <td className="whitespace-nowrap px-3 py-2">{row.operator_name}</td>
                   <td className="whitespace-nowrap px-3 py-2">{operationLogTableLabel(row)}</td>
                   <td className="max-w-[18rem] truncate px-3 py-2" title={formatOperationLogDetail(lang, row)}>
-                    {formatOperationLogDetail(lang, row)}
+                    {formatOperationLogDetail(lang, row) || '—'}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-brand-text-muted">
                     {new Date(row.created_at).toLocaleString(locale, {

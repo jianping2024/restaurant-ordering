@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
 import { EmailDeliveryError, parsePlatformEmailSendBody, sendResendEmail } from '@mesa/shared';
+import { takePlatformAuthEmail } from '@mesa/shared/member-platform';
 import { authenticateOnPremInstallation } from '@/lib/license-control';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export const runtime = 'nodejs';
+
+/** Member verification e-mails per day for all store machines together (cloud stores have their own). */
+const STORE_AUTH_EMAIL_DAILY_LIMIT = 30;
 
 /**
  * On-prem store -> Central Ops email relay.
@@ -41,6 +45,13 @@ export async function POST(req: Request) {
   const message = parsePlatformEmailSendBody(rawBody);
   if (!message) {
     return NextResponse.json({ error: 'invalid_email_payload' }, { status: 400 });
+  }
+
+  if (
+    message.purpose === 'member_auth' &&
+    !(await takePlatformAuthEmail(admin, STORE_AUTH_EMAIL_DAILY_LIMIT))
+  ) {
+    return NextResponse.json({ error: 'auth_email_platform_limit' }, { status: 429 });
   }
 
   const provider = process.env.EMAIL_PROVIDER?.trim();

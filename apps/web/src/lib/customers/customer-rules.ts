@@ -53,10 +53,14 @@ export type CustomerDetail = {
   id: string;
   name: string | null;
   phone: string | null;
+  phone_verified_at: string | null;
+  /** Member with an unverified number that an old guest file also has: staff can verify and merge. */
+  phone_has_guest_file: boolean;
   /** Verified member e-mail only; guest e-mails stay on the booking / order. */
   email: string | null;
   enrollment_status: 'guest' | 'member';
   status: 'active' | 'disabled' | 'anonymized';
+  birthday: string | null;
   acquisition_source: string | null;
   tags: string[];
   preference_note: string | null;

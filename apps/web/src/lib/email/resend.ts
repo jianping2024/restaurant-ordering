@@ -7,10 +7,14 @@ import {
   type OutboundEmailMessage,
   type OutboundEmailResult,
 } from '@mesa/shared';
+import { takePlatformAuthEmail } from '@mesa/shared/member-platform';
 import { loadPlatformLicenseConfig } from '@/lib/license-platform-config';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 const RELAY_TIMEOUT_MS = 12_000;
 const RELAY_ATTACHMENT_TIMEOUT_MS = 35_000;
+/** Member verification e-mails per day for all cloud stores; the relay counts store machines. */
+const CLOUD_AUTH_EMAIL_DAILY_LIMIT = 20;
 
 export type EmailMessage = OutboundEmailMessage;
 export type EmailSendResult = OutboundEmailResult;
@@ -32,6 +36,12 @@ export async function sendEmail(message: EmailMessage): Promise<EmailSendResult>
 
   const localApiKey = process.env.RESEND_API_KEY?.trim();
   if (localApiKey) {
+    if (
+      message.purpose === 'member_auth' &&
+      !(await takePlatformAuthEmail(createAdminClient(), CLOUD_AUTH_EMAIL_DAILY_LIMIT))
+    ) {
+      throw new EmailDeliveryError('auth_email_platform_limit');
+    }
     return sendResendEmail(message, {
       apiKey: localApiKey,
       fromEnv: process.env.EMAIL_FROM,

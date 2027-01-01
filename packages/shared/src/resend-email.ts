@@ -16,7 +16,7 @@ export const EMAIL_MAX_ATTACHMENTS = 5;
 export const EMAIL_MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export const EMAIL_MAX_TOTAL_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 
-export const EMAIL_FAILURE_CODES = ['email_not_configured', 'email_authentication_failed', 'email_sender_forbidden', 'email_rate_limited', 'email_unavailable', 'email_rejected'] as const;
+export const EMAIL_FAILURE_CODES = ['email_not_configured', 'email_authentication_failed', 'email_sender_forbidden', 'email_rate_limited', 'email_unavailable', 'email_rejected', 'auth_email_platform_limit'] as const;
 export type EmailFailureCode = (typeof EMAIL_FAILURE_CODES)[number];
 
 export class EmailDeliveryError extends Error {
@@ -43,6 +43,8 @@ export type OutboundEmailMessage = {
   idempotencyKey?: string;
   tags?: Record<string, string>;
   attachments?: OutboundEmailAttachment[];
+  /** Member verification code / link: counted against the platform's daily budget before sending. */
+  purpose?: 'member_auth';
 };
 
 export type OutboundEmailResult = {
@@ -142,6 +144,7 @@ export function parsePlatformEmailSendBody(raw: unknown): OutboundEmailMessage |
     ...(idempotencyKey ? { idempotencyKey } : {}),
     ...(tags ? { tags } : {}),
     ...(attachments ? { attachments } : {}),
+    ...(b.purpose === 'member_auth' ? { purpose: 'member_auth' as const } : {}),
   };
 }
 

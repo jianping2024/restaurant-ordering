@@ -1,6 +1,6 @@
 # 客户计划 · 数据库设计（终极版 · 定稿）
 
-> **状态：评审修订定稿（2027-01-01 瘦身统一版 · 唯一技术与库表权威）· 第 1 期已实现（`20270101120000_customers_phase1.sql`），其余待迁移落库**  
+> **状态：评审修订定稿（2027-01-01 瘦身统一版 · 唯一技术与库表权威）· 第 1 期（`20270101120000_customers_phase1.sql`）、第 2 期（`20270102120000_customers_phase2.sql`）已实现，其余待迁移落库**  
 > **产品与排期（唯一产品权威）**：[`../product/customer-registration-coupons.zh.md`](../product/customer-registration-coupons.zh.md)（含三大轨道与开发顺序 §16）  
 > **预订升级联动**：[`../product/reservation-checkin-and-events.zh.md`](../product/reservation-checkin-and-events.zh.md)  
 > **落库后**：同步 [`../ai-schema.md`](../ai-schema.md)；迁移只新增，不改历史。
@@ -79,7 +79,7 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 |---|---|---|
 | `restaurant_id` | `uuid PK FK → restaurants(id) ON DELETE CASCADE` | |
 | `coupon_email_notification_enabled` | `boolean not null default false` | 发券时是否顺带发促销通知邮件；**默认关闭**（平时发券仅免费推送刷新手机钱包卡面，保护 Resend 发信额度） |
-| `auth_email_daily_limit` | `int not null default 20 CHECK (auth_email_daily_limit > 0)` | 每店 24 小时验证码邮件总量上限；另有全平台上限，见 §4 第 11 条 |
+| `auth_email_daily_limit` | `int not null default 20 CHECK (auth_email_daily_limit > 0)` | 每店 24 小时验证码邮件总量上限（没有设置行时按 20）；另有平台上限，见 §4 第 11 条。设置页面随第 3a 期一起做 |
 | `manual_coupon_max_amount_eur` | `numeric(10,2) not null default 100 CHECK (> 0)` | 手动发放单张现金券的最高面额；具备 `coupons.settings` 权限者不受限（按权限判断，不按角色名或 `owner_id`） |
 | `manual_coupon_max_item_qty` | `int not null default 1 CHECK (> 0)` | 单张食品券最多几份 |
 | `manual_coupon_max_headcount` | `int not null default 1 CHECK (> 0)` | 单张人头费券最多几位 |
@@ -492,14 +492,14 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
    - **下发**：随现有认领流程（`/api/platform/license/claim`）返回本店密钥，与 `checkinCredential` 一起写入店机 `platform.json`（权限 `0600`）；已装好的店在下次授权 check-in 时补领。云端店用同一算法直接推导，不另存。
    - **换机 / 重装**：重新认领得到同一把密钥，旧会员卡继续有效。断网不影响扫卡。
    - **不进数据库、备份与日志**。店机没有密钥时，发卡与登录报错并提示重新联网，**不得临时生成一把顶替**。
-   - **更换**：总密钥不做定期更换。某店泄露时，只把该店版本号加 1：旧卡与退订链接失效，客人重新领卡；`email_hmac`（含券与邀请表里的快照）须在同一次操作中按明文邮箱重算，已匿名化的行没有明文、无法重算，该部分防重领随之失效。
+   - **更换（工具未做，第 2 期只留版本号列 `restaurants.customer_key_version`）**：总密钥不做定期更换。总密钥的环境变量名为 `MESA_CUSTOMER_MASTER_KEY`。某店泄露时，只把该店版本号加 1：旧卡与退订链接失效，客人重新领卡；`email_hmac`（含券与邀请表里的快照）须在同一次操作中按明文邮箱重算，已匿名化的行没有明文、无法重算，该部分防重领随之失效。
 9. **会员改动记录永久保留**：仍写 `operation_logs`，不另建表。会员相关 `action_type` 集中在一份清单里，`purgeExpiredOperationLogs` 按它跳过；客户详情按 `entity_type = 'customer'` + `entity_id` 读取，不套用天数限制。`before_data` / `after_data` 只记字段名与结果，不存手机号、邮箱、姓名、NIF、地址的明文。单条清除预订 / 外卖客人信息的记录同样保留。整店清空数据（`clear_restaurant_business_data`）仍会全部删除。
 10. **总闸下发到 on-prem 店机（第 1 期）**：中央在 `/api/platform/license/claim` 与 `/api/platform/license/check-in` 的返回中加 `customerProgramEnabled`，店机写入本地 `restaurants.customer_program_enabled`。
     - 「开变关」时，店机在更新开关的同一事务内删除本店全部选券行（第 3a 期起）；云端店由 Ops 关闸走同一个函数。
     - 授权检查失败或返回中没有此字段（中央版本较旧）时保持原值，不当作关闭。
-11. **验证码邮件全平台限量（第 2 期）**：中央库一张计数表 `platform_auth_email_usage(usage_date date PK, sent_count int not null default 0)`，按 UTC 日期计数，一条 SQL 原子「未满才加 1」，满了返回 `auth_email_platform_limit`，不发信。
-    - 上限取中央环境变量，默认 50；升级付费档后只改这个值。
-    - on-prem 店经 `/api/platform/email/send` 发信时标明用途为会员验证码，由中央计数；云端店发信前直接调用同一个函数。`enroll_verify`、`magic_login`、`email_change` 都计入；订座、发票与改绑提醒不计入。
+11. **验证码邮件平台限量（第 2 期）**：中央机与云端是两套分开的库，各有一张计数表 `platform_auth_email_usage(usage_date date PK, sent_count int not null default 0)`，各记各的；按 UTC 日期计数，一条 SQL 原子「未满才加 1」，满了返回 `auth_email_platform_limit`，不发信。
+    - 上限：中央机默认 30（所有 on-prem 店合用），云端默认 20（所有云端店合用），合计不超过 50；各自可用环境变量 `MESA_AUTH_EMAIL_DAILY_LIMIT` 覆盖，升级付费档后只改这个值。
+    - on-prem 店经 `/api/platform/email/send` 发信时标明用途为会员验证码，由中央机计数；云端店发信前在云端库调用同名函数。`enroll_verify`、`magic_login`、`email_change` 都计入；订座、发票与改绑提醒不计入。
     - 先查店级上限，再查全平台上限。
 12. **`bill_splits.customer_nif` 分两步删除（与总闸无关）**：第 1 期只停用代码，**不删列、不动函数**，保证旧代码配新库照常结账；云端与所有店机都换成新版后，再单独发迁移删除。该列没有页面写入，开票也不读取；发票税号来自收款 / 开票弹窗，随 `bill_sync_jobs.payload` 提交。
     - 后续迁移（未做）删除该列（旧数据随之清除），并以不含 `p_customer_nif` 的签名重建 `upsert_bill_split_request`，同时 `DROP` 旧签名，不留两个版本；权限按现有函数重新授予 `service_role`。

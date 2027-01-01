@@ -22,6 +22,7 @@ import {
   type LicenseExtendPeriod,
   type PremiumKey,
 } from '@mesa/shared';
+import { loadPlatformStoreCustomerKey } from '@mesa/shared/member-platform';
 import { loadCustomerProgramEnabled } from '@/lib/customer-program';
 
 const INSTALL_CODE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -309,6 +310,8 @@ export type ClaimInstallResult =
       featureKeys: PremiumKey[];
       /** Ops customer-program switch; null = unknown, the store keeps its value. */
       customerProgramEnabled: boolean | null;
+      /** This store's customer key; null = not configured on the platform. */
+      customerKey: string | null;
       suspendedAt: string | null;
       suspensionReason: string | null;
       leaseToken: string;
@@ -454,6 +457,7 @@ export async function claimOnPremInstallation(
     proValidUntil: restaurant.pro_valid_until ?? null,
     featureKeys,
     customerProgramEnabled: await loadCustomerProgramEnabled(admin, restaurant.id),
+    customerKey: await loadPlatformStoreCustomerKey(admin, restaurant.id),
     suspendedAt: restaurant.suspended_at,
     suspensionReason: restaurant.suspension_reason,
     leaseToken,
@@ -477,6 +481,8 @@ export type CheckInResult =
       featureKeys: PremiumKey[];
       /** Ops customer-program switch; null = unknown, the store keeps its value. */
       customerProgramEnabled: boolean | null;
+      /** This store's customer key; null = not configured on the platform. */
+      customerKey: string | null;
     }
   | { ok: false; error: string; status: number; detail?: string };
 
@@ -597,5 +603,6 @@ export async function checkInOnPremInstallation(
     proValidUntil: restaurant.pro_valid_until ?? null,
     featureKeys,
     customerProgramEnabled: await loadCustomerProgramEnabled(admin, restaurant.id),
+    customerKey: await loadPlatformStoreCustomerKey(admin, restaurant.id),
   };
 }

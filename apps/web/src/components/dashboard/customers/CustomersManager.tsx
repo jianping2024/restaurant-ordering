@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { AnonymizeCustomerDialog } from '@/components/dashboard/customers/AnonymizeCustomerDialog';
+import { CustomerIdentifyBox } from '@/components/dashboard/customers/CustomerIdentifyBox';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { ListPaginationBar } from '@/components/ui/ListPaginationBar';
@@ -82,6 +83,7 @@ export function CustomersManager({ eraseOnly }: { eraseOnly: boolean }) {
           {eraseOnly ? t.eraseOnlySubtitle : t.subtitle}
         </p>
       </div>
+      {eraseOnly ? null : <CustomerIdentifyBox />}
       <input
         type="search"
         className={DASHBOARD_COMPACT_SEARCH_CLASS}

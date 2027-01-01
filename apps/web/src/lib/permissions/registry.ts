@@ -114,6 +114,13 @@ export const PERMISSIONS = {
     dangerous: true,
     requires: ['customers.view'],
   },
+  /** Rebind a member's e-mail (the key to the card): preset owner only, so staff cannot take over a card. */
+  'customers.email_change': {
+    group: 'dashboard_nav',
+    labelKey: 'customersEmailChange',
+    dangerous: true,
+    requires: ['customers.view'],
+  },
 
   // Settings (formerly owner-only; grantable to any role per product)
   'settings.profile.manage': {

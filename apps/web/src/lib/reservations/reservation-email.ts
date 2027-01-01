@@ -1,6 +1,6 @@
+import { escapeHtml, storeEmailHtml, storeEmailPoweredLine } from '@/lib/email/store-email-layout';
 import { formatCalendarDayWithWeekday } from '@/lib/format-dashboard-date';
 import { fillTemplate } from '@/lib/i18n/fill-template';
-import { resolveMenuImageDisplayUrl } from '@/lib/menu-image';
 import type { ReservationGuestLocale } from '@/lib/reservations/reservation-rules';
 
 export type ReservationDecisionKind = 'confirmed' | 'declined';
@@ -38,7 +38,6 @@ type LocaleCopy = {
   addrLabel: string;
   telLabel: string;
   noReplyHint: string;
-  powered: string;
 };
 
 const COPY: Record<ReservationGuestLocale, LocaleCopy> = {
@@ -61,7 +60,6 @@ const COPY: Record<ReservationGuestLocale, LocaleCopy> = {
     addrLabel: 'Morada',
     telLabel: 'Telefone',
     noReplyHint: 'Por favor não responda a este email. Para alterar ou cancelar, ligue diretamente para o restaurante.',
-    powered: 'Enviado por OULIN (hello@oulin.eu) em nome de {store}.',
   },
   en: {
     confirmedSubject: 'Booking confirmed at {store} · {date} {time}',
@@ -82,7 +80,6 @@ const COPY: Record<ReservationGuestLocale, LocaleCopy> = {
     addrLabel: 'Address',
     telLabel: 'Phone',
     noReplyHint: 'Please do not reply directly to this email. To change or cancel, call the restaurant.',
-    powered: 'Sent via OULIN (hello@oulin.eu) on behalf of {store}.',
   },
   zh: {
     confirmedSubject: '【{store}】您的订座已确认 · {date} {time}',
@@ -102,42 +99,8 @@ const COPY: Record<ReservationGuestLocale, LocaleCopy> = {
     addrLabel: '餐厅地址',
     telLabel: '联系电话',
     noReplyHint: '请勿直接回复此邮件。如需改期或取消，请直接致电餐厅。',
-    powered: '本邮件由 OULIN（hello@oulin.eu）受 {store} 委托发送。',
   },
 };
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-/**
- * Email clients cannot load relative `/storage/v1/...` paths or `http://localhost`.
- * Resolves to a public `https://` URL when possible, else `null` (monogram fallback).
- */
-export function resolvePublicEmailLogoUrl(
-  logoUrl: string | null | undefined,
-  publicOrigin: string | null | undefined,
-): string | null {
-  const display = resolveMenuImageDisplayUrl(logoUrl);
-  if (!display || display.startsWith('//') || display.includes('\\')) return null;
-  try {
-    const url = display.startsWith('/') && publicOrigin
-      ? new URL(display, publicOrigin)
-      : new URL(display);
-    const host = url.hostname;
-    if (url.protocol !== 'https:' || url.username || url.password ||
-        !host.includes('.') || host.endsWith('.localhost') || host.endsWith('.local') ||
-        /^\d+\.\d+\.\d+\.\d+$/.test(host)) return null;
-    return url.href;
-  } catch {
-    return null;
-  }
-}
 
 export function buildReservationDecisionEmail(params: ReservationEmailParams): {
   subject: string;
@@ -164,7 +127,7 @@ export function buildReservationDecisionEmail(params: ReservationEmailParams): {
   const note = params.merchantNote?.trim() || null;
   const phone = params.restaurantPhone?.trim() || null;
   const address = params.restaurantAddress?.trim() || null;
-  const powered = fillTemplate(t.powered, { store: params.restaurantName });
+  const powered = storeEmailPoweredLine(params.locale, params.restaurantName);
 
   const textLines = [
     `${params.restaurantName} — ${pill}`,
@@ -182,12 +145,6 @@ export function buildReservationDecisionEmail(params: ReservationEmailParams): {
     t.noReplyHint,
     powered,
   ];
-
-  const resolvedLogo = resolvePublicEmailLogoUrl(params.logoUrl, params.publicOrigin);
-  const initial = escapeHtml((params.restaurantName.trim().charAt(0) || 'O').toUpperCase());
-  const logoHtml = resolvedLogo
-    ? `<img src="${escapeHtml(resolvedLogo)}" width="64" height="64" alt="${escapeHtml(params.restaurantName)}" style="display:block;width:64px;height:64px;border-radius:14px;object-fit:cover;border:1px solid #e6e1d8;margin:0 auto 12px;" />`
-    : `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 12px;"><tr><td width="64" height="64" align="center" valign="middle" style="width:64px;height:64px;border-radius:14px;background-color:#faf7f0;border:1px solid #e6e1d8;font-family:Georgia,serif;font-size:26px;font-weight:bold;color:#b8862b;">${initial}</td></tr></table>`;
 
   const pillStyle = isConfirmed
     ? 'background-color:#eaf7f0;color:#1f7a4c;border:1px solid #b7e3cb;'
@@ -218,21 +175,14 @@ export function buildReservationDecisionEmail(params: ReservationEmailParams): {
     );
   }
 
-  const html = `<!DOCTYPE html>
-<html lang="${params.locale}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background-color:#f6f4ef;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Segoe UI',Roboto,sans-serif;color:#1f1d1a;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f6f4ef;padding:24px 12px;">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background-color:#ffffff;border:1px solid #e6e1d8;border-radius:16px;overflow:hidden;">
-        <tr><td height="4" style="background-color:#b8862b;font-size:0;line-height:0;">&nbsp;</td></tr>
-        <tr><td align="center" style="padding:26px 24px 18px;border-bottom:1px solid #f0ece3;">
-          ${logoHtml}
-          <div style="font-size:19px;font-weight:bold;color:#1f1d1a;">${escapeHtml(params.restaurantName)}</div>
-          <div style="display:inline-block;margin-top:12px;padding:5px 14px;border-radius:999px;font-size:12px;font-weight:bold;${pillStyle}">${escapeHtml(pill)}</div>
-        </td></tr>
-        <tr><td style="padding:24px;">
-          <p style="margin:0 0 10px;font-size:15px;font-weight:bold;color:#1f1d1a;">${escapeHtml(greeting)}</p>
+  const html = storeEmailHtml({
+    locale: params.locale,
+    restaurantName: params.restaurantName,
+    logoUrl: params.logoUrl,
+    publicOrigin: params.publicOrigin,
+    pill,
+    pillStyle,
+    bodyHtml: `<p style="margin:0 0 10px;font-size:15px;font-weight:bold;color:#1f1d1a;">${escapeHtml(greeting)}</p>
           <p style="margin:0 0 18px;font-size:14px;line-height:1.65;color:#4a453e;">${escapeHtml(lead)}</p>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#faf8f3;border:1px solid #e8e1d3;border-radius:12px;margin-bottom:18px;">
             <tr><td style="padding:14px 16px;">
@@ -253,20 +203,10 @@ export function buildReservationDecisionEmail(params: ReservationEmailParams): {
             </td></tr>
           </table>
           ${noteHtml}
-          ${ctaHtml}
-          <div style="margin-top:18px;padding-top:16px;border-top:1px solid #f0ece3;font-size:12px;line-height:1.7;color:#77716a;text-align:center;">
-            ${contactParts.length > 0 ? `<div>${contactParts.join(' · ')}</div>` : ''}
-            <div style="margin-top:4px;">${escapeHtml(t.noReplyHint)}</div>
-          </div>
-        </td></tr>
-        <tr><td align="center" style="padding:14px 24px 20px;background-color:#faf8f4;border-top:1px solid #f0ece3;font-size:11px;color:#8d867d;">
-          ${escapeHtml(powered)}
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
+          ${ctaHtml}`,
+    footerHtml: `${contactParts.length > 0 ? `<div>${contactParts.join(' · ')}</div>` : ''}
+            <div style="margin-top:4px;">${escapeHtml(t.noReplyHint)}</div>`,
+  });
 
   return { subject, text: textLines.join('\n'), html };
 }

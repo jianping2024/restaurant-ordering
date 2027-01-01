@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import {
-  buildReservationDecisionEmail,
-  resolvePublicEmailLogoUrl,
-} from '@/lib/reservations/reservation-email';
+import { resolvePublicEmailLogoUrl } from '@/lib/email/store-email-layout';
+import { buildReservationDecisionEmail } from '@/lib/reservations/reservation-email';
 
 describe('resolvePublicEmailLogoUrl', () => {
   it('uses the supplied store origin for relative logos and declines LAN or ambiguous URLs', () => {

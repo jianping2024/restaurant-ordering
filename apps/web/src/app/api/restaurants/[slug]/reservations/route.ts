@@ -8,7 +8,7 @@ import {
   loadReservationStore,
 } from '@/lib/reservations/reservations-server';
 import { loadReservationStaffContext } from '@/lib/reservations/staff-context';
-import { originFromAbsoluteHttpUrl } from '@/lib/site-origin';
+import { configuredPublicOrigin } from '@/lib/site-origin';
 import { calendarDateInTimezone } from '@/lib/zoned-time';
 
 export const runtime = 'nodejs';
@@ -68,7 +68,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     ctx.restaurantId,
     parsed.input,
     ctx.handler,
-    originFromAbsoluteHttpUrl(process.env.MESA_STORE_PUBLIC_ORIGIN || process.env.NEXT_PUBLIC_BASE_URL),
+    configuredPublicOrigin(),
   );
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });

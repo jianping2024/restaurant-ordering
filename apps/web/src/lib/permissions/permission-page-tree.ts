@@ -146,6 +146,10 @@ export const ROLE_PERMISSION_PAGE_TREE: readonly PermissionTreeNode[] = [
       permission: 'customers.manage',
       label: { source: 'action', labelKey: 'customersManage' },
     },
+    {
+      permission: 'customers.email_change',
+      label: { source: 'action', labelKey: 'customersEmailChange' },
+    },
   ]),
   navPage('waiterBoard', [
     {

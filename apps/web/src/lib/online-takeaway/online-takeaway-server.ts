@@ -24,6 +24,7 @@ import { enqueueCashDrawerOpen } from '@/lib/cash-drawer-enqueue';
 import { enqueueStationTicketsForOnlineTakeaway } from '@/lib/station-ticket-enqueue';
 import {
   ONLINE_TAKEAWAY_PENDING_STATUSES,
+  ONLINE_TAKEAWAY_STAFF_LIST_SELECT,
   formatOnlineTakeawayDailyLabel,
   isOnlineTakeawayOrderPending,
   isOnlineTakeawayOrderTerminal,
@@ -36,6 +37,7 @@ import {
   type GuestOnlineTakeawayOrderView,
   type OnlineTakeawayDeliveryAddress,
   type OnlineTakeawayOrderItemSnapshot,
+  type OnlineTakeawayOrderListItem,
   type OnlineTakeawayOrderRow,
   type OnlineTakeawaySettings,
 } from '@/lib/online-takeaway/online-takeaway-rules';
@@ -444,16 +446,18 @@ export async function getGuestOnlineTakeawayOrderByToken(
 export async function listOnlineTakeawayOrders(
   admin: SupabaseClient,
   restaurantId: string,
-): Promise<OnlineTakeawayOrderRow[]> {
+): Promise<OnlineTakeawayOrderListItem[]> {
   const { data, error } = await admin
     .from('online_takeaway_orders')
-    .select('*')
+    .select(ONLINE_TAKEAWAY_STAFF_LIST_SELECT)
     .eq('restaurant_id', restaurantId)
     .order('created_at', { ascending: false })
     .limit(200);
-  if (error || !data) return [];
+  if (error) {
+    throw new Error(`online takeaway orders read failed: ${error.message}`);
+  }
 
-  const rows = data as OnlineTakeawayOrderRow[];
+  const rows = (data ?? []) as unknown as OnlineTakeawayOrderListItem[];
   const sessionIds = Array.from(
     new Set(rows.map((r) => r.table_session_id).filter((id): id is string => Boolean(id))),
   );

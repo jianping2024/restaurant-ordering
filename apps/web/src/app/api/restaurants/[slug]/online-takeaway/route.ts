@@ -18,15 +18,19 @@ export async function GET(
     );
   }
 
-  const [orders, store] = await Promise.all([
-    listOnlineTakeawayOrders(ctx.admin, ctx.restaurantId),
-    loadOnlineTakeawayStore(ctx.admin, ctx.restaurantId),
-  ]);
+  try {
+    const [orders, store] = await Promise.all([
+      listOnlineTakeawayOrders(ctx.admin, ctx.restaurantId),
+      loadOnlineTakeawayStore(ctx.admin, ctx.restaurantId),
+    ]);
 
-  return NextResponse.json({
-    orders,
-    onlinePaused: store?.onlinePaused ?? false,
-    settings: store?.settings ?? null,
-    canCheckout: ctx.canCheckout,
-  });
+    return NextResponse.json({
+      orders,
+      onlinePaused: store?.onlinePaused ?? false,
+      settings: store?.settings ?? null,
+      canCheckout: ctx.canCheckout,
+    });
+  } catch {
+    return NextResponse.json({ error: 'fetch_failed' }, { status: 500 });
+  }
 }

@@ -1,4 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  parseSessionCollectedPaymentsWithSession,
+  SESSION_COLLECTED_PAYMENT_SELECT,
+  type SessionCollectedPaymentWithSession,
+} from '@/lib/checkout-session-payments';
 import type { BillSplit } from '@/types';
 
 const CHECKOUT_REQUESTS_LIMIT = 100;
@@ -45,6 +50,31 @@ export async function fetchCheckoutRequestsQueue(
       ? { ...row, individual_tickets: byPlan.get(row.id) }
       : row,
   );
+}
+
+/**
+ * Collected payment ledger rows for the given active sessions (server/admin read).
+ * Throws on DB error so callers never degrade to an empty ledger (€0 collected).
+ */
+export async function fetchCollectedPaymentsForSessions(
+  client: SupabaseClient,
+  restaurantId: string,
+  sessionIds: string[],
+): Promise<SessionCollectedPaymentWithSession[]> {
+  const uniqueIds = Array.from(
+    new Set(sessionIds.filter((id): id is string => typeof id === 'string' && id.length > 0)),
+  );
+  if (uniqueIds.length === 0) return [];
+
+  const { data, error } = await client
+    .from('session_collected_payments')
+    .select(SESSION_COLLECTED_PAYMENT_SELECT)
+    .eq('restaurant_id', restaurantId)
+    .in('session_id', uniqueIds)
+    .order('created_at', { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return parseSessionCollectedPaymentsWithSession(data);
 }
 
 /** Nav badge count — same filters as {@link fetchCheckoutRequestsQueue}. */

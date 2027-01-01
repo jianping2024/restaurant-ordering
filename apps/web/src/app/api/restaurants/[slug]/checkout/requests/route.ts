@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { checkoutErrorResponse } from '@/lib/checkout-error-response';
 import { authorizeCheckoutConfirmPayment } from '@/lib/checkout-confirm-payment-auth';
-import { fetchCheckoutRequestsQueue } from '@/lib/checkout-requests-queue';
+import {
+  fetchCheckoutRequestsQueue,
+  fetchCollectedPaymentsForSessions,
+} from '@/lib/checkout-requests-queue';
 
 export const runtime = 'nodejs';
 
@@ -14,14 +17,24 @@ export async function GET(
     return checkoutErrorResponse('missing_slug');
   }
 
-  const auth = await authorizeCheckoutConfirmPayment(slug, req);
+  // Read-only queue + collected ledger requires dashboard.checkout.view
+  // (mutations keep the default checkout.confirm_payment gate).
+  const auth = await authorizeCheckoutConfirmPayment(slug, req, 'dashboard.checkout.view');
   if ('error' in auth) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   try {
     const requests = await fetchCheckoutRequestsQueue(auth.admin, auth.restaurantId);
-    return NextResponse.json({ requests });
+    const sessionIds = requests
+      .map((row) => row.session_id)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+    const collectedPayments = await fetchCollectedPaymentsForSessions(
+      auth.admin,
+      auth.restaurantId,
+      sessionIds,
+    );
+    return NextResponse.json({ requests, collectedPayments });
   } catch {
     return checkoutErrorResponse('fetch_failed');
   }

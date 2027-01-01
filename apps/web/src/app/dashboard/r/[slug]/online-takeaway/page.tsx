@@ -28,7 +28,7 @@ import {
   ONLINE_TAKEAWAY_SETTINGS_BOUNDS,
   formatOnlineTakeawayDailyLabel,
   isOnlineTakeawayOrderPending,
-  type OnlineTakeawayOrderRow,
+  type OnlineTakeawayOrderListItem,
 } from '@/lib/online-takeaway/online-takeaway-rules';
 import type { StaffOnlineTakeawayAction } from '@/lib/online-takeaway/online-takeaway-server';
 import { STAFF_INBOX_COLUMN_CLASS } from '@/lib/staff-shell-layout';
@@ -59,8 +59,8 @@ export default function DashboardOnlineTakeawayPage() {
   const [feeInput, setFeeInput] = useState<number>(settings.packagingFeeEur);
   const [savingFee, setSavingFee] = useState(false);
   const [feeSaved, setFeeSaved] = useState(false);
-  const [payOrder, setPayOrder] = useState<OnlineTakeawayOrderRow | null>(null);
-  const [cancelOrder, setCancelOrder] = useState<OnlineTakeawayOrderRow | null>(null);
+  const [payOrder, setPayOrder] = useState<OnlineTakeawayOrderListItem | null>(null);
+  const [cancelOrder, setCancelOrder] = useState<OnlineTakeawayOrderListItem | null>(null);
   const [payMethod, setPayMethod] = useState<BillSyncPaymentMethod>('CASH');
   const [tenderRaw, setTenderRaw] = useState('');
   const [multibancoRaw, setMultibancoRaw] = useState('');
@@ -92,7 +92,7 @@ export default function DashboardOnlineTakeawayPage() {
   const shown =
     tab === 'pending' ? pendingOrders : tab === 'active' ? activeOrders : doneOrders;
 
-  function formatPaymentMethodLabel(method: OnlineTakeawayOrderRow['payment_method']): string {
+  function formatPaymentMethodLabel(method: OnlineTakeawayOrderListItem['payment_method']): string {
     if (method === 'CASH') return t.cashLabel;
     if (method === 'MULTIBANCO') return t.multibancoLabel;
     if (method === 'MIXED') return t.mixedLabel;
@@ -143,7 +143,7 @@ export default function DashboardOnlineTakeawayPage() {
     }
   }
 
-  function openCollectModal(order: OnlineTakeawayOrderRow) {
+  function openCollectModal(order: OnlineTakeawayOrderListItem) {
     const due = Number(order.total_eur);
     setPayOrder(order);
     setPayMethod('CASH');

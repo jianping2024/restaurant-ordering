@@ -20,7 +20,7 @@ import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
 import {
   DEFAULT_ONLINE_TAKEAWAY_SETTINGS,
   isOnlineTakeawayOrderPending,
-  type OnlineTakeawayOrderRow,
+  type OnlineTakeawayOrderListItem,
   type OnlineTakeawaySettings,
 } from '@/lib/online-takeaway/online-takeaway-rules';
 import {
@@ -33,7 +33,7 @@ import { useDebouncedPostgresRealtimeRefresh } from '@/lib/use-restaurant-realti
 import { createClient } from '@/lib/supabase/client';
 
 type OnlineTakeawayContextValue = {
-  orders: OnlineTakeawayOrderRow[];
+  orders: OnlineTakeawayOrderListItem[];
   onlinePaused: boolean;
   settings: OnlineTakeawaySettings;
   pendingCount: number;
@@ -79,7 +79,7 @@ export function OnlineTakeawayProvider({
   canToggleOnline: boolean;
   children: ReactNode;
 }) {
-  const [orders, setOrders] = useState<OnlineTakeawayOrderRow[]>([]);
+  const [orders, setOrders] = useState<OnlineTakeawayOrderListItem[]>([]);
   const [onlinePaused, setOnlinePaused] = useState(false);
   const [canCheckout, setCanCheckout] = useState(false);
   const [settings, setSettings] = useState<OnlineTakeawaySettings>(
@@ -97,15 +97,15 @@ export function OnlineTakeawayProvider({
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !soundEnabled) return;
     const unlock = () => unlockTakeawayAlertSound();
-    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
-    window.addEventListener('keydown', unlock, { once: true, passive: true });
+    window.addEventListener('pointerdown', unlock, { capture: true, passive: true, once: true });
+    window.addEventListener('keydown', unlock, { capture: true, passive: true, once: true });
     return () => {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('pointerdown', unlock, { capture: true });
+      window.removeEventListener('keydown', unlock, { capture: true });
     };
-  }, [enabled]);
+  }, [enabled, soundEnabled]);
 
   const setSoundEnabled = useCallback((next: boolean) => {
     setSoundEnabledState(next);
@@ -123,7 +123,7 @@ export function OnlineTakeawayProvider({
       );
       if (!res.ok) return;
       const data = (await res.json()) as {
-        orders?: OnlineTakeawayOrderRow[];
+        orders?: OnlineTakeawayOrderListItem[];
         onlinePaused?: boolean;
         settings?: OnlineTakeawaySettings | null;
         canCheckout?: boolean;
@@ -146,6 +146,8 @@ export function OnlineTakeawayProvider({
       if (typeof data.onlinePaused === 'boolean') setOnlinePaused(data.onlinePaused);
       if (typeof data.canCheckout === 'boolean') setCanCheckout(data.canCheckout);
       if (data.settings) setSettings(data.settings);
+    } catch {
+      /* keep last known state on transient failure */
     } finally {
       setLoading(false);
     }

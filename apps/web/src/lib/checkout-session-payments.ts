@@ -79,9 +79,13 @@ export function parseSessionCollectedPayments(
   return (data ?? []).map(parseSessionCollectedPayment);
 }
 
+export type SessionCollectedPaymentWithSession = SessionCollectedPayment & {
+  session_id: string;
+};
+
 export function parseSessionCollectedPaymentsWithSession(
   data: SessionCollectedPaymentRow[] | null,
-): Array<SessionCollectedPayment & { session_id: string }> {
+): SessionCollectedPaymentWithSession[] {
   return (data ?? []).map((row) => ({
     ...parseSessionCollectedPayment(row),
     session_id: row.session_id as string,

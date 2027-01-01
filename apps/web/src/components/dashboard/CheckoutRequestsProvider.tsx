@@ -23,8 +23,6 @@ import {
 import { mergeBillSplitsFromRefresh } from '@/lib/checkout-request-state';
 import { upsertCheckoutRequestInQueue } from '@/lib/checkout-request-submit';
 import {
-  parseSessionCollectedPaymentsWithSession,
-  SESSION_COLLECTED_PAYMENT_SELECT,
   type SessionCollectedPayment,
 } from '@/lib/checkout-session-payments';
 import { groupCollectedPaymentsBySession } from '@/lib/checkout-settlement';
@@ -90,7 +88,8 @@ export function CheckoutRequestsProvider({
     if (!enabled) return;
     const seq = ++reloadSeqRef.current;
     try {
-      const incoming = await requestCheckoutRequestsQueue(restaurantSlug);
+      const { requests: incoming, collectedPayments } =
+        await requestCheckoutRequestsQueue(restaurantSlug);
       if (seq !== reloadSeqRef.current) return;
       setRequests((prev) => {
         const merged = mergeBillSplitsFromRefresh(prev, incoming);
@@ -101,6 +100,12 @@ export function CheckoutRequestsProvider({
         const held = prev.find((row) => row.id === ask.billSplitId);
         return held ? [...merged, held] : merged;
       });
+      setCollectedPaymentsBySession((prev) =>
+        mergeCollectedLedgersBySession(
+          groupCollectedPaymentsBySession(collectedPayments),
+          prev,
+        ),
+      );
     } catch {
       if (seq !== reloadSeqRef.current) return;
     }
@@ -117,49 +122,8 @@ export function CheckoutRequestsProvider({
   useEffect(() => {
     if (!enabled) {
       setCollectedPaymentsBySession(new Map());
-      return;
     }
-
-    const sessionIds = Array.from(
-      new Set(
-        requests
-          .map((request) => request.session_id)
-          .filter((id): id is string => typeof id === 'string' && id.length > 0),
-      ),
-    );
-    if (!restaurantId || sessionIds.length === 0) {
-      setCollectedPaymentsBySession(new Map());
-      return;
-    }
-
-    let cancelled = false;
-    const loadCollectedLedgers = async () => {
-      const { data, error } = await supabase
-        .from('session_collected_payments')
-        .select(SESSION_COLLECTED_PAYMENT_SELECT)
-        .eq('restaurant_id', restaurantId)
-        .in('session_id', sessionIds)
-        .order('created_at', { ascending: true });
-
-      if (cancelled) return;
-      if (error) {
-        setCollectedPaymentsBySession(new Map());
-        return;
-      }
-
-      setCollectedPaymentsBySession((prev) =>
-        mergeCollectedLedgersBySession(
-          groupCollectedPaymentsBySession(parseSessionCollectedPaymentsWithSession(data)),
-          prev,
-        ),
-      );
-    };
-
-    void loadCollectedLedgers();
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, restaurantId, requests, supabase]);
+  }, [enabled]);
 
   const getCollectedForSession = useCallback(
     (sessionId: string | null | undefined) => {

@@ -589,3 +589,53 @@ export type OnlineTakeawayOrderRow = {
   completed_at: string | null;
   created_at: string;
 };
+
+/**
+ * Columns actually read by the staff online-takeaway list page + provider.
+ * Keeps `select` narrow instead of `select('*')` (avoids sending unused internal
+ * fields like `tracking_token`, `payment_external_id`, `guest_email`, etc.).
+ */
+export const ONLINE_TAKEAWAY_STAFF_LIST_SELECT = [
+  'id',
+  'daily_seq',
+  'order_code',
+  'fulfillment_type',
+  'pickup_slot_time',
+  'status',
+  'table_session_id',
+  'payment_status',
+  'payment_method',
+  'guest_name',
+  'guest_phone',
+  'guest_nif',
+  'delivery_address',
+  'guest_note',
+  'merchant_note',
+  'total_eur',
+  'items_snapshot',
+  'created_at',
+].join(',');
+
+export type OnlineTakeawayOrderListItem = Pick<
+  OnlineTakeawayOrderRow,
+  | 'id'
+  | 'daily_seq'
+  | 'order_code'
+  | 'fulfillment_type'
+  | 'pickup_slot_time'
+  | 'status'
+  | 'table_session_id'
+  | 'table_session_status'
+  | 'table_display_name'
+  | 'payment_status'
+  | 'payment_method'
+  | 'guest_name'
+  | 'guest_phone'
+  | 'guest_nif'
+  | 'delivery_address'
+  | 'guest_note'
+  | 'merchant_note'
+  | 'total_eur'
+  | 'items_snapshot'
+  | 'created_at'
+>;

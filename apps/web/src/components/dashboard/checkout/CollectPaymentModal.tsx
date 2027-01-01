@@ -46,6 +46,8 @@ type Props = {
   /** Ticket pre-discount obligation — drives optional discount detail line. */
   preDiscountAmount?: number;
   discountRate?: number;
+  /** Original price and coupons, already worded; null without coupons. */
+  couponDetail?: string | null;
   labels: CollectPaymentModalLabels;
   paymentLabels: Record<BillSyncPaymentMethod, string>;
   fiscalLabels?: FiscalBuyerFieldLabels | null;
@@ -61,6 +63,7 @@ export function CollectPaymentModal({
   amount,
   preDiscountAmount,
   discountRate = 0,
+  couponDetail = null,
   labels,
   paymentLabels,
   fiscalLabels = null,
@@ -131,6 +134,9 @@ export function CollectPaymentModal({
         </p>
         {discountDetail ? (
           <p className="-mt-2 text-[13px] text-brand-text-muted tabular-nums">{discountDetail}</p>
+        ) : null}
+        {couponDetail ? (
+          <p className="-mt-2 text-[13px] text-brand-text-muted tabular-nums">{couponDetail}</p>
         ) : null}
         <CheckoutPaymentTenderFields
           due={due}

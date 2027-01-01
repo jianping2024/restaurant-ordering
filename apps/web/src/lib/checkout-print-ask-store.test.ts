@@ -29,7 +29,7 @@ function makeAsk(billSplitId: string): CheckoutPrintAsk {
       person_index: 0,
       person_name: 'Guest',
       amount: 10,
-      gross_amount: 10,
+      gross_amount: 10, coupon_amount: 0,
       created_at: '2027-01-01T00:00:00.000Z',
       payment_method: 'CASH',
       invoice_ticket_id: null,

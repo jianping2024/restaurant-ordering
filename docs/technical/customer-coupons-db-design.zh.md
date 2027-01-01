@@ -38,7 +38,7 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
      ├── loyalty_reward_tiers        顾客自助积分兑换菜单（无自动扣分发券）
      ├── reservations                (新列) customer_id
      ├── online_takeaway_orders      (新列) customer_id / coupon_id / coupon_amount
-     ├── checkout_coupon_selections  堂食整桌待收款选券（分单不可用；每桌各类张数可配置；改分单/并台/转台自动释放）
+     ├── checkout_coupon_selections  堂食整桌待收款选券（分单不可用；每桌各类张数可配置；改分单/并台自动释放；转台仍是同一桌会话，券跟着走）
      └── session_collected_payments  (新列) customer_id / coupon_amount（复用已有 gross_amount）
 ```
 
@@ -54,7 +54,7 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 | **B. 顾客身份与钱包卡** | `customers`（`guest`/`member`、`member_code`、`email_hmac`、`acquisition_source`）、`customer_wallet_passes`（先做 `web_preview` + Apple `.pkpass`，Google 枚举占位后置）、`customer_sessions`、`customer_auth_tokens`、`customer_auth_attempts` | 未验证邮箱前不落 `customers` 占坑；禁止向顾客端暴露 `tags`/`preference_note`/历史订座；`pass_token` 仅限收银扫码不可网页免登；不进 Supabase Auth；不把平台私钥放 on-prem 店机；不做任何自动删除，仅店员手动一键匿名化（留 `email_hmac`） |
 | **C. 发券运营** | `coupon_campaigns`（主题模板在代码里，不建表）、`customer_referrals` | 所有自动发券开关默认 `false`；`signup`/`birthday`/`referral` 每店每种至多 1 条；改活动配置不改已发券快照；邀请人券须等被邀请人首笔达标收款成功后发放 |
 | **D. 券资产** | `coupons` | 必属 1 个 Customer；`issued → redeemed \| voided`（过期由日期实时推导）；禁止抵销 ≥ 100% 消费（抵后实付必 `> €0`）；单品/人头券必须足额整份且单价 `> €0`；员工手发现金券受权限与上限约束 |
-| **E. 三线业务衔接（防腐层）** | `checkout_coupon_selections`；`reservations.customer_id`；`online_takeaway_orders.customer_id/coupon_id/coupon_amount`；`session_collected_payments.customer_id/coupon_amount`（复用已有 `gross_amount`） | 不复制预订/外卖/分单/收款/发票主流程；一张券全局同时最多挂一处；仅报手机号只能攒分不能选券；堂食仅整桌一次付清可用券；改分单/恢复点单/并台/转台/外卖拒单自动释放未核销券；券与员工 `discount_rate` 互斥；所有营业额按扣券后实收算 |
+| **E. 三线业务衔接（防腐层）** | `checkout_coupon_selections`；`reservations.customer_id`；`online_takeaway_orders.customer_id/coupon_id/coupon_amount`；`session_collected_payments.customer_id/coupon_amount`（复用已有 `gross_amount`） | 不复制预订/外卖/分单/收款/发票主流程；一张券全局同时最多挂一处；仅报手机号只能攒分不能选券；堂食仅整桌一次付清可用券；改分单/恢复点单/并台/外卖拒单自动释放未核销券（转台保留）；券与员工 `discount_rate` 互斥；所有营业额按扣券后实收算 |
 | **F. 积分账本** | `loyalty_rules`、`loyalty_reward_tiers`、`customer_loyalty_ledger` | 全程整数分，按扣券后实收（外卖含打包费）、收款成功时入账；无流水禁止改余额；扫错更正最低扣至 0；不做自动扣分发券，一律由客人主动点兑换；退款冲回本期不做 |
 
 **明确不建的表与列**：不建 `loyalty_claim_codes`（小票认领二维码已作废）；不在 `customer_program_settings` 建 `coupon_discount_mode`（固定互斥）；不在 `loyalty_reward_tiers` 建 `deduct_points`（固定主动扣分兑换）；不建「收款与券」明细表（每桌最多一笔带券收款，由 `coupons.redeemed_session_id` 与 `redeemed_amount_total` 即可查清）；不在 `customers` 冗余当前桌/party；不在 `coupons` 存 `table_id`/`session_id`；不用 Realtime presence 认会员。
@@ -296,10 +296,11 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 | `customer_id` | `uuid not null FK → customers(id) ON DELETE CASCADE` | 绑定的会员（券必须属于该 `customer_id`） |
 | `coupon_id` | `uuid not null FK → coupons(id) ON DELETE CASCADE` | 选定的券 |
 | `selected_by` | `text not null` | `'customer'`（手机呼叫时）\| `'staff'`（收银台扫钱包卡 / 输 6 位短码代选） |
-| `updated_at` | `timestamptz not null default now()` | |
+| `selected_at` | `timestamptz not null default clock_timestamp()` | 选上的先后，决定显示顺序；行只增删、不修改 |
 
 主键与防锁死规则：
-- **其他设备刷新**：收银端只监听 `bill_splits` 变化，所以选券、去券的写入在同一事务更新本桌 `bill_splits.updated_at`；不加轮询，也不为选券表另开 Realtime。
+- **其他设备刷新**：收银端监听 `bill_splits`，客人手机监听 `table_checkout_signals`。选券表上的触发器在同一事务更新本桌 `bill_splits`（`revision` +1）并写一条静默信号；不加轮询，也不为选券表另开 Realtime。
+- **不存抵扣金额**：每次读账单时按当前菜品现算（`lib/coupons/bill-coupons.ts` 唯一算法，手机和收银台共用）；收款时由服务器算好随收款 RPC 传入，RPC 校验后才写台账。
 - 主键：`PRIMARY KEY (coupon_id)` —— 一张券在堂食只能挂一处；索引 `(session_id)`、`(bill_split_id)`。一桌可挂多张。
 - **唯一写入 RPC**：在桌台会话锁内依次校验 `split_mode = 'whole_table'`、本桌 `session_collected_payments` 为空、总闸开启、会员 `active`，检查券未过期，再按 `reward_type` 统计本桌已选张数，达到 `customer_program_settings` 对应上限即拒绝。收款 RPC 重新校验前四项，但**不再检查 `valid_until`**（选上后跨过 0 点仍可核销），也不按新设置追溯张数。顾客端（`selected_by = 'customer'`）只能随呼叫整桌结账一起写入；呼叫后拒绝顾客端的一切改动，只有员工端可改。
 - **活动预订不可用人头费券**：人头费券只统计不带 `reservation_event_id` 的 `buffet_base` 行（标记由预订模块 R3 写入），现金券与食品券不受影响。

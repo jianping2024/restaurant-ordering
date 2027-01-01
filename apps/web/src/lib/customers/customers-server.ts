@@ -41,6 +41,19 @@ export async function isCustomerProgramEnabled(
   return data?.customer_program_enabled === true;
 }
 
+/** Same switch for pages that only add a membership entry (guest menu, checkout): they open even when this read fails. */
+export async function showsMemberEntry(
+  admin: SupabaseClient,
+  restaurantId: string,
+): Promise<boolean> {
+  try {
+    return await isCustomerProgramEnabled(admin, restaurantId);
+  } catch (err) {
+    console.error('[member] switch read failed:', err instanceof Error ? err.message : err);
+    return false;
+  }
+}
+
 /** Ops switch + whether any customer file still holds personal data. Throws on read failure. */
 export async function loadCustomerProgramState(
   admin: SupabaseClient,

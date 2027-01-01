@@ -23,6 +23,8 @@ import {
   type CheckoutTicketSplit,
 } from './checkout-invoice-ticket';
 import type { SessionCollectedPayment } from './checkout-session-payments';
+import type { BillCoupon } from './coupons/bill-coupons';
+import type { CouponReward } from './coupons/coupon-rules';
 import { checkoutPayableAmount } from './checkout-split-math';
 import { buildSplitSettlementRows } from './checkout-split-settlement';
 import { buildTakeawayChargeItem } from './checkout-takeaway';
@@ -168,7 +170,7 @@ function payment(party: string, ticket: CheckoutInvoiceTicket): SessionCollected
     person_index: null,
     person_name: '',
     amount: Number(ticket.gross_total),
-    gross_amount: Number(ticket.gross_before_discount),
+    gross_amount: Number(ticket.gross_before_discount), coupon_amount: 0,
     created_at: '',
     payment_method: 'CASH',
   };
@@ -300,6 +302,7 @@ describe('buildCheckoutInvoiceTicket fixed cases', () => {
       gross_total: '45.00',
       payment_method: 'CASH',
       payment_lines: [{ method: 'CASH', amount: '45.00' }],
+      coupons: [],
     });
   });
 
@@ -798,7 +801,7 @@ describe('buildConsultaBill', () => {
         split, orders, partyIds: [partyId(1)], collectedPayments: [], collectedAmount: due,
         paymentMethod: 'CASH', paymentLines: [{ method: 'CASH', amount: due.toFixed(2) }], ...catalog,
       });
-      const before = buildConsultaBill({ orders, discountRate, ...catalog });
+      const before = buildConsultaBill({ orders, discountRate, coupons: [], ...catalog });
       assert.ok(paid.ok && before.ok);
       const { lines, gross_before_discount, discount_total, gross_total } = paid.ticket;
       assert.deepEqual(before.bill, { lines, gross_before_discount, discount_total, gross_total });
@@ -807,7 +810,60 @@ describe('buildConsultaBill', () => {
 
   it('buffet price that does not add up is refused, not printed', () => {
     const wrong = ordersOf([{ ...buffet(2, 1, 15.9, 8.95), price: 1 }]);
-    const out = buildConsultaBill({ orders: wrong, discountRate: 0, ...catalog });
+    const out = buildConsultaBill({ orders: wrong, discountRate: 0, coupons: [], ...catalog });
     assert.equal(out.ok ? null : out.error, 'buffet_price_mismatch');
+  });
+});
+
+describe('coupons on the ticket', () => {
+  // 2 adults × 15.90 + 1 child × 8.95 + 3 × 3.33 (dish-1) + 7.77 (dish-2) = 58.51
+  const orders = ordersOf([buffet(2, 1, 15.9, 8.95), dish(1, 3, 3.33)], [dish(2, 1, 7.77)]);
+  const catalog = { itemCodeByMenuId: {}, vatRates };
+  const coupon = (n: number, reward: CouponReward, discount_eur: number) =>
+    ({ ...reward, coupon_id: partyId(700 + n), customer_id: null, customer_name: null, discount_eur }) as BillCoupon;
+  const freeDish = coupon(1, { reward_type: 'menu_item', amount: null, reward_payload: { menu_item_id: 'dish-1', qty: 2 } }, 6.66);
+  const freeAdult = coupon(2, { reward_type: 'buffet_headcount', amount: null, reward_payload: { side: 'adult', count: 1 } }, 15.9);
+  const cash = coupon(3, { reward_type: 'cash', amount: 5, reward_payload: { min_spend_eur: 50 } }, 5);
+  const collect = (coupons: BillCoupon[], amount: number, rate = 0) =>
+    buildCheckoutInvoiceTicket({
+      split: { ...wholeSplit(orders, rate), coupons }, orders, partyIds: [partyId(1)], collectedPayments: [],
+      collectedAmount: amount, paymentMethod: 'CASH', paymentLines: [{ method: 'CASH', amount: amount.toFixed(2) }], ...catalog,
+    });
+
+  it('dish and headcount coupons stay on their own line, cash is spread over the rest', () => {
+    // 58.51 − 6.66 − 15.90 − 5.00 = 30.95
+    const out = collect([cash, freeDish, freeAdult], 30.95);
+    assert.ok(out.ok);
+    const { ticket } = out;
+    assert.deepEqual([ticket.gross_before_discount, ticket.discount_total, ticket.gross_total], ['58.51', '27.56', '30.95']);
+    assert.deepEqual(ticket.coupons, [
+      { coupon_id: cash.coupon_id, amount: 5 },
+      { coupon_id: freeDish.coupon_id, amount: 6.66 },
+      { coupon_id: freeAdult.coupon_id, amount: 15.9 },
+    ]);
+    // left after the two: 15.90 / 8.95 / 3.33 / 7.77 (35.95); 5 € by price = 2.21 / 1.25 / 0.46 / 1.08
+    assert.deepEqual(ticket.lines.map((line) => line.discount_amount), ['18.11', '1.25', '7.12', '1.08']);
+    assert.equal(ticket.lines[0]!.unit_price_gross, '15.90');
+  });
+
+  it('the signed pre-bill says exactly what the invoice will say', () => {
+    const paid = collect([freeDish, cash], 46.85);
+    const before = buildConsultaBill({ orders, discountRate: 0, coupons: [freeDish, cash], ...catalog });
+    assert.ok(paid.ok && before.ok);
+    const { lines, gross_before_discount, discount_total, gross_total } = paid.ticket;
+    assert.deepEqual(before.bill, { lines, gross_before_discount, discount_total, gross_total });
+  });
+
+  it('a coupon the bill no longer satisfies: nothing is collected, the pre-bill ignores it', () => {
+    const tooBig = coupon(4, { reward_type: 'cash', amount: 5, reward_payload: { min_spend_eur: 60 } }, 0);
+    const out = collect([tooBig], 58.51);
+    assert.equal(out.ok ? null : out.error, 'coupon_not_satisfied');
+    const before = buildConsultaBill({ orders, discountRate: 0, coupons: [tooBig], ...catalog });
+    assert.equal(before.ok && before.bill.gross_total, '58.51');
+  });
+
+  it('collecting the price without the coupon is refused', () => {
+    const out = collect([cash], 58.51);
+    assert.equal(out.ok ? null : out.error, 'collected_amount_mismatch');
   });
 });

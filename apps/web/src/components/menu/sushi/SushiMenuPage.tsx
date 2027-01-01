@@ -105,6 +105,7 @@ import { CustomerMenuFooter } from '@/components/menu/CustomerMenuFooter';
 import { useCustomerMenuSubmitFeedback } from '@/lib/customer-menu-submit-feedback';
 import { CustomerMenuCatalogSkeleton } from '@/components/menu/CustomerMenuCatalogSkeleton';
 import { CustomerOrderingIntroModal } from '@/components/menu/CustomerOrderingIntroModal';
+import { MemberEntryLink } from '@/components/member/MemberEntryLink';
 import { CustomerGuestOrderingNotice } from '@/components/menu/CustomerGuestOrderingNotice';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { useSubmitCooldownRemaining } from '@/lib/use-submit-cooldown-remaining';
@@ -181,6 +182,7 @@ type Props = {
   orderCooldownSeconds: number;
   initialSessionContext?: CustomerSessionContext | null;
   welcomeBuffetCards?: GuestWelcomeBuffetCard[];
+  memberEntry?: boolean;
   isDemo?: boolean;
 };
 
@@ -203,6 +205,7 @@ export function SushiMenuPage({
   orderCooldownSeconds,
   initialSessionContext = null,
   welcomeBuffetCards = [],
+  memberEntry = false,
   isDemo,
 }: Props) {
   const { lang } = useLanguage();
@@ -1414,9 +1417,14 @@ export function SushiMenuPage({
         showRestaurantName={false}
         sticky
         backLink={null}
-        notice={
-          guestNotice && !isDemo ? (
-            <CustomerGuestOrderingNotice restaurantId={restaurant.id} notice={guestNotice} lang={lang} />
+        leadingActions={
+          !isDemo ? (
+            <>
+              {memberEntry ? <MemberEntryLink slug={restaurant.slug} source="menu" /> : null}
+              {guestNotice ? (
+                <CustomerGuestOrderingNotice restaurantId={restaurant.id} notice={guestNotice} lang={lang} />
+              ) : null}
+            </>
           ) : null
         }
       />

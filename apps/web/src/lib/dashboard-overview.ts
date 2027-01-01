@@ -33,6 +33,7 @@ import {
   type SessionCollectedPayment,
 } from '@/lib/checkout-session-payments';
 import type { BillSplit, Order, OrderItem, OrderStatus } from '@/types';
+import { attachBillCoupons } from '@/lib/coupons/bill-coupons-server';
 import { countPendingCheckoutRequests } from '@/lib/table-checkout-pending';
 import {
   activeSessionOrderScope,
@@ -141,6 +142,8 @@ export type DashboardTodayKpis = {
    */
   todayTableCount: number;
   todayRevenue: number;
+  /** Paid with coupons in those sessions; not part of todayRevenue. */
+  todayCouponTotal: number;
   /** false when closed-session revenue raw materials failed (do not show fake €0 / table count). */
   revenueAvailable: boolean;
   /**
@@ -305,6 +308,7 @@ export function computeDiningFloorKpis(
 export function computeTodayKpis(
   revenue: {
     todayRevenue: number;
+    todayCouponTotal: number;
     revenueSessionCount: number;
     todayGuests: BuffetGuestHeadcount;
     revenueByChannel: { dine_in: number; takeaway: number } | null;
@@ -317,6 +321,7 @@ export function computeTodayKpis(
   return {
     todayTableCount: revenue?.revenueSessionCount ?? 0,
     todayRevenue: revenue?.todayRevenue ?? 0,
+    todayCouponTotal: revenue?.todayCouponTotal ?? 0,
     revenueAvailable: revenue != null,
     todayGuests: revenue?.todayGuests ?? { adults: 0, children: 0 },
     diningTableCount: dining.diningTableCount,
@@ -412,7 +417,9 @@ async function loadDiningFloorKpisForRestaurants(
             .in('session_id', sessionIds)
             .order('id', { ascending: true })
             .range(from, to),
-        ).catch(() => [] as BillSplit[]),
+        )
+          .then((rows) => attachBillCoupons(admin, rows))
+          .catch(() => [] as BillSplit[]),
         fetchAllPages<CollectedPaymentRaw>((from, to) =>
           admin
             .from('session_collected_payments')
@@ -489,6 +496,7 @@ async function loadDiningFloorKpisForRestaurants(
 
 type TodayRevenueKpis = {
   todayRevenue: number;
+  todayCouponTotal: number;
   revenueSessionCount: number;
   todayGuests: BuffetGuestHeadcount;
   revenueByChannel: { dine_in: number; takeaway: number } | null;

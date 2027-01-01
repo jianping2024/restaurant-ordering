@@ -30,8 +30,8 @@ interface Props {
    * Bill / staff-assisted: true (default).
    */
   showRestaurantName?: boolean;
-  /** Guest menu: restaurant notice capsule, left of language + theme. */
-  notice?: ReactNode;
+  /** Guest menu: membership entry and restaurant notice, left of language + theme. */
+  leadingActions?: ReactNode;
 }
 
 /** Sole table-identity chip for guest and staff-assisted customer chrome (menu + bill). */
@@ -67,7 +67,7 @@ export function CustomerOrderingHeader({
   sticky = false,
   headingSize = 'menu',
   showRestaurantName = true,
-  notice = null,
+  leadingActions = null,
 }: Props) {
   const isStaffAssisted = staffAssisted !== null;
 
@@ -117,7 +117,7 @@ export function CustomerOrderingHeader({
             tableBadges
           ) : (
             <div className="flex shrink-0 items-center gap-2">
-              {notice}
+              {leadingActions}
               <AppearanceChromeGroup />
             </div>
           )}

@@ -135,6 +135,7 @@ export async function loadChainSyncDay(
     if (!label) throw new Error(`session ${session.id} has no table`);
     const revenue = revenueSessionIds.has(session.id)
       ? sessionRevenue(
+          session.coupon_amount,
           ordersBySession.get(session.id) ?? [],
           splitsBySession.get(session.id) ?? [],
           true,

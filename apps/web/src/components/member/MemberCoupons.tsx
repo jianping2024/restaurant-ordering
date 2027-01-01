@@ -3,7 +3,7 @@
 import { GUEST_PAGE_SECTION_CLASS } from '@/components/customer/GuestStorePage';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
-import type { GuestCoupon } from '@/lib/coupons/coupon-rules';
+import type { GuestCoupon, MemberCoupons as MemberCouponsData } from '@/lib/coupons/coupon-rules';
 import { useCustomerData } from '@/lib/customers/use-customer-data';
 import { couponRewardLabel, couponText, getCouponMessages } from '@/lib/i18n/coupon-messages';
 import { fillTemplate } from '@/lib/i18n/fill-template';
@@ -14,7 +14,7 @@ export function MemberCoupons({ url }: { url: string }) {
   const { lang } = useLanguage();
   const t = getCouponMessages(lang);
   const memberT = getMemberMessages(lang);
-  const { data, failed, reload } = useCustomerData<{ items: GuestCoupon[] }>(`${url}/coupons`);
+  const { data, failed, reload } = useCustomerData<MemberCouponsData>(`${url}/coupons`);
   const coupons = data?.items;
 
   const usable = coupons?.filter((coupon) => coupon.state === 'usable') ?? [];
@@ -68,7 +68,9 @@ function CouponCards({ coupons }: { coupons: GuestCoupon[] }) {
               coupon.campaign_name ? couponText(lang, coupon.campaign_name) : '',
               coupon.state === 'voided'
                 ? t.stateVoided
-                : fillTemplate(t.validUntil, { date: coupon.valid_until }),
+                : coupon.state === 'redeemed'
+                  ? t.stateRedeemed
+                  : fillTemplate(t.validUntil, { date: coupon.valid_until }),
             ]
               .filter(Boolean)
               .join(' · ')}

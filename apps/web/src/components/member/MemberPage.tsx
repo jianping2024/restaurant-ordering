@@ -41,12 +41,14 @@ export function MemberPage({
           }}
         />
       ) : state?.state === 'anonymous' ? (
-        <MemberJoinForm
-          url={url}
-          source={source}
-          leftNotice={leftNotice}
-          onJoined={reload}
-        />
+        <section className={GUEST_PAGE_SECTION_CLASS}>
+          <MemberJoinForm
+            url={url}
+            source={source}
+            leftNotice={leftNotice}
+            onJoined={reload}
+          />
+        </section>
       ) : state?.state === 'disabled' ? (
         <section className={GUEST_PAGE_SECTION_CLASS} data-testid="member-disabled">
           <p className="py-4 text-center text-sm text-brand-text">{t.disabled}</p>

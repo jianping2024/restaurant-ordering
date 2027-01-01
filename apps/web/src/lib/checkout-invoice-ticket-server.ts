@@ -25,6 +25,8 @@ import {
   type SessionCollectedPayment,
 } from '@/lib/checkout-session-payments';
 import { resolveCheckoutSeatDues } from '@/lib/checkout-split-settlement';
+import { billCouponTotal } from '@/lib/coupons/bill-coupons';
+import { attachBillCoupons } from '@/lib/coupons/bill-coupons-server';
 import { loadCustomerSessionOrders } from '@/lib/customer-session-context';
 import { distinctMenuItemIdsFromOrders, menuItemCodeLookupFromRows } from '@/lib/menu-item-code';
 import { loadOrderLineVatRates } from '@/lib/order-line-vat';
@@ -81,8 +83,14 @@ export async function loadCheckoutCollectContext(
       .order('created_at', { ascending: true }),
   ]);
   if (payments.error) return null;
+  const [withCoupons] = await attachBillCoupons(
+    admin,
+    [{ id: billSplitId, restaurant_id: restaurantId, session_id: sessionId }],
+    { orders },
+  );
   return {
     split: {
+      coupons: withCoupons!.coupons,
       split_mode: data.split_mode as CheckoutTicketSplit['split_mode'],
       persons: Array.isArray(data.persons) ? (data.persons as SplitPerson[]) : [],
       result: Array.isArray(data.result) ? (data.result as SplitResult[]) : [],
@@ -112,6 +120,7 @@ function unpaidPartyIds({ split, collectedPayments }: CheckoutCollectContext): s
     payments: collectedPayments,
     discountRate: split.discount_rate ?? 0,
     billTotalAmount: split.total_amount,
+    selectedCouponAmount: billCouponTotal(split.coupons),
   });
   return split.result.flatMap((row, index) =>
     row.party_id && dues[index]!.due > 0 ? [row.party_id] : [],
@@ -180,14 +189,16 @@ export async function buildSessionConsultaBill(
     loadCustomerSessionOrders(params),
     loadActiveBillSplitForSession(params),
   ]);
+  const [withCoupons] = split ? await attachBillCoupons(params.admin, [split], { orders }) : [];
   return buildConsultaBill({
     orders,
     discountRate: Number(split?.discount_rate) || 0,
+    coupons: withCoupons?.coupons ?? [],
     ...(await loadInvoiceItemCatalog(params, orders)),
   });
 }
 
-export type StoredInvoiceTicket = Omit<CheckoutInvoiceTicket, 'party_id'> & {
+export type StoredInvoiceTicket = Omit<CheckoutInvoiceTicket, 'party_id' | 'coupons'> & {
   id: string;
   session_id: string;
   bill_split_id: string;

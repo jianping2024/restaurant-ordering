@@ -9,6 +9,7 @@ import {
   paymentsForResultSeat,
   totalCollectedAmount,
   totalCollectedGross,
+  totalSettledAmount,
   type SessionCollectedPayment,
 } from '@/lib/checkout-session-payments';
 import type { SplitResult } from '@/types';
@@ -43,8 +44,10 @@ export function resolveCheckoutSeatDues(params: {
   payments: SessionCollectedPayment[];
   discountRate: number;
   billTotalAmount: number;
+  /** Coupons selected for this (whole-table) collection, not redeemed yet. */
+  selectedCouponAmount?: number;
 }): CheckoutSeatDue[] {
-  const { resultRows, payments, discountRate, billTotalAmount } = params;
+  const { resultRows, payments, discountRate, billTotalAmount, selectedCouponAmount = 0 } = params;
   const seats = resultRows.map((row, index) => {
     const seatPayments = paymentsForResultSeat(payments, resultRows, index);
     return {
@@ -61,7 +64,8 @@ export function resolveCheckoutSeatDues(params: {
   const billCents = eurosToCents(totalCollectedGross(payments)) + openCents;
   const dues = allocateProportionalCents(
     eurosToCents(discountedObligationAmount(centsToEuros(billCents), discountRate)) -
-      eurosToCents(totalCollectedAmount(payments)),
+      eurosToCents(totalSettledAmount(payments)) -
+      eurosToCents(selectedCouponAmount),
     [...seats.map((seat) => seat.unpaidCents), unclaimedCents],
   );
   return seats.map((seat, index) => ({
@@ -86,12 +90,14 @@ export function buildSplitSettlementRows(
   collectedPayments: SessionCollectedPayment[],
   discountRate: number,
   billTotalAmount: number,
+  selectedCouponAmount = 0,
 ): SplitSettlementRow[] {
   return resolveCheckoutSeatDues({
     resultRows,
     payments: collectedPayments,
     discountRate,
     billTotalAmount,
+    selectedCouponAmount,
   }).map((seat, index) => ({
     index,
     name: displaySplitPersonName(resultRows[index]!.name),

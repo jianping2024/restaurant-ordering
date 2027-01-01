@@ -8,6 +8,8 @@ import { submitCheckoutRequestForTable } from '@/lib/checkout-request-server';
 import {
   submitIndividualCall,
 } from '@/lib/individual-checkout-server';
+import { parseCouponIds } from '@/lib/coupons/coupon-rules';
+import { requireActiveMemberApi } from '@/lib/customers/member-context';
 import { parseGuestClientId } from '@/lib/table-order-round/guest-client';
 import { parseSplitMode } from '@/lib/checkout-split-intent';
 import { parseTableIdParam } from '@/lib/restaurant-tables';
@@ -135,6 +137,7 @@ export async function POST(
     allow_partial_by_item?: unknown;
     allow_cut_change?: unknown;
     guest_client_id?: unknown;
+    coupon_ids?: unknown;
   };
   try {
     body = await req.json();
@@ -186,6 +189,11 @@ export async function POST(
     if (!guestClientId) {
       return checkoutErrorResponse('invalid_guest_client_id');
     }
+    const couponIds = parseCouponIds(body.coupon_ids);
+    if (!couponIds) return checkoutErrorResponse('coupon_unavailable');
+    if (couponIds.length > 0 && splitMode !== 'whole_table') {
+      return checkoutErrorResponse('coupon_whole_table_only');
+    }
     if (splitMode === 'by_item') {
       const individual = await submitIndividualCall(admin, {
         restaurantId: loaded.restaurant.id,
@@ -216,12 +224,18 @@ export async function POST(
     if (splitMode !== 'whole_table' && splitMode !== 'even') {
       return checkoutErrorResponse('invalid_split_mode');
     }
+    // Whose coupons: the card on this phone, never an id from the request.
+    const member = couponIds.length > 0 ? await requireActiveMemberApi(req, slug) : null;
+    if (member instanceof NextResponse) return member;
     const submitResult = await submitCheckoutRequestForTable(
       admin,
       loaded.restaurant.id,
       tableId,
       { splitMode, persons, result },
-      { allowPartialByItem: false },
+      {
+        allowPartialByItem: false,
+        ...(member ? { guestCoupons: { customerId: member.session.customerId, couponIds } } : {}),
+      },
     );
     if (!submitResult.ok) {
       return NextResponse.json(

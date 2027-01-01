@@ -23,6 +23,20 @@ function vatQueryChain(rows: Array<{ id: string; vat_rate: number }>): VatQueryC
   return chain;
 }
 
+/** Plan and coupon reads of a session, each answering with the given rows. */
+function couponReads(table: string, rows: Record<string, unknown[]> = {}) {
+  if (!['bill_splits', 'checkout_coupon_selections', 'coupons'].includes(table)) {
+    throw new Error(`unexpected table: ${table}`);
+  }
+  const data = rows[table] ?? [];
+  const chain: Record<string, unknown> = {
+    maybeSingle: async () => ({ data: data[0] ?? null, error: null }),
+    then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data, error: null }).then(resolve),
+  };
+  for (const method of ['select', 'eq', 'in', 'order', 'limit']) chain[method] = () => chain;
+  return chain;
+}
+
 const RESTAURANT_ID = '11111111-1111-4111-8111-111111111111';
 
 const ORDER_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -327,7 +341,7 @@ describe('enqueueReceiptPrint', () => {
           return emptyPrintAgentDevicesTable();
         }
 
-        throw new Error(`unexpected table: ${table}`);
+        return couponReads(table);
       },
     } as unknown as SupabaseClient;
 
@@ -343,6 +357,79 @@ describe('enqueueReceiptPrint', () => {
 
     assert.deepEqual(result, { ok: true, skipped: true });
     assert.equal(insertCalled, false);
+  });
+
+  /** €3 coke + €37 steak; returns the stored print job payload. */
+  async function printed(
+    variant: 'pre_bill' | 'final',
+    rows: Record<string, unknown[]>,
+    extra: Partial<Parameters<typeof enqueueReceiptPrint>[0]> = {},
+  ) {
+    const bill = [
+      { ...orders[0]!, items: [orders[0]!.items[0]!, { ...orders[0]!.items[0]!, id: 'menu-steak', name_pt: 'Bife', price: 37 }] },
+    ];
+    let payload: Record<string, unknown> | null = null;
+    const admin = {
+      from(table: string) {
+        const read = (data: unknown[]) => {
+          const chain = couponReads('coupons', { coupons: data });
+          chain.insert = (row: { payload: Record<string, unknown> }) => {
+            payload = row.payload;
+            return { select: () => ({ single: async () => ({ data: { id: 'job' }, error: null }) }) };
+          };
+          return chain;
+        };
+        if (table === 'restaurants') return read([{ feature_flags: { bill_receipt_print: true } }]);
+        if (table === 'orders') return read(bill);
+        if (table === 'print_jobs') return read([]);
+        if (table === 'menu_items') return vatQueryChain([{ id: 'menu-coke', vat_rate: 23 }, { id: 'menu-steak', vat_rate: 13 }]);
+        if (table === 'print_agent_devices') return emptyPrintAgentDevicesTable();
+        return couponReads(table, rows);
+      },
+    } as unknown as SupabaseClient;
+    const result = await enqueueReceiptPrint({
+      admin, restaurantId: RESTAURANT_ID, printLocale: 'pt', sessionId: 'sess-1', tableId: 'table-1',
+      tableDisplayName: 'A-01', variant, billSplitId: 'split-1', ...extra,
+    });
+    assert.equal(result.ok, true);
+    return payload as unknown as {
+      idempotency_key: string; subtotal: number; amount_due: number; amount_paid?: number;
+      discounts?: Array<{ label: string; amount: number }>;
+    };
+  }
+  const plan = { id: 'split-1', restaurant_id: RESTAURANT_ID, session_id: 'sess-1', split_mode: 'whole_table', order_ids: [], result: [], total_amount: 40 };
+
+  it('pre-bill with coupons: original €40, each coupon by name, €32 to pay, its own sheet', async () => {
+    const select = (coupon_id: string, coupons: object) => ({
+      bill_split_id: 'split-1', coupon_id, customer_id: 'm', coupons, customers: { name: 'Ana' },
+    });
+    const sheet = await printed('pre_bill', {
+      bill_splits: [plan],
+      checkout_coupon_selections: [
+        select('c1', { reward_type: 'cash', amount: 5, reward_payload: {} }),
+        select('c2', { reward_type: 'menu_item', amount: null, reward_payload: { menu_item_id: 'menu-coke', qty: 1, name_snapshot: { pt: 'Coca-Cola' } } }),
+      ],
+    });
+    assert.deepEqual([sheet.subtotal, sheet.amount_due], [40, 32]);
+    assert.deepEqual(sheet.discounts?.map((row) => row.amount), [5, 3]);
+    assert.match(sheet.discounts![1]!.label, /Coca-Cola/);
+    assert.equal(sheet.idempotency_key, 'checkout:split-1:pre_bill:c1:c2');
+  });
+
+  it('final receipt and its reprint read the coupons the table was paid with', async () => {
+    const sheet = await printed(
+      'final',
+      { bill_splits: [plan], coupons: [{ coupon_id: 'c1', customer_id: 'm', reward_type: 'cash', amount: 5, reward_payload: {}, redeemed_amount_total: '5.00' }] },
+      { amountPaid: 35 },
+    );
+    assert.deepEqual([sheet.subtotal, sheet.amount_due, sheet.amount_paid], [40, 35, 35]);
+    assert.deepEqual(sheet.discounts?.map((row) => row.amount), [5]);
+  });
+
+  it('no coupons: the sheet is the same as before', async () => {
+    const sheet = await printed('pre_bill', { bill_splits: [plan] });
+    assert.deepEqual([sheet.subtotal, sheet.amount_due, 'discounts' in sheet], [40, 40, false]);
+    assert.equal(sheet.idempotency_key, 'checkout:split-1:pre_bill');
   });
 
   it('enqueues staff_manual pre_bill when bill_receipt_print is disabled', async () => {
@@ -399,7 +486,7 @@ describe('enqueueReceiptPrint', () => {
           return emptyPrintAgentDevicesTable();
         }
 
-        throw new Error(`unexpected table: ${table}`);
+        return couponReads(table);
       },
     } as unknown as SupabaseClient;
 
@@ -498,7 +585,7 @@ describe('enqueueReceiptPrint', () => {
           return emptyPrintAgentDevicesTable();
         }
 
-        throw new Error(`unexpected table: ${table}`);
+        return couponReads(table);
       },
     } as unknown as SupabaseClient;
 
@@ -601,7 +688,7 @@ describe('enqueueReceiptPrint', () => {
           return emptyPrintAgentDevicesTable();
         }
 
-        throw new Error(`unexpected table: ${table}`);
+        return couponReads(table);
       },
     } as unknown as SupabaseClient;
 
@@ -703,7 +790,7 @@ describe('enqueueReceiptPrint', () => {
           return emptyPrintAgentDevicesTable();
         }
 
-        throw new Error(`unexpected table: ${table}`);
+        return couponReads(table);
       },
     } as unknown as SupabaseClient;
 
@@ -795,7 +882,7 @@ describe('enqueueReceiptPrint', () => {
           return emptyPrintAgentDevicesTable();
         }
 
-        throw new Error(`unexpected table: ${table}`);
+        return couponReads(table);
       },
     } as unknown as SupabaseClient;
 
@@ -875,7 +962,7 @@ describe('enqueueReceiptPrint', () => {
         if (table === 'print_agent_devices') {
           return mappedPrintAgentDevicesTable(CASHIER_STATION_ID);
         }
-        throw new Error(`unexpected table: ${table}`);
+        return couponReads(table);
       },
     } as unknown as SupabaseClient;
 
@@ -938,7 +1025,7 @@ describe('enqueueReceiptPrint', () => {
         if (table === 'print_jobs') {
           throw new Error('print_jobs must not insert on invalid printer');
         }
-        throw new Error(`unexpected table: ${table}`);
+        return couponReads(table);
       },
     } as unknown as SupabaseClient;
 

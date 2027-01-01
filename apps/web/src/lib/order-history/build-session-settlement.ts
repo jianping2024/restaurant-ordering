@@ -11,6 +11,7 @@ import {
 } from '@/lib/checkout-split-math';
 import {
   totalCollectedAmount,
+  totalCouponAmount,
   type SessionCollectedPayment,
 } from '@/lib/checkout-session-payments';
 import type { OrderHistoryBillSplitSummary } from '@/lib/order-history-bill-splits';
@@ -121,13 +122,14 @@ function reconcileHistorySettlementSummary(
   const pending = Math.max(0, Math.round((payable - summary.collected) * 100) / 100);
   const discountSaved =
     summary.discountSaved ??
-    Math.max(0, Math.round((consumption - payable) * 100) / 100);
+    Math.max(0, Math.round((consumption - payable - summary.couponSaved) * 100) / 100);
 
   return {
     consumption,
     payable,
     discountRate,
     discountSaved,
+    couponSaved: summary.couponSaved,
     collected: summary.collected,
     pending,
   };
@@ -144,6 +146,7 @@ function buildSettledPayableSummary(
     payable,
     discountRate: 0,
     discountSaved: 0,
+    couponSaved: 0,
     collected: 0,
     pending: 0,
   };
@@ -167,12 +170,14 @@ function buildLedgerSummary(
 
   const collected = totalCollectedAmount(collectedPayments);
   const consumption = sessionOrderLineConsumption(orders);
-  const payable = consumption;
+  const couponSaved = totalCouponAmount(collectedPayments);
+  const payable = auditMoney(consumption - couponSaved);
   return {
     consumption,
     payable,
     discountRate: 0,
     discountSaved: 0,
+    couponSaved,
     collected,
     pending: Math.max(0, Math.round((payable - collected) * 100) / 100),
   };
@@ -212,9 +217,9 @@ export function buildOrderHistorySessionSettlement(input: {
     : buildLedgerSummary(billSplit, collectedPayments, orders);
 
   const paidRevenue = ledgerPaid
-    ? sessionRevenue(orders, [billSplit!])
+    ? sessionRevenue(totalCouponAmount(collectedPayments), orders, [billSplit!])
     : settledAttested
-      ? sessionRevenue(orders, [], true, settledPayableAmount)
+      ? sessionRevenue(0, orders, [], true, settledPayableAmount)
       : null;
 
   const { amount: listAmount, kind: listAmountKind } = listAmountForOutcome(

@@ -19,6 +19,7 @@ export async function POST(
     discount_rate?: unknown;
     discount_reason?: unknown;
     discount_reason_detail?: unknown;
+    release_coupons?: unknown;
   };
   try {
     body = await req.json();
@@ -53,6 +54,7 @@ export async function POST(
     discountRate,
     discountReason,
     discountReasonDetail,
+    releaseCoupons: body.release_coupons === true,
     actor: auth.actor,
   });
 

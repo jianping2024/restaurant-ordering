@@ -74,7 +74,7 @@ describe('parseSessionCollectedPayments', () => {
         person_index: 1,
         person_name: 'John',
         amount: 26.4,
-        gross_amount: 26.4,
+        gross_amount: 26.4, coupon_amount: 0,
         created_at: '2026-06-27T14:30:00.000Z',
         payment_method: 'MULTIBANCO',
       },
@@ -114,9 +114,9 @@ describe('totalCollectedAmount', () => {
   it('sums all ledger rows', () => {
     assert.equal(
       totalCollectedAmount([
-        { id: '1', party_id: null, person_index: 0, person_name: 'A', amount: 10, gross_amount: 10, created_at: '', payment_method: null,
+        { id: '1', party_id: null, person_index: 0, person_name: 'A', amount: 10, gross_amount: 10, coupon_amount: 0, created_at: '', payment_method: null,
       payment_lines: null },
-        { id: '2', party_id: null, person_index: 1, person_name: 'B', amount: 5.5, gross_amount: 5.5, created_at: '', payment_method: null,
+        { id: '2', party_id: null, person_index: 1, person_name: 'B', amount: 5.5, gross_amount: 5.5, coupon_amount: 0, created_at: '', payment_method: null,
       payment_lines: null },
       ]),
       15.5,
@@ -201,7 +201,7 @@ describe('resumeCheckoutBlockReason', () => {
           person_index: 0,
           person_name: 'Alice',
           amount: 10,
-          gross_amount: 10,
+          gross_amount: 10, coupon_amount: 0,
           created_at: '2026-10-10T12:00:00.000Z',
           payment_method: null,
           payment_lines: null,
@@ -227,8 +227,8 @@ describe('paymentsForResultSeat', () => {
   const partyB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   it('attributes by party_id over index', () => {
     const payments = [
-      { id: '1', party_id: partyA, person_index: 9, person_name: 'A', amount: 10, gross_amount: 10, created_at: '', payment_method: null, payment_lines: null },
-      { id: '2', party_id: null, person_index: 1, person_name: 'B', amount: 5, gross_amount: 5, created_at: '', payment_method: null, payment_lines: null },
+      { id: '1', party_id: partyA, person_index: 9, person_name: 'A', amount: 10, gross_amount: 10, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null },
+      { id: '2', party_id: null, person_index: 1, person_name: 'B', amount: 5, gross_amount: 5, coupon_amount: 0, created_at: '', payment_method: null, payment_lines: null },
     ];
     const rows = [
       { name: 'A', amount: 10, party_id: partyA },

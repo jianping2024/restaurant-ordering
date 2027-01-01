@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { showsMemberEntry } from '@/lib/customers/customers-server';
 import { loadCustomerBillContext } from '@/lib/customer-bill-context';
 import { loadCustomerRestaurantGate } from '@/lib/customer-restaurant-gate';
 import { resolveCustomerTableContext } from '@/lib/customer-session-context';
@@ -70,6 +71,8 @@ export default async function BillRoute({ params, searchParams }: Props) {
     redirect(`/${slug}/menu?table_id=${encodeURIComponent(tableContext.tableId)}`);
   }
 
+  const memberEntry = staffAssisted === null && (await showsMemberEntry(admin, restaurant.id));
+
   const menuItemIds = distinctMenuItemIdsFromOrders(bill.orders);
   let itemCodeByMenuId: Record<string, string> = {};
   let imageUrlByMenuId: Record<string, string> = {};
@@ -102,6 +105,7 @@ export default async function BillRoute({ params, searchParams }: Props) {
       existingSplit={bill.existing_split}
       initialCollectedPayments={bill.collected_payments}
       staffAssisted={staffAssisted}
+      memberEntry={memberEntry}
       initialFeedbackSubmitted={initialFeedbackSubmitted}
       initialFeedbackSkipped={initialFeedbackSkipped}
       itemCodeByMenuId={itemCodeByMenuId}

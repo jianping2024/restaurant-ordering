@@ -9,7 +9,7 @@ interface Props {
   searchParams: Promise<{ src?: string }>;
 }
 
-/** Guest membership card. Nothing links here until phase 3a. */
+/** Guest membership card: reached from the menu, takeaway, booking and checkout pages. */
 export default async function Page({ params, searchParams }: Props) {
   const source = parseReservationSource((await searchParams).src);
   return renderMemberPage((await params).slug, (store) => <MemberPage {...store} source={source} />);

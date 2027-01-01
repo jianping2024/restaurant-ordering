@@ -279,12 +279,17 @@ describe('sessionRevenue', () => {
         discount_rate: 0,
       } as BillSplit,
     ];
-    assert.equal(sessionRevenue([], splits), 50);
+    assert.equal(sessionRevenue(0, [], splits), 50);
+  });
+
+  it('coupons are not revenue: €50 bill paid with a €5 coupon counts €45', () => {
+    const splits = [{ status: 'paid', discount_rate: 0, total_amount: 50, result: [{ name: 'A', amount: 50, paid: true }] }] as unknown as BillSplit[];
+    assert.equal(sessionRevenue(5, [], splits, true), 45);
   });
 
   it('prefers settled_payable_amount over order totals when closed', () => {
     assert.equal(
-      sessionRevenue([{ total_amount: 40 }], [], true, 12.5),
+      sessionRevenue(0, [{ total_amount: 40 }], [], true, 12.5),
       12.5,
     );
   });
@@ -354,7 +359,7 @@ describe('buildRevenueTrend', () => {
         {
           id: 'sess1',
           opened_at: '2026-06-25T12:00:00.000Z',
-          closed_at: '2026-06-25T22:00:00.000Z',
+          closed_at: '2026-06-25T22:00:00.000Z', coupon_amount: 0,
         },
       ],
       new Map([

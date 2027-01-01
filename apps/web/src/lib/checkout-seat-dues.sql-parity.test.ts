@@ -144,7 +144,7 @@ test('resolveCheckoutSeatDues = checkout_seat_dues through confirm_bill_split_pa
         person_index: index,
         person_name: '',
         amount: due,
-        gross_amount: unpaidGross,
+        gross_amount: unpaidGross, coupon_amount: 0,
         created_at: '',
         payment_method: 'CASH',
       });

@@ -5,7 +5,7 @@ import { invoiceTicketsFromPayments } from './invoice-tickets';
 
 let n = 0;
 const payment = (over: Partial<SessionCollectedPayment>): SessionCollectedPayment => ({
-  id: `p${++n}`, party_id: null, person_index: 0, person_name: 'A', amount: 10, gross_amount: 10,
+  id: `p${++n}`, party_id: null, person_index: 0, person_name: 'A', amount: 10, gross_amount: 10, coupon_amount: 0,
   created_at: '2026-12-25T12:00:00Z', payment_method: 'CASH', payment_lines: null,
   invoice_ticket_id: null, ...over,
 });

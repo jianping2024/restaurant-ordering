@@ -18,7 +18,7 @@ describe('loadClosedSessionRevenueBundlesRpc', () => {
                 {
                   id: 's1',
                   opened_at: '2026-07-26T18:00:00.000Z',
-                  closed_at: '2026-07-26T20:00:00.000Z',
+                  closed_at: '2026-07-26T20:00:00.000Z', coupon_amount: 0,
                   closed_reason: 'owner_closed',
                 },
               ],

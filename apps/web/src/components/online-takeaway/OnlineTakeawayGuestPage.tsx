@@ -10,6 +10,8 @@ import {
   CustomerMenuStorefrontScroll,
   customerMenuCategoryScrollModeForStorefront,
 } from '@/components/menu/CustomerMenuStorefrontScroll';
+import { MemberEntryLink } from '@/components/member/MemberEntryLink';
+import { MemberJoinAfterOrder } from '@/components/member/MemberJoinCard';
 import { CustomerMenuCategoryNav } from '@/components/menu/CustomerMenuCategoryNav';
 import { CustomerMenuBottomSheet } from '@/components/menu/CustomerMenuBottomSheet';
 import { CustomerMenuItemDetailSheet } from '@/components/menu/CustomerMenuItemDetailSheet';
@@ -76,6 +78,8 @@ const EMPTY_NOTE_PRESET_CATALOG: MenuNotePresetCatalog = { groups: [] };
 
 type Props = {
   slug: string;
+  /** Store has the membership program. */
+  memberEntry: boolean;
   restaurant: CustomerStorefrontRestaurantFields;
   openGate: GuestOnlineTakeawayOpenGate;
   hours: RestaurantBusinessHours;
@@ -129,6 +133,7 @@ function buildTrackingShareUrl(ref: { id: string; token: string } | null): strin
 
 export function OnlineTakeawayGuestPage({
   slug,
+  memberEntry,
   restaurant,
   openGate,
   hours,
@@ -582,7 +587,8 @@ export function OnlineTakeawayGuestPage({
     <main className={`${customerMenuShellRootClass} flex h-dvh flex-col bg-brand-bg`}>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div className="pointer-events-none absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-30">
-          <div className="pointer-events-auto">
+          <div className="pointer-events-auto flex items-center gap-2">
+            {memberEntry ? <MemberEntryLink slug={slug} source="order" /> : null}
             <AppearanceChromeGroup />
           </div>
         </div>
@@ -675,6 +681,20 @@ export function OnlineTakeawayGuestPage({
                   <span className="tabular-nums">€{Number(trackedOrder.total_eur).toFixed(2)}</span>
                 </div>
               </div>
+
+              {memberEntry && submittedContact ? (
+                <div className="mt-4">
+                  <MemberJoinAfterOrder
+                    slug={slug}
+                    source="order"
+                    dismissKey={trackedOrder.order_code}
+                    contact={{
+                      name: submittedContact.guest_name,
+                      phone: submittedContact.guest_phone,
+                    }}
+                  />
+                </div>
+              ) : null}
 
               <div className="mt-5 flex gap-2">
                 <Button

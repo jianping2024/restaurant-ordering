@@ -24,11 +24,20 @@ export function isQualifyingSession(
   return orderTotal > 0.0001;
 }
 
-export function sessionRevenue(
+type SessionRevenueInput = [
   orders: Pick<Order, 'total_amount'>[],
   splits: Pick<BillSplit, 'status' | 'result' | 'total_amount' | 'discount_rate'>[],
-  sessionClosed: boolean = false,
+  sessionClosed?: boolean,
   settledPayableAmount?: number | null,
+];
+
+/** Sole revenue of one table: the discounted bill minus what coupons paid (`coupon_amount`). */
+export function sessionRevenue(couponAmount: number, ...bill: SessionRevenueInput): number {
+  return auditMoney(sessionBillAmount(...bill) - couponAmount);
+}
+
+function sessionBillAmount(
+  ...[orders, splits, sessionClosed = false, settledPayableAmount]: SessionRevenueInput
 ): number {
   const paidSplits = splits.filter((split) => split.status === 'paid');
   if (paidSplits.length > 0) {

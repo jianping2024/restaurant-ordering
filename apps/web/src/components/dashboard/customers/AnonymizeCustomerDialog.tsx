@@ -106,6 +106,9 @@ export function AnonymizeCustomerDialog({
               {blocked.takeaways.map((code) => (
                 <li key={code}>{fillTemplate(t.anonymizeBlockedTakeaway, { code })}</li>
               ))}
+              {blocked.tables.map((table) => (
+                <li key={table}>{fillTemplate(t.anonymizeBlockedTable, { table })}</li>
+              ))}
             </ul>
           </>
         ) : preview ? (

@@ -20,6 +20,8 @@ type Props = {
   restaurant: CustomerStorefrontRestaurantFields;
   /** Not paused + Pro `online_reservation` + some bookable day (server-resolved). */
   open: boolean;
+  /** Store has the membership program. */
+  memberEntry: boolean;
   hours: RestaurantBusinessHours;
   settings: ReservationSettings;
   source: string | null;
@@ -29,7 +31,7 @@ type Props = {
  * Guest `/{slug}/reserve`: the store's storefront band (phone, hours, map), then the booking
  * form — or the «暂停在线订座，请致电餐厅» card when not bookable.
  */
-export function ReservationRequestPage({ slug, restaurant, open, hours, settings, source }: Props) {
+export function ReservationRequestPage({ slug, restaurant, open, memberEntry, hours, settings, source }: Props) {
   const { lang } = useLanguage();
   const t = getReservationMessages(lang).guest;
 
@@ -38,6 +40,7 @@ export function ReservationRequestPage({ slug, restaurant, open, hours, settings
       {open ? (
         <ReservationForm
           slug={slug}
+          memberEntry={memberEntry}
           timeZone={restaurant.timezone}
           hours={hours}
           settings={settings}

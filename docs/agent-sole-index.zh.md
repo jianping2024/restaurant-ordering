@@ -200,6 +200,14 @@ sole decision `resolveCheckoutDiscountCommit` + hook `commitRate` + host `commit
 
 sole line `buildTakeawayChargeItem` (`orders.items` kind `takeaway`, id `takeaway:<uuid>`, fixed `TAKEAWAY_LINE_NAME`, unit `price` + `qty` ≥1, item_status done) written only by `POST …/checkout/takeaway` body sole `lines:[{amount,qty}]` via `parseTakeawayLines` (`append_order_items` + append idempotency, `checkout.confirm_payment`); remove = same route `DELETE` → `decrementOrderItemWithAudit` / `applyOrderItemDecrement` **always voids whole takeaway charge** (even qty>1 — not peel-by-1; menu lines still peel) + `RowRemoveIconButton` large in `CheckoutTableItemsSection` + editor rows, no confirm; staff list instant drop sole `voidTakeawayChargeInOrders` (same decrement) then DELETE — fail restores; while `takeawayBusy` / `removingTakeawayLineId` sole `detailLocked` (blocks collect / resume / discount); entry sole `SettlementBar.onAddTakeaway` + `CheckoutTakeawayModal` on sole `RightPushPanel` `form` (continue-order = same panel `ordering`); paper qty+unit from same `OrderItem` via `buildPaperBillableSessionItems` / `buildReceiptLinesFromOrders`, fiscal via the invoice ticket; "is a menu dish" sole `isMenuCatalogItem` (kitchen / menu_items lookups / dish history / ranking / feedback); line IVA sole `vatPercentForOrderItem` + `loadOrderLineVatRates` (`restaurants.takeaway_vat_rate`); fiscal code `TAKEAWAY` (one product, many prices, never merged). Never a bill-level surcharge field, never per-line minted item codes, never parallel `amounts[]` without qty.
 
+### Coupons on a bill
+
+sole discount rule is `resolveCouponDiscounts` (`lib/coupons/bill-coupons.ts`; `priceBillCoupons` / `couponChoices` on top) for guest phone, till, ticket and pre-bill; amounts are never stored. Sole write is RPC `change_checkout_coupons` (staff `/checkout/coupons`; guest only inside the whole-table call). Leaving whole-table removes the coupons through that API first; `/checkout/request` only refuses. Money received = `totalCollectedAmount`; what is settled = `totalSettledAmount`; revenue = `sessionRevenue` (never includes coupons).
+
+### Membership entry on other pages
+
+sole entry link `MemberEntryLink`, sole in-page join card `MemberJoinCard` (opens in place, never a dialog); show only when `showsMemberEntry`.
+
 ## 顾客结账 / by-item / even
 
 ### Guest bill modes

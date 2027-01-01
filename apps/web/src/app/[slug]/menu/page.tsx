@@ -16,6 +16,7 @@ import { clampOrderCooldownSeconds } from '@/lib/order-submit-cooldown-client';
 import { guestTableManifestHref } from '@/lib/pwa/guest-table-pwa-manifest';
 import { formatGuestTableWindowTitle } from '@/lib/pwa/site-manifest';
 import { loadTableInTakeawayGroup } from '@/lib/instore-takeaway-server';
+import { showsMemberEntry } from '@/lib/customers/customers-server';
 import { loadGuestWelcomeBuffetCards } from '@/lib/guest-welcome-server';
 
 interface Props {
@@ -36,13 +37,14 @@ export default async function CustomerMenuPage({ params, searchParams }: Props) 
   const restaurant = gate.restaurant;
 
   const welcomeConfig = restaurant.guest_welcome_config;
-  const [sessionContext, catalogForDisplay, welcomeBuffetCards] = await Promise.all([
+  const [sessionContext, catalogForDisplay, memberEntry, welcomeBuffetCards] = await Promise.all([
     loadCustomerSessionContext({
       admin,
       restaurantId: restaurant.id,
       tableIdParam,
     }),
     loadCustomerMenuCatalogForDisplay(restaurant.id),
+    showsMemberEntry(admin, restaurant.id),
     welcomeConfig?.enabled && welcomeConfig.mode === 'template'
       ? loadGuestWelcomeBuffetCards(admin, restaurant.id, restaurant.timezone, welcomeConfig)
       : Promise.resolve([]),
@@ -80,6 +82,7 @@ export default async function CustomerMenuPage({ params, searchParams }: Props) 
       initialMenuCatalog={initialMenuCatalog}
       initialMenuCatalogVersion={initialMenuCatalogVersion}
       welcomeBuffetCards={welcomeBuffetCards}
+      memberEntry={memberEntry}
       staffAssisted={staffAssisted}
     />
   );

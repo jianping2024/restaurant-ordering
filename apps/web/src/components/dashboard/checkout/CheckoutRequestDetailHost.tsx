@@ -63,6 +63,10 @@ import { isEvenSplitEditLocked } from '@/lib/checkout-split-continuation';
 import { allocateEvenAmounts } from '@/lib/money-allocation';
 import { checkoutDiscountLeavesPayable } from '@/lib/checkout-split-math';
 import { buildCheckoutSettlementSummary } from '@/lib/checkout-settlement';
+import { priceBillCoupons } from '@/lib/coupons/bill-coupon-choices';
+import { customerApi } from '@/lib/customers/client-api';
+import { restaurantApiPath } from '@/lib/dashboard-store-routes';
+import { couponCheckoutErrorText, getCouponMessages } from '@/lib/i18n/coupon-messages';
 import { useCheckoutRequests } from '@/components/dashboard/CheckoutRequestsProvider';
 import { useWaiterBoardOptional } from '@/components/dashboard/WaiterBoardProvider';
 import { can, type Capabilities } from '@/lib/permissions/can';
@@ -102,6 +106,8 @@ type Props = {
   billSyncToFiscal?: boolean;
   /** Store on signed bills: after payment there is an invoice or nothing on paper. */
   consultaViaFiscal?: boolean;
+  /** Store has the membership program: coupons can be added here. */
+  customerProgram: boolean;
   showBackButton?: boolean;
   onBack: () => void;
   /** Sticky shell for SettlementBar — default under staff top bar; board sheet overrides. */
@@ -115,6 +121,7 @@ export function CheckoutRequestDetailHost({
   capabilities,
   billSyncToFiscal = false,
   consultaViaFiscal = false,
+  customerProgram,
   showBackButton = true,
   onBack,
   stickyShellClass,
@@ -184,6 +191,7 @@ export function CheckoutRequestDetailHost({
   const { lang } = useLanguage();
   const t = getMessages(lang).checkout;
   const billT = getMessages(lang).bill;
+  const couponT = getCouponMessages(lang);
   /** Even split with a collection: bill frozen (no take-away / packaging / headcount). */
   const evenSplitLocked = isEvenSplitEditLocked(
     request,
@@ -308,6 +316,8 @@ export function CheckoutRequestDetailHost({
   const [itemCodeByMenuId, setItemCodeByMenuId] = useState<Record<string, string>>({});
   const [imageUrlByMenuId, setImageUrlByMenuId] = useState<Record<string, string>>({});
   const [resumeConfirmOpen, setResumeConfirmOpen] = useState(false);
+  /** Typed discount rate waiting for 「退回优惠券」. */
+  const [discountReplacingCoupons, setDiscountReplacingCoupons] = useState<number | null>(null);
   const [tableBuffetModel, setTableBuffetModel] = useState<WaiterTablePageModel | null>(null);
   const [buffetModelReady, setBuffetModelReady] = useState(false);
   const [acknowledgedZeroHeadcount, setAcknowledgedZeroHeadcount] = useState(false);
@@ -541,6 +551,7 @@ export function CheckoutRequestDetailHost({
         result: outcome.result,
         total_amount: nextTotal,
         status: 'requested',
+        ...(request.coupons ? { coupons: priceBillCoupons(nextOrders, request.coupons) } : {}),
       });
       void reload();
       setSessionOrders(nextOrders);
@@ -740,7 +751,11 @@ export function CheckoutRequestDetailHost({
       },
     ) => {
       updateRequests((prev) =>
-        prev.map((r) => (r.id === requestId ? { ...r, ...discount } : r)),
+        prev.map((r) =>
+          r.id === requestId
+            ? { ...r, ...discount, ...(discount.discount_rate > 0 ? { coupons: undefined } : {}) }
+            : r,
+        ),
       );
       billDiscount.finishSetup(requestId);
     },
@@ -766,6 +781,8 @@ export function CheckoutRequestDetailHost({
           discountRate: rate,
           ...(reason ? { discountReason: reason } : {}),
           ...(detail ? { discountReasonDetail: detail } : {}),
+          // Asked before the rate was committed.
+          releaseCoupons: Boolean(row.coupons?.length),
         });
         if (!outcome.ok) {
           const message = messageForCheckoutErrorOverrides(
@@ -819,6 +836,21 @@ export function CheckoutRequestDetailHost({
     },
     [billDiscount, persistDiscount, t],
   );
+
+  const hasCoupons = Boolean(request.coupons?.length);
+  const releaseCouponsForSplit = async (): Promise<boolean> => {
+    const result = await customerApi(restaurantApiPath(restaurantSlug, '/checkout/coupons'), {
+      method: 'POST',
+      body: {
+        bill_split_id: request.id,
+        add: [],
+        remove: (request.coupons ?? []).map((coupon) => coupon.coupon_id),
+      },
+    });
+    if (!result.ok) showToast(couponCheckoutErrorText(couponT, result.error), 'error');
+    await reload();
+    return result.ok;
+  };
 
   const discountRate = getDiscountRate(request);
   const summary = buildCheckoutSettlementSummary(request, discountRate, collectedPayments);
@@ -905,11 +937,19 @@ export function CheckoutRequestDetailHost({
             ? '操作失败，请重试'
             : messageForCheckoutErrorOverrides(
                 outcome.error,
-                { already_paid: t.paid, bill_changed: t.billChanged },
+                {
+                  already_paid: t.paid,
+                  bill_changed: t.billChanged,
+                  coupon_released_bill_changed: couponT.releasedBillChanged,
+                },
                 '操作失败，请重试',
               ),
           'error',
         );
+        if (!outcome.ok && outcome.error === 'coupon_released_bill_changed') {
+          setCollectPending(null);
+          await reload();
+        }
         return;
       }
       const printAsk = asksForPaper
@@ -1108,11 +1148,19 @@ export function CheckoutRequestDetailHost({
         stickyShellClass={stickyShellClass}
         onBack={onBack}
         onCancel={exitToTableDetail}
-        onDiscountRateCommit={(next) => commitDiscountRate(request, next)}
+        onDiscountRateCommit={(next) => {
+          if (next > 0 && hasCoupons) setDiscountReplacingCoupons(next);
+          else commitDiscountRate(request, next);
+        }}
         onDiscountRateFocus={() =>
           billDiscount.handleRateFocus(request.id, request.discount_rate ?? 0)
         }
         onResumeOrderingClick={() => setResumeConfirmOpen(true)}
+        couponsEditable={
+          customerProgram && can(capabilities, 'checkout.confirm_payment') && collectedPayments.length === 0
+        }
+        onCouponsChanged={reload}
+        onReleaseCouponsForSplit={releaseCouponsForSplit}
         supplyCharge={
           can(capabilities, 'checkout.confirm_payment') && !evenSplitLocked
             ? orderingChannelForPrompt === 'takeaway'
@@ -1190,6 +1238,22 @@ export function CheckoutRequestDetailHost({
           const setup = billDiscount.pendingSetup;
           if (!setup) return;
           await persistDiscount(request, setup.rate, reason, detail);
+        }}
+      />
+      <ConfirmModal
+        open={discountReplacingCoupons != null}
+        onClose={() => {
+          setDiscountReplacingCoupons(null);
+          billDiscount.finishSetup(request.id);
+        }}
+        title={couponT.discountReleasesTitle}
+        message={couponT.discountReleasesBody}
+        confirmLabel={couponT.tillConfirm}
+        cancelLabel={couponT.tillCancel}
+        onConfirm={() => {
+          const rate = discountReplacingCoupons;
+          setDiscountReplacingCoupons(null);
+          if (rate != null) commitDiscountRate(request, rate);
         }}
       />
       <ConfirmModal
@@ -1313,6 +1377,11 @@ export function CheckoutRequestDetailHost({
         amount={collectPending?.amount ?? 0}
         preDiscountAmount={collectPending?.preDiscountAmount}
         discountRate={discountRate}
+        couponDetail={
+          summary.couponSaved > 0
+            ? `${couponT.billOriginal} €${summary.consumption.toFixed(2)} · ${couponT.billCoupon} −€${summary.couponSaved.toFixed(2)}`
+            : null
+        }
         labels={{
           title: t.collectPaymentTitle,
           amount: t.collectPaymentAmount,

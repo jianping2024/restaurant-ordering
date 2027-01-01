@@ -61,7 +61,7 @@ describe('todayRevenueFromBundle', () => {
         id: 's1',
         // Lisbon 2026-07-20 evening open → next-day close
         opened_at: '2026-07-20T21:00:00.000Z',
-        closed_at: '2026-07-21T11:28:16.277508+00:00',
+        closed_at: '2026-07-21T11:28:16.277508+00:00', coupon_amount: 0,
       },
     ];
     const onOpenDay = todayRevenueFromBundle(
@@ -99,7 +99,7 @@ describe('todayRevenueFromBundle', () => {
           {
             id: 's1',
             opened_at: '2026-07-21T10:00:00.000Z',
-            closed_at: '2026-07-21T12:00:00.000Z',
+            closed_at: '2026-07-21T12:00:00.000Z', coupon_amount: 0,
           },
         ],
         ordersBySession: new Map([['s1', orders]]),
@@ -189,17 +189,17 @@ describe('todayRevenueFromBundle', () => {
         {
           id: 's1',
           opened_at: '2026-07-21T10:00:00.000Z',
-          closed_at: '2026-07-21T12:00:00.000Z',
+          closed_at: '2026-07-21T12:00:00.000Z', coupon_amount: 0,
         },
         {
           id: 's2',
           opened_at: '2026-07-21T10:00:00.000Z',
-          closed_at: '2026-07-21T12:00:00.000Z',
+          closed_at: '2026-07-21T12:00:00.000Z', coupon_amount: 0,
         },
         {
           id: 's3',
           opened_at: '2026-07-21T10:00:00.000Z',
-          closed_at: '2026-07-21T12:00:00.000Z',
+          closed_at: '2026-07-21T12:00:00.000Z', coupon_amount: 0,
         },
       ],
       ordersBySession: lightOrders,
@@ -307,13 +307,13 @@ describe('todayRevenueFromBundle', () => {
         {
           id: 's1',
           opened_at: '2026-07-21T10:00:00.000Z',
-          closed_at: '2026-07-21T12:00:00.000Z',
+          closed_at: '2026-07-21T12:00:00.000Z', coupon_amount: 0,
           closed_reason: 'auto_nightly',
         },
         {
           id: 's2',
           opened_at: '2026-07-21T10:00:00.000Z',
-          closed_at: '2026-07-21T12:00:00.000Z',
+          closed_at: '2026-07-21T12:00:00.000Z', coupon_amount: 0,
           closed_reason: 'frontdesk_closed',
         },
       ],
@@ -331,7 +331,7 @@ describe('filterQualifyingClosedSessions', () => {
       {
         id: 's1',
         opened_at: '2026-07-21T10:00:00.000Z',
-        closed_at: '2026-07-21T12:00:00.000Z',
+        closed_at: '2026-07-21T12:00:00.000Z', coupon_amount: 0,
       },
     ];
     const qualifying = filterQualifyingClosedSessions(

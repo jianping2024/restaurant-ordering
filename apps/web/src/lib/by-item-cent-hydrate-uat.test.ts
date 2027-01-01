@@ -67,9 +67,9 @@ describe('hydrate A-03 water split after collect', () => {
       ],
     };
     const payments = [
-      { person_name: '客人 1', amount: 19.95, person_index: 0 },
-      { person_name: '客人 2', amount: 2.78, person_index: 1 },
-      { person_name: '客人 3', amount: 2.77, person_index: 2 },
+      { person_name: '客人 1', amount: 19.95, coupon_amount: 0, person_index: 0 },
+      { person_name: '客人 2', amount: 2.78, coupon_amount: 0, person_index: 1 },
+      { person_name: '客人 3', amount: 2.77, coupon_amount: 0, person_index: 2 },
     ] as SessionCollectedPayment[];
     const locks = buildLockedPersonLineMins(split as never, true, payments);
     const rows = buildByItemConsumerRowsFromPersons(persons, lineSpecs, locks);

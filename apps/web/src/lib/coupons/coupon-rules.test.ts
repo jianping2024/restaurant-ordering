@@ -91,16 +91,24 @@ describe('request bodies', () => {
     });
   });
 
-  it('settings must all be above zero', () => {
+  it('settings: per-coupon limits above zero, per-table limits from zero', () => {
     const settings = {
       auth_email_daily_limit: 20,
       manual_coupon_max_amount_eur: 100,
       manual_coupon_max_item_qty: 1,
       manual_coupon_max_headcount: 1,
     };
-    assert.deepEqual(parseCouponSettings(settings), settings);
+    const tableLimits = {
+      max_cash_coupons_per_table: 0,
+      max_menu_item_coupons_per_table: 2,
+      max_buffet_headcount_coupons_per_table: 99,
+    };
+    assert.deepEqual(parseCouponSettings({ ...settings, ...tableLimits }), { ...settings, ...tableLimits });
+    for (const bad of [undefined, -1, 1.5, 100, '1']) {
+      assert.equal(parseCouponSettings({ ...settings, ...tableLimits, max_cash_coupons_per_table: bad }), null);
+    }
     for (const key of Object.keys(settings)) {
-      assert.equal(parseCouponSettings({ ...settings, [key]: 0 }), null, key);
+      assert.equal(parseCouponSettings({ ...settings, ...tableLimits, [key]: 0 }), null, key);
     }
   });
 });

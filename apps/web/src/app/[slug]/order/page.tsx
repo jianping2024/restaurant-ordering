@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { RestaurantMaintenancePage } from '@/components/customer/RestaurantMaintenancePage';
 import { OnlineTakeawayGuestPage } from '@/components/online-takeaway/OnlineTakeawayGuestPage';
+import { showsMemberEntry } from '@/lib/customers/customers-server';
 import { loadCustomerMenuCatalogForDisplay } from '@/lib/customer-menu-catalog-display';
 import { loadCustomerRestaurantGate } from '@/lib/customer-restaurant-gate';
 import { fillTemplate } from '@/lib/i18n/fill-template';
@@ -36,9 +37,10 @@ export default async function OnlineTakeawayPage({ params, searchParams }: Props
   }
 
   const restaurant = gate.restaurant;
-  const [store, catalog] = await Promise.all([
+  const [store, catalog, memberEntry] = await Promise.all([
     loadOnlineTakeawayStore(admin, restaurant.id),
     loadCustomerMenuCatalogForDisplay(restaurant.id),
+    showsMemberEntry(admin, restaurant.id),
   ]);
   if (!store) notFound();
 
@@ -50,6 +52,7 @@ export default async function OnlineTakeawayPage({ params, searchParams }: Props
   return (
     <OnlineTakeawayGuestPage
       slug={restaurant.slug}
+      memberEntry={memberEntry}
       restaurant={{
         name: restaurant.name,
         logo_url: restaurant.logo_url,

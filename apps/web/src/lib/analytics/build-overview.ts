@@ -31,6 +31,7 @@ export function buildRevenueTrend(
     const orders = ordersBySession.get(session.id) || [];
     const splits = splitsBySession.get(session.id) || [];
     const revenue = sessionRevenue(
+      session.coupon_amount,
       orders,
       splits,
       true,

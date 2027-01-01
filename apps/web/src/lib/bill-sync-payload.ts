@@ -250,7 +250,7 @@ export type InvoiceReprintPayload = InvoiceJobIdentity & { reprint_document_id: 
 
 type InvoiceJobInput = {
   requestId: string;
-  ticket: Omit<CheckoutInvoiceTicket, 'party_id'> & {
+  ticket: Omit<CheckoutInvoiceTicket, 'party_id' | 'coupons'> & {
     id: string;
     bill_split_id: string;
     table_display_name: string;

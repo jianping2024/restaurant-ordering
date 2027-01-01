@@ -42,6 +42,8 @@ interface Props {
   orderCooldownSeconds: number;
   initialSessionContext?: CustomerSessionContext | null;
   welcomeBuffetCards?: GuestWelcomeBuffetCard[];
+  /** Store has the membership program: entry in the header. */
+  memberEntry?: boolean;
   isDemo?: boolean;
   staffAssisted?: StaffAssistedFlow | null;
 }
@@ -56,6 +58,7 @@ export function MenuPage({
   orderCooldownSeconds,
   initialSessionContext = null,
   welcomeBuffetCards = [],
+  memberEntry = false,
   isDemo,
   staffAssisted = null,
 }: Props) {
@@ -176,6 +179,7 @@ export function MenuPage({
         orderCooldownSeconds={orderCooldownSeconds}
         initialSessionContext={initialSessionContext}
         welcomeBuffetCards={welcomeBuffetCards}
+        memberEntry={memberEntry}
         isDemo={isDemo}
       />
     ) : (
@@ -198,6 +202,7 @@ export function MenuPage({
         orderCooldownSeconds={orderCooldownSeconds}
         initialSessionContext={initialSessionContext}
         welcomeBuffetCards={welcomeBuffetCards}
+        memberEntry={memberEntry}
         isDemo={isDemo}
         staffAssisted={staffAssisted}
         presentationMode="page"

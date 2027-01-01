@@ -30,9 +30,9 @@ export type CouponReward =
     };
 export type CouponRewardType = CouponReward['reward_type'];
 
-export type CouponState = 'usable' | 'expired' | 'voided';
+export type CouponState = 'usable' | 'redeemed' | 'expired' | 'voided';
 /** `expiring` = still usable, last day within a week. */
-export const COUPON_FILTERS = ['usable', 'expiring', 'expired', 'voided'] as const;
+export const COUPON_FILTERS = ['usable', 'expiring', 'redeemed', 'expired', 'voided'] as const;
 export type CouponFilter = (typeof COUPON_FILTERS)[number];
 
 /** What the guest sees of an own coupon. */
@@ -50,8 +50,26 @@ export type CouponListItem = GuestCoupon & {
   customer_name: string | null;
   void_reason: string | null;
   created_at: string;
+  redeemed_at: string | null;
+  /** What it took off the bill it was used on. */
+  redeemed_amount_total: number | null;
 };
-export type CouponListResult = { items: CouponListItem[]; total: number };
+/** `redeemed_total` = what all matching used coupons took off bills. */
+export type CouponListResult = { items: CouponListItem[]; total: number; redeemed_total: number };
+
+/** How many coupons of each kind one table may use; 0 = none. Checked only when selecting. */
+export type CouponTableLimits = {
+  max_cash_coupons_per_table: number;
+  max_menu_item_coupons_per_table: number;
+  max_buffet_headcount_coupons_per_table: number;
+};
+/** What a member can choose from at checkout. */
+export type MemberCoupons = {
+  items: GuestCoupon[];
+  limits: CouponTableLimits;
+  /** Coupons selected on a bill that is not paid yet: a coupon is on one table at a time. */
+  on_bill_ids: string[];
+};
 
 export type CouponCampaignDraft = CouponReward & {
   name: LocalizedText;
@@ -79,7 +97,7 @@ export type CouponDish = {
 /** Unused coupons and running campaigns for dishes about to be deleted. */
 export type DishCouponUsage = { coupons: number; campaigns: number };
 
-export type CouponSettings = {
+export type CouponSettings = CouponTableLimits & {
   auth_email_daily_limit: number;
   manual_coupon_max_amount_eur: number;
   manual_coupon_max_item_qty: number;
@@ -91,6 +109,9 @@ export const DEFAULT_COUPON_SETTINGS: CouponSettings = {
   manual_coupon_max_amount_eur: 100,
   manual_coupon_max_item_qty: 1,
   manual_coupon_max_headcount: 1,
+  max_cash_coupons_per_table: 1,
+  max_menu_item_coupons_per_table: 1,
+  max_buffet_headcount_coupons_per_table: 1,
 };
 
 /** One coupon is over the store limit, and who asks may not change the settings. */
@@ -122,6 +143,7 @@ export const COUPON_VALID_DAYS_MAX = 730;
 export const COUPON_QTY_MAX = 99;
 export const COUPON_AMOUNT_MAX = 9999.99;
 export const COUPON_RECIPIENTS_MAX = 200;
+export const COUPONS_PER_TABLE_MAX = 99;
 export const CAMPAIGN_NAME_MAX_LENGTH = 60;
 export const COUPON_VOID_REASON_MAX_LENGTH = 200;
 const TOTAL_LIMIT_MAX = 9_999_999;
@@ -261,14 +283,33 @@ export function parseIssueInput(
   };
 }
 
+function tableLimit(raw: unknown): number | null {
+  return raw === 0 ? 0 : positiveInt(raw, COUPONS_PER_TABLE_MAX);
+}
+
+/** Coupon ids of a checkout request: unique uuids, null = malformed. */
+export function parseCouponIds(raw: unknown): string[] | null {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || raw.length > 3 * COUPONS_PER_TABLE_MAX) return null;
+  const ids = raw.map(parseUuid);
+  return ids.includes(null) ? null : Array.from(new Set(ids as string[]));
+}
+
 export function parseCouponSettings(raw: unknown): CouponSettings | null {
   const b = asRecord(raw);
   const emails = positiveInt(b.auth_email_daily_limit, AUTH_EMAIL_DAILY_LIMIT_MAX);
   const amount = positiveMoney(b.manual_coupon_max_amount_eur, COUPON_AMOUNT_MAX);
   const qty = positiveInt(b.manual_coupon_max_item_qty, COUPON_QTY_MAX);
   const headcount = positiveInt(b.manual_coupon_max_headcount, COUPON_QTY_MAX);
+  const limits = {
+    max_cash_coupons_per_table: tableLimit(b.max_cash_coupons_per_table),
+    max_menu_item_coupons_per_table: tableLimit(b.max_menu_item_coupons_per_table),
+    max_buffet_headcount_coupons_per_table: tableLimit(b.max_buffet_headcount_coupons_per_table),
+  };
   if (emails === null || amount === null || qty === null || headcount === null) return null;
+  if (Object.values(limits).includes(null)) return null;
   return {
+    ...(limits as CouponTableLimits),
     auth_email_daily_limit: emails,
     manual_coupon_max_amount_eur: amount,
     manual_coupon_max_item_qty: qty,

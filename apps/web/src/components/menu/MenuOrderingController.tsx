@@ -13,7 +13,7 @@ import { CartDrawer } from './CartDrawer';
 import { OrderedDrawer } from './OrderedDrawer';
 import { GuestOrderStopNoticeSheet } from './GuestOrderStopNoticeSheet';
 import { CustomerMenuItemDetailSheet } from './CustomerMenuItemDetailSheet';
-import { resolveDetailBrowseItems } from '@/lib/customer-menu-item-detail-browse';
+import { useCustomerDishDetailDraft } from '@/lib/use-customer-dish-detail-draft';
 import {
   formatStaffOverageMessage,
   formatStaffSubmitOverageMessage,
@@ -54,10 +54,7 @@ import { useSessionMenuAvailabilityContext } from '@/lib/use-session-menu-time-s
 import type { MenuNotePresetCatalog } from '@/lib/menu-note-presets';
 import { toggleCartNotePresetSelection } from '@/lib/menu-note-presets';
 import { type MenuChoiceCatalog } from '@/lib/menu-choice-options';
-import {
-  configuredDishDraftWarn,
-  dishNeedsOrderConfig,
-} from '@/lib/menu-dish-order-config';
+import { dishNeedsOrderConfig } from '@/lib/menu-dish-order-config';
 import { deriveMenuPageFooter } from '@/lib/menu-page-footer';
 import { getMenuCategoryLabel } from '@/lib/menu-admin';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -69,7 +66,6 @@ import {
   updateCartLineNoteByLineId,
   updateCartLineNotePresetsByLineId,
   upsertCartItemQty,
-  upsertCartLineByConfig,
 } from '@/lib/customer-cart-lines';
 import { showToast } from '@/components/ui/Toast';
 import {
@@ -279,14 +275,6 @@ export function MenuOrderingController({
     stopAt: string;
     hoursLabel: string;
   } | null>(null);
-  const [detailMenuItemId, setDetailMenuItemId] = useState<string | null>(null);
-  const [draftChoicePicks, setDraftChoicePicks] = useState<Record<string, string>>({});
-  const [draftToppingPicks, setDraftToppingPicks] = useState<
-    { menuItemId: string; qty: number }[]
-  >([]);
-  const [draftNote, setDraftNote] = useState('');
-  const [draftNotePresets, setDraftNotePresets] = useState<string[]>([]);
-  const [draftConfigWarn, setDraftConfigWarn] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [geoPromptFailure, setGeoPromptFailure] =
     useState<CustomerGeoOrderFailureDetail | null>(null);
@@ -597,45 +585,59 @@ export function MenuOrderingController({
     void requestCartQtyChange(item.id, current + delta);
   };
 
+  const t = MENU_PAGE_MESSAGES[lang];
   const treatZeroAsFree = buffetServiceMode === 'sushi';
-  const detailItem = useMemo(() => {
-    if (!detailMenuItemId) return null;
-    const item = menuItems.find((m) => m.id === detailMenuItemId);
-    if (!item || !menuItemVisibleForOrderingChannel(item, orderingChannel)) return null;
-    return item;
-  }, [detailMenuItemId, menuItems, orderingChannel]);
-  const detailBrowseItems = useMemo(
-    () =>
-      resolveDetailBrowseItems({
-        detailItemId: detailItem?.id ?? null,
-        currentItems: catalogView.currentItems,
-        recommendedItems: catalogView.recommendedItems,
-        servedItems: catalogView.servedItems,
-      }),
-    [catalogView.currentItems, catalogView.recommendedItems, catalogView.servedItems, detailItem],
+  const resolveClassicDetailItem = useCallback(
+    (itemId: string) => {
+      const item = menuItems.find((m) => m.id === itemId);
+      if (!item || !menuItemVisibleForOrderingChannel(item, orderingChannel)) return null;
+      return item;
+    },
+    [menuItems, orderingChannel],
   );
-  const detailNeedsConfig = detailItem
-    ? dishNeedsOrderConfig({
-        choiceBindings: detailItem.choice_bindings,
-        toppingBinding: detailItem.topping_binding,
-        choiceCatalog,
-      })
-    : false;
+  const onBlockedDetailToast = useCallback((message: string) => {
+    showToast(message, 'info');
+  }, []);
+  const {
+    setDetailMenuItemId,
+    detailItem,
+    detailBrowseItems,
+    detailNeedsConfig,
+    detailLimitHint,
+    draftChoicePicks,
+    draftToppingPicks,
+    draftNote,
+    setDraftNote,
+    draftNotePresets,
+    setDraftNotePresets,
+    draftConfigWarn,
+    openDishDetail,
+    closeDishDetail,
+    handleChoicePick,
+    handleToppingQty,
+    confirmConfiguredDetailAdd,
+  } = useCustomerDishDetailDraft({
+    lang,
+    menuItems,
+    resolveDetailItem: resolveClassicDetailItem,
+    currentItems: catalogView.currentItems,
+    recommendedItems: catalogView.recommendedItems,
+    servedItems: catalogView.servedItems,
+    choiceCatalog,
+    buffetServiceMode,
+    sushiLimitHintTemplate: t.sushiLimitHint,
+    cartRef,
+    setCart: setCartState,
+    setCartAddFeedbackKey,
+    ensureGuestCanPlaceOrder,
+    onBlockedToast: onBlockedDetailToast,
+  });
   const detailCartEntry = detailItem
     ? cart.find((c) => c.menuItemId === detailItem.id)
     : undefined;
   const detailCartQty = detailNeedsConfig
     ? 0
     : coerceCartQty(detailCartEntry?.qty);
-
-  const openDishDetail = useCallback((itemId: string) => {
-    setDraftChoicePicks({});
-    setDraftToppingPicks([]);
-    setDraftNote('');
-    setDraftNotePresets([]);
-    setDraftConfigWarn('');
-    setDetailMenuItemId(itemId);
-  }, []);
 
   // 更新备注（手写）— cart drawer uses lineId
   const updateNote = (lineId: string, note: string) => {
@@ -706,65 +708,6 @@ export function MenuOrderingController({
     });
   };
 
-  const confirmConfiguredDetailAdd = useCallback(async () => {
-    if (!detailItem || !detailNeedsConfig) return;
-    const gate = await ensureGuestCanPlaceOrder();
-    if (!gate.canPlace) {
-      showToast(guestOrderingActionHint(lang, gate.sessionStatus, gate.individualHold), 'info');
-      return;
-    }
-    const warn = configuredDishDraftWarn({
-      lang,
-      choiceBindings: detailItem.choice_bindings,
-      choiceCatalog,
-      choicePicks: draftChoicePicks,
-      toppingBinding: detailItem.topping_binding,
-      toppingPicks: draftToppingPicks,
-    });
-    if (warn) {
-      setDraftConfigWarn(warn);
-      return;
-    }
-    const prev = cartRef.current;
-    const next = upsertCartLineByConfig(
-      prev,
-      detailItem,
-      {
-        choicePicks: draftChoicePicks,
-        toppingPicks: draftToppingPicks,
-        note: draftNote,
-        selectedNotePresetIds: draftNotePresets,
-      },
-      1,
-      menuItems,
-    );
-    cartRef.current = next;
-    setCartState(next);
-    bumpCartAddFeedbackKeyIfIncreased(setCartAddFeedbackKey, prev, next);
-    setDetailMenuItemId(null);
-  }, [
-    choiceCatalog,
-    detailItem,
-    detailNeedsConfig,
-    draftChoicePicks,
-    draftNote,
-    draftNotePresets,
-    draftToppingPicks,
-    ensureGuestCanPlaceOrder,
-    lang,
-    menuItems,
-    setCartState,
-  ]);
-
-  const t = MENU_PAGE_MESSAGES[lang];
-  const detailLimitHint = useMemo(() => {
-    if (!detailItem) return null;
-    const hintParts = sushiLimitHintParts(buffetServiceMode, detailItem);
-    if (!hintParts) return null;
-    return t.sushiLimitHint
-      .replace('{perPerson}', String(hintParts.perPerson))
-      .replace('{price}', hintParts.overLimitPrice.toFixed(2));
-  }, [buffetServiceMode, detailItem, t.sushiLimitHint]);
   const footer = useMemo(
     () =>
       deriveMenuPageFooter({
@@ -1380,7 +1323,7 @@ export function MenuOrderingController({
         }
         onUpdateNote={updateDetailNote}
         onToggleNotePreset={toggleDetailNotePreset}
-        onClose={() => setDetailMenuItemId(null)}
+        onClose={closeDishDetail}
         onIncrement={() => {
           if (detailItem) bumpCartItem(detailItem, 1);
         }}
@@ -1392,18 +1335,8 @@ export function MenuOrderingController({
         choicePicks={draftChoicePicks}
         toppingPicks={draftToppingPicks}
         orderConfigWarn={draftConfigWarn}
-        onChoicePick={(groupId, optionId) => {
-          setDraftChoicePicks((prev) => ({ ...prev, [groupId]: optionId }));
-          setDraftConfigWarn('');
-        }}
-        onToppingQty={(menuItemId, qty) => {
-          setDraftToppingPicks((prev) => {
-            const next = prev.filter((p) => p.menuItemId !== menuItemId);
-            if (qty > 0) next.push({ menuItemId, qty });
-            return next;
-          });
-          setDraftConfigWarn('');
-        }}
+        onChoicePick={handleChoicePick}
+        onToppingQty={handleToppingQty}
         onConfirmConfiguredAdd={() => {
           void confirmConfiguredDetailAdd();
         }}

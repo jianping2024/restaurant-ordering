@@ -107,7 +107,8 @@ type Props = {
     onRemove: (lineId: string) => void;
     removingLineId: string | null;
   };
-  onCollectPerson: (
+  /** Omitted for read-only viewers lacking `checkout.confirm_payment` (hides collect buttons). */
+  onCollectPerson?: (
     index: number,
     amount: number,
     personName?: string,
@@ -690,6 +691,7 @@ export function StaffCheckoutSplitEditor({
       partyId?: string,
       preDiscountAmount?: number,
     ) => {
+      if (!onCollectPerson) return;
       if (collectAmount <= 0) {
         showToast(checkoutT.cashShort, 'error');
         return;
@@ -824,7 +826,7 @@ export function StaffCheckoutSplitEditor({
           splitDraft.setEditingSplitNameValue('');
         }}
         staffRowActions={
-          splitDraft.splitMode === 'by_item'
+          splitDraft.splitMode === 'by_item' || !onCollectPerson
             ? undefined
             : {
                 collectLabel: checkoutT.collectPerson,
@@ -897,33 +899,37 @@ export function StaffCheckoutSplitEditor({
               splitDraft.renameByItemConsumer(oldName, newName, partyId);
             }}
             ticketUnlock={ticketUnlock}
-            onCollectCurrent={({ personName, partyId }) => {
-              const trimmed = personName.trim();
-              if (!trimmed) {
-                showToast(checkoutT.staffByItemNeedName, 'error');
-                return;
-              }
-              const target = resolveByItemCollectTarget({
-                personName: trimmed,
-                partyId,
-                roster: editRoster,
-                liveResults: liveByItemResults,
-                collectedPayments,
-                discountRate,
-                billTotalAmount: total,
-              });
-              if (!target) {
-                showToast(checkoutT.staffByItemNoCollectableShare, 'error');
-                return;
-              }
-              void collectSavedPerson(
-                target.index,
-                target.amount,
-                target.personName,
-                target.partyId,
-                target.unpaidGross,
-              );
-            }}
+            onCollectCurrent={
+              onCollectPerson
+                ? ({ personName, partyId }) => {
+                    const trimmed = personName.trim();
+                    if (!trimmed) {
+                      showToast(checkoutT.staffByItemNeedName, 'error');
+                      return;
+                    }
+                    const target = resolveByItemCollectTarget({
+                      personName: trimmed,
+                      partyId,
+                      roster: editRoster,
+                      liveResults: liveByItemResults,
+                      collectedPayments,
+                      discountRate,
+                      billTotalAmount: total,
+                    });
+                    if (!target) {
+                      showToast(checkoutT.staffByItemNoCollectableShare, 'error');
+                      return;
+                    }
+                    void collectSavedPerson(
+                      target.index,
+                      target.amount,
+                      target.personName,
+                      target.partyId,
+                      target.unpaidGross,
+                    );
+                  }
+                : undefined
+            }
           />
         )}
       />

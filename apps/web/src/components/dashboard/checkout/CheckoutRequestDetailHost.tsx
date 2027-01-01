@@ -1136,25 +1136,33 @@ export function CheckoutRequestDetailHost({
             : undefined
         }
         ticketUnlock={ticketUnlock}
-        onCollectPerson={(index, amount, personName, partyId, preDiscountAmount, wholeTable) => {
-          setCollectPending({
-            kind: 'person',
-            rowIndex: index,
-            amount,
-            wholeTable: wholeTable ?? isWholeTableSplit(request),
-            personName,
-            partyId,
-            preDiscountAmount,
-          });
-        }}
-        onCollectRemainingEven={({ amount, preDiscountAmount, hasPriorCollected }) => {
-          setCollectPending({
-            kind: 'even_remaining',
-            amount,
-            preDiscountAmount,
-            hasPriorCollected,
-          });
-        }}
+        onCollectPerson={
+          can(capabilities, 'checkout.confirm_payment')
+            ? (index, amount, personName, partyId, preDiscountAmount, wholeTable) => {
+                setCollectPending({
+                  kind: 'person',
+                  rowIndex: index,
+                  amount,
+                  wholeTable: wholeTable ?? isWholeTableSplit(request),
+                  personName,
+                  partyId,
+                  preDiscountAmount,
+                });
+              }
+            : undefined
+        }
+        onCollectRemainingEven={
+          can(capabilities, 'checkout.confirm_payment')
+            ? ({ amount, preDiscountAmount, hasPriorCollected }) => {
+                setCollectPending({
+                  kind: 'even_remaining',
+                  amount,
+                  preDiscountAmount,
+                  hasPriorCollected,
+                });
+              }
+            : undefined
+        }
         onSplitPersisted={(row) => {
           persistedBillSplitId.current = row.id;
           upsertRequestFromSubmit(row);

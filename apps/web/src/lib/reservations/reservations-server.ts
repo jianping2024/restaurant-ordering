@@ -26,6 +26,8 @@ import {
   normalizeReservationSettings,
   reservationSettingsToDbJson,
   reservationSlots,
+  type PastReservation,
+  type PastReservationsResult,
   type ReservationRow,
   type ReservationSettings,
   type ReservationSubmitInput,
@@ -139,7 +141,7 @@ type GuestReservationSubmitResult =
   | { ok: false; status: number; error: 'reservation_party_below_min'; minPartySize: number }
   | { ok: false; status: number; error: 'reservation_unavailable' | 'reservation_slot_unavailable' | 'reservation_phone_limit' | 'reservation_failed' };
 
-/** Guest write: pause/Pro/minimum party/slot re-checked server-side, then the sole RPC (idempotent + caps + scrub). */
+/** Guest write: pause/Pro/minimum party/slot re-checked server-side, then the sole RPC (idempotent + caps). */
 export async function submitGuestReservation(
   admin: SupabaseClient,
   restaurantId: string,
@@ -333,6 +335,29 @@ export async function listUpcomingReservations(
     reservations,
     tables: tableData.assignable.filter((t) => !t.isTakeaway),
   };
+}
+
+/** Staff read model of past days, newest first, one page (the live list starts at today). */
+export async function listPastReservations(
+  admin: SupabaseClient,
+  restaurantId: string,
+  timeZone: string,
+  params: { page: number; pageSize: number },
+): Promise<PastReservationsResult | null> {
+  const from = (params.page - 1) * params.pageSize;
+  const { data, error, count } = await admin
+    .from('reservations')
+    .select('id, reservation_date, slot_time, party_size, guest_name, guest_phone, status', {
+      count: 'exact',
+    })
+    .eq('restaurant_id', restaurantId)
+    .lt('reservation_date', calendarDateInTimezone(new Date(), timeZone))
+    .order('reservation_date', { ascending: false })
+    .order('slot_time', { ascending: false })
+    .order('id', { ascending: true })
+    .range(from, from + params.pageSize - 1);
+  if (error) return null;
+  return { items: (data ?? []) as PastReservation[], total: count ?? 0 };
 }
 
 /** Status / merchant note; a status change stamps who handled it and when. Declining releases tables. */

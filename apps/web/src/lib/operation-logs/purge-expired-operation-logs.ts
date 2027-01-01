@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { PERMANENT_ACTION_TYPES } from '@/lib/audit/types';
 import { operationLogRetentionCutoffUtcIso } from '@/lib/operation-logs/date-range';
 import { resolveOperationLogRetentionDays } from '@/lib/operation-logs/retention-days';
 import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 
-/** Delete operation_logs rows older than each restaurant's configured retention window. */
+/** Delete operation_logs rows past each restaurant's retention window (customer change log is permanent). */
 export async function purgeExpiredOperationLogs(
   admin: SupabaseClient,
   now: Date = new Date(),
@@ -29,6 +30,7 @@ export async function purgeExpiredOperationLogs(
       .delete()
       .eq('restaurant_id', restaurant.id)
       .lt('created_at', cutoffUtc)
+      .not('action_type', 'in', `(${PERMANENT_ACTION_TYPES.join(',')})`)
       .select('id');
 
     if (error) {

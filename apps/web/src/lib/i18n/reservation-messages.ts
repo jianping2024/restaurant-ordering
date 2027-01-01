@@ -1,5 +1,6 @@
 import type { EmailFailureCode } from '@mesa/shared';
 import type { UILanguage } from '@/lib/i18n';
+import { GUEST_PRIVACY_NOTICE } from '@/lib/i18n/customer-messages';
 import type { ReservationGuestLocale } from '@/lib/reservations/reservation-rules';
 
 /**
@@ -143,6 +144,7 @@ export type ReservationMessages = {
     changeTables: string;
     tabInbox: string;
     tabTimeline: string;
+    tabHistory: string;
     pickerTitle: string;
     pickerSubtitle: string;
     pickerSuggested: string;
@@ -285,7 +287,7 @@ const ZH: ReservationMessages = {
     note: '备注（选填）',
     notePlaceholder: '如：有小孩、过敏、想坐包间、希望 20:15 到',
     noteTags: ['靠窗', '生日', '过敏', '儿童椅', '安静位置'],
-    privacy: '您留下的姓名、电话和邮箱只用于餐厅联系您确认订座，90 天后自动删除。',
+    privacy: GUEST_PRIVACY_NOTICE.zh,
     summary: '{party} · {date} {time}',
     summaryEmpty: '请选择时间',
     submit: '提交订座请求',
@@ -335,7 +337,7 @@ const ZH: ReservationMessages = {
     saveNote: '保存备注',
     noteSaved: '备注已保存',
     guestNote: '客人备注',
-    scrubbed: '客人信息已按 90 天规则删除',
+    scrubbed: '客人信息已清除',
     source: '来源 {source}',
     handledBy: '{name} · {time}',
     createdAt: '{time} 提交',
@@ -385,6 +387,7 @@ const ZH: ReservationMessages = {
     changeTables: '改桌',
     tabInbox: '预订列表',
     tabTimeline: '排桌时间轴',
+    tabHistory: '过去的订座',
     pickerTitle: '安排桌位',
     pickerSubtitle: '{when} · {party} 位 · 预计至 {end}',
     pickerSuggested: '推荐方案',
@@ -525,8 +528,7 @@ const EN: ReservationMessages = {
     note: 'Note (optional)',
     notePlaceholder: 'e.g. kids, allergies, private room, arriving 20:15',
     noteTags: ['Window seat', 'Birthday', 'Allergies', 'High chair', 'Quiet table'],
-    privacy:
-      'Your name, phone and email are only used by the restaurant to confirm your table and are deleted after 90 days.',
+    privacy: GUEST_PRIVACY_NOTICE.en,
     summary: '{party} · {date} {time}',
     summaryEmpty: 'Pick a time',
     submit: 'Send booking request',
@@ -576,7 +578,7 @@ const EN: ReservationMessages = {
     saveNote: 'Save note',
     noteSaved: 'Note saved',
     guestNote: 'Guest note',
-    scrubbed: 'Guest details deleted after 90 days',
+    scrubbed: 'Guest details cleared',
     source: 'Source {source}',
     handledBy: '{name} · {time}',
     createdAt: 'Sent {time}',
@@ -626,6 +628,7 @@ const EN: ReservationMessages = {
     changeTables: 'Change table',
     tabInbox: 'List',
     tabTimeline: 'Timeline',
+    tabHistory: 'Past bookings',
     pickerTitle: 'Assign tables',
     pickerSubtitle: '{when} · {party} guests · until {end}',
     pickerSuggested: 'Suggested',
@@ -766,8 +769,7 @@ const PT: ReservationMessages = {
     note: 'Nota (opcional)',
     notePlaceholder: 'ex.: crianças, alergias, sala privada, chegada às 20:15',
     noteTags: ['Junto à janela', 'Aniversário', 'Alergias', 'Cadeira de bebé', 'Mesa tranquila'],
-    privacy:
-      'O seu nome, telefone e email só servem para o restaurante confirmar a reserva e são apagados após 90 dias.',
+    privacy: GUEST_PRIVACY_NOTICE.pt,
     summary: '{party} · {date} {time}',
     summaryEmpty: 'Escolha uma hora',
     submit: 'Enviar pedido de reserva',
@@ -817,7 +819,7 @@ const PT: ReservationMessages = {
     saveNote: 'Guardar nota',
     noteSaved: 'Nota guardada',
     guestNote: 'Nota do cliente',
-    scrubbed: 'Dados do cliente apagados após 90 dias',
+    scrubbed: 'Dados do cliente apagados',
     source: 'Origem {source}',
     handledBy: '{name} · {time}',
     createdAt: 'Enviado {time}',
@@ -867,6 +869,7 @@ const PT: ReservationMessages = {
     changeTables: 'Trocar mesa',
     tabInbox: 'Lista',
     tabTimeline: 'Linha do tempo',
+    tabHistory: 'Reservas anteriores',
     pickerTitle: 'Atribuir mesas',
     pickerSubtitle: '{when} · {party} pessoas · até {end}',
     pickerSuggested: 'Sugeridas',

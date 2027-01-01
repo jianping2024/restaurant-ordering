@@ -10,7 +10,6 @@ import {
 } from '@/lib/individual-checkout-server';
 import { parseGuestClientId } from '@/lib/table-order-round/guest-client';
 import { parseSplitMode } from '@/lib/checkout-split-intent';
-import { parsePortugueseNif } from '@/lib/pt-nif';
 import { parseTableIdParam } from '@/lib/restaurant-tables';
 import { parseOptionalUnitDen } from '@/lib/by-item-fraction-unit';
 import { parseOptionalPartyIdFromRow } from '@/lib/split-party-id';
@@ -133,7 +132,6 @@ export async function POST(
     split_mode?: unknown;
     persons?: unknown;
     result?: unknown;
-    customer_nif?: unknown;
     allow_partial_by_item?: unknown;
     allow_cut_change?: unknown;
     guest_client_id?: unknown;
@@ -167,12 +165,6 @@ export async function POST(
   const result = parseResult(body.result);
   if (!persons || !result) {
     return checkoutErrorResponse('invalid_split');
-  }
-
-  const customerNifRaw = typeof body.customer_nif === 'string' ? body.customer_nif.trim() : '';
-  const customerNif = customerNifRaw ? parsePortugueseNif(customerNifRaw) : null;
-  if (customerNifRaw && !customerNif) {
-    return checkoutErrorResponse('invalid_nif');
   }
 
   let admin;
@@ -228,7 +220,7 @@ export async function POST(
       admin,
       loaded.restaurant.id,
       tableId,
-      { splitMode, persons, result, customerNif },
+      { splitMode, persons, result },
       { allowPartialByItem: false },
     );
     if (!submitResult.ok) {
@@ -255,7 +247,7 @@ export async function POST(
     admin,
     loaded.restaurant.id,
     tableId,
-    { splitMode, persons, result, customerNif },
+    { splitMode, persons, result },
     { allowPartialByItem, allowCutChange },
   );
 

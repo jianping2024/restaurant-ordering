@@ -39,6 +39,7 @@ describe('buildDashboardTopNavItems owner star', () => {
     const items = buildDashboardTopNavItems({
       capabilities: toCapabilitiesPayload(resolveCapabilitiesForOwner()),
       restaurantSlug: 'demo',
+      customersVisible: true,
     });
     assert.deepEqual(items.map((i) => i.id), [...DASHBOARD_TOP_NAV_ORDER]);
     for (const id of Object.keys(DASHBOARD_NAV_ITEMS)) {

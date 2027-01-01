@@ -35,7 +35,7 @@ describe('permissions registry integrity', () => {
     }
   });
 
-  it('ROLE_TEMPLATES matches Pirata frozen preset sets (2026-10-28)', () => {
+  it('ROLE_TEMPLATES matches Pirata frozen preset sets (2026-10-28) plus customers keys', () => {
     const sorted = (keys: readonly string[]) => [...keys].sort();
     assert.deepEqual(sorted(ROLE_TEMPLATES.kitchen), sorted([
       'floor.kitchen_board.view',
@@ -48,6 +48,7 @@ describe('permissions registry integrity', () => {
       'tables.transfer',
     ]));
     assert.deepEqual(sorted(ROLE_TEMPLATES.cashier), sorted([
+      'customers.view',
       'checkout.assist_bill',
       'checkout.confirm_payment',
       'checkout.open_pending_tables',
@@ -67,6 +68,8 @@ describe('permissions registry integrity', () => {
       'tables.transfer',
     ]));
     assert.deepEqual(sorted(ROLE_TEMPLATES.frontdesk), sorted([
+      'customers.manage',
+      'customers.view',
       'checkout.assist_bill',
       'checkout.confirm_payment',
       'checkout.open_pending_tables',
@@ -92,6 +95,8 @@ describe('permissions registry integrity', () => {
       'tables.transfer',
     ]));
     assert.deepEqual(sorted(ROLE_TEMPLATES.owner), sorted([
+      'customers.manage',
+      'customers.view',
       'dashboard.abnormal_ops.view',
       'dashboard.operation_logs.view',
       'dashboard.orders.view',
@@ -143,14 +148,27 @@ describe('permissions registry integrity', () => {
     ]);
     const withoutDeadKeys = (keys: readonly string[]) =>
       keys.filter((k) => !DEAD_PERMISSION_KEYS.has(k));
+    const customersFile = resolveMigration('20270101120000_customers_phase1.sql');
+    assert.ok(customersFile, 'customers migration file missing');
+    assert.match(
+      fs.readFileSync(customersFile!, 'utf8'),
+      /preset_key = 'cashier'\s+THEN ARRAY\['customers\.view'\] ELSE ARRAY\['customers\.view', 'customers\.manage'\] END\)[\s\S]*?IN \('owner', 'frontdesk', 'cashier'\)/,
+    );
+    const customerKeys: Record<(typeof ROLE_PRESET_KEYS)[number], string[]> = {
+      owner: ['customers.view', 'customers.manage'],
+      frontdesk: ['customers.view', 'customers.manage'],
+      cashier: ['customers.view'],
+      waiter: [],
+      kitchen: [],
+    };
     for (const preset of ROLE_PRESET_KEYS) {
-      // Align migration is historical; live matrix = those arrays after drop migrations.
+      // Align migration is historical; live matrix = those arrays after later migrations.
       const all = [...sql.matchAll(new RegExp(`'${preset}'(?:::text)?[\\s\\S]*?'(\\[[\\s\\S]*?\\])'::jsonb`, 'g'))];
       assert.ok(all.length >= 1, `migration missing ${preset}`);
       for (const m of all) {
         const parsed = JSON.parse(m[1]!) as string[];
         assert.deepEqual(
-          sorted(withoutDeadKeys(parsed)),
+          sorted([...withoutDeadKeys(parsed), ...customerKeys[preset]]),
           sorted(ROLE_TEMPLATES[preset]),
           preset,
         );

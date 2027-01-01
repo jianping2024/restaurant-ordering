@@ -444,7 +444,6 @@ export function StaffCheckoutSplitEditor({
           emptySession: checkoutT.callCheckoutEmptySession,
           noActiveSession: checkoutT.callCheckoutNoActiveSession,
           tableNotAvailable: checkoutT.callCheckoutTableNotAvailable,
-          invalidNif: billT.nifInvalid,
           splitPlanLocked: billT.splitPlanLocked,
           fallback: checkoutT.callCheckoutFailed,
         }),
@@ -511,7 +510,6 @@ export function StaffCheckoutSplitEditor({
               emptySession: checkoutT.callCheckoutEmptySession,
               noActiveSession: checkoutT.callCheckoutNoActiveSession,
               tableNotAvailable: checkoutT.callCheckoutTableNotAvailable,
-              invalidNif: billT.nifInvalid,
               splitPlanLocked: billT.splitPlanLocked,
               individualUnitMismatch: checkoutT.byItemUnitMismatch,
               byItemCutChangeAtCollect: checkoutT.byItemCutChangeAtCollect,
@@ -537,7 +535,6 @@ export function StaffCheckoutSplitEditor({
       return { persons: merged.persons, result: outcome.result };
     },
     [
-      billT.nifInvalid,
       billT.splitPlanLocked,
       checkoutT,
       collectedPayments,

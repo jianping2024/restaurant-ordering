@@ -206,6 +206,7 @@ async function syncOnPremLicenseFromPlatform(
       fiscalProfile?: FiscalProfile | null;
       maxFiscalTerminals?: number;
       featureKeys?: PremiumKey[];
+      customerProgramEnabled?: boolean | null;
     };
     if (!res.ok || !json.leaseToken || !json.lease) {
       throw new Error(json.error || 'checkin_failed');
@@ -229,6 +230,7 @@ async function syncOnPremLicenseFromPlatform(
       })
       .eq('id', restaurantId);
 
+    await applyCustomerProgramSwitch(admin, restaurantId, json.customerProgramEnabled);
     const grants = await applyPlatformFeatureKeysIfPresent(admin, restaurantId, json.featureKeys);
     if (!grants.ok) throw new Error(grants.detail || grants.error);
   } catch (e) {
@@ -255,6 +257,8 @@ export type PlatformClaimSnapshot = {
   proValidUntil?: string | null;
   /** Platform Pro feature grants; omit → leave local grants unchanged. */
   featureKeys?: PremiumKey[];
+  /** Ops customer-program switch; omit/null → leave local value unchanged. */
+  customerProgramEnabled?: boolean | null;
   suspendedAt: string | null;
   suspensionReason: string | null;
   leaseToken: string;
@@ -277,6 +281,23 @@ async function applyPlatformFeatureKeysIfPresent(
     return { ok: false, error: replaced.error, detail: replaced.detail };
   }
   return { ok: true };
+}
+
+/**
+ * Store copy of the Ops customer-program switch. Its own write, and a failure is only logged:
+ * the licence lease must never depend on it.
+ */
+async function applyCustomerProgramSwitch(
+  admin: SupabaseClient,
+  restaurantId: string,
+  enabled: unknown,
+): Promise<void> {
+  if (typeof enabled !== 'boolean') return;
+  const { error } = await admin
+    .from('restaurants')
+    .update({ customer_program_enabled: enabled })
+    .eq('id', restaurantId);
+  if (error) console.error('[license] customer program switch not applied:', error.message);
 }
 
 /**
@@ -370,6 +391,7 @@ export async function applyOnPremClaim(
       };
     }
 
+    await applyCustomerProgramSwitch(admin, restaurantId, snap.customerProgramEnabled);
     const grants = await applyPlatformFeatureKeysIfPresent(admin, restaurantId, snap.featureKeys);
     if (!grants.ok) {
       return { ok: false, error: 'grants_sync_failed', status: 500, detail: grants.detail };
@@ -439,6 +461,7 @@ export async function applyOnPremClaim(
     };
   }
 
+  await applyCustomerProgramSwitch(admin, restaurantId, snap.customerProgramEnabled);
   const grants = await applyPlatformFeatureKeysIfPresent(admin, restaurantId, snap.featureKeys);
   if (!grants.ok) {
     return { ok: false, error: 'grants_sync_failed', status: 500, detail: grants.detail };

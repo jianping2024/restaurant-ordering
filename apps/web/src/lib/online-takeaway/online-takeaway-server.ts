@@ -20,12 +20,14 @@ import {
   resolveCollectPaymentTender,
   type BillSyncPaymentMethod,
 } from '@/lib/bill-sync-payload';
+import { getCustomerMessages } from '@/lib/i18n/customer-messages';
 import { enqueueCashDrawerOpen } from '@/lib/cash-drawer-enqueue';
 import { enqueueStationTicketsForOnlineTakeaway } from '@/lib/station-ticket-enqueue';
 import {
   ONLINE_TAKEAWAY_PENDING_STATUSES,
   ONLINE_TAKEAWAY_STAFF_LIST_SELECT,
   formatOnlineTakeawayDailyLabel,
+  isOnlineTakeawayOrderActive,
   isOnlineTakeawayOrderPending,
   isOnlineTakeawayOrderTerminal,
   isOnlineTakeawayReadyStatus,
@@ -576,7 +578,9 @@ async function printOnlineTakeawayStationTickets(
     }
   >((menuRows ?? []).map((row) => [row.id as string, row]));
 
-  const slipPrefix = `#${order.order_code} ${order.guest_name}`.trim();
+  const slipPrefix = `#${order.order_code} ${
+    order.guest_name ?? getCustomerMessages(locale).cleared
+  }`;
   const orderItems: OrderItem[] = order.items_snapshot.map((line, index) => {
     const meta = menuMetaById.get(line.menuItemId);
     const noteParts: string[] = [];
@@ -695,7 +699,7 @@ export async function updateOnlineTakeawayOrderStatus(
     if (!params.canCheckout) {
       return { ok: false, status: 403, error: 'forbidden' };
     }
-    if (!['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status)) {
+    if (!isOnlineTakeawayOrderActive(order.status)) {
       return { ok: false, status: 409, error: 'invalid_state_transition' };
     }
     if (!order.table_session_id) {
@@ -830,6 +834,7 @@ export async function updateOnlineTakeawayOrderStatus(
       .update(patch)
       .eq('id', params.orderId)
       .eq('restaurant_id', params.restaurantId)
+      .not('status', 'in', '(declined,cancelled,refunded)')
       .neq('payment_status', 'paid')
       .select('*')
       .maybeSingle();
@@ -852,7 +857,7 @@ export async function updateOnlineTakeawayOrderStatus(
   if (params.action === 'decline' || params.action === 'cancel') {
     const allowedStatus =
       params.action === 'cancel'
-        ? order.status === 'accepted' || order.status === 'preparing'
+        ? isOnlineTakeawayOrderActive(order.status)
         : isOnlineTakeawayOrderPending(order.status) ||
           order.status === 'accepted' ||
           order.status === 'preparing';
@@ -919,16 +924,24 @@ export async function updateOnlineTakeawayOrderStatus(
     return { ok: false, status: 409, error: 'invalid_state_transition' };
   }
 
-  const { data: updated, error: updateError } = await admin
+  let update = admin
     .from('online_takeaway_orders')
     .update(patch)
     .eq('id', params.orderId)
     .eq('restaurant_id', params.restaurantId)
-    .select('*')
-    .single();
+    // Advanced or cancelled by someone else since the read above: write nothing.
+    .eq('status', order.status);
+  if (params.action === 'cancel' || params.action === 'decline') {
+    // Never cancel an order whose payment was collected in the meantime.
+    update = update.eq('payment_status', order.payment_status);
+  }
+  const { data: updated, error: updateError } = await update.select('*').maybeSingle();
 
-  if (updateError || !updated) {
+  if (updateError) {
     return { ok: false, status: 500, error: 'update_failed' };
+  }
+  if (!updated) {
+    return { ok: false, status: 409, error: 'invalid_state_transition' };
   }
   await notifyOnlineTakeawayOrderChanged(admin, order.tracking_token);
   return { ok: true, order: updated as OnlineTakeawayOrderRow };

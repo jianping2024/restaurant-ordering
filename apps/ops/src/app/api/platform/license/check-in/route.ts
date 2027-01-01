@@ -45,6 +45,7 @@ export async function POST(req: Request) {
     plan: result.plan,
     proValidUntil: result.proValidUntil,
     featureKeys: result.featureKeys,
+    customerProgramEnabled: result.customerProgramEnabled,
     leaseToken: result.leaseToken,
     lease: result.lease,
     desiredSuspended: result.desiredSuspended,

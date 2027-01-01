@@ -14,8 +14,6 @@ export type CheckoutRequestErrorLabels = {
   emptySession: string;
   noActiveSession: string;
   tableNotAvailable: string;
-  /** Staff NIF paths only; the guest phone never sends a NIF. */
-  invalidNif?: string;
   splitPlanLocked: string;
   /** Staff checkout: even split frozen after the first collection. */
   evenSplitLocked?: string;

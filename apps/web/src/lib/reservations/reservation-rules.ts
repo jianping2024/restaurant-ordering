@@ -366,7 +366,7 @@ function isReservationStatus(value: unknown): value is ReservationStatus {
   return typeof value === 'string' && (RESERVATION_STATUSES as readonly string[]).includes(value);
 }
 
-/** One request as staff see it (API wire = DB columns). Guest fields null after the 90-day scrub. */
+/** One request as staff see it (API wire = DB columns). `guest_name` null = guest info was cleared. */
 export type ReservationRow = {
   id: string;
   reservation_date: string;
@@ -398,6 +398,14 @@ export type ReservationRow = {
     deleted?: boolean;
   }[];
 };
+
+/** One row of the past-bookings list. */
+export type PastReservation = Pick<
+  ReservationRow,
+  'id' | 'reservation_date' | 'slot_time' | 'party_size' | 'guest_name' | 'guest_phone' | 'status'
+>;
+
+export type PastReservationsResult = { items: PastReservation[]; total: number };
 
 export type ReservationUpdateInput = {
   status?: ReservationStatus;

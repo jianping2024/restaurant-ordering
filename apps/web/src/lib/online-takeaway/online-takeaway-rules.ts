@@ -428,6 +428,11 @@ export function isOnlineTakeawayReadyStatus(status: OnlineTakeawayOrderStatus): 
   return status === 'ready' || status === 'out_for_delivery';
 }
 
+/** Accepted but unfinished: staff may still cancel it while unpaid (e.g. nobody picked it up). */
+export function isOnlineTakeawayOrderActive(status: OnlineTakeawayOrderStatus): boolean {
+  return status === 'accepted' || status === 'preparing' || isOnlineTakeawayReadyStatus(status);
+}
+
 /** Sole pickup/kitchen short label for an accepted independent online takeaway order. */
 export function formatOnlineTakeawayPickupCode(dailySeq: number): string {
   return String(Math.max(1, Math.floor(dailySeq))).padStart(2, '0');
@@ -549,8 +554,9 @@ export type OnlineTakeawayOrderRow = {
   status: OnlineTakeawayOrderStatus;
   pickup_time_mode: 'asap' | 'scheduled';
   pickup_slot_time: string | null;
-  guest_name: string;
-  guest_phone: string;
+  /** Null once staff cleared the guest info. */
+  guest_name: string | null;
+  guest_phone: string | null;
   guest_email: string | null;
   guest_nif: string | null;
   guest_locale: 'pt' | 'en' | 'zh';

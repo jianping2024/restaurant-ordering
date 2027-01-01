@@ -4,6 +4,7 @@ import { KitchenScreensHome } from '@/components/kitchen/KitchenScreensHome';
 import { requireStaffSlugPagePermission } from '@/lib/staff-page-gate';
 import { toCapabilitiesPayload } from '@/lib/permissions/can';
 import { loadStoreSwitchData } from '@/lib/store-switch-server';
+import { loadCustomersNavVisible } from '@/lib/customers/customers-server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { listKitchenScreens } from '@/lib/kitchen-screens-server';
 import type { KitchenScreen } from '@/types';
@@ -28,17 +29,20 @@ export default async function KitchenPage({ params }: Props) {
 
   let feature_flags: Record<string, unknown> | null = null;
   let screens: KitchenScreen[] = [];
+  let customersVisible = false;
   try {
     const admin = createAdminClient();
-    const [{ data: flagsRow }, listed] = await Promise.all([
+    const [{ data: flagsRow }, listed, navVisible] = await Promise.all([
       admin
         .from('restaurants')
         .select('feature_flags')
         .eq('id', access.restaurant_id)
         .maybeSingle(),
       listKitchenScreens(admin, access.restaurant_id),
+      loadCustomersNavVisible(admin, access.restaurant_id, access.capabilities),
     ]);
     feature_flags = (flagsRow?.feature_flags as Record<string, unknown> | null) ?? null;
+    customersVisible = navVisible;
     if (Array.isArray(listed)) {
       screens = listed;
     }
@@ -60,6 +64,7 @@ export default async function KitchenPage({ params }: Props) {
       asOwner={access.as_owner}
       screens={screens}
       showSwitchStore={storeSwitch != null}
+      customersVisible={customersVisible}
     />
   );
 }

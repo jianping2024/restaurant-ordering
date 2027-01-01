@@ -10,6 +10,10 @@ import {
   cashTenderDefaultRaw,
   checkoutPaymentTenderBlocked,
 } from '@/components/dashboard/checkout/CheckoutPaymentTenderFields';
+import {
+  ClearExpiredGuestInfoButton,
+  ClearGuestInfoButton,
+} from '@/components/dashboard/customers/GuestInfoButtons';
 import { useOnlineTakeaway } from '@/components/dashboard/online-takeaway/OnlineTakeawayProvider';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
@@ -19,8 +23,10 @@ import { Modal } from '@/components/ui/Modal';
 import { SoundAlertToggle } from '@/components/ui/SoundAlertToggle';
 import { Spinner } from '@/components/ui/Spinner';
 import type { BillSyncPaymentMethod } from '@/lib/bill-sync-payload';
+import { isTakeawayGuestInfoClearable } from '@/lib/customers/customer-rules';
 import { dashboardStoreHref } from '@/lib/dashboard-store-routes';
 import { fillTemplate } from '@/lib/i18n/fill-template';
+import { getCustomerMessages } from '@/lib/i18n/customer-messages';
 import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
 import {
   playTakeawayAlertSound,
@@ -29,7 +35,9 @@ import {
 import {
   ONLINE_TAKEAWAY_SETTINGS_BOUNDS,
   formatOnlineTakeawayDailyLabel,
+  isOnlineTakeawayOrderActive,
   isOnlineTakeawayOrderPending,
+  isOnlineTakeawayReadyStatus,
   type OnlineTakeawayOrderListItem,
 } from '@/lib/online-takeaway/online-takeaway-rules';
 import type { StaffOnlineTakeawayAction } from '@/lib/online-takeaway/online-takeaway-server';
@@ -57,6 +65,7 @@ export default function DashboardOnlineTakeawayPage() {
   } = useOnlineTakeaway();
   const { lang } = useLanguage();
   const t = getOnlineTakeawayMessages(lang).staff;
+  const customerT = getCustomerMessages(lang);
 
   const [tab, setTab] = useState<TabKey>('pending');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -82,9 +91,7 @@ export default function DashboardOnlineTakeawayPage() {
   );
   const activeOrders = useMemo(
     () =>
-      orders.filter((o) =>
-        ['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(o.status),
-      ),
+      orders.filter((o) => isOnlineTakeawayOrderActive(o.status)),
     [orders],
   );
   const doneOrders = useMemo(
@@ -327,6 +334,12 @@ export default function DashboardOnlineTakeawayPage() {
         </button>
       </div>
 
+      {tab === 'done' ? (
+        <div className="mt-3 flex justify-end">
+          <ClearExpiredGuestInfoButton onCleared={reload} />
+        </div>
+      ) : null}
+
       {actionError ? (
         <div className="mt-4 rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-2.5 text-sm font-medium text-red-600">
           {actionError}
@@ -393,10 +406,18 @@ export default function DashboardOnlineTakeawayPage() {
                     ) : null}
                   </div>
                   <p className="mt-1.5 text-sm text-brand-text">
-                    {order.guest_name} ·{' '}
-                    <a href={`tel:${order.guest_phone}`} className="underline">
-                      {order.guest_phone}
-                    </a>
+                    {order.guest_name ?? (
+                      <span className="text-brand-text-muted">{customerT.cleared}</span>
+                    )}
+                    {order.guest_phone ? (
+                      <>
+                        {' '}
+                        ·{' '}
+                        <a href={`tel:${order.guest_phone}`} className="underline">
+                          {order.guest_phone}
+                        </a>
+                      </>
+                    ) : null}
                     {order.guest_nif ? ` · ${t.nifLabel}: ${order.guest_nif}` : ''}
                   </p>
                   {order.delivery_address?.formatted ? (
@@ -439,6 +460,16 @@ export default function DashboardOnlineTakeawayPage() {
                 ))}
               </div>
 
+              {isTakeawayGuestInfoClearable(order) ? (
+                <div className="mt-3 flex justify-end">
+                  <ClearGuestInfoButton
+                    kind="online_takeaway_order"
+                    id={order.id}
+                    onCleared={reload}
+                  />
+                </div>
+              ) : null}
+
               {canManage ? (
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   {isOnlineTakeawayOrderPending(order.status) ? (
@@ -469,7 +500,7 @@ export default function DashboardOnlineTakeawayPage() {
                     </Button>
                   ) : null}
                   {!order.table_session_id &&
-                  ['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status) &&
+                  isOnlineTakeawayOrderActive(order.status) &&
                   order.payment_status !== 'paid' ? (
                     canCheckout ? (
                       <Button
@@ -490,7 +521,7 @@ export default function DashboardOnlineTakeawayPage() {
                     )
                   ) : null}
                   {!order.table_session_id &&
-                  ['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status) ? (
+                  isOnlineTakeawayOrderActive(order.status) ? (
                     <Button
                       variant="outline"
                       onClick={() => void handleAction(order.id, 'reprint_ticket')}
@@ -500,7 +531,7 @@ export default function DashboardOnlineTakeawayPage() {
                     </Button>
                   ) : null}
                   {!order.table_session_id &&
-                  order.status === 'preparing' &&
+                  isOnlineTakeawayOrderActive(order.status) &&
                   order.payment_status !== 'paid' ? (
                     <Button
                       variant="outline"
@@ -510,7 +541,7 @@ export default function DashboardOnlineTakeawayPage() {
                       {t.cancelOrder}
                     </Button>
                   ) : null}
-                  {['accepted', 'preparing', 'ready', 'out_for_delivery'].includes(order.status) &&
+                  {isOnlineTakeawayOrderActive(order.status) &&
                   order.table_session_id &&
                   order.table_session_status !== 'closed' ? (
                     canCheckout ? (
@@ -622,7 +653,11 @@ export default function DashboardOnlineTakeawayPage() {
               }`
             : t.cancelOrder
         }
-        message={t.cancelAfterAcceptConfirm}
+        message={
+          cancelOrder && isOnlineTakeawayReadyStatus(cancelOrder.status)
+            ? t.cancelReadyConfirm
+            : t.cancelAfterAcceptConfirm
+        }
         confirmLabel={t.cancelOrder}
         cancelLabel={t.cancelLabel}
         variant="danger"

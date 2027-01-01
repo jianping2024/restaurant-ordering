@@ -13,6 +13,8 @@ import {
 import { GlobalCheckoutPrintAskHost } from '@/components/dashboard/checkout/GlobalCheckoutPrintAskHost';
 import { WaiterBoardProvider } from '@/components/dashboard/WaiterBoardProvider';
 import { ReservationsBanner } from '@/components/dashboard/reservations/ReservationsBanner';
+import { loadCustomersNavVisible } from '@/lib/customers/customers-server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { getPrintAgentDevicesNeedingRenewal } from '@/lib/print-agent-devices-server';
 import { can, toCapabilitiesPayload } from '@/lib/permissions/can';
 import { resolveDashboardQueueGates } from '@/lib/dashboard-queue-gates';
@@ -57,9 +59,10 @@ export default async function DashboardStoreLayout({
   const showSuspensionBanner =
     isRestaurantSuspended(access.restaurant.suspended_at);
 
-  const [entitledKeys, storeSwitch] = await Promise.all([
+  const [entitledKeys, storeSwitch, customersVisible] = await Promise.all([
     loadRestaurantProEntitledKeys(access.restaurant.id),
     loadStoreSwitchData(principalCaps.principal),
+    loadCustomersNavVisible(createAdminClient(), access.restaurant.id, caps),
   ]);
   const premiumLockedNavIds = computePremiumLockedNavIds(access.restaurant, entitledKeys);
   const gates = resolveDashboardQueueGates(caps, premiumLockedNavIds);
@@ -69,6 +72,7 @@ export default async function DashboardStoreLayout({
       restaurantId={access.restaurant.id}
       slug={access.restaurant.slug}
       timeZone={parseRestaurantTimeZone(access.restaurant.timezone)}
+      canManageCustomers={can(caps, 'customers.manage')}
     >
     <DashboardQueueBadgesProvider
       restaurantId={access.restaurant.id}
@@ -88,6 +92,7 @@ export default async function DashboardStoreLayout({
           capabilities={toCapabilitiesPayload(caps)}
           premiumLockedNavIds={premiumLockedNavIds}
           storeSwitch={storeSwitch}
+          customersVisible={customersVisible}
         >
           {showSuspensionBanner ? (
             <RestaurantSuspensionBanner reason={access.restaurant.suspension_reason} />

@@ -26,6 +26,7 @@ export type DashboardNavItemKey =
   | 'guestNotice'
   | 'reservations'
   | 'onlineTakeaway'
+  | 'customers'
   | 'viewWaiter';
 
 export type DashboardNavItemDef = {
@@ -153,6 +154,14 @@ export const DASHBOARD_NAV_ITEMS: Record<string, DashboardNavItemDef> = {
     icon: '🛵',
     badge: 'onlineTakeaway',
     featureId: 'online-takeaway',
+  },
+  customers: {
+    id: 'customers',
+    page: '/customers',
+    key: 'customers',
+    icon: '👥',
+    matchPage: '/customers',
+    featureId: 'customers',
   },
   waiterBoard: {
     id: 'waiterBoard',
@@ -303,6 +312,15 @@ export const DASHBOARD_FEATURES: DashboardFeature[] = [
     pageLoader: 'resolveDashboardCapabilityAccess (dashboard.guest_notice.view)',
     writePattern: 'server-api',
     aliases: ['/api/restaurants/[slug]/guest-notice'],
+  },
+  {
+    id: 'customers',
+    page: '/customers',
+    pageLoader: 'loadStoreStaffContext (customers.view) + loadCustomerProgramState',
+    writePattern: 'server-api',
+    aliases: ['/api/restaurants/[slug]/customers', '/api/restaurants/[slug]/guest-info'],
+    riskNote:
+      'Ops switch off: nav + page stay only for customers.manage while customer files remain (erase only).',
   },
   {
     id: 'waiter-board',

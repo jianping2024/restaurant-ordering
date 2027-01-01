@@ -34,6 +34,9 @@ export type OperationLogsListResult = {
   total: number;
 };
 
+export const OPERATION_LOG_ROW_SELECT =
+  'id, restaurant_id, action_type, entity_type, entity_id, operator_id, operator_name, operator_role, before_data, after_data, reason, reason_detail, created_at';
+
 export async function listOperationLogs(
   admin: SupabaseClient,
   filters: OperationLogsListFilters,
@@ -59,10 +62,7 @@ export async function listOperationLogs(
 
   let query = admin
     .from('operation_logs')
-    .select(
-      'id, restaurant_id, action_type, entity_type, entity_id, operator_id, operator_name, operator_role, before_data, after_data, reason, reason_detail, created_at',
-      { count: 'exact' },
-    )
+    .select(OPERATION_LOG_ROW_SELECT, { count: 'exact' })
     .eq('restaurant_id', filters.restaurantId)
     .gte('created_at', parsed.startUtc)
     .lt('created_at', parsed.endExclusiveUtc)

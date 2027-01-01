@@ -18,7 +18,6 @@ export const CHECKOUT_ERROR_STATUS = {
   missing_ticket_keys: 400,
   invalid_split_mode: 400,
   invalid_split: 400,
-  invalid_nif: 400,
   invalid_guest_client_id: 400,
   invalid_client_request_id: 400,
   missing_payment_method: 400,
@@ -115,7 +114,6 @@ export type CheckoutErrorCopyKey =
   | 'emptySession'
   | 'noActiveSession'
   | 'tableNotAvailable'
-  | 'invalidNif'
   | 'splitPlanLocked'
   | 'evenSplitLocked'
   | 'individualClaimConflict'
@@ -134,7 +132,6 @@ export const CHECKOUT_ERROR_COPY: Partial<Record<CheckoutErrorCode, CheckoutErro
   empty_session: 'emptySession',
   no_active_session: 'noActiveSession',
   table_not_available: 'tableNotAvailable',
-  invalid_nif: 'invalidNif',
   claim_conflict: 'individualClaimConflict',
   by_item_unit_mismatch: 'individualUnitMismatch',
   by_item_cut_change_at_collect: 'byItemCutChangeAtCollect',

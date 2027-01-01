@@ -11,7 +11,6 @@ const labels = {
   emptySession: 'EMPTY',
   noActiveSession: 'NO_SESSION',
   tableNotAvailable: 'NO_TABLE',
-  invalidNif: 'NIF',
   splitPlanLocked: 'LOCKED',
   fallback: 'FALLBACK',
 };
@@ -23,7 +22,6 @@ describe('messageForCheckoutRequestError', () => {
     assert.equal(messageForCheckoutRequestError('empty_session', labels), 'EMPTY');
     assert.equal(messageForCheckoutRequestError('no_active_session', labels), 'NO_SESSION');
     assert.equal(messageForCheckoutRequestError('table_not_available', labels), 'NO_TABLE');
-    assert.equal(messageForCheckoutRequestError('invalid_nif', labels), 'NIF');
     assert.equal(messageForCheckoutRequestError('split_mode_locked', labels), 'LOCKED');
     assert.equal(messageForCheckoutRequestError('locked_allocation_changed', labels), 'LOCKED');
     assert.equal(messageForCheckoutRequestError('split_shape_locked', labels), 'LOCKED');

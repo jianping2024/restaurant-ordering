@@ -26,7 +26,18 @@ export const AUDIT_EVENT = {
   BUFFET_PRICE_RULE: 'BUFFET_PRICE_RULE',
   BUFFET_CALENDAR: 'BUFFET_CALENDAR',
   BUFFET_FRIDAY_POLICY: 'BUFFET_FRIDAY_POLICY',
+  /** Customer program — rows are written by the SQL functions, in the same transaction. */
+  CUSTOMER_UPDATED: 'CUSTOMER_UPDATED',
+  CUSTOMER_ANONYMIZED: 'CUSTOMER_ANONYMIZED',
+  GUEST_INFO_CLEARED: 'GUEST_INFO_CLEARED',
+  GUEST_INFO_BULK_CLEARED: 'GUEST_INFO_BULK_CLEARED',
 } as const;
+
+/** Customer change log: kept forever — the nightly retention purge skips these. */
+export const PERMANENT_ACTION_TYPES = [
+  AUDIT_EVENT.CUSTOMER_UPDATED,
+  AUDIT_EVENT.CUSTOMER_ANONYMIZED,
+] as const;
 
 /** Sole action_type set shown/filtered on 操作记录 (subset of AUDIT_EVENT). */
 export const OPERATION_LOG_ACTION_TYPES = [
@@ -47,6 +58,9 @@ export const OPERATION_LOG_ACTION_TYPES = [
   AUDIT_EVENT.BUFFET_PRICE_RULE,
   AUDIT_EVENT.BUFFET_CALENDAR,
   AUDIT_EVENT.BUFFET_FRIDAY_POLICY,
+  ...PERMANENT_ACTION_TYPES,
+  AUDIT_EVENT.GUEST_INFO_CLEARED,
+  AUDIT_EVENT.GUEST_INFO_BULK_CLEARED,
 ] as const;
 
 export type OperationLogActionType = (typeof OPERATION_LOG_ACTION_TYPES)[number];

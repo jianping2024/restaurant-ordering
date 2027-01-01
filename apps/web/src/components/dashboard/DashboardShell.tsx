@@ -14,6 +14,7 @@ type Props = {
   capabilities: CapabilitiesPayload;
   premiumLockedNavIds?: ReadonlySet<string>;
   storeSwitch?: StoreSwitchData | null;
+  customersVisible: boolean;
   children: ReactNode;
 };
 
@@ -24,6 +25,7 @@ export function DashboardShell({
   capabilities,
   premiumLockedNavIds,
   storeSwitch,
+  customersVisible,
   children,
 }: Props) {
   return (
@@ -35,6 +37,7 @@ export function DashboardShell({
         capabilities={capabilities}
         premiumLockedNavIds={premiumLockedNavIds}
         storeSwitch={storeSwitch}
+        customersVisible={customersVisible}
       />
       <main className={STAFF_SHELL_MAIN_CLASS}>
         <div className={STAFF_SHELL_CONTENT_CLASS}>{children}</div>

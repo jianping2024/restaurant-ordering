@@ -105,6 +105,15 @@ export const PERMISSIONS = {
     requires: ['dashboard.online_takeaway.view'],
     premiumKey: 'online_takeaway',
   },
+  /** 「客户管理」list + 客户 360 (only when the Ops `customer_program_enabled` switch is on). */
+  'customers.view': { group: 'dashboard_nav', labelKey: 'customersView' },
+  /** Edit tags / note, anonymize, and clear guest info on reservations and takeaway (every store). */
+  'customers.manage': {
+    group: 'dashboard_nav',
+    labelKey: 'customersManage',
+    dangerous: true,
+    requires: ['customers.view'],
+  },
 
   // Settings (formerly owner-only; grantable to any role per product)
   'settings.profile.manage': {
@@ -219,6 +228,7 @@ export const NAV_PERMISSION: Record<string, PermissionKey> = {
   guestNotice: 'dashboard.guest_notice.view',
   reservations: 'dashboard.reservations.view',
   onlineTakeaway: 'dashboard.online_takeaway.view',
+  customers: 'customers.view',
 };
 
 /** Store-relative dashboard page prefix → required permission (longest match wins; `''` = every other page). */
@@ -236,6 +246,7 @@ export const DASHBOARD_ROUTE_PERMISSIONS: { prefix: string; permission: Permissi
   { prefix: '/guest-notice', permission: 'dashboard.guest_notice.view' },
   { prefix: '/reservations', permission: 'dashboard.reservations.view' },
   { prefix: '/online-takeaway', permission: 'dashboard.online_takeaway.view' },
+  { prefix: '/customers', permission: 'customers.view' },
   { prefix: '', permission: 'dashboard.overview.view' },
 ];
 

@@ -1,6 +1,6 @@
 # 客户计划 · 数据库设计（终极版 · 定稿）
 
-> **状态：评审修订定稿（2027-01-01 瘦身统一版 · 唯一技术与库表权威）· 待迁移落库**  
+> **状态：评审修订定稿（2027-01-01 瘦身统一版 · 唯一技术与库表权威）· 第 1 期已实现（`20270101120000_customers_phase1.sql`），其余待迁移落库**  
 > **产品与排期（唯一产品权威）**：[`../product/customer-registration-coupons.zh.md`](../product/customer-registration-coupons.zh.md)（含三大轨道与开发顺序 §16）  
 > **预订升级联动**：[`../product/reservation-checkin-and-events.zh.md`](../product/reservation-checkin-and-events.zh.md)  
 > **落库后**：同步 [`../ai-schema.md`](../ai-schema.md)；迁移只新增，不改历史。
@@ -456,7 +456,7 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
 
 | 期 | 本期新建 |
 |---|---|
-| **1** | `restaurants.customer_program_enabled`；`customers`；`reservations.customer_id`；`online_takeaway_orders.customer_id`，并放开 `guest_name` / `guest_phone` 的 `NOT NULL`（匿名化需要）。同期**删除** `bill_splits.customer_nif`（§4 第 12 条） |
+| **1** | `restaurants.customer_program_enabled`；`customers`；`reservations.customer_id`；`online_takeaway_orders.customer_id`，并放开 `guest_name` / `guest_phone` 的 `NOT NULL`（匿名化需要）。`bill_splits.customer_nif` 代码停用，列留到以后单独删除（§4 第 12 条） |
 | **2** | `customer_program_settings`（仅 `auth_email_daily_limit` 与更新信息列）；`customer_auth_tokens`、`customer_auth_attempts`、`customer_sessions`；`customer_wallet_passes`（仅网页卡所需列）；中央库 `platform_auth_email_usage`（§4 第 11 条） |
 | **3a** | `customer_program_settings` 的用券与发券列（不含 `coupon_email_notification_enabled` 与 `manual_points_max_delta`）；`coupon_campaign_themes`、`coupon_campaigns`；`coupons`（不含 `loyalty_tier_id`）；`checkout_coupon_selections`；`session_collected_payments.customer_id` / `coupon_amount` |
 | **4** | `loyalty_rules`、`loyalty_reward_tiers`、`customer_loyalty_ledger`；`coupons.loyalty_tier_id`；`customer_program_settings.manual_points_max_delta` |
@@ -501,9 +501,9 @@ restaurants ──(新列) customer_program_enabled  ← Ops 总闸
     - 上限取中央环境变量，默认 50；升级付费档后只改这个值。
     - on-prem 店经 `/api/platform/email/send` 发信时标明用途为会员验证码，由中央计数；云端店发信前直接调用同一个函数。`enroll_verify`、`magic_login`、`email_change` 都计入；订座、发票与改绑提醒不计入。
     - 先查店级上限，再查全平台上限。
-12. **删除 `bill_splits.customer_nif`（第 1 期，与总闸无关）**：该列没有页面写入，开票也不读取；发票税号来自收款 / 开票弹窗，随 `bill_sync_jobs.payload` 提交。
-    - 新迁移删除该列（旧数据随之清除），并以不含 `p_customer_nif` 的签名重建 `upsert_bill_split_request`，同时 `DROP` 旧签名，不留两个版本；权限按现有函数重新授予 `service_role`。
-    - 同步移除 `checkout/request` 接口的 `customer_nif`、`requestCheckoutRequest` / `checkout-split-intent` / `checkout-active-bill-split` / `checkout-request-server` 中的 `customerNif` 与 `BillSplit` 类型字段。**不动**开票链路（`bill-syncs`、`bill-sync-payload`、收款与开票弹窗）里的同名字段。
+12. **`bill_splits.customer_nif` 分两步删除（与总闸无关）**：第 1 期只停用代码，**不删列、不动函数**，保证旧代码配新库照常结账；云端与所有店机都换成新版后，再单独发迁移删除。该列没有页面写入，开票也不读取；发票税号来自收款 / 开票弹窗，随 `bill_sync_jobs.payload` 提交。
+    - 后续迁移（未做）删除该列（旧数据随之清除），并以不含 `p_customer_nif` 的签名重建 `upsert_bill_split_request`，同时 `DROP` 旧签名，不留两个版本；权限按现有函数重新授予 `service_role`。
+    - 第 1 期已移除 `checkout/request` 接口的 `customer_nif`、`requestCheckoutRequest` / `checkout-split-intent` / `checkout-active-bill-split` / `checkout-request-server` 中的 `customerNif` 与 `BillSplit` 类型字段。**不动**开票链路（`bill-syncs`、`bill-sync-payload`、收款与开票弹窗）里的同名字段。
     - `bill_sync_jobs.payload` 与发票属于开票记录，匿名化不清除。`customers.nif` 与 `online_takeaway_orders.guest_nif` 仍按匿名化规则清除。
 
 **客户列表「近 30 天攒分次数」（第 4 期）**：直接统计 `customer_loyalty_ledger` 中 30 天内 `reason` 为 `earn_dine_in` / `earn_takeaway` 的条数，不在 `customers` 存冗余列。

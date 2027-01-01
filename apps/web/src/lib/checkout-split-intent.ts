@@ -11,7 +11,6 @@ export type CheckoutRequestPayload = {
   splitMode: SplitMode;
   persons: SplitPerson[];
   result: SplitResult[];
-  customerNif?: string | null;
 };
 
 export function parseSplitMode(raw: unknown): SplitMode | null {
@@ -67,7 +66,6 @@ export function buildWholeTableCheckoutPayload(
     splitMode: 'whole_table',
     persons: [{ name, party_id }],
     result: wholeTableSplitResult(total, party_id),
-    customerNif: null,
   };
 }
 
@@ -93,10 +91,7 @@ export function normalizeCheckoutRequestPayload(
     const existingPartyId =
       parseOptionalPartyId(payload.result[0]?.party_id) ??
       parseOptionalPartyId(payload.persons[0]?.party_id);
-    return {
-      ...buildWholeTableCheckoutPayload(amount, existingPartyId),
-      customerNif: payload.customerNif ?? null,
-    };
+    return buildWholeTableCheckoutPayload(amount, existingPartyId);
   }
 
   return payload;

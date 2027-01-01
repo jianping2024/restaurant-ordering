@@ -95,6 +95,9 @@ describe('permissions registry integrity', () => {
       'tables.transfer',
     ]));
     assert.deepEqual(sorted(ROLE_TEMPLATES.owner), sorted([
+      'coupons.issue',
+      'coupons.settings',
+      'coupons.void',
       'customers.email_change',
       'customers.manage',
       'customers.view',
@@ -161,8 +164,21 @@ describe('permissions registry integrity', () => {
       fs.readFileSync(membersFile!, 'utf8'),
       /SELECT 'customers\.email_change'[\s\S]*?WHERE r\.preset_key = 'owner';/,
     );
+    const couponsFile = resolveMigration('20270103120000_coupons_issue.sql');
+    assert.ok(couponsFile, 'coupons migration file missing');
+    assert.match(
+      fs.readFileSync(couponsFile!, 'utf8'),
+      /ARRAY\['coupons\.issue', 'coupons\.settings', 'coupons\.void'\][\s\S]*?WHERE r\.preset_key = 'owner';/,
+    );
     const customerKeys: Record<(typeof ROLE_PRESET_KEYS)[number], string[]> = {
-      owner: ['customers.view', 'customers.manage', 'customers.email_change'],
+      owner: [
+        'customers.view',
+        'customers.manage',
+        'customers.email_change',
+        'coupons.issue',
+        'coupons.settings',
+        'coupons.void',
+      ],
       frontdesk: ['customers.view', 'customers.manage'],
       cashier: ['customers.view'],
       waiter: [],

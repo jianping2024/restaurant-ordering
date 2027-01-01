@@ -104,7 +104,12 @@ export async function DELETE(req: Request, { params }: { params: { slug: string 
     return NextResponse.json({ error: 'invalid_item_id' }, { status: 400 });
   }
 
-  const result = await deleteMenuItem(ctx.admin, ctx.restaurantId, body.item_id);
+  const result = await deleteMenuItem(
+    ctx.admin,
+    ctx.restaurantId,
+    body.item_id,
+    body.confirm_coupons === true,
+  );
   if ('error' in result) return menuApiError(result);
   return NextResponse.json({ ok: true });
 }

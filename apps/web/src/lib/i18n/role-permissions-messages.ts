@@ -67,6 +67,9 @@ const ROLE_PERMISSION_MESSAGES = {
       onlineTakeawayToggle: '开关线上外卖',
       customersManage: '编辑、清除客人资料',
       customersEmailChange: '更改会员邮箱',
+      couponsIssue: '发放优惠券与活动',
+      couponsVoid: '作废优惠券',
+      couponsSettings: '修改优惠券设置',
     },
   },
   en: {
@@ -136,6 +139,9 @@ const ROLE_PERMISSION_MESSAGES = {
       onlineTakeawayToggle: 'Pause / resume online takeaway',
       customersManage: 'Edit & erase guest details',
       customersEmailChange: 'Change member e-mail',
+      couponsIssue: 'Issue coupons & campaigns',
+      couponsVoid: 'Void coupons',
+      couponsSettings: 'Change coupon settings',
     },
   },
   pt: {
@@ -204,6 +210,9 @@ const ROLE_PERMISSION_MESSAGES = {
       onlineTakeawayToggle: 'Pausar / retomar takeaway online',
       customersManage: 'Editar e apagar dados de clientes',
       customersEmailChange: 'Alterar email do membro',
+      couponsIssue: 'Emitir cupões e campanhas',
+      couponsVoid: 'Anular cupões',
+      couponsSettings: 'Alterar definições de cupões',
     },
   },
   es: {
@@ -273,6 +282,9 @@ const ROLE_PERMISSION_MESSAGES = {
       onlineTakeawayToggle: 'Pausar / reanudar takeaway online',
       customersManage: 'Editar y borrar datos de clientes',
       customersEmailChange: 'Cambiar el correo del socio',
+      couponsIssue: 'Emitir cupones y campañas',
+      couponsVoid: 'Anular cupones',
+      couponsSettings: 'Cambiar ajustes de cupones',
     },
   },
   fr: {
@@ -343,6 +355,9 @@ const ROLE_PERMISSION_MESSAGES = {
       onlineTakeawayToggle: 'Mettre en pause / reprendre le takeaway en ligne',
       customersManage: 'Modifier et effacer les données clients',
       customersEmailChange: 'Modifier l’e-mail du membre',
+      couponsIssue: 'Émettre des bons et campagnes',
+      couponsVoid: 'Annuler des bons',
+      couponsSettings: 'Modifier les réglages des bons',
     },
   },
   de: {
@@ -413,6 +428,9 @@ const ROLE_PERMISSION_MESSAGES = {
       onlineTakeawayToggle: 'Online-Takeaway pausieren / fortsetzen',
       customersManage: 'Gästedaten bearbeiten & löschen',
       customersEmailChange: 'Mitglieder-E-Mail ändern',
+      couponsIssue: 'Gutscheine & Aktionen ausgeben',
+      couponsVoid: 'Gutscheine stornieren',
+      couponsSettings: 'Gutschein-Einstellungen ändern',
     },
   },
 } as const;

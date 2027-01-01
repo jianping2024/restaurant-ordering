@@ -1,6 +1,7 @@
 import type { AuthorizedRestaurantId } from '@/lib/permissions/authorized-restaurant-id';
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DishCouponUsage } from '@/lib/coupons/coupon-rules';
 import { normalizeAllergenCodes } from '@/lib/allergens';
 import { normalizeFlavorCodes } from '@/lib/flavors';
 import { normalizeMenuItemLimitFields } from '@/lib/sushi-buffet-limits';
@@ -69,7 +70,12 @@ const ALLOWED_IMAGE_MIME = new Set([
   'image/gif',
 ]);
 
-export type MenuMutationError = { error: string; message?: string; status: number };
+export type MenuMutationError = {
+  error: string;
+  message?: string;
+  status: number;
+  couponUsage?: DishCouponUsage;
+};
 
 export type CategoryBodyFields = {
   name_pt: string;
@@ -107,12 +113,23 @@ async function deleteMenuItemsChecked(
   restaurantId: AuthorizedRestaurantId,
   itemsToDelete: Array<{ id: string } & MenuItemMediaUrls>,
   fallbackError: 'delete_failed' | 'delete_items_failed',
+  /** Staff have seen which coupons and campaigns are for these dishes. */
+  couponsConfirmed: boolean,
 ): Promise<{ ok: true; deletedIds: string[] } | MenuMutationError> {
   if (itemsToDelete.length === 0) return { ok: true, deletedIds: [] };
-  const { data, error } = await admin.rpc('delete_menu_items', {
+  const target = {
     p_restaurant_id: restaurantId,
     p_item_ids: itemsToDelete.map((item) => item.id),
-  });
+  };
+  if (!couponsConfirmed) {
+    const usage = await admin.rpc('menu_items_coupon_usage', target).single();
+    if (usage.error) return { error: fallbackError, message: usage.error.message, status: 500 };
+    const { coupons, campaigns } = usage.data as DishCouponUsage;
+    if (coupons + campaigns > 0) {
+      return { error: 'menu_item_has_coupons', status: 409, couponUsage: { coupons, campaigns } };
+    }
+  }
+  const { data, error } = await admin.rpc('delete_menu_items', target);
   if (error) {
     return { error: fallbackError, message: error.message, status: 500 };
   }
@@ -394,6 +411,7 @@ export async function deleteMenuCategory(
     category_id: string;
     mode: 'empty' | 'migrate' | 'delete_all';
     migrate_target_id?: string | null;
+    confirm_coupons: boolean;
   },
 ): Promise<{ ok: true } | MenuMutationError> {
   const categoryId = parseTableIdParam(input.category_id);
@@ -458,6 +476,7 @@ export async function deleteMenuCategory(
       restaurantId,
       linkedInSubtree,
       'delete_items_failed',
+      input.confirm_coupons,
     );
     if ('error' in deleted) return deleted;
   }
@@ -959,6 +978,7 @@ export async function deleteMenuItem(
   admin: SupabaseClient,
   restaurantId: AuthorizedRestaurantId,
   itemId: string,
+  couponsConfirmed: boolean,
 ): Promise<{ ok: true } | MenuMutationError> {
   const id = parseTableIdParam(itemId);
   if (!id) {
@@ -978,7 +998,13 @@ export async function deleteMenuItem(
     return { error: 'item_not_found', status: 404 };
   }
 
-  const deleted = await deleteMenuItemsChecked(admin, restaurantId, [item], 'delete_failed');
+  const deleted = await deleteMenuItemsChecked(
+    admin,
+    restaurantId,
+    [item],
+    'delete_failed',
+    couponsConfirmed,
+  );
   if ('error' in deleted) return deleted;
   if (deleted.deletedIds.length === 0) {
     return { error: 'item_not_found', status: 404 };

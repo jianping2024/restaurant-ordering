@@ -6,7 +6,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { PasswordConfirmDialog } from '@/components/ui/PasswordConfirmDialog';
-import { BuffetSettingsTabs } from '@/components/dashboard/buffet/BuffetSettingsTabs';
+import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { TableGroupsManager } from '@/components/dashboard/TableGroupsManager';
 import { TablesTabPanel } from '@/components/dashboard/TablesTabPanel';
 import { createClient } from '@/lib/supabase/client';
@@ -397,7 +397,8 @@ export function TablesManager({
   return (
     <div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <BuffetSettingsTabs
+        <SegmentedTabs
+          label={t.title}
           tabs={managerTabs}
           activeId={activeTab}
           onChange={(id) => handleTabChange(id as TablesManagerTab)}

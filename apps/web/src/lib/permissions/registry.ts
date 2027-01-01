@@ -121,6 +121,26 @@ export const PERMISSIONS = {
     dangerous: true,
     requires: ['customers.view'],
   },
+  /** Issue coupons by hand and run theme campaigns, within the per-coupon limits. */
+  'coupons.issue': {
+    group: 'dashboard_nav',
+    labelKey: 'couponsIssue',
+    dangerous: true,
+    requires: ['customers.view'],
+  },
+  /** Change the coupon limits; who holds it is not bound by them. */
+  'coupons.settings': {
+    group: 'dashboard_nav',
+    labelKey: 'couponsSettings',
+    dangerous: true,
+    requires: ['customers.view'],
+  },
+  'coupons.void': {
+    group: 'dashboard_nav',
+    labelKey: 'couponsVoid',
+    dangerous: true,
+    requires: ['customers.view'],
+  },
 
   // Settings (formerly owner-only; grantable to any role per product)
   'settings.profile.manage': {

@@ -1,18 +1,17 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
+import { ActionDialog, useRequest } from '@/components/dashboard/customers/ActionDialog';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Modal } from '@/components/ui/Modal';
-import { ModalConfirmActions } from '@/components/ui/ModalConfirmActions';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { showToast } from '@/components/ui/Toast';
-import { customerApi, type CustomerApiResult } from '@/lib/customers/client-api';
+import { customerApi } from '@/lib/customers/client-api';
 import type { CustomerDetail } from '@/lib/customers/customer-rules';
 import { MEMBER_OTP_LENGTH, type PhoneCheck } from '@/lib/customers/member-rules';
-import { customerErrorText, getCustomerMessages } from '@/lib/i18n/customer-messages';
+import { getCustomerMessages } from '@/lib/i18n/customer-messages';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { composeE164Phone, splitE164Phone } from '@/lib/phone-input';
 import { reservationGuestLocale } from '@/lib/reservations/reservation-rules';
@@ -87,81 +86,6 @@ export function MemberActions({
       {open === 'birthday' ? <BirthdayDialog {...dialog} /> : null}
       {open === 'status' ? <StatusDialog {...dialog} /> : null}
     </section>
-  );
-}
-
-/** Busy + error of one dialog's request. */
-function useRequest() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const run = async <T,>(request: Promise<CustomerApiResult<T>>): Promise<T | null> => {
-    setBusy(true);
-    setError(null);
-    const result = await request;
-    setBusy(false);
-    if (result.ok) return result.data;
-    setError(result.error);
-    return null;
-  };
-  return { busy, error, run };
-}
-
-function ActionDialog({
-  title,
-  confirmLabel,
-  danger = false,
-  request,
-  onClose,
-  onConfirm,
-  children,
-}: {
-  title: string;
-  /** Null = nothing to confirm (blocked), only close. */
-  confirmLabel: string | null;
-  danger?: boolean;
-  request: { busy: boolean; error: string | null };
-  onClose: () => void;
-  onConfirm: () => void;
-  children: ReactNode;
-}) {
-  const { lang } = useLanguage();
-  const t = getCustomerMessages(lang);
-  return (
-    <Modal
-      open
-      onClose={() => {
-        if (!request.busy) onClose();
-      }}
-      title={title}
-      dismissOnBackdrop={false}
-      footer={
-        confirmLabel ? (
-          <ModalConfirmActions
-            cancelLabel={t.cancel}
-            confirmLabel={confirmLabel}
-            confirmVariant={danger ? 'danger' : 'gold'}
-            busy={request.busy}
-            onCancel={onClose}
-            onConfirm={onConfirm}
-          />
-        ) : (
-          <div className="flex justify-end">
-            <Button type="button" variant="outline" size="action" onClick={onClose}>
-              {t.close}
-            </Button>
-          </div>
-        )
-      }
-    >
-      <div className="space-y-3 text-sm leading-relaxed text-brand-text">
-        {children}
-        {request.error ? (
-          <p role="alert" className="mesa-text-danger">
-            {customerErrorText(t, request.error)}
-          </p>
-        ) : null}
-      </div>
-    </Modal>
   );
 }
 

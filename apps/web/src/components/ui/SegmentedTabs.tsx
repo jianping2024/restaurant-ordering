@@ -3,18 +3,20 @@
 type Tab = { id: string; label: string };
 
 type Props = {
+  /** Accessible name of the tab list. */
+  label: string;
   tabs: Tab[];
   activeId: string;
   onChange: (id: string) => void;
 };
 
-/** Segmented navigation for buffet settings sub-pages. */
-export function BuffetSettingsTabs({ tabs, activeId, onChange }: Props) {
+/** Segmented navigation between the sub-pages of one dashboard page. */
+export function SegmentedTabs({ label, tabs, activeId, onChange }: Props) {
   return (
     <div
       className="inline-flex max-w-full flex-wrap rounded-xl border border-brand-border/80 bg-brand-bg/60 p-1 gap-0.5"
       role="tablist"
-      aria-label="Buffet settings"
+      aria-label={label}
     >
       {tabs.map((tab) => {
         const active = tab.id === activeId;

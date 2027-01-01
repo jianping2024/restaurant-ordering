@@ -1,5 +1,8 @@
 import { AUDIT_EVENT, type OperationLogActionType } from '@/lib/audit/types';
+import type { CouponReward, LocalizedText } from '@/lib/coupons/coupon-rules';
 import type { UILanguage } from '@/lib/i18n';
+import { couponRewardLabel, couponText } from '@/lib/i18n/coupon-messages';
+import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getMessages } from '@/lib/i18n/messages';
 import type { OperationLogRow } from '@/lib/operation-logs/types';
 
@@ -228,6 +231,24 @@ export function formatOperationLogDetail(
     }
     case AUDIT_EVENT.CUSTOMER_PHONE_VERIFIED:
       return after.merged === true ? t.detailCustomerMerged : '';
+    case AUDIT_EVENT.COUPONS_ISSUED:
+      return fillTemplate(t.detailCouponsIssued, {
+        reward: couponRewardLabel(lang, after as unknown as CouponReward),
+        count: asNumber(after.count) ?? 0,
+      });
+    case AUDIT_EVENT.COUPON_VOIDED:
+      return [couponRewardLabel(lang, after as unknown as CouponReward), asString(after.reason)]
+        .filter(Boolean)
+        .join(' · ');
+    case AUDIT_EVENT.COUPON_CAMPAIGN_SAVED:
+      return [
+        couponText(lang, after.name as LocalizedText),
+        typeof after.enabled === 'boolean'
+          ? after.enabled
+            ? t.couponCampaignStarted
+            : t.couponCampaignStopped
+          : couponRewardLabel(lang, after as unknown as CouponReward),
+      ].join(' · ');
     case AUDIT_EVENT.GUEST_INFO_CLEARED:
       return row.entity_type === 'reservation' ? t.guestInfoReservation : t.guestInfoTakeaway;
     case AUDIT_EVENT.GUEST_INFO_BULK_CLEARED:

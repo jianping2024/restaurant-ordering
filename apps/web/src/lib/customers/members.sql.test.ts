@@ -15,7 +15,7 @@ function run(steps: string[]): string[] {
   return localPsql(
     [
       'begin;',
-      `delete from public.online_takeaway_orders; delete from public.reservations; delete from public.customers;`,
+      `delete from public.coupons; delete from public.online_takeaway_orders; delete from public.reservations; delete from public.customers;`,
       `delete from public.customer_auth_tokens; delete from public.customer_auth_attempts;`,
       `delete from public.customer_program_settings; delete from public.platform_auth_email_usage;`,
       `delete from public.operation_logs where restaurant_id in ('${A}', '${B}');`,

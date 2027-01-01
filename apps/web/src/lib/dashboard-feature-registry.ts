@@ -318,7 +318,11 @@ export const DASHBOARD_FEATURES: DashboardFeature[] = [
     page: '/customers',
     pageLoader: 'loadStoreStaffContext (customers.view) + loadCustomerProgramState',
     writePattern: 'server-api',
-    aliases: ['/api/restaurants/[slug]/customers', '/api/restaurants/[slug]/guest-info'],
+    aliases: [
+      '/api/restaurants/[slug]/customers',
+      '/api/restaurants/[slug]/coupons',
+      '/api/restaurants/[slug]/guest-info',
+    ],
     riskNote:
       'Ops switch off: nav + page stay only for customers.manage while customer files remain (erase only).',
   },

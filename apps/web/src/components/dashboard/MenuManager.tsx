@@ -147,6 +147,8 @@ import {
   updateMenuCategoryClient,
   updateMenuItemClient,
 } from '@/lib/dashboard-menu-client';
+import type { DishCouponUsage } from '@/lib/coupons/coupon-rules';
+import { fillTemplate } from '@/lib/i18n/fill-template';
 
 const FOOD_EMOJIS = ['🍽️', '🍞', '🥗', '🥣', '🐟', '🥚', '🍗', '🐙', '🥩', '🦆', '🫒', '🍷', '🍺', '💧', '☕', '🥧', '🍮', '🫕', '🥘', '🍲'];
 
@@ -300,6 +302,8 @@ type ConfirmDialogState =
       categoryId?: string;
       batchAvailable?: boolean;
       batchCount?: number;
+      /** The message already names the coupons and campaigns for these dishes. */
+      couponsConfirmed?: boolean;
     };
 
 const NOTE_UI_TEXT: Record<
@@ -1006,17 +1010,26 @@ export function MenuManager({
     }
   };
 
-  const deleteItem = async (
-    item: MenuItem,
-  ): Promise<{ ok: true } | { ok: false; error: string; message?: string }> => {
-    const result = await deleteMenuItemClient(storeSlug, item.id);
+  const deleteItem = async (item: MenuItem, couponsConfirmed: boolean) => {
+    const result = await deleteMenuItemClient(storeSlug, item.id, couponsConfirmed);
     if (result.ok) {
       setItems((prev) => prev.filter((i) => i.id !== item.id));
       setRecommendedItemIds((prev) => prev.filter((id) => id !== item.id));
-      return { ok: true };
     }
-    return { ok: false, error: result.error, message: result.message };
+    return result;
   };
+
+  /** Dishes with live coupons: the same dialog asks once more, now naming them. */
+  const askDeleteWithCoupons = (usage: DishCouponUsage) =>
+    setConfirmDialog((prev) =>
+      prev.open
+        ? {
+            ...prev,
+            message: fillTemplate(t.deleteDishesWithCoupons, usage),
+            couponsConfirmed: true,
+          }
+        : prev,
+    );
 
   const setItemsAvailable = async (ids: string[], available: boolean) => {
     if (ids.length === 0) return;
@@ -1231,9 +1244,10 @@ export function MenuManager({
   const confirmDeleteCategory = async (
     categoryId: string,
     mode: 'migrate' | 'delete_all',
-  ): Promise<{ ok: true } | { ok: false; error: string; message?: string }> => {
+    couponsConfirmed: boolean,
+  ) => {
     const category = categories.find((c) => c.id === categoryId);
-    if (!category) return { ok: false, error: 'category_not_found' };
+    if (!category) return { ok: false as const, error: 'category_not_found' };
     const subtreeIds = collectCategorySubtreeIds(category.id, categories);
     const subtreeSet = new Set(subtreeIds);
     const linkedInSubtree = items.filter(
@@ -1243,7 +1257,7 @@ export function MenuManager({
     if (mode === 'migrate' && deleteMigrateTargetId) {
       if (subtreeSet.has(deleteMigrateTargetId)) {
         setCategoryError(t.errMigrateTargetInSubtree);
-        return { ok: false, error: 'migrate_target_in_subtree' };
+        return { ok: false as const, error: 'migrate_target_in_subtree' };
       }
     }
 
@@ -1252,10 +1266,9 @@ export function MenuManager({
       category_id: categoryId,
       mode: apiMode,
       migrate_target_id: apiMode === 'migrate' ? deleteMigrateTargetId : null,
+      confirm_coupons: couponsConfirmed,
     });
-    if (!result.ok) {
-      return { ok: false, error: result.error, message: result.message };
-    }
+    if (!result.ok) return result;
 
     if (apiMode === 'migrate' && deleteMigrateTargetId) {
       const target = categories.find((c) => c.id === deleteMigrateTargetId);
@@ -1283,7 +1296,7 @@ export function MenuManager({
     setCategories((prev) => prev.filter((c) => !subtreeSet.has(c.id)));
     setSelectedCategoryId((prev) => (subtreeSet.has(prev) ? '' : prev));
     setCategoryPanelMode('none');
-    return { ok: true };
+    return result;
   };
 
   const runConfirmAction = async () => {
@@ -1300,8 +1313,12 @@ export function MenuManager({
           setConfirmDialog({ open: false });
           return;
         }
-        const result = await deleteItem(item);
+        const result = await deleteItem(item, confirmDialog.couponsConfirmed === true);
         if (!result.ok) {
+          if (result.coupon_usage) {
+            askDeleteWithCoupons(result.coupon_usage);
+            return;
+          }
           setConfirmDialog({
             open: true,
             intent: 'ack',
@@ -1326,8 +1343,16 @@ export function MenuManager({
     if (!confirmDialog.open || confirmDialog.intent !== 'delete_category' || !confirmDialog.categoryId) return;
     setConfirmLoading(true);
     try {
-      const result = await confirmDeleteCategory(confirmDialog.categoryId, mode);
+      const result = await confirmDeleteCategory(
+        confirmDialog.categoryId,
+        mode,
+        confirmDialog.couponsConfirmed === true,
+      );
       if (!result.ok) {
+        if ('coupon_usage' in result && result.coupon_usage) {
+          askDeleteWithCoupons(result.coupon_usage);
+          return;
+        }
         setConfirmDialog({
           open: true,
           intent: 'ack',

@@ -114,7 +114,7 @@ restaurants
 ```
 ┌─ 标题：桌位管理 + 副标题 ─────────────────────────┐
 │  [ 桌位管理 ]  [ 分组管理 ]   ← segmented tabs      │
-│  （样式：`BuffetSettingsTabs` / `MenuManager`）    │
+│  （样式：`SegmentedTabs` / `MenuManager`）    │
 ├────────────────────────────────────────────────────┤
 │ Tab「桌位管理」：现有 TablesManager 内容（行为不变） │
 │   · 桌号编辑 / 增删 / QR 网格 / 打印全部            │

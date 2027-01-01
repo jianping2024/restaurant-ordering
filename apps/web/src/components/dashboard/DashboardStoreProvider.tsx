@@ -17,6 +17,12 @@ export type DashboardStore = {
   canManageCustomers: boolean;
   /** `customers.email_change` — rebind a member's e-mail (UX only). */
   canChangeMemberEmail: boolean;
+  /** `coupons.issue` — issue coupons, run campaigns (UX only). */
+  canIssueCoupons: boolean;
+  /** `coupons.void` (UX only). */
+  canVoidCoupons: boolean;
+  /** `coupons.settings` — coupon limits (UX only). */
+  canChangeCouponSettings: boolean;
   /** Store page href (`/dashboard/r/{slug}{page}`). */
   href: (page?: DashboardPagePath) => string;
   /** Store API URL (`/api/restaurants/{slug}{path}`). */
@@ -32,6 +38,9 @@ export function DashboardStoreProvider({
   timeZone,
   canManageCustomers,
   canChangeMemberEmail,
+  canIssueCoupons,
+  canVoidCoupons,
+  canChangeCouponSettings,
   children,
 }: {
   restaurantId: string;
@@ -39,6 +48,9 @@ export function DashboardStoreProvider({
   timeZone: RestaurantTimeZone;
   canManageCustomers: boolean;
   canChangeMemberEmail: boolean;
+  canIssueCoupons: boolean;
+  canVoidCoupons: boolean;
+  canChangeCouponSettings: boolean;
   children: ReactNode;
 }) {
   const value = useMemo<DashboardStore>(
@@ -48,10 +60,22 @@ export function DashboardStoreProvider({
       timeZone,
       canManageCustomers,
       canChangeMemberEmail,
+      canIssueCoupons,
+      canVoidCoupons,
+      canChangeCouponSettings,
       href: (page = '') => dashboardStoreHref(slug, page),
       api: (path) => restaurantApiPath(slug, path),
     }),
-    [restaurantId, slug, timeZone, canManageCustomers, canChangeMemberEmail],
+    [
+      restaurantId,
+      slug,
+      timeZone,
+      canManageCustomers,
+      canChangeMemberEmail,
+      canIssueCoupons,
+      canVoidCoupons,
+      canChangeCouponSettings,
+    ],
   );
   return <DashboardStoreContext.Provider value={value}>{children}</DashboardStoreContext.Provider>;
 }

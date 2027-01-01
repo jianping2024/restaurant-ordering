@@ -20,9 +20,7 @@ import { NativeSelect } from '@/components/ui/NativeSelect';
 import { BuffetFridayWeekendPanel } from '@/components/dashboard/buffet/BuffetFridayWeekendPanel';
 import { BuffetTimeSlotsPanel } from '@/components/dashboard/buffet/BuffetTimeSlotsPanel';
 import { BuffetI18nNamesRow } from '@/components/dashboard/buffet/BuffetI18nNamesRow';
-import {
-  BuffetSettingsTabs,
-} from '@/components/dashboard/buffet/BuffetSettingsTabs';
+import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { BuffetRulesToolbar } from '@/components/dashboard/buffet/BuffetRulesToolbar';
 import { buffetFieldClass, buffetPanelBodyClass, buffetPanelClass } from '@/components/dashboard/buffet/buffet-field-styles';
 import { BuffetPricePreview, type BuffetPricePreviewHandle } from '@/components/dashboard/buffet/BuffetPricePreview';
@@ -501,7 +499,8 @@ export function BuffetSettingsManager({ restaurantId, embedded, initialData }: P
         </div>
       )}
 
-      <BuffetSettingsTabs
+      <SegmentedTabs
+        label={t.title}
         tabs={tabs}
         activeId={tab}
         onChange={(id) => setTab(id as (typeof tabs)[number]['id'])}

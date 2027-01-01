@@ -5,6 +5,7 @@ import {
   guestOrderGateFromSessionContext,
   guestOrderingActionHint,
   guestOrderingBannerHint,
+  resolveGuestOrderGate,
 } from '@/lib/customer-menu-order-gate';
 
 describe('guestOrderGateFromSessionContext', () => {
@@ -60,5 +61,109 @@ describe('guestOrderingActionHint', () => {
 describe('guestOrderingBannerHint', () => {
   it('maps closed buffet to waiting copy', () => {
     assert.match(guestOrderingBannerHint('zh', 'open'), /登记自助餐/);
+  });
+});
+
+describe('resolveGuestOrderGate', () => {
+  it('refreshes session context when sessionResolved is false', async () => {
+    let refreshes = 0;
+    const gate = await resolveGuestOrderGate({
+      sessionResolved: false,
+      isDemo: false,
+      activeSession: { status: 'open' },
+      individualHold: false,
+      refreshSessionContext: async () => {
+        refreshes += 1;
+        return {
+          table_id: 't1',
+          display_name: 'A1',
+          active_session: { id: 's1', status: 'billing' } as never,
+          recent_orders: [],
+        };
+      },
+    });
+    assert.equal(refreshes, 1);
+    assert.deepEqual(gate, { canPlace: false, sessionStatus: 'billing' });
+  });
+
+  it('uses cached open session without refreshing', async () => {
+    let refreshes = 0;
+    const gate = await resolveGuestOrderGate({
+      sessionResolved: true,
+      isDemo: false,
+      activeSession: { status: 'open' },
+      individualHold: false,
+      refreshSessionContext: async () => {
+        refreshes += 1;
+        return null;
+      },
+    });
+    assert.equal(refreshes, 0);
+    assert.deepEqual(gate, { canPlace: true, sessionStatus: 'open' });
+  });
+
+  it('uses demo bypass without refreshing', async () => {
+    let refreshes = 0;
+    const gate = await resolveGuestOrderGate({
+      sessionResolved: true,
+      isDemo: true,
+      activeSession: null,
+      individualHold: false,
+      refreshSessionContext: async () => {
+        refreshes += 1;
+        return null;
+      },
+    });
+    assert.equal(refreshes, 0);
+    assert.deepEqual(gate, { canPlace: true, sessionStatus: null });
+  });
+
+  it('refreshes when cached state cannot allow ordering', async () => {
+    let refreshes = 0;
+    const gate = await resolveGuestOrderGate({
+      sessionResolved: true,
+      isDemo: false,
+      activeSession: { status: 'billing' },
+      individualHold: false,
+      refreshSessionContext: async () => {
+        refreshes += 1;
+        return {
+          table_id: 't1',
+          display_name: 'A1',
+          active_session: { id: 's1', status: 'open' } as never,
+          recent_orders: [],
+        };
+      },
+    });
+    assert.equal(refreshes, 1);
+    assert.deepEqual(gate, { canPlace: true, sessionStatus: 'open' });
+  });
+
+  it('applies individualHold even when cached session is open or demo', async () => {
+    const openGate = await resolveGuestOrderGate({
+      sessionResolved: true,
+      isDemo: false,
+      activeSession: { status: 'open' },
+      individualHold: true,
+      refreshSessionContext: async () => null,
+    });
+    assert.deepEqual(openGate, {
+      canPlace: false,
+      sessionStatus: 'open',
+      individualHold: true,
+    });
+
+    const demoGate = await resolveGuestOrderGate({
+      sessionResolved: true,
+      isDemo: true,
+      activeSession: null,
+      individualHold: true,
+      refreshSessionContext: async () => null,
+    });
+    assert.deepEqual(demoGate, {
+      canPlace: false,
+      sessionStatus: null,
+      individualHold: true,
+    });
   });
 });

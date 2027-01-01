@@ -391,7 +391,7 @@ export async function executeMenuOrderSubmit(params: {
     return {
       flow: params.flow,
       orderId: append.orderId,
-      orderUpdatedAt: append.orderUpdatedAt,
+      ...(append.orderUpdatedAt !== undefined ? { orderUpdatedAt: append.orderUpdatedAt } : {}),
       batchId: append.batchId,
       enqueueToken: append.enqueueToken,
       sessionId: append.sessionId,
@@ -407,4 +407,86 @@ export async function executeMenuOrderSubmit(params: {
     });
     return { kind: 'network', clientRequestId };
   }
+}
+
+export type MenuOrderSubmitFailureMessages = {
+  individualCalledHint: string;
+  buffetChangedRetry: string;
+  billDisabledHint: string;
+  buffetRequired: string;
+  submitRateLimited: string;
+  submitFailed: string;
+  sushiRoundRequired?: string;
+  limitErrorMessage: (
+    code: 'per_person_limit_exceeded' | 'limited_item_requires_headcount' | 'menu_item_off_time_slot',
+  ) => string;
+};
+
+/** Sole routing of menu order submit failures (gate, geo, append error codes, network). */
+export async function handleMenuOrderSubmitFailure(params: {
+  failure: MenuOrderSubmitFailure;
+  messages: MenuOrderSubmitFailureMessages;
+  gateHint: (sessionStatus: SessionStatus | null, individualHold?: boolean) => string;
+  markIndividualHold: () => void;
+  refreshSessionContext: () => Promise<unknown>;
+  onToast: (message: string, tone: 'info' | 'error') => void;
+  onGeoFailure: (detail: CustomerGeoOrderFailureDetail) => void;
+  onOrderStopped: (notice: { stopAt: string; hoursLabel: string }) => void;
+  clearWarmGeoSnapshot: () => void;
+}): Promise<void> {
+  const { failure, messages } = params;
+  if (failure.kind === 'gate') {
+    params.onToast(params.gateHint(failure.sessionStatus, failure.individualHold), 'info');
+    return;
+  }
+  const geoFailure = geoFailureFromMenuOrderSubmitFailure(failure);
+  if (geoFailure) {
+    if (failure.kind === 'append') {
+      params.clearWarmGeoSnapshot();
+    }
+    params.onGeoFailure(geoFailure);
+    return;
+  }
+  if (failure.kind === 'append') {
+    if (failure.code === 'individual_called') {
+      params.markIndividualHold();
+      params.onToast(messages.individualCalledHint, 'info');
+      return;
+    }
+    if (failure.code === 'guest_order_stopped') {
+      params.onOrderStopped({
+        stopAt: failure.stopAt ?? '—',
+        hoursLabel: failure.hoursLabel ?? '',
+      });
+      return;
+    }
+    if (failure.code === 'buffet_changed') {
+      // Table switched buffet meanwhile: re-read session → catalog + cart reprice.
+      await params.refreshSessionContext();
+      params.onToast(messages.buffetChangedRetry, 'info');
+      return;
+    }
+    if (appendFailureNeedsSessionRefresh(failure.code)) {
+      await params.refreshSessionContext();
+      params.onToast(messages.billDisabledHint, 'info');
+      return;
+    }
+    if (failure.code === 'buffet_required') {
+      params.onToast(messages.buffetRequired, 'info');
+    } else if (
+      failure.code === 'per_person_limit_exceeded' ||
+      failure.code === 'limited_item_requires_headcount' ||
+      failure.code === 'menu_item_off_time_slot'
+    ) {
+      params.onToast(messages.limitErrorMessage(failure.code), 'info');
+    } else if (failure.code === 'rate_limited') {
+      params.onToast(messages.submitRateLimited, 'error');
+    } else if (failure.code === 'sushi_round_required' && messages.sushiRoundRequired) {
+      params.onToast(messages.sushiRoundRequired, 'info');
+    } else {
+      params.onToast(messages.submitFailed, 'error');
+    }
+    return;
+  }
+  params.onToast(messages.submitFailed, 'error');
 }

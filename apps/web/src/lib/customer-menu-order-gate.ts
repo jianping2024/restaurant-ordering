@@ -67,3 +67,22 @@ export function guestOrderGateFromCachedState(
   }
   return null;
 }
+
+/** Sole resolution of whether a guest/staff menu action may place an order right now. */
+export async function resolveGuestOrderGate(params: {
+  sessionResolved: boolean;
+  isDemo: boolean;
+  activeSession: Pick<TableSession, 'status'> | null;
+  individualHold: boolean;
+  refreshSessionContext: () => Promise<CustomerSessionContext | null>;
+}): Promise<GuestOrderGateResult> {
+  const gate = await (async () => {
+    if (!params.sessionResolved) {
+      return guestOrderGateFromSessionContext(await params.refreshSessionContext());
+    }
+    const cached = guestOrderGateFromCachedState(params.isDemo, params.activeSession);
+    if (cached) return cached;
+    return guestOrderGateFromSessionContext(await params.refreshSessionContext());
+  })();
+  return withIndividualHold(gate, params.individualHold);
+}

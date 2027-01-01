@@ -59,28 +59,24 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { coerceCartQty } from '@/lib/cart-totals';
 import { bumpCartAddFeedbackKeyIfIncreased } from '@/lib/customer-cart-add-feedback';
 import {
+  applyCartItemQty,
   repriceCartLines,
   setCartLineQtyByLineId,
   upsertCartItemQty,
-  upsertCartLineByConfig,
 } from '@/lib/customer-cart-lines';
 import { showToast } from '@/components/ui/Toast';
 import { completeGuestOrderSubmit } from '@/lib/menu-order-submit-outcome';
 import { scheduleMenuOrderPostSubmitEffects } from '@/lib/menu-order-post-submit';
 import {
   appendCartLinesFromCart,
-  appendFailureNeedsSessionRefresh,
   executeMenuOrderSubmit,
-  geoFailureFromMenuOrderSubmitFailure,
+  handleMenuOrderSubmitFailure,
   resolveAppendClientRequestId,
   type MenuOrderSubmitFailure,
 } from '@/lib/menu-order-submit';
 import { toggleCartNotePresetSelection } from '@/lib/menu-note-presets';
 import { type MenuChoiceCatalog } from '@/lib/menu-choice-options';
-import {
-  configuredDishDraftWarn,
-  dishNeedsOrderConfig,
-} from '@/lib/menu-dish-order-config';
+import { dishNeedsOrderConfig } from '@/lib/menu-dish-order-config';
 import {
   clearWarmCustomerGeoSnapshot,
   geoFailureFromAppendErrorCode,
@@ -92,11 +88,9 @@ import {
 import { CustomerGeoPromptModal } from '@/components/menu/CustomerGeoPromptModal';
 import { guestOrderingEnabled } from '@/lib/guest-table-ordering';
 import {
-  guestOrderGateFromCachedState,
-  guestOrderGateFromSessionContext,
-  withIndividualHold,
   guestOrderingActionHint,
   guestOrderingBannerHint,
+  resolveGuestOrderGate,
 } from '@/lib/customer-menu-order-gate';
 import type { CustomerSessionContext } from '@/lib/customer-session-context';
 import { useCustomerSessionContext } from '@/lib/use-customer-session-context';
@@ -153,7 +147,7 @@ import { useSushiSendGuidance } from '@/lib/table-order-round/use-sushi-send-gui
 import { SushiRoundReviewDrawer } from '@/components/menu/sushi/SushiRoundReviewDrawer';
 import { CustomerMenuPeerFloats } from '@/components/menu/CustomerMenuPeerFloats';
 import { CustomerMenuItemDetailSheet } from '@/components/menu/CustomerMenuItemDetailSheet';
-import { resolveDetailBrowseItems } from '@/lib/customer-menu-item-detail-browse';
+import { useCustomerDishDetailDraft } from '@/lib/use-customer-dish-detail-draft';
 import { useTableOrderRound } from '@/lib/table-order-round/use-table-order-round';
 import {
   buildRoundPaidSentLines,
@@ -246,14 +240,6 @@ export function SushiMenuPage({
     action: 'submit_cart' | 'send_round';
     failure: CustomerGeoOrderFailureDetail;
   } | null>(null);
-  const [detailMenuItemId, setDetailMenuItemId] = useState<string | null>(null);
-  const [draftChoicePicks, setDraftChoicePicks] = useState<Record<string, string>>({});
-  const [draftToppingPicks, setDraftToppingPicks] = useState<
-    { menuItemId: string; qty: number }[]
-  >([]);
-  const [draftNote, setDraftNote] = useState('');
-  const [draftNotePresets, setDraftNotePresets] = useState<string[]>([]);
-  const [draftConfigWarn, setDraftConfigWarn] = useState('');
   const [dietaryPrefs, setDietaryPrefs] = useState<CustomerMenuDietaryFilterPrefs>(
     EMPTY_CUSTOMER_MENU_DIETARY_FILTER_PREFS,
   );
@@ -359,19 +345,17 @@ export function SushiMenuPage({
 
   const markIndividualHold = individualHold.markHold;
 
-  const ensureGuestCanPlaceOrder = useCallback(async () => {
-    const gate = await (async () => {
-      if (!sessionResolved) {
-        const data = await refreshSessionContext('gate');
-        return guestOrderGateFromSessionContext(data);
-      }
-      const cached = guestOrderGateFromCachedState(isDemo ?? false, activeSession);
-      if (cached) return cached;
-      const data = await refreshSessionContext('gate');
-      return guestOrderGateFromSessionContext(data);
-    })();
-    return withIndividualHold(gate, individualHold.hold);
-  }, [activeSession, individualHold.hold, isDemo, refreshSessionContext, sessionResolved]);
+  const ensureGuestCanPlaceOrder = useCallback(
+    () =>
+      resolveGuestOrderGate({
+        sessionResolved,
+        isDemo: isDemo ?? false,
+        activeSession,
+        individualHold: individualHold.hold,
+        refreshSessionContext: () => refreshSessionContext('gate'),
+      }),
+    [activeSession, individualHold.hold, isDemo, refreshSessionContext, sessionResolved],
+  );
 
   const vegFilterEnabled = sushiRoundSettings.sushi_menu_vegetarian_filter_enabled;
   const allergenFilterEnabled = sushiRoundSettings.sushi_menu_allergen_filter_enabled;
@@ -462,35 +446,6 @@ export function SushiMenuPage({
     setPaidJustOrderedCount(0);
   }, []);
 
-  /** Sole open path for auto + footer「去送厨」(same sheet). */
-  const openRoundReview = useCallback((opts?: { paidJustOrdered?: number }) => {
-    setCartOpen(false);
-    setOrderedOpen(false);
-    setDetailMenuItemId(null);
-    setInitiatorConfirmOpen(false);
-    const paid = Math.max(0, Math.floor(opts?.paidJustOrdered ?? 0));
-    setPaidJustOrderedCount(paid);
-    setRoundReviewOpen(true);
-  }, []);
-
-  const tryAutoOpenRoundReview = useCallback(
-    (opts?: {
-      paidJustOrdered?: number;
-      /** Prefer post-mutation qty/status after await (React state may still be stale). */
-      tableReviewQty?: number;
-      status?: TableOrderRoundStatus | null;
-    }) => {
-      const tableReviewQty = opts?.tableReviewQty ?? round.tableReviewQty;
-      const status = opts?.status !== undefined ? opts.status : round.snapshot.round?.status;
-      if (!shouldAutoOpenRoundReview({ tableReviewQty, status })) {
-        return false;
-      }
-      openRoundReview({ paidJustOrdered: opts?.paidJustOrdered });
-      return true;
-    },
-    [openRoundReview, round.snapshot.round?.status, round.tableReviewQty],
-  );
-
   const resolveLimitItem = useCallback(
     (id: string) => {
       const found = menuItems.find((m) => m.id === id);
@@ -504,9 +459,9 @@ export function SushiMenuPage({
     [menuItems],
   );
 
-  const commitCartQty = useCallback((item: TablePriced<MenuItem>, nextQty: number) => {
+  const commitCartQty = useCallback((item: TablePriced<MenuItem>, nextQty: number, lineId?: string | null) => {
     const prev = cartRef.current;
-    const next = upsertCartItemQty(prev, item, nextQty);
+    const next = applyCartItemQty(prev, item, nextQty, lineId);
     cartRef.current = next;
     setCart(next);
     bumpCartAddFeedbackKeyIfIncreased(setCartAddFeedbackKey, prev, next);
@@ -567,7 +522,7 @@ export function SushiMenuPage({
   );
 
   const requestQtyChange = useCallback(
-    async (menuItemId: string, rawNextQty: number) => {
+    async (menuItemId: string, rawNextQty: number, lineId?: string | null) => {
       if (!catalogReady) return;
       const item = menuItems.find((m) => m.id === menuItemId);
       if (!item) return;
@@ -582,25 +537,97 @@ export function SushiMenuPage({
       if (!Number.isFinite(nextQty) || nextQty <= 0) nextQty = 0;
 
       if (isSushiRoundFreeMenuPrice(item.price) && nextQty > 0) {
-        const proposed = upsertCartItemQty(cartRef.current, item, nextQty);
+        const proposed = applyCartItemQty(cartRef.current, item, nextQty, lineId);
         if (!assertFreeCartDraftOk(proposed)) return;
       }
 
       if (nextQty > APPEND_CART_QTY_MAX) nextQty = APPEND_CART_QTY_MAX;
-      commitCartQty(item, nextQty);
+      commitCartQty(item, nextQty, lineId);
       if (nextQty <= 0 && cartRef.current.length === 0) setCartOpen(false);
     },
     [assertFreeCartDraftOk, catalogReady, commitCartQty, ensureGuestCanPlaceOrder, lang, menuItems],
   );
 
-  const openDishDetail = useCallback((itemId: string) => {
-    setDraftChoicePicks({});
-    setDraftToppingPicks([]);
-    setDraftNote('');
-    setDraftNotePresets([]);
-    setDraftConfigWarn('');
-    setDetailMenuItemId(itemId);
+  const resolveSushiDetailItem = useCallback(
+    (itemId: string) => menuItems.find((m) => m.id === itemId) ?? null,
+    [menuItems],
+  );
+  const canCommitSushiConfiguredCart = useCallback(
+    (item: TablePriced<MenuItem>, next: CartItem[]) =>
+      !isSushiRoundFreeMenuPrice(item.price) || assertFreeCartDraftOk(next),
+    [assertFreeCartDraftOk],
+  );
+  const onBlockedDetailToast = useCallback((message: string) => {
+    showToast(message, 'info');
   }, []);
+  const {
+    detailMenuItemId,
+    setDetailMenuItemId,
+    detailItem,
+    detailBrowseItems,
+    detailNeedsConfig,
+    detailLimitHint,
+    draftChoicePicks,
+    draftToppingPicks,
+    draftNote,
+    setDraftNote,
+    draftNotePresets,
+    setDraftNotePresets,
+    draftConfigWarn,
+    openDishDetail,
+    closeDishDetail,
+    handleChoicePick,
+    handleToppingQty,
+    confirmConfiguredDetailAdd,
+  } = useCustomerDishDetailDraft({
+    lang,
+    menuItems,
+    resolveDetailItem: resolveSushiDetailItem,
+    currentItems: catalogView.currentItems,
+    recommendedItems: catalogView.recommendedItems,
+    servedItems: catalogView.servedItems,
+    choiceCatalog,
+    buffetServiceMode,
+    sushiLimitHintTemplate: t.sushiLimitHint,
+    cartRef,
+    setCart,
+    setCartAddFeedbackKey,
+    ensureGuestCanPlaceOrder,
+    onBlockedToast: onBlockedDetailToast,
+    canCommitCart: canCommitSushiConfiguredCart,
+  });
+
+  /** Sole open path for auto + footer「去送厨」(same sheet). */
+  const openRoundReview = useCallback(
+    (opts?: { paidJustOrdered?: number }) => {
+      setCartOpen(false);
+      setOrderedOpen(false);
+      closeDishDetail();
+      setInitiatorConfirmOpen(false);
+      const paid = Math.max(0, Math.floor(opts?.paidJustOrdered ?? 0));
+      setPaidJustOrderedCount(paid);
+      setRoundReviewOpen(true);
+    },
+    [closeDishDetail],
+  );
+
+  const tryAutoOpenRoundReview = useCallback(
+    (opts?: {
+      paidJustOrdered?: number;
+      /** Prefer post-mutation qty/status after await (React state may still be stale). */
+      tableReviewQty?: number;
+      status?: TableOrderRoundStatus | null;
+    }) => {
+      const tableReviewQty = opts?.tableReviewQty ?? round.tableReviewQty;
+      const status = opts?.status !== undefined ? opts.status : round.snapshot.round?.status;
+      if (!shouldAutoOpenRoundReview({ tableReviewQty, status })) {
+        return false;
+      }
+      openRoundReview({ paidJustOrdered: opts?.paidJustOrdered });
+      return true;
+    },
+    [openRoundReview, round.snapshot.round?.status, round.tableReviewQty],
+  );
 
   const bumpItem = (item: MenuItem, delta: number) => {
     if (
@@ -631,34 +658,12 @@ export function SushiMenuPage({
     void requestQtyChange(item.id, current + delta);
   };
 
-  const detailItem = useMemo(
-    () => (detailMenuItemId ? menuItems.find((m) => m.id === detailMenuItemId) ?? null : null),
-    [detailMenuItemId, menuItems],
-  );
-  const detailBrowseItems = useMemo(
-    () =>
-      resolveDetailBrowseItems({
-        detailItemId: detailItem?.id ?? null,
-        currentItems: catalogView.currentItems,
-        recommendedItems: catalogView.recommendedItems,
-        servedItems: catalogView.servedItems,
-      }),
-    [catalogView.currentItems, catalogView.recommendedItems, catalogView.servedItems, detailItem],
-  );
-  const detailNeedsConfig = detailItem
-    ? dishNeedsOrderConfig({
-        choiceBindings: detailItem.choice_bindings,
-        toppingBinding: detailItem.topping_binding,
-        choiceCatalog,
-      })
-    : false;
-
   useEffect(() => {
     if (!detailMenuItemId) return;
     if (!catalogView.servedItems.some((m) => m.id === detailMenuItemId)) {
       setDetailMenuItemId(null);
     }
-  }, [catalogView.servedItems, detailMenuItemId]);
+  }, [catalogView.servedItems, detailMenuItemId, setDetailMenuItemId]);
 
   const ensureDetailCartLine = useCallback(
     (item: TablePriced<MenuItem>) => {
@@ -707,7 +712,7 @@ export function SushiMenuPage({
         return mapped;
       });
     },
-    [detailItem, detailNeedsConfig, ensureDetailCartLine],
+    [detailItem, detailNeedsConfig, ensureDetailCartLine, setDraftNote],
   );
 
   const toggleDetailNotePreset = useCallback(
@@ -742,61 +747,8 @@ export function SushiMenuPage({
         return mapped;
       });
     },
-    [detailItem, detailNeedsConfig, ensureDetailCartLine, notePresetCatalog],
+    [detailItem, detailNeedsConfig, ensureDetailCartLine, notePresetCatalog, setDraftNotePresets],
   );
-
-  const confirmConfiguredDetailAdd = useCallback(async () => {
-    if (!detailItem || !detailNeedsConfig) return;
-    const gate = await ensureGuestCanPlaceOrder();
-    if (!gate.canPlace) {
-      showToast(guestOrderingActionHint(lang, gate.sessionStatus, gate.individualHold), 'info');
-      return;
-    }
-    const warn = configuredDishDraftWarn({
-      lang,
-      choiceBindings: detailItem.choice_bindings,
-      choiceCatalog,
-      choicePicks: draftChoicePicks,
-      toppingBinding: detailItem.topping_binding,
-      toppingPicks: draftToppingPicks,
-    });
-    if (warn) {
-      setDraftConfigWarn(warn);
-      return;
-    }
-    const prev = cartRef.current;
-    const next = upsertCartLineByConfig(
-      prev,
-      detailItem,
-      {
-        choicePicks: draftChoicePicks,
-        toppingPicks: draftToppingPicks,
-        note: draftNote,
-        selectedNotePresetIds: draftNotePresets,
-      },
-      1,
-      menuItems,
-    );
-    if (isSushiRoundFreeMenuPrice(detailItem.price) && !assertFreeCartDraftOk(next)) {
-      return;
-    }
-    cartRef.current = next;
-    setCart(next);
-    bumpCartAddFeedbackKeyIfIncreased(setCartAddFeedbackKey, prev, next);
-    setDetailMenuItemId(null);
-  }, [
-    assertFreeCartDraftOk,
-    choiceCatalog,
-    detailItem,
-    detailNeedsConfig,
-    draftChoicePicks,
-    draftNote,
-    draftNotePresets,
-    draftToppingPicks,
-    ensureGuestCanPlaceOrder,
-    lang,
-    menuItems,
-  ]);
 
   const detailCartEntry = detailItem
     ? cart.find((c) => c.menuItemId === detailItem.id)
@@ -811,14 +763,6 @@ export function SushiMenuPage({
           })
         : coerceCartQty(detailCartEntry?.qty)
       : 0;
-  const detailLimitHint = useMemo(() => {
-    if (!detailItem) return null;
-    const hintParts = sushiLimitHintParts(buffetServiceMode, detailItem);
-    if (!hintParts) return null;
-    return t.sushiLimitHint
-      .replace('{perPerson}', String(hintParts.perPerson))
-      .replace('{price}', hintParts.overLimitPrice.toFixed(2));
-  }, [buffetServiceMode, detailItem, t.sushiLimitHint]);
 
   const updateNote = (lineId: string, note: string) => {
     setCart((prev) =>
@@ -1019,61 +963,30 @@ export function SushiMenuPage({
   }, []);
 
   const showSubmitFailure = useCallback(
-    async (failure: MenuOrderSubmitFailure) => {
-      if (failure.kind === 'gate') {
-        showToast(
-          guestOrderingActionHint(lang, failure.sessionStatus, failure.individualHold),
-          'info',
-        );
-        return;
-      }
-      const geoFailure = geoFailureFromMenuOrderSubmitFailure(failure);
-      if (geoFailure) {
-        if (failure.kind === 'append') {
-          clearWarmCustomerGeoSnapshot();
-        }
-        setGeoPrompt({ action: 'submit_cart', failure: geoFailure });
-        return;
-      }
-      if (failure.kind === 'append') {
-        if (failure.code === 'individual_called') {
-          markIndividualHold();
-          showToast(t.individualCalledHint, 'info');
-          return;
-        }
-        if (failure.code === 'guest_order_stopped') {
-          setOrderStopNotice({
-            stopAt: failure.stopAt ?? '—',
-            hoursLabel: failure.hoursLabel ?? '',
-          });
+    (failure: MenuOrderSubmitFailure) =>
+      handleMenuOrderSubmitFailure({
+        failure,
+        messages: {
+          individualCalledHint: t.individualCalledHint,
+          buffetChangedRetry: t.buffetChangedRetry,
+          billDisabledHint: t.billDisabledHint,
+          buffetRequired: t.buffetRequired,
+          submitRateLimited: t.submitRateLimited,
+          submitFailed: t.submitFailed,
+          sushiRoundRequired: roundT.basketLocked,
+          limitErrorMessage: (code) => messageForSushiLimitError(code, t),
+        },
+        gateHint: (sessionStatus, hold) => guestOrderingActionHint(lang, sessionStatus, hold),
+        markIndividualHold,
+        refreshSessionContext: () => refreshSessionContext('gate'),
+        onToast: showToast,
+        onGeoFailure: (geoFailure) => setGeoPrompt({ action: 'submit_cart', failure: geoFailure }),
+        onOrderStopped: (notice) => {
+          setOrderStopNotice(notice);
           setCartOpen(false);
-          return;
-        }
-        if (failure.code === 'buffet_changed') {
-          // Table switched buffet meanwhile: re-read session → catalog + cart reprice.
-          await refreshSessionContext('gate');
-          showToast(t.buffetChangedRetry, 'info');
-          return;
-        }
-        if (appendFailureNeedsSessionRefresh(failure.code)) {
-          await refreshSessionContext('gate');
-          showToast(t.billDisabledHint, 'info');
-          return;
-        }
-        if (failure.code === 'buffet_required') showToast(t.buffetRequired, 'info');
-        else if (
-          failure.code === 'per_person_limit_exceeded' ||
-          failure.code === 'limited_item_requires_headcount' ||
-          failure.code === 'menu_item_off_time_slot'
-        ) {
-          showToast(messageForSushiLimitError(failure.code, t), 'info');
-        } else if (failure.code === 'rate_limited') showToast(t.submitRateLimited, 'error');
-        else if (failure.code === 'sushi_round_required') showToast(roundT.basketLocked, 'info');
-        else showToast(t.submitFailed, 'error');
-        return;
-      }
-      showToast(t.submitFailed, 'error');
-    },
+        },
+        clearWarmGeoSnapshot: clearWarmCustomerGeoSnapshot,
+      }),
     [lang, markIndividualHold, refreshSessionContext, roundT.basketLocked, t],
   );
 
@@ -1319,7 +1232,7 @@ export function SushiMenuPage({
     setCartOpen(false);
     setOrderedOpen(false);
     setDetailMenuItemId(null);
-  }, [closeRoundReview, setRoundPeerNotifyOpen]);
+  }, [closeRoundReview, setDetailMenuItemId, setRoundPeerNotifyOpen]);
 
   const handleConfirmSendRound = async () => {
     if (roundBusy || !canSendRound) return;
@@ -1716,30 +1629,32 @@ export function SushiMenuPage({
         }
         onUpdateNote={updateDetailNote}
         onToggleNotePreset={toggleDetailNotePreset}
-        onClose={() => setDetailMenuItemId(null)}
+        onClose={closeDishDetail}
         onIncrement={() => {
-          if (detailItem && !detailNeedsConfig) bumpItem(detailItem, 1);
+          if (detailItem && !detailNeedsConfig) {
+            void requestQtyChange(
+              detailItem.id,
+              detailCartQty + 1,
+              detailCartEntry?.lineId,
+            );
+          }
         }}
         onDecrement={() => {
-          if (detailItem && !detailNeedsConfig) bumpItem(detailItem, -1);
+          if (detailItem && !detailNeedsConfig) {
+            void requestQtyChange(
+              detailItem.id,
+              detailCartQty - 1,
+              detailCartEntry?.lineId,
+            );
+          }
         }}
         choiceCatalog={choiceCatalog}
         allMenuItems={menuItems}
         choicePicks={draftChoicePicks}
         toppingPicks={draftToppingPicks}
         orderConfigWarn={draftConfigWarn}
-        onChoicePick={(groupId, optionId) => {
-          setDraftChoicePicks((prev) => ({ ...prev, [groupId]: optionId }));
-          setDraftConfigWarn('');
-        }}
-        onToppingQty={(menuItemId, qty) => {
-          setDraftToppingPicks((prev) => {
-            const next = prev.filter((p) => p.menuItemId !== menuItemId);
-            if (qty > 0) next.push({ menuItemId, qty });
-            return next;
-          });
-          setDraftConfigWarn('');
-        }}
+        onChoicePick={handleChoicePick}
+        onToppingQty={handleToppingQty}
         onConfirmConfiguredAdd={() => {
           void confirmConfiguredDetailAdd();
         }}

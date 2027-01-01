@@ -20,6 +20,8 @@ import { useEffect, useRef } from 'react';
 /** Coalesce rapid window focus (alt-tab / click chrome) into one pull. */
 export const STAFF_ENTRY_FOCUS_RECONCILE_DEBOUNCE_MS = 400;
 
+export type StaffEntryReconcileReason = 'mount' | 'visibility' | 'focus' | 'online';
+
 /** Foreground gate shared by visibility + focus resume. */
 export function shouldReconcileStaffSurfaceOnAttention(): boolean {
   return typeof document !== 'undefined' && document.visibilityState === 'visible';
@@ -27,7 +29,7 @@ export function shouldReconcileStaffSurfaceOnAttention(): boolean {
 
 export function useRestaurantStaffEntryReconcile(
   enabled: boolean,
-  refresh: () => void | Promise<unknown>,
+  refresh: (reason: StaffEntryReconcileReason) => void | Promise<unknown>,
   entryKey?: string | number,
   /** When false, skip mount pull (SSR already authoritative) but still resume. Default true. */
   reconcileOnMount = true,
@@ -37,7 +39,7 @@ export function useRestaurantStaffEntryReconcile(
 
   useEffect(() => {
     if (!enabled || !reconcileOnMount) return;
-    void refresh();
+    void refresh('mount');
   }, [enabled, refresh, entryKey, reconcileOnMount]);
 
   useEffect(() => {
@@ -45,9 +47,9 @@ export function useRestaurantStaffEntryReconcile(
 
     let focusTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const runResume = () => {
+    const runResume = (reason: StaffEntryReconcileReason) => {
       if (!shouldReconcileStaffSurfaceOnAttention()) return;
-      void refreshRef.current();
+      void refreshRef.current(reason);
     };
 
     const onVisibility = () => {
@@ -56,7 +58,7 @@ export function useRestaurantStaffEntryReconcile(
         clearTimeout(focusTimer);
         focusTimer = null;
       }
-      runResume();
+      runResume('visibility');
     };
 
     const onFocus = () => {
@@ -64,7 +66,7 @@ export function useRestaurantStaffEntryReconcile(
       if (focusTimer) clearTimeout(focusTimer);
       focusTimer = setTimeout(() => {
         focusTimer = null;
-        runResume();
+        runResume('focus');
       }, STAFF_ENTRY_FOCUS_RECONCILE_DEBOUNCE_MS);
     };
 
@@ -74,7 +76,7 @@ export function useRestaurantStaffEntryReconcile(
         clearTimeout(focusTimer);
         focusTimer = null;
       }
-      runResume();
+      runResume('online');
     };
 
     document.addEventListener('visibilitychange', onVisibility);

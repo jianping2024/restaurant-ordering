@@ -11,11 +11,12 @@ import { WaiterBoardProvider } from '@/components/dashboard/WaiterBoardProvider'
 import { ReservationsProvider } from '@/components/dashboard/reservations/ReservationsProvider';
 import { ReservationsBanner } from '@/components/dashboard/reservations/ReservationsBanner';
 import {
+  DashboardQueueBadgesProvider,
   OnlineTakeawayBanner,
-  OnlineTakeawayProvider,
-} from '@/components/dashboard/online-takeaway/OnlineTakeawayProvider';
+} from '@/components/dashboard/DashboardQueueBadgesProvider';
 import { getPrintAgentDevicesNeedingRenewal } from '@/lib/print-agent-devices-server';
 import { can, toCapabilitiesPayload } from '@/lib/permissions/can';
+import { resolveDashboardQueueGates } from '@/lib/dashboard-queue-gates';
 import { loadStoreSwitchData } from '@/lib/store-switch-server';
 import { parseRestaurantTimeZone } from '@/lib/zoned-time';
 import {
@@ -47,7 +48,6 @@ export default async function DashboardStoreLayout({
   const principalCaps = access.loaded;
 
   const caps = principalCaps.capabilities;
-  const checkoutQueueEnabled = can(caps, 'dashboard.checkout.view');
   const waiterBoardEnabled = can(caps, 'dashboard.waiter_board.view');
   const isOwner = access.mode === 'owner';
   const roleLabel =
@@ -63,10 +63,7 @@ export default async function DashboardStoreLayout({
     loadStoreSwitchData(principalCaps.principal),
   ]);
   const premiumLockedNavIds = computePremiumLockedNavIds(access.restaurant, entitledKeys);
-  const reservationsEnabled =
-    can(caps, 'dashboard.reservations.view') && !premiumLockedNavIds.has('reservations');
-  const onlineTakeawayEnabled =
-    can(caps, 'dashboard.online_takeaway.view') && !premiumLockedNavIds.has('onlineTakeaway');
+  const gates = resolveDashboardQueueGates(caps, premiumLockedNavIds);
 
   return (
     <DashboardStoreProvider
@@ -74,10 +71,15 @@ export default async function DashboardStoreLayout({
       slug={access.restaurant.slug}
       timeZone={parseRestaurantTimeZone(access.restaurant.timezone)}
     >
+    <DashboardQueueBadgesProvider
+      restaurantId={access.restaurant.id}
+      restaurantSlug={access.restaurant.slug}
+      onlineTakeawayEnabled={gates.onlineTakeawayEnabled}
+    >
     <CheckoutRequestsProvider
       restaurantId={access.restaurant.id}
       restaurantSlug={access.restaurant.slug}
-      enabled={checkoutQueueEnabled}
+      enabled={gates.checkoutEnabled}
       initialRequests={[]}
     >
       <WaiterBoardProvider
@@ -87,14 +89,7 @@ export default async function DashboardStoreLayout({
       <ReservationsProvider
         restaurantId={access.restaurant.id}
         restaurantSlug={access.restaurant.slug}
-        enabled={reservationsEnabled}
-      >
-      <OnlineTakeawayProvider
-        restaurantId={access.restaurant.id}
-        restaurantSlug={access.restaurant.slug}
-        enabled={onlineTakeawayEnabled}
-        canManage={can(caps, 'dashboard.online_takeaway.manage')}
-        canToggleOnline={can(caps, 'dashboard.online_takeaway.online.manage')}
+        enabled={gates.reservationsEnabled}
       >
         <DashboardShell
           restaurant={access.restaurant}
@@ -116,10 +111,10 @@ export default async function DashboardStoreLayout({
           <OnlineTakeawayBanner />
           {children}
         </DashboardShell>
-      </OnlineTakeawayProvider>
       </ReservationsProvider>
       </WaiterBoardProvider>
     </CheckoutRequestsProvider>
+    </DashboardQueueBadgesProvider>
     </DashboardStoreProvider>
   );
 }

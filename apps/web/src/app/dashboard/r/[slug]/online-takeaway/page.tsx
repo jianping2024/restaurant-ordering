@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { parseOptionalDecimal } from '@mesa/shared';
+import { useDashboardQueueBadges } from '@/components/dashboard/DashboardQueueBadgesProvider';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import {
   CheckoutPaymentTenderFields,
@@ -16,6 +17,7 @@ import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { DecimalInput } from '@/components/ui/DecimalInput';
 import { Modal } from '@/components/ui/Modal';
 import { SoundAlertToggle } from '@/components/ui/SoundAlertToggle';
+import { Spinner } from '@/components/ui/Spinner';
 import type { BillSyncPaymentMethod } from '@/lib/bill-sync-payload';
 import { dashboardStoreHref } from '@/lib/dashboard-store-routes';
 import { fillTemplate } from '@/lib/i18n/fill-template';
@@ -39,11 +41,15 @@ export default function DashboardOnlineTakeawayPage() {
   const router = useRouter();
   const { slug } = useDashboardStore();
   const {
+    onlineTakeawaySoundEnabled: soundEnabled,
+    setOnlineTakeawaySoundEnabled: setSoundEnabled,
+    refreshBadges,
+  } = useDashboardQueueBadges();
+  const {
+    status,
     orders,
     onlinePaused,
     settings,
-    soundEnabled,
-    setSoundEnabled,
     canManage,
     canToggleOnline,
     canCheckout,
@@ -137,7 +143,7 @@ export default function DashboardOnlineTakeawayPage() {
         router.push(dashboardStoreHref(slug, '/checkout'));
         return;
       }
-      await reload();
+      await Promise.all([reload(), refreshBadges()]);
     } finally {
       setBusyId(null);
     }
@@ -187,7 +193,7 @@ export default function DashboardOnlineTakeawayPage() {
         return;
       }
       setPayOrder(null);
-      await reload();
+      await Promise.all([reload(), refreshBadges()]);
     } finally {
       setPayBusy(false);
     }
@@ -327,7 +333,18 @@ export default function DashboardOnlineTakeawayPage() {
         </div>
       ) : null}
 
-      {shown.length === 0 ? (
+      {status === 'loading' ? (
+        <div className="mt-6 flex items-center justify-center rounded-2xl border border-brand-border bg-brand-card p-8">
+          <Spinner className="h-6 w-6" />
+        </div>
+      ) : status === 'failed' ? (
+        <div className="mt-6 rounded-2xl border border-red-400/40 bg-red-500/10 p-8 text-center">
+          <p className="text-sm font-medium text-red-600">{t.actionFailed}</p>
+          <Button className="mt-4" variant="outline" size="sm" onClick={() => void reload()}>
+            {lang === 'zh' ? '重试' : lang === 'en' ? 'Retry' : 'Tentar novamente'}
+          </Button>
+        </div>
+      ) : shown.length === 0 ? (
         <div className="mt-6 rounded-2xl border border-brand-border bg-brand-card p-8 text-center text-sm text-brand-text-muted">
           {t.noOrders}
         </div>

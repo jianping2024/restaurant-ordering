@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { AnonymizeCustomerDialog } from '@/components/dashboard/customers/AnonymizeCustomerDialog';
+import { MemberActions } from '@/components/dashboard/customers/MemberActions';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -95,11 +96,23 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
                 {customer.phone}
               </a>
             ) : null}
+            {customer.phone && customer.enrollment_status === 'member' ? (
+              <span className="text-brand-text-muted">
+                ({customer.phone_verified_at ? t.phoneVerified : t.phoneUnverified})
+              </span>
+            ) : null}
             {customer.email ? <span className="break-all">{customer.email}</span> : null}
           </p>
           <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-brand-text-muted">
             <span>{customer.enrollment_status === 'member' ? t.typeMember : t.typeGuest}</span>
-            {customer.status === 'disabled' ? <span>{t.statusDisabled}</span> : null}
+            {customer.status === 'disabled' ? (
+              <span className="font-semibold mesa-text-danger">{t.statusDisabled}</span>
+            ) : null}
+            {customer.birthday ? (
+              <span>
+                {t.birthdayLabel} {customer.birthday}
+              </span>
+            ) : null}
             <span>
               {fillTemplate(t.createdAt, {
                 date: calendarDateInTimezone(new Date(customer.created_at), timeZone),
@@ -118,6 +131,10 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
           </Button>
         ) : null}
       </header>
+
+      {customer.enrollment_status === 'member' && !erased ? (
+        <MemberActions customer={customer} url={url} onChanged={() => load()} />
+      ) : null}
 
       <dl className="grid grid-cols-2 gap-3 sm:max-w-md">
         <Stat label={t.statReservations} value={customer.reservation_count} />
@@ -165,8 +182,9 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
             <span>
               {operationLogActionLabel(lang, row.action_type)}
               <span className="text-brand-text-muted">
-                {' '}
-                · {formatOperationLogDetail(lang, row)} · {row.operator_name}
+                {[formatOperationLogDetail(lang, row), row.operator_name]
+                  .filter(Boolean)
+                  .map((part) => ` · ${part}`)}
               </span>
             </span>
             <span className="text-brand-text-muted">

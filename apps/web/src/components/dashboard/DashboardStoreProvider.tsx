@@ -15,6 +15,8 @@ export type DashboardStore = {
   timeZone: RestaurantTimeZone;
   /** `customers.manage` — clear guest info, edit / anonymize customers (UX only; APIs re-check). */
   canManageCustomers: boolean;
+  /** `customers.email_change` — rebind a member's e-mail (UX only). */
+  canChangeMemberEmail: boolean;
   /** Store page href (`/dashboard/r/{slug}{page}`). */
   href: (page?: DashboardPagePath) => string;
   /** Store API URL (`/api/restaurants/{slug}{path}`). */
@@ -29,12 +31,14 @@ export function DashboardStoreProvider({
   slug,
   timeZone,
   canManageCustomers,
+  canChangeMemberEmail,
   children,
 }: {
   restaurantId: string;
   slug: string;
   timeZone: RestaurantTimeZone;
   canManageCustomers: boolean;
+  canChangeMemberEmail: boolean;
   children: ReactNode;
 }) {
   const value = useMemo<DashboardStore>(
@@ -43,10 +47,11 @@ export function DashboardStoreProvider({
       slug,
       timeZone,
       canManageCustomers,
+      canChangeMemberEmail,
       href: (page = '') => dashboardStoreHref(slug, page),
       api: (path) => restaurantApiPath(slug, path),
     }),
-    [restaurantId, slug, timeZone, canManageCustomers],
+    [restaurantId, slug, timeZone, canManageCustomers, canChangeMemberEmail],
   );
   return <DashboardStoreContext.Provider value={value}>{children}</DashboardStoreContext.Provider>;
 }

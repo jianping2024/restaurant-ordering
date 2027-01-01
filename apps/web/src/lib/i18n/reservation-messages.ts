@@ -114,7 +114,7 @@ export type ReservationMessages = {
     filterDeclined: string;
     emailSent: string;
     emailFailed: string;
-    emailErrors: Record<EmailFailureCode, string>;
+    emailErrors: Record<Exclude<EmailFailureCode, 'auth_email_platform_limit'>, string>;
     emailStatusSaveFailed: string;
     emailNotSendable: string;
     resendEmail: string;

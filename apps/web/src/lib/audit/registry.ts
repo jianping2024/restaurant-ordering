@@ -28,12 +28,15 @@ import {
 } from '@/lib/audit/builders/staff-operations';
 import { unpaidTableClosedDefinition } from '@/lib/audit/builders/unpaid-table-closed';
 import type { AuditEventDefinition } from '@/lib/audit/types';
-import { AUDIT_EVENT, type AuditEventKey } from '@/lib/audit/types';
+import {
+  AUDIT_EVENT,
+  type AuditEventKey,
+  type PERMANENT_ACTION_TYPES,
+} from '@/lib/audit/types';
 
 /** Logged inside the customer SQL functions, in the same transaction as the change. */
 type SqlLoggedEvent =
-  | typeof AUDIT_EVENT.CUSTOMER_UPDATED
-  | typeof AUDIT_EVENT.CUSTOMER_ANONYMIZED
+  | (typeof PERMANENT_ACTION_TYPES)[number]
   | typeof AUDIT_EVENT.GUEST_INFO_CLEARED
   | typeof AUDIT_EVENT.GUEST_INFO_BULK_CLEARED;
 type BuilderEvent = Exclude<AuditEventKey, SqlLoggedEvent>;

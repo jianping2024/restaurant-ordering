@@ -8,6 +8,8 @@ export type PlatformLicenseConfig = {
   platformUrl: string;
   checkinCredential: string;
   leaseSecret: string;
+  /** This store's customer key (membership cards). Absent until the platform has sent it. */
+  customerKey?: string;
 };
 
 /**
@@ -41,7 +43,13 @@ function fromFile(): PlatformLicenseConfig | null {
       typeof json.checkinCredential === 'string' ? json.checkinCredential.trim() : '';
     const leaseSecret = typeof json.leaseSecret === 'string' ? json.leaseSecret.trim() : '';
     if (!platformUrl || !checkinCredential || !leaseSecret) return null;
-    return { platformUrl, checkinCredential, leaseSecret };
+    const customerKey = typeof json.customerKey === 'string' ? json.customerKey.trim() : '';
+    return {
+      platformUrl,
+      checkinCredential,
+      leaseSecret,
+      ...(customerKey ? { customerKey } : {}),
+    };
   } catch {
     return null;
   }
@@ -53,7 +61,7 @@ export function loadPlatformLicenseConfig(): PlatformLicenseConfig | null {
 }
 
 /**
- * Persist claim/check-in trio. Mode B: writes MESA_LICENSE_CONFIG_PATH (host volume).
+ * Persist the platform config. Mode B: writes MESA_LICENSE_CONFIG_PATH (host volume).
  * Fail closed at runtime if this file is missing and env trio is incomplete.
  */
 export function persistPlatformLicenseConfig(config: PlatformLicenseConfig): void {
@@ -61,11 +69,22 @@ export function persistPlatformLicenseConfig(config: PlatformLicenseConfig): voi
     platformUrl: config.platformUrl.trim().replace(/\/$/, ''),
     checkinCredential: config.checkinCredential.trim(),
     leaseSecret: config.leaseSecret.trim(),
+    ...(config.customerKey?.trim() ? { customerKey: config.customerKey.trim() } : {}),
   };
   if (!payload.platformUrl || !payload.checkinCredential || !payload.leaseSecret) {
     throw new Error('incomplete_platform_license_config');
   }
   const filePath = configFilePath();
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`, { mode: 0o600 });
+  // Replace in one step: a half-written file would lock the store out of its licence.
+  const draftPath = `${filePath}.${process.pid}.tmp`;
+  fs.writeFileSync(draftPath, `${JSON.stringify(payload, null, 2)}\n`, { mode: 0o600 });
+  fs.renameSync(draftPath, filePath);
+}
+
+/** Keep the customer key from a check-in. Only an already claimed store (file present) stores it. */
+export function storeCustomerKey(customerKey: string): void {
+  const config = fromFile();
+  if (!config || config.customerKey === customerKey) return;
+  persistPlatformLicenseConfig({ ...config, customerKey });
 }

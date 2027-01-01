@@ -1,4 +1,4 @@
-/** Browser calls to the customer / guest-info store APIs: one JSON request shape for all of them. */
+/** Browser calls to the customer APIs (staff pages and the guest membership page): one JSON request shape for all of them. */
 export type CustomerApiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 export async function customerApi<T>(

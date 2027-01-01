@@ -17,6 +17,16 @@ export function originFromAbsoluteHttpUrl(raw: string | null | undefined): strin
   }
 }
 
+/**
+ * The store's configured public origin, for links and images inside e-mails. Never read from the
+ * request: a forged Host header would send guests to somebody else's site.
+ */
+export function configuredPublicOrigin(): string | null {
+  return originFromAbsoluteHttpUrl(
+    process.env.MESA_STORE_PUBLIC_ORIGIN || process.env.NEXT_PUBLIC_BASE_URL,
+  );
+}
+
 function originFromHeaders(requestHeaders: HeaderReader): string | null {
   const host = requestHeaders.get('x-forwarded-host') || requestHeaders.get('host');
   if (!host) return null;

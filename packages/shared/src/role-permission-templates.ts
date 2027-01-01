@@ -82,6 +82,7 @@ export const ROLE_TEMPLATES: Record<RolePresetKey, readonly string[]> = {
     'tables.transfer',
   ],
   owner: [
+    'customers.email_change',
     'customers.manage',
     'customers.view',
     'dashboard.abnormal_ops.view',

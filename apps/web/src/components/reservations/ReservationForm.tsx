@@ -6,10 +6,8 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { PhoneInput } from '@/components/ui/PhoneInput';
-import {
-  RESERVATION_SECTION_CLASS,
-  ReservationPausedView,
-} from '@/components/reservations/ReservationPausedView';
+import { GUEST_PAGE_SECTION_CLASS } from '@/components/customer/GuestStorePage';
+import { ReservationPausedView } from '@/components/reservations/ReservationPausedView';
 import {
   ReservationDateSheet,
   ReservationDateStrip,
@@ -225,7 +223,7 @@ export function ReservationForm(props: Props) {
 
   if (sent) {
     return (
-      <section className={`${RESERVATION_SECTION_CLASS} py-7 text-center`} data-testid="reservation-done">
+      <section className={`${GUEST_PAGE_SECTION_CLASS} py-7 text-center`} data-testid="reservation-done">
         <div
           aria-hidden
           className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600/15 text-2xl font-bold text-emerald-700 dark:text-emerald-400"
@@ -332,7 +330,7 @@ export function ReservationForm(props: Props) {
 
   return (
     <>
-      <section ref={scheduleRef} id="reservation-schedule" className={RESERVATION_SECTION_CLASS}>
+      <section ref={scheduleRef} id="reservation-schedule" className={GUEST_PAGE_SECTION_CLASS}>
         <div className="mb-3.5 flex items-baseline justify-between gap-2">
           <h2 className="text-[17px] font-bold tracking-tight text-brand-text">{t.title}</h2>
           <span className="text-xs font-medium tabular-nums text-brand-text-muted">{partyText}</span>
@@ -398,7 +396,7 @@ export function ReservationForm(props: Props) {
         </div>
       </section>
 
-      <section className={RESERVATION_SECTION_CLASS}>
+      <section className={GUEST_PAGE_SECTION_CLASS}>
         <h2 className="mb-3.5 text-[17px] font-bold tracking-tight text-brand-text">{t.contactTitle}</h2>
         <div className="space-y-3.5">
           <div>

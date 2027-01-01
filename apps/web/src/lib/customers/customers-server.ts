@@ -18,7 +18,8 @@ import type { StaffHandler } from '@/lib/store-staff-context';
 const DETAIL_ACTIVITY_LIMIT = 50;
 const DETAIL_LOG_LIMIT = 100;
 
-function operatorArgs(handler: StaffHandler) {
+/** Who did it, for the SQL functions that write the change log. */
+export function operatorArgs(handler: StaffHandler) {
   return {
     p_operator_id: handler.userId,
     p_operator_name: handler.displayName,
@@ -26,17 +27,27 @@ function operatorArgs(handler: StaffHandler) {
   };
 }
 
+/** Ops switch `customer_program_enabled`. Throws on read failure. */
+export async function isCustomerProgramEnabled(
+  admin: SupabaseClient,
+  restaurantId: string,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from('restaurants')
+    .select('customer_program_enabled')
+    .eq('id', restaurantId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.customer_program_enabled === true;
+}
+
 /** Ops switch + whether any customer file still holds personal data. Throws on read failure. */
 export async function loadCustomerProgramState(
   admin: SupabaseClient,
   restaurantId: string,
 ): Promise<CustomerProgramState> {
-  const [store, files] = await Promise.all([
-    admin
-      .from('restaurants')
-      .select('customer_program_enabled')
-      .eq('id', restaurantId)
-      .maybeSingle(),
+  const [enabled, files] = await Promise.all([
+    isCustomerProgramEnabled(admin, restaurantId),
     admin
       .from('customers')
       .select('id')
@@ -44,10 +55,9 @@ export async function loadCustomerProgramState(
       .neq('status', 'anonymized')
       .limit(1),
   ]);
-  if (store.error) throw new Error(store.error.message);
   if (files.error) throw new Error(files.error.message);
   return {
-    enabled: store.data?.customer_program_enabled === true,
+    enabled,
     hasCustomerFiles: (files.data ?? []).length > 0,
   };
 }
@@ -125,7 +135,7 @@ export async function loadCustomerDetail(
       admin
         .from('customers')
         .select(
-          'id, name, phone, email, enrollment_status, status, acquisition_source, tags, preference_note, created_at',
+          'id, name, phone, phone_verified_at, email, enrollment_status, status, birthday, acquisition_source, tags, preference_note, created_at',
         )
         .eq('restaurant_id', restaurantId)
         .eq('id', customerId)
@@ -153,13 +163,28 @@ export async function loadCustomerDetail(
   );
   if (failed) return { ok: false, status: 500, error: 'customer_load_failed' };
   if (!customer.data) return { ok: false, status: 404, error: 'customer_not_found' };
+  const row = customer.data as Omit<
+    CustomerDetail,
+    'phone_has_guest_file' | 'reservation_count' | 'takeaway_count' | 'reservations' | 'takeaways'
+  >;
+  let phoneHasGuestFile = false;
+  if (row.enrollment_status === 'member' && row.phone && !row.phone_verified_at) {
+    const guest = await admin
+      .from('customers')
+      .select('id')
+      .eq('restaurant_id', restaurantId)
+      .eq('phone', row.phone)
+      .eq('enrollment_status', 'guest')
+      .neq('status', 'anonymized')
+      .limit(1);
+    if (guest.error) return { ok: false, status: 500, error: 'customer_load_failed' };
+    phoneHasGuestFile = guest.data.length > 0;
+  }
   return {
     ok: true,
     customer: {
-      ...(customer.data as Omit<
-        CustomerDetail,
-        'reservation_count' | 'takeaway_count' | 'reservations' | 'takeaways'
-      >),
+      ...row,
+      phone_has_guest_file: phoneHasGuestFile,
       reservation_count: reservationCount.count ?? 0,
       takeaway_count: takeawayCount.count ?? 0,
       reservations: (reservations.data ?? []) as unknown as CustomerDetail['reservations'],

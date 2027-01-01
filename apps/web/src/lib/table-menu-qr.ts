@@ -99,3 +99,9 @@ export async function generateStaffLoginQrDataUrl(slug: string, origin?: string)
   staffLoginQrCache = { key, dataUrl };
   return dataUrl;
 }
+
+/** Membership card: dark on white so a scanner reads it from any phone theme. */
+export async function generateMemberCardQrDataUrl(passToken: string): Promise<string> {
+  const QRCode = await loadQrEncoder();
+  return QRCode.toDataURL(passToken, { width: 480, margin: 2, errorCorrectionLevel: 'M' });
+}

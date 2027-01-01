@@ -222,9 +222,12 @@ export function formatOperationLogDetail(
       const names = [
         fields.includes('tags') ? t.customerFieldTags : '',
         fields.includes('preference_note') ? t.customerFieldNote : '',
+        fields.includes('birthday') ? t.customerFieldBirthday : '',
       ].filter(Boolean);
       return t.detailCustomerUpdated.replace('{fields}', names.join('、') || '—');
     }
+    case AUDIT_EVENT.CUSTOMER_PHONE_VERIFIED:
+      return after.merged === true ? t.detailCustomerMerged : '';
     case AUDIT_EVENT.GUEST_INFO_CLEARED:
       return row.entity_type === 'reservation' ? t.guestInfoReservation : t.guestInfoTakeaway;
     case AUDIT_EVENT.GUEST_INFO_BULK_CLEARED:
@@ -233,7 +236,7 @@ export function formatOperationLogDetail(
         .replace('{takeaways}', String(asNumber(after.takeaways) ?? 0))
         .replace('{customers}', String(asNumber(after.customers) ?? 0));
     default:
-      return '—';
+      return '';
   }
 }
 

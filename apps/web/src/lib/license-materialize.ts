@@ -17,6 +17,7 @@ import {
 import {
   loadPlatformLicenseConfig,
   persistPlatformLicenseConfig,
+  storeCustomerKey,
   type PlatformLicenseConfig,
 } from '@/lib/license-platform-config';
 import { accountPasswordPolicyError } from '@/lib/auth/account-password-policy';
@@ -207,6 +208,7 @@ async function syncOnPremLicenseFromPlatform(
       maxFiscalTerminals?: number;
       featureKeys?: PremiumKey[];
       customerProgramEnabled?: boolean | null;
+      customerKey?: string | null;
     };
     if (!res.ok || !json.leaseToken || !json.lease) {
       throw new Error(json.error || 'checkin_failed');
@@ -233,6 +235,8 @@ async function syncOnPremLicenseFromPlatform(
     await applyCustomerProgramSwitch(admin, restaurantId, json.customerProgramEnabled);
     const grants = await applyPlatformFeatureKeysIfPresent(admin, restaurantId, json.featureKeys);
     if (!grants.ok) throw new Error(grants.detail || grants.error);
+    // Last: a full disk or read-only folder must not undo the licence answer above.
+    if (typeof json.customerKey === 'string' && json.customerKey) storeCustomerKey(json.customerKey);
   } catch (e) {
     console.error('[license] platform check-in failed:', e instanceof Error ? e.message : e);
   }

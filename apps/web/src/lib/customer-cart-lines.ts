@@ -191,6 +191,23 @@ export function setCartLineQtyByLineId(
   return prev.map((c) => (c.lineId === lineId ? { ...c, qty: nextQty } : c));
 }
 
+/**
+ * Update qty for a cart line: when `lineId` is provided (e.g. detail sheet editing
+ * a noted line), mutate that exact line; otherwise target the plain `emptyConfig()`
+ * line so list-card `+` keeps noted and un-noted lines split.
+ */
+export function applyCartItemQty(
+  prev: readonly CartItem[],
+  item: PricedMenuItem,
+  nextQty: number,
+  lineId?: string | null,
+): CartItem[] {
+  if (lineId) {
+    return setCartLineQtyByLineId(prev, lineId, nextQty);
+  }
+  return upsertCartItemQty(prev, item, nextQty);
+}
+
 export function updateCartLineNoteByLineId(
   prev: readonly CartItem[],
   lineId: string,

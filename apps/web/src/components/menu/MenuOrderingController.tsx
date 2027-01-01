@@ -61,6 +61,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { coerceCartQty } from '@/lib/cart-totals';
 import { bumpCartAddFeedbackKeyIfIncreased } from '@/lib/customer-cart-add-feedback';
 import {
+  applyCartItemQty,
   repriceCartLines,
   setCartLineQtyByLineId,
   updateCartLineNoteByLineId,
@@ -475,11 +476,11 @@ export function MenuOrderingController({
     staffAssistedOrdering &&
     isRestaurantFeatureEnabled(restaurant.feature_flags, 'staff_menu_dish_search_enabled');
 
-  /** Write cart qty after gates (list + drawer share this). */
+  /** Write cart qty after gates (list + drawer + detail sheet share this). */
   const commitCartQty = useCallback(
-    (item: TablePriced<MenuItem>, nextQty: number) => {
+    (item: TablePriced<MenuItem>, nextQty: number, lineId?: string | null) => {
       const prev = cartRef.current;
-      const next = upsertCartItemQty(prev, item, nextQty);
+      const next = applyCartItemQty(prev, item, nextQty, lineId);
       cartRef.current = next;
       setCartState(next);
       bumpCartAddFeedbackKeyIfIncreased(setCartAddFeedbackKey, prev, next);
@@ -488,11 +489,11 @@ export function MenuOrderingController({
   );
 
   /**
-   * Single qty-change path for list steppers and cart drawer.
+   * Single qty-change path for list steppers, detail sheet, and cart drawer.
    * Staff sushi: confirm on first free→overage cross; toast on further overage +.
    */
   const requestCartQtyChange = useCallback(
-    async (menuItemId: string, rawNextQty: number) => {
+    async (menuItemId: string, rawNextQty: number, lineId?: string | null) => {
       if (!catalogReady) return;
       const item = menuItems.find((m) => m.id === menuItemId);
       if (!item || !menuItemVisibleForOrderingChannel(item, orderingChannel)) return;
@@ -503,10 +504,13 @@ export function MenuOrderingController({
         return;
       }
 
-      const current = coerceCartQty(cart.find((c) => c.menuItemId === menuItemId)?.qty);
+      const targetLine = lineId
+        ? cart.find((c) => c.lineId === lineId)
+        : cart.find((c) => c.menuItemId === menuItemId);
+      const current = coerceCartQty(targetLine?.qty);
       let nextQty = Number(rawNextQty);
       if (!Number.isFinite(nextQty) || nextQty <= 0) {
-        commitCartQty(item, 0);
+        commitCartQty(item, 0, lineId);
         if (cartRef.current.length === 0) setCartOpen(false);
         return;
       }
@@ -519,7 +523,7 @@ export function MenuOrderingController({
 
       if (!staffAssistedOrdering) {
         // Guest sushi limits are submit gates (fresh session + server), not list disables.
-        commitCartQty(item, nextQty);
+        commitCartQty(item, nextQty, lineId);
         return;
       }
 
@@ -563,7 +567,7 @@ export function MenuOrderingController({
         }
       }
 
-      commitCartQty(item, nextQty);
+      commitCartQty(item, nextQty, lineId);
     },
     [
       buffetServiceMode,
@@ -1325,10 +1329,22 @@ export function MenuOrderingController({
         onToggleNotePreset={toggleDetailNotePreset}
         onClose={closeDishDetail}
         onIncrement={() => {
-          if (detailItem) bumpCartItem(detailItem, 1);
+          if (detailItem) {
+            void requestCartQtyChange(
+              detailItem.id,
+              detailCartQty + 1,
+              detailCartEntry?.lineId,
+            );
+          }
         }}
         onDecrement={() => {
-          if (detailItem) bumpCartItem(detailItem, -1);
+          if (detailItem) {
+            void requestCartQtyChange(
+              detailItem.id,
+              detailCartQty - 1,
+              detailCartEntry?.lineId,
+            );
+          }
         }}
         choiceCatalog={choiceCatalog}
         allMenuItems={menuItems}

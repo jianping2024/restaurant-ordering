@@ -59,6 +59,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { coerceCartQty } from '@/lib/cart-totals';
 import { bumpCartAddFeedbackKeyIfIncreased } from '@/lib/customer-cart-add-feedback';
 import {
+  applyCartItemQty,
   repriceCartLines,
   setCartLineQtyByLineId,
   upsertCartItemQty,
@@ -455,9 +456,9 @@ export function SushiMenuPage({
     [menuItems],
   );
 
-  const commitCartQty = useCallback((item: TablePriced<MenuItem>, nextQty: number) => {
+  const commitCartQty = useCallback((item: TablePriced<MenuItem>, nextQty: number, lineId?: string | null) => {
     const prev = cartRef.current;
-    const next = upsertCartItemQty(prev, item, nextQty);
+    const next = applyCartItemQty(prev, item, nextQty, lineId);
     cartRef.current = next;
     setCart(next);
     bumpCartAddFeedbackKeyIfIncreased(setCartAddFeedbackKey, prev, next);
@@ -518,7 +519,7 @@ export function SushiMenuPage({
   );
 
   const requestQtyChange = useCallback(
-    async (menuItemId: string, rawNextQty: number) => {
+    async (menuItemId: string, rawNextQty: number, lineId?: string | null) => {
       if (!catalogReady) return;
       const item = menuItems.find((m) => m.id === menuItemId);
       if (!item) return;
@@ -533,12 +534,12 @@ export function SushiMenuPage({
       if (!Number.isFinite(nextQty) || nextQty <= 0) nextQty = 0;
 
       if (isSushiRoundFreeMenuPrice(item.price) && nextQty > 0) {
-        const proposed = upsertCartItemQty(cartRef.current, item, nextQty);
+        const proposed = applyCartItemQty(cartRef.current, item, nextQty, lineId);
         if (!assertFreeCartDraftOk(proposed)) return;
       }
 
       if (nextQty > APPEND_CART_QTY_MAX) nextQty = APPEND_CART_QTY_MAX;
-      commitCartQty(item, nextQty);
+      commitCartQty(item, nextQty, lineId);
       if (nextQty <= 0 && cartRef.current.length === 0) setCartOpen(false);
     },
     [assertFreeCartDraftOk, catalogReady, commitCartQty, ensureGuestCanPlaceOrder, lang, menuItems],
@@ -1622,10 +1623,22 @@ export function SushiMenuPage({
         onToggleNotePreset={toggleDetailNotePreset}
         onClose={closeDishDetail}
         onIncrement={() => {
-          if (detailItem && !detailNeedsConfig) bumpItem(detailItem, 1);
+          if (detailItem && !detailNeedsConfig) {
+            void requestQtyChange(
+              detailItem.id,
+              detailCartQty + 1,
+              detailCartEntry?.lineId,
+            );
+          }
         }}
         onDecrement={() => {
-          if (detailItem && !detailNeedsConfig) bumpItem(detailItem, -1);
+          if (detailItem && !detailNeedsConfig) {
+            void requestQtyChange(
+              detailItem.id,
+              detailCartQty - 1,
+              detailCartEntry?.lineId,
+            );
+          }
         }}
         choiceCatalog={choiceCatalog}
         allMenuItems={menuItems}

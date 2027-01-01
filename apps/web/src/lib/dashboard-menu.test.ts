@@ -385,9 +385,10 @@ function createDeleteMockAdmin(options: {
       }
       throw new Error(`Unexpected table: ${table}`);
     },
-    async rpc(fn: string, args: Record<string, unknown>) {
+    rpc(fn: string, args: Record<string, unknown>) {
       rpcCalls.push({ fn, args });
-      return options.rpcResult;
+      const result = Promise.resolve(options.rpcResult);
+      return Object.assign(result, { single: () => result });
     },
     storage: {
       from() {
@@ -426,7 +427,7 @@ describe('deleteMenuItem and deleteMenuCategory active-round guard', () => {
       rpcResult: { data: { ok: false, error: 'menu_item_in_use' }, error: null },
     });
 
-    const result = await deleteMenuItem(mock.admin, restaurantId, itemId);
+    const result = await deleteMenuItem(mock.admin, restaurantId, itemId, true);
     assert.deepEqual(result, { error: 'menu_item_in_use', status: 409 });
     assert.deepEqual(mock.rpcCalls, [
       {
@@ -449,7 +450,7 @@ describe('deleteMenuItem and deleteMenuCategory active-round guard', () => {
       rpcResult: { data: null, error: { message: 'rpc failed' } },
     });
 
-    const result = await deleteMenuItem(mock.admin, restaurantId, itemId);
+    const result = await deleteMenuItem(mock.admin, restaurantId, itemId, true);
     assert.deepEqual(result, { error: 'delete_failed', message: 'rpc failed', status: 500 });
     assert.equal(mock.storageRemoves.length, 0);
   });
@@ -485,10 +486,24 @@ describe('deleteMenuItem and deleteMenuCategory active-round guard', () => {
     const result = await deleteMenuCategory(mock.admin, restaurantId, {
       category_id: categoryId,
       mode: 'delete_all',
+      confirm_coupons: true,
     });
     assert.deepEqual(result, { error: 'menu_item_in_use', status: 409 });
     assert.equal(mock.wasCategoryDeleted(), false);
     assert.equal(mock.storageRemoves.length, 0);
+  });
+
+  it('asks first when unused coupons are for the dish; nothing is deleted', async () => {
+    const mock = createDeleteMockAdmin({
+      itemRow: { id: itemId, image_url: null, list_image_url: null, video_url: null, rail_video_url: null },
+      rpcResult: { data: { coupons: 3, campaigns: 1 }, error: null },
+    });
+    assert.deepEqual(await deleteMenuItem(mock.admin, restaurantId, itemId, false), {
+      error: 'menu_item_has_coupons',
+      status: 409,
+      couponUsage: { coupons: 3, campaigns: 1 },
+    });
+    assert.deepEqual(mock.rpcCalls.map((call) => call.fn), ['menu_items_coupon_usage']);
   });
 
   it('maps menu_item_in_use across locales to active-unsent-round copy', () => {

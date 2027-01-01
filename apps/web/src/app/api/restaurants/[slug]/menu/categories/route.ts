@@ -97,6 +97,7 @@ export async function DELETE(req: Request, { params }: { params: { slug: string 
     mode: body.mode,
     migrate_target_id:
       typeof body.migrate_target_id === 'string' ? body.migrate_target_id : null,
+    confirm_coupons: body.confirm_coupons === true,
   });
   if ('error' in result) return menuApiError(result);
   return NextResponse.json({ ok: true });

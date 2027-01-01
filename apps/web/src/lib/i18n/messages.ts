@@ -522,6 +522,8 @@ export const MESSAGES = {
       errDeleteFail: '删除失败，请重试',
       errDeleteCategoryItemsInUse:
         '分类下有菜品正在被餐桌本轮点单中（尚未送厨），暂不能一并删除。可先下架相关菜品，或等该桌送厨/关台/把菜迁出后再删分类。',
+      deleteDishesWithCoupons:
+        '有 {coupons} 张未使用的优惠券、{campaigns} 个主题活动绑定了要删除的菜品。删除后这些活动会停用，已发出的券不能再用，需要作废或补发。确定删除吗？',
       deleteCategoryTitle: '删除分类',
       deleteCategoryWithDishes:
         '分类「{name}」及其 {childCount} 个子分类下共有 {count} 道菜。可迁移到其他分类后删除整棵分类树，或一并删除全部菜品与子分类。',
@@ -1870,6 +1872,10 @@ export const MESSAGES = {
         CUSTOMER_ENABLED: '启用会员',
         GUEST_INFO_CLEARED: '清除客人信息',
         GUEST_INFO_BULK_CLEARED: '批量清除客人信息',
+        COUPONS_ISSUED: '发放优惠券',
+        COUPON_VOIDED: '作废优惠券',
+        COUPON_CAMPAIGN_SAVED: '保存主题活动',
+        COUPON_SETTINGS_SAVED: '修改优惠券设置',
       },
       detailCustomerUpdated: '改动：{fields}',
       customerFieldTags: '标签',
@@ -1879,6 +1885,9 @@ export const MESSAGES = {
       guestInfoReservation: '订座',
       guestInfoTakeaway: '线上外卖',
       detailGuestInfoBulk: '订座 {reservations} · 外卖 {takeaways} · 客户 {customers}',
+      detailCouponsIssued: '{reward} · 共 {count} 张',
+      couponCampaignStarted: '启用',
+      couponCampaignStopped: '停用',
       detailOpen: '成人 {adults} · 儿童 {children}',
       detailGuestCount:
         '成人 {fromAdults}→{toAdults} · 儿童 {fromChildren}→{toChildren}',
@@ -2552,6 +2561,8 @@ export const MESSAGES = {
       errDeleteFail: 'Delete failed, please retry',
       errDeleteCategoryItemsInUse:
         'Some dishes in this category are currently in an open table’s unsent round and cannot be deleted together. Unpublish them first, move them to another category, or wait until the table sends or closes.',
+      deleteDishesWithCoupons:
+        '{coupons} unused coupons and {campaigns} campaigns are for the dishes you are deleting. Those campaigns will stop, and the coupons can no longer be used: void or replace them. Delete anyway?',
       deleteCategoryTitle: 'Delete category',
       deleteCategoryWithDishes:
         'Category "{name}" and {childCount} subcategory(ies) contain {count} dish(es). Move them elsewhere, or delete the whole subtree.',
@@ -3535,6 +3546,10 @@ export const MESSAGES = {
         CUSTOMER_ENABLED: 'Member enabled',
         GUEST_INFO_CLEARED: 'Guest details cleared',
         GUEST_INFO_BULK_CLEARED: 'Old guest details cleared',
+        COUPONS_ISSUED: 'Coupons issued',
+        COUPON_VOIDED: 'Coupon voided',
+        COUPON_CAMPAIGN_SAVED: 'Coupon campaign saved',
+        COUPON_SETTINGS_SAVED: 'Coupon settings changed',
       },
       detailCustomerUpdated: 'Changed: {fields}',
       customerFieldTags: 'tags',
@@ -3544,6 +3559,9 @@ export const MESSAGES = {
       guestInfoReservation: 'Reservation',
       guestInfoTakeaway: 'Online takeaway',
       detailGuestInfoBulk: 'Reservations {reservations} · takeaway {takeaways} · customers {customers}',
+      detailCouponsIssued: '{reward} · {count} issued',
+      couponCampaignStarted: 'started',
+      couponCampaignStopped: 'stopped',
       detailOpen: 'Adults {adults} · Children {children}',
       detailGuestCount:
         'Adults {fromAdults}→{toAdults} · Children {fromChildren}→{toChildren}',
@@ -4116,6 +4134,8 @@ export const MESSAGES = {
       errDeleteFail: 'Falha ao eliminar, tente novamente',
       errDeleteCategoryItemsInUse:
         'Há pratos nesta categoria numa ronda ativa ainda não enviada para a cozinha; não é possível eliminá-los em conjunto. Desative-os primeiro, mova-os para outra categoria ou aguarde o envio ou fecho da mesa.',
+      deleteDishesWithCoupons:
+        'Há {coupons} cupões por usar e {campaigns} campanhas ligados aos pratos a eliminar. Essas campanhas param e os cupões deixam de poder ser usados: anule-os ou emita outros. Eliminar mesmo assim?',
       deleteCategoryTitle: 'Eliminar categoria',
       deleteCategoryWithDishes:
         'A categoria «{name}» e {childCount} subcategoria(s) têm {count} prato(s). Mova ou elimine toda a árvore.',
@@ -5100,6 +5120,10 @@ export const MESSAGES = {
         CUSTOMER_ENABLED: 'Membro ativado',
         GUEST_INFO_CLEARED: 'Dados do pedido apagados',
         GUEST_INFO_BULK_CLEARED: 'Dados antigos apagados',
+        COUPONS_ISSUED: 'Cupões emitidos',
+        COUPON_VOIDED: 'Cupão anulado',
+        COUPON_CAMPAIGN_SAVED: 'Campanha guardada',
+        COUPON_SETTINGS_SAVED: 'Definições de cupões alteradas',
       },
       detailCustomerUpdated: 'Alterado: {fields}',
       customerFieldTags: 'etiquetas',
@@ -5109,6 +5133,9 @@ export const MESSAGES = {
       guestInfoReservation: 'Reserva',
       guestInfoTakeaway: 'Takeaway online',
       detailGuestInfoBulk: 'Reservas {reservations} · takeaway {takeaways} · clientes {customers}',
+      detailCouponsIssued: '{reward} · {count} emitidos',
+      couponCampaignStarted: 'ativada',
+      couponCampaignStopped: 'parada',
       detailOpen: 'Adultos {adults} · Criancas {children}',
       detailGuestCount:
         'Adultos {fromAdults}→{toAdults} · Criancas {fromChildren}→{toChildren}',

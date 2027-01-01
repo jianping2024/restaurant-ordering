@@ -1,16 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
+import { CouponList } from '@/components/dashboard/coupons/CouponList';
+import { IssueCouponsDialog } from '@/components/dashboard/coupons/IssueCouponsDialog';
 import { AnonymizeCustomerDialog } from '@/components/dashboard/customers/AnonymizeCustomerDialog';
+import { LoadPlaceholder } from '@/components/dashboard/customers/LoadPlaceholder';
 import { MemberActions } from '@/components/dashboard/customers/MemberActions';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Spinner } from '@/components/ui/Spinner';
 import { showToast } from '@/components/ui/Toast';
 import { customerApi } from '@/lib/customers/client-api';
+import { useCustomerData } from '@/lib/customers/use-customer-data';
 import {
   CUSTOMER_NOTE_MAX_LENGTH,
   CUSTOMER_TAG_MAX_LENGTH,
@@ -19,6 +22,7 @@ import {
 } from '@/lib/customers/customer-rules';
 import { FORM_CONTROL_PLACEHOLDER_CLASS, FORM_CONTROL_TEXT_CLASS } from '@/lib/form-control-text';
 import { formatCollectedPaymentTime } from '@/lib/format-dashboard-date';
+import { getCouponMessages } from '@/lib/i18n/coupon-messages';
 import { getCustomerMessages, type CustomerMessages } from '@/lib/i18n/customer-messages';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
@@ -37,24 +41,8 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
   const reservationT = getReservationMessages(lang).staff;
   const takeawayT = getOnlineTakeawayMessages(lang).staff;
   const url = api(`/customers/${customerId}`);
-  const [data, setData] = useState<DetailResponse | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { data, failed, reload } = useCustomerData<DetailResponse>(url);
   const [anonymizing, setAnonymizing] = useState(false);
-
-  const load = useCallback(
-    async (signal?: AbortSignal) => {
-      const result = await customerApi<DetailResponse>(url, { signal });
-      if (signal?.aborted) return;
-      setFailed(!result.ok);
-      if (result.ok) setData(result.data);
-    },
-    [url],
-  );
-  useEffect(() => {
-    const ac = new AbortController();
-    void load(ac.signal);
-    return () => ac.abort();
-  }, [load]);
 
   const backLink = (
     <Link href={href('/customers')} className="text-sm text-brand-text-muted hover:text-brand-text">
@@ -65,16 +53,7 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
     return (
       <div className="space-y-4">
         {backLink}
-        {failed ? (
-          <div className="flex items-center gap-3 text-sm">
-            <span className="mesa-text-danger">{t.loadFailed}</span>
-            <Button type="button" variant="outline" size="sm" onClick={() => void load()}>
-              {t.retry}
-            </Button>
-          </div>
-        ) : (
-          <Spinner className="h-6 w-6" />
-        )}
+        <LoadPlaceholder failed={failed} onRetry={reload} />
       </div>
     );
   }
@@ -133,7 +112,11 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
       </header>
 
       {customer.enrollment_status === 'member' && !erased ? (
-        <MemberActions customer={customer} url={url} onChanged={() => load()} />
+        <MemberActions customer={customer} url={url} onChanged={reload} />
+      ) : null}
+
+      {customer.enrollment_status === 'member' ? (
+        <CouponsSection customer={customer} onChanged={reload} />
       ) : null}
 
       <dl className="grid grid-cols-2 gap-3 sm:max-w-md">
@@ -147,7 +130,7 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
           customer={customer}
           url={url}
           canEdit={canManageCustomers}
-          onSaved={() => load()}
+          onSaved={reload}
           t={t}
         />
       )}
@@ -201,11 +184,54 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
           onClose={() => setAnonymizing(false)}
           onAnonymized={() => {
             setAnonymizing(false);
-            void load();
+            void reload();
           }}
         />
       ) : null}
     </div>
+  );
+}
+
+function CouponsSection({
+  customer,
+  onChanged,
+}: {
+  customer: CustomerDetail;
+  /** Issuing and voiding add a line to the change log. */
+  onChanged: () => Promise<void>;
+}) {
+  const { canIssueCoupons } = useDashboardStore();
+  const { lang } = useLanguage();
+  const t = getCouponMessages(lang);
+  const [issuing, setIssuing] = useState(false);
+  /** Remounts the list after a coupon was issued. */
+  const [issuedCount, setIssuedCount] = useState(0);
+  return (
+    <section
+      className="space-y-3 rounded-xl border border-brand-border bg-brand-card p-4"
+      data-testid="customer-coupons"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold text-brand-text">{t.title}</h2>
+        {canIssueCoupons && customer.status === 'active' ? (
+          <Button type="button" size="sm" onClick={() => setIssuing(true)}>
+            {t.issue}
+          </Button>
+        ) : null}
+      </div>
+      <CouponList key={issuedCount} customerId={customer.id} onVoided={() => void onChanged()} />
+      {issuing ? (
+        <IssueCouponsDialog
+          customer={{ id: customer.id, label: customer.name ?? '—' }}
+          onClose={() => setIssuing(false)}
+          onIssued={() => {
+            setIssuing(false);
+            setIssuedCount((count) => count + 1);
+            void onChanged();
+          }}
+        />
+      ) : null}
+    </section>
   );
 }
 

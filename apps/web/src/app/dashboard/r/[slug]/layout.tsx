@@ -74,6 +74,9 @@ export default async function DashboardStoreLayout({
       timeZone={parseRestaurantTimeZone(access.restaurant.timezone)}
       canManageCustomers={can(caps, 'customers.manage')}
       canChangeMemberEmail={can(caps, 'customers.email_change')}
+      canIssueCoupons={can(caps, 'coupons.issue')}
+      canVoidCoupons={can(caps, 'coupons.void')}
+      canChangeCouponSettings={can(caps, 'coupons.settings')}
     >
     <DashboardQueueBadgesProvider
       restaurantId={access.restaurant.id}

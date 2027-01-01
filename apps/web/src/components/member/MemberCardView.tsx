@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { GUEST_PAGE_SECTION_CLASS } from '@/components/customer/GuestStorePage';
+import { MemberCoupons } from '@/components/member/MemberCoupons';
 import { MarketingOptIn } from '@/components/member/MarketingOptIn';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
@@ -79,6 +80,7 @@ export function MemberCardView({
           {member.member_code}
         </p>
       </section>
+      <MemberCoupons url={url} />
       <ProfileSection
         key={JSON.stringify(member)}
         url={url}

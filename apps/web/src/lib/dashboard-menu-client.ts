@@ -3,8 +3,15 @@ import type { MenuCategory, MenuItem, PrintStation } from '@/types';
 import type { MenuNotePreset, MenuNotePresetGroup } from '@/lib/menu-note-presets';
 import { MAX_MENU_CATEGORY_DEPTH } from '@/lib/menu-admin';
 import { DISH_VIDEO_MIME, type DishVideoEffect } from '@/lib/menu-dish-video';
+import type { DishCouponUsage } from '@/lib/coupons/coupon-rules';
 
-type ApiError = { error: string; message?: string; referenced_item_count?: number };
+type ApiError = {
+  error: string;
+  message?: string;
+  referenced_item_count?: number;
+  /** With `menu_item_has_coupons`: what the staff must confirm. */
+  coupon_usage?: DishCouponUsage;
+};
 
 async function parseJson<T>(res: Response): Promise<T & ApiError> {
   return (await res.json().catch(() => ({}))) as T & ApiError;
@@ -15,7 +22,7 @@ async function request<T>(
   init?: RequestInit,
 ): Promise<
   | { ok: true; data: T }
-  | { ok: false; error: string; message?: string; referenced_item_count?: number }
+  | ({ ok: false } & ApiError)
 > {
   try {
     const res = await fetch(url, { credentials: 'include', ...init });
@@ -26,6 +33,7 @@ async function request<T>(
         error: data.error || 'request_failed',
         message: data.message,
         referenced_item_count: data.referenced_item_count,
+        coupon_usage: data.coupon_usage,
       };
     }
     return { ok: true, data };
@@ -165,6 +173,7 @@ export type DeleteCategoryInput = {
   category_id: string;
   mode: 'empty' | 'migrate' | 'delete_all';
   migrate_target_id?: string | null;
+  confirm_coupons: boolean;
 };
 
 export type MenuItemMutationInput = {
@@ -277,11 +286,11 @@ export async function updateMenuItemClient(slug: string, itemId: string, input: 
   });
 }
 
-export async function deleteMenuItemClient(slug: string, itemId: string) {
+export async function deleteMenuItemClient(slug: string, itemId: string, confirmCoupons: boolean) {
   return request<{ ok: true }>(restaurantApiPath(slug, '/menu/items'), {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ item_id: itemId }),
+    body: JSON.stringify({ item_id: itemId, confirm_coupons: confirmCoupons }),
   });
 }
 

@@ -15,7 +15,7 @@ export type CustomerStaffContext = Extract<StoreStaffContext, { admin: unknown }
   program: CustomerProgramState;
 };
 
-type CustomerPermission = Extract<PermissionKey, `customers.${string}`>;
+type CustomerPermission = Extract<PermissionKey, `customers.${string}` | `coupons.${string}`>;
 
 /**
  * Customer API gate. Returns a ready error response, or the context with the Ops switch state.

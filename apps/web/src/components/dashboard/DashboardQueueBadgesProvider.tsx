@@ -38,6 +38,8 @@ import {
 const ATTENTION_REFRESH_COOLDOWN_MS = 5000;
 
 export type DashboardQueueBadgesContextValue = {
+  checkoutPendingCount: number;
+  checkoutChangeSeq: number;
   onlineTakeawayPendingCount: number;
   onlineTakeawayChangeSeq: number;
   onlineTakeawaySoundEnabled: boolean;
@@ -59,7 +61,8 @@ export function useDashboardQueueBadges(): DashboardQueueBadgesContextValue {
 type Props = {
   restaurantId: string;
   restaurantSlug: string;
-  /** Phase 1: this provider currently owns online-takeaway badges/banner/sound/Realtime. */
+  /** Phase 1+2: owns checkout and online-takeaway badges/banner/sound/Realtime. */
+  checkoutEnabled: boolean;
   onlineTakeawayEnabled: boolean;
   children: ReactNode;
 };
@@ -67,10 +70,13 @@ type Props = {
 export function DashboardQueueBadgesProvider({
   restaurantId,
   restaurantSlug,
+  checkoutEnabled,
   onlineTakeawayEnabled,
   children,
 }: Props) {
-  const enabled = onlineTakeawayEnabled;
+  const enabled = checkoutEnabled || onlineTakeawayEnabled;
+  const [checkoutPendingCount, setCheckoutPendingCount] = useState(0);
+  const [checkoutChangeSeq, setCheckoutChangeSeq] = useState(0);
   const [onlineTakeawayPendingCount, setOnlineTakeawayPendingCount] = useState(0);
   const [onlineTakeawayChangeSeq, setOnlineTakeawayChangeSeq] = useState(0);
   const [onlineTakeawaySoundEnabled, setOnlineTakeawaySoundEnabledState] = useState(true);
@@ -78,7 +84,10 @@ export function DashboardQueueBadgesProvider({
   const soundEnabledRef = useRef(true);
   const requestSeqRef = useRef(0);
   const lastSuccessAtRef = useRef(0);
+  const lastCheckoutCountRef = useRef<number | null>(null);
   const takeawayArrivalRef = useRef(createEmptyBadgeArrivalState());
+  const checkoutEnabledRef = useRef(checkoutEnabled);
+  checkoutEnabledRef.current = checkoutEnabled;
   const onlineTakeawayEnabledRef = useRef(onlineTakeawayEnabled);
   onlineTakeawayEnabledRef.current = onlineTakeawayEnabled;
 
@@ -86,7 +95,10 @@ export function DashboardQueueBadgesProvider({
   useEffect(() => {
     requestSeqRef.current += 1;
     lastSuccessAtRef.current = 0;
+    lastCheckoutCountRef.current = null;
     takeawayArrivalRef.current = createEmptyBadgeArrivalState();
+    setCheckoutPendingCount(0);
+    setCheckoutChangeSeq(0);
     setOnlineTakeawayPendingCount(0);
     setOnlineTakeawayChangeSeq(0);
     return () => {
@@ -142,6 +154,15 @@ export function DashboardQueueBadgesProvider({
 
         lastSuccessAtRef.current = Date.now();
 
+        if (checkoutEnabledRef.current && typeof data.checkoutPendingCount === 'number') {
+          const prevCount = lastCheckoutCountRef.current;
+          lastCheckoutCountRef.current = data.checkoutPendingCount;
+          setCheckoutPendingCount(data.checkoutPendingCount);
+          if ((prevCount !== null && prevCount !== data.checkoutPendingCount) || reason === 'online') {
+            setCheckoutChangeSeq((prev) => prev + 1);
+          }
+        }
+
         if (onlineTakeawayEnabledRef.current && Array.isArray(data.onlineTakeawayPending)) {
           const { hasNewArrival, listChanged } = evaluateBadgeChannelArrival(
             takeawayArrivalRef.current,
@@ -175,6 +196,12 @@ export function DashboardQueueBadgesProvider({
 
   const refreshBadges = useCallback(() => fetchBadges(), [fetchBadges]);
 
+  const onCheckoutRealtime = useCallback(() => {
+    // Emit detail change signal immediately (never wait for badge API to succeed).
+    setCheckoutChangeSeq((prev) => prev + 1);
+    void fetchBadges();
+  }, [fetchBadges]);
+
   const onTakeawayRealtime = useCallback(() => {
     // Emit detail change signal immediately (never wait for badge API to succeed).
     setOnlineTakeawayChangeSeq((prev) => prev + 1);
@@ -182,6 +209,15 @@ export function DashboardQueueBadgesProvider({
   }, [fetchBadges]);
 
   const supabase = useMemo(() => createClient(), []);
+
+  useDebouncedPostgresRealtimeRefresh(
+    supabase,
+    `queue-badges-checkout:${restaurantId}`,
+    checkoutEnabled,
+    [{ table: 'bill_splits', filter: `restaurant_id=eq.${restaurantId}` }],
+    onCheckoutRealtime,
+    800,
+  );
 
   useDebouncedPostgresRealtimeRefresh(
     supabase,
@@ -194,6 +230,8 @@ export function DashboardQueueBadgesProvider({
 
   const value = useMemo<DashboardQueueBadgesContextValue>(
     () => ({
+      checkoutPendingCount,
+      checkoutChangeSeq,
       onlineTakeawayPendingCount,
       onlineTakeawayChangeSeq,
       onlineTakeawaySoundEnabled,
@@ -201,6 +239,8 @@ export function DashboardQueueBadgesProvider({
       refreshBadges,
     }),
     [
+      checkoutPendingCount,
+      checkoutChangeSeq,
       onlineTakeawayPendingCount,
       onlineTakeawayChangeSeq,
       onlineTakeawaySoundEnabled,

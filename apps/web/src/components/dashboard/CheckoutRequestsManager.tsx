@@ -21,8 +21,11 @@ import {
 } from '@/lib/checkout-settlement';
 import { useCheckoutBillDiscount } from '@/lib/checkout-discount/use-checkout-bill-discount';
 import { useCheckoutRequests } from '@/components/dashboard/CheckoutRequestsProvider';
+import { usePendingCheckoutPrintAsk } from '@/lib/checkout-print-ask-store';
 import { DashboardQuickNavLink } from '@/components/dashboard/DashboardQuickNavLink';
 import { SoundAlertToggle } from '@/components/ui/SoundAlertToggle';
+import { Spinner } from '@/components/ui/Spinner';
+import { Button } from '@/components/ui/Button';
 import type { CapabilitiesPayload } from '@/lib/permissions/can';
 import { fromCapabilitiesPayload } from '@/lib/permissions/can';
 import {
@@ -62,7 +65,8 @@ export function CheckoutRequestsManager({
   initialFocus,
 }: Props) {
   const capabilities = fromCapabilitiesPayload(capabilitiesPayload);
-  const { requests, reload, getCollectedForSession, printAsk } = useCheckoutRequests();
+  const { status, requests, reload, getCollectedForSession } = useCheckoutRequests();
+  const printAsk = usePendingCheckoutPrintAsk(restaurantId);
   const billDiscount = useCheckoutBillDiscount();
   const { lang } = useLanguage();
   const t = getMessages(lang).checkout;
@@ -90,9 +94,14 @@ export function CheckoutRequestsManager({
 
   useEffect(() => {
     if (!focusKey || reloadedFocusKeyRef.current === focusKey) return;
+    if (status === 'loading') {
+      // Initial provider fetch is already in flight; reuse it instead of issuing a duplicate pull.
+      reloadedFocusKeyRef.current = focusKey;
+      return;
+    }
     reloadedFocusKeyRef.current = focusKey;
     void reload();
-  }, [focusKey, reload]);
+  }, [focusKey, reload, status]);
 
   const autoFocusedRequestId = useMemo(
     () => resolveFocusedRequestId(requests, initialFocus),
@@ -105,9 +114,11 @@ export function CheckoutRequestsManager({
     return autoFocusedRequestId;
   }, [autoFocusedRequestId, selection]);
 
-  // Sole queue observer: chime on grow; after this page saw work and the queue is
-  // empty with print ask closed, return to the floor board (cold empty does not).
+  // Sole queue observer: chime on grow (baseline is first `ready` count so entering
+  // `/checkout` with pending requests never falsely chimes); after work completes and
+  // the queue is empty with print ask closed, return to the floor board.
   useEffect(() => {
+    if (status !== 'ready') return;
     const prev = prevRequestCountRef.current;
     prevRequestCountRef.current = requests.length;
     if (requests.length > 0) {
@@ -126,7 +137,7 @@ export function CheckoutRequestsManager({
       sawNonEmptyQueueRef.current = false;
       router.replace(waiterBoardPath);
     }
-  }, [printAsk, requests.length, router, showWaiterBoardLink, soundEnabled, waiterBoardPath]);
+  }, [printAsk, requests.length, router, showWaiterBoardLink, soundEnabled, status, waiterBoardPath]);
 
   useEffect(() => {
     if (!selectedRequestId) return;
@@ -216,7 +227,24 @@ export function CheckoutRequestsManager({
         </div>
       </header>
 
-      {requests.length === 0 ? (
+      {status === 'loading' ? (
+        <div className="bg-brand-card border border-brand-border rounded-2xl px-6 py-16 flex items-center justify-center">
+          <Spinner className="h-6 w-6" />
+        </div>
+      ) : status === 'failed' ? (
+        <div className="bg-brand-card border border-red-400/40 rounded-2xl px-6 py-16 text-center">
+          <p className="text-red-600 text-sm font-medium">
+            {lang === 'zh'
+              ? '加载失败，请重试'
+              : lang === 'en'
+                ? 'Failed to load, please retry'
+                : 'Falha ao carregar, tente novamente'}
+          </p>
+          <Button className="mt-4" variant="outline" size="sm" onClick={() => void reload()}>
+            {lang === 'zh' ? '重试' : lang === 'en' ? 'Retry' : 'Tentar novamente'}
+          </Button>
+        </div>
+      ) : requests.length === 0 ? (
         <div className="bg-brand-card border border-brand-border rounded-2xl px-6 py-16 text-center">
           <p className="text-5xl mb-4" aria-hidden>
             🧾

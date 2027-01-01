@@ -152,7 +152,6 @@ export function CheckoutRequestDetailHost({
     applyConfirmPaymentOutcome,
     updateRequests,
     upsertRequestFromSubmit,
-    setPrintAsk,
   } = useCheckoutRequests();
   const persistBeforePay = useRef<
     (() => Promise<{ persons: SplitPerson[]; result: SplitResult[] } | null>) | null
@@ -938,10 +937,9 @@ export function CheckoutRequestDetailHost({
             }),
           }
         : null;
-      // Persist before React state so RSC remount / Fast Refresh cannot drop the ask.
-      writePendingCheckoutPrintAsk(printAsk);
+      // Write the sole print-ask store BEFORE updating the queue so the paid row never flickers.
+      writePendingCheckoutPrintAsk(restaurantId, printAsk);
       setCollectPending(null);
-      setPrintAsk(printAsk);
       applyConfirmPaymentOutcome({
         billSplitId,
         sessionId: row.session_id,
@@ -951,7 +949,7 @@ export function CheckoutRequestDetailHost({
           final_amount: outcome.final_amount,
           collection: outcome.collection,
         },
-        printAsk,
+        holdRowForPrintAsk: Boolean(printAsk?.allPaid),
         heldRow: row,
       });
       syncBoardAfterMutation(row.table_id);
@@ -1041,9 +1039,8 @@ export function CheckoutRequestDetailHost({
             }),
           }
         : null;
-      writePendingCheckoutPrintAsk(printAsk);
+      writePendingCheckoutPrintAsk(restaurantId, printAsk);
       setCollectPending(null);
-      setPrintAsk(printAsk);
       applyConfirmPaymentOutcome({
         billSplitId,
         sessionId: row.session_id,
@@ -1054,7 +1051,7 @@ export function CheckoutRequestDetailHost({
           collection: outcome.collection,
           collections: outcome.collections,
         },
-        printAsk,
+        holdRowForPrintAsk: Boolean(printAsk?.allPaid),
         heldRow: row,
       });
       syncBoardAfterMutation(row.table_id);

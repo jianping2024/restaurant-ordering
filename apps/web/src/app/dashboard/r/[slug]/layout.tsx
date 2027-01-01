@@ -6,14 +6,14 @@ import { RestaurantSuspensionBanner } from '@/components/dashboard/RestaurantSus
 import { resolveDashboardStore } from '@/lib/dashboard-access-cached';
 import { DashboardAccessError } from '@/components/dashboard/DashboardAccessError';
 import { PrintAgentCredentialExpiryAlert } from '@/components/dashboard/PrintAgentCredentialExpiryAlert';
-import { CheckoutRequestsProvider } from '@/components/dashboard/CheckoutRequestsProvider';
-import { WaiterBoardProvider } from '@/components/dashboard/WaiterBoardProvider';
-import { ReservationsProvider } from '@/components/dashboard/reservations/ReservationsProvider';
-import { ReservationsBanner } from '@/components/dashboard/reservations/ReservationsBanner';
 import {
   DashboardQueueBadgesProvider,
   OnlineTakeawayBanner,
 } from '@/components/dashboard/DashboardQueueBadgesProvider';
+import { GlobalCheckoutPrintAskHost } from '@/components/dashboard/checkout/GlobalCheckoutPrintAskHost';
+import { WaiterBoardProvider } from '@/components/dashboard/WaiterBoardProvider';
+import { ReservationsProvider } from '@/components/dashboard/reservations/ReservationsProvider';
+import { ReservationsBanner } from '@/components/dashboard/reservations/ReservationsBanner';
 import { getPrintAgentDevicesNeedingRenewal } from '@/lib/print-agent-devices-server';
 import { can, toCapabilitiesPayload } from '@/lib/permissions/can';
 import { resolveDashboardQueueGates } from '@/lib/dashboard-queue-gates';
@@ -74,13 +74,8 @@ export default async function DashboardStoreLayout({
     <DashboardQueueBadgesProvider
       restaurantId={access.restaurant.id}
       restaurantSlug={access.restaurant.slug}
+      checkoutEnabled={gates.checkoutEnabled}
       onlineTakeawayEnabled={gates.onlineTakeawayEnabled}
-    >
-    <CheckoutRequestsProvider
-      restaurantId={access.restaurant.id}
-      restaurantSlug={access.restaurant.slug}
-      enabled={gates.checkoutEnabled}
-      initialRequests={[]}
     >
       <WaiterBoardProvider
         restaurant={{ id: access.restaurant.id, slug: access.restaurant.slug }}
@@ -110,10 +105,14 @@ export default async function DashboardStoreLayout({
           <ReservationsBanner />
           <OnlineTakeawayBanner />
           {children}
+          <GlobalCheckoutPrintAskHost
+            restaurantId={access.restaurant.id}
+            restaurantSlug={access.restaurant.slug}
+            enabled={gates.checkoutEnabled}
+          />
         </DashboardShell>
       </ReservationsProvider>
       </WaiterBoardProvider>
-    </CheckoutRequestsProvider>
     </DashboardQueueBadgesProvider>
     </DashboardStoreProvider>
   );

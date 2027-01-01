@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { getMessages } from '@/lib/i18n/messages';
 import type { DashboardNavRestaurant, DashboardShellMode } from '@/lib/dashboard-access';
-import { useCheckoutRequestsPendingCount } from '@/components/dashboard/checkout-requests-context';
+import { useDashboardQueueBadges } from '@/components/dashboard/DashboardQueueBadgesProvider';
 import { useReservationsNewCount } from '@/components/dashboard/reservations/reservations-context';
 import { dashboardSignOutAndRedirect } from '@/lib/auth/sign-out-client';
 import { DashboardLicenseRenewalHost } from '@/components/dashboard/DashboardLicenseRenewalHost';
@@ -41,7 +41,7 @@ export function DashboardTopBar({
 }: Props) {
   const { lang } = useLanguage();
   const navT = getMessages(lang).nav;
-  const pendingCount = useCheckoutRequestsPendingCount();
+  const { checkoutPendingCount: pendingCount } = useDashboardQueueBadges();
   const reservationsNewCount = useReservationsNewCount();
   const navItems = buildDashboardTopNavItems({
     capabilities,

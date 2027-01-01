@@ -10,10 +10,9 @@ import {
 } from 'react';
 import {
   CheckoutRequestsContext,
+  type CheckoutRequestsLoadStatus,
 } from '@/components/dashboard/checkout-requests-context';
-import { CheckoutPrintAskController } from '@/components/dashboard/checkout/CheckoutPrintAskController';
-import type { CheckoutPrintAsk } from '@/components/dashboard/checkout/CheckoutPrintChoiceDialog';
-import { createClient } from '@/lib/supabase/client';
+import { useDashboardQueueBadges } from '@/components/dashboard/DashboardQueueBadgesProvider';
 import {
   applyConfirmPaymentToRequests,
   appendCollectedPaymentToSessionMap,
@@ -22,42 +21,33 @@ import {
 } from '@/lib/checkout-confirm-payment-outcome';
 import { mergeBillSplitsFromRefresh } from '@/lib/checkout-request-state';
 import { upsertCheckoutRequestInQueue } from '@/lib/checkout-request-submit';
-import {
-  type SessionCollectedPayment,
-} from '@/lib/checkout-session-payments';
+import { type SessionCollectedPayment } from '@/lib/checkout-session-payments';
 import { groupCollectedPaymentsBySession } from '@/lib/checkout-settlement';
 import { requestCheckoutRequestsQueue } from '@/lib/request-checkout-requests-queue';
 import {
   readPendingCheckoutPrintAsk,
-  writePendingCheckoutPrintAsk,
+  usePendingCheckoutPrintAsk,
 } from '@/lib/checkout-print-ask-store';
-import dynamic from 'next/dynamic';
-import { useRestaurantStaffEntryReconcile } from '@/lib/use-restaurant-staff-entry-reconcile';
 import type { BillSplit } from '@/types';
 
-const CheckoutRequestsRealtime = dynamic(
-  () =>
-    import('@/components/dashboard/CheckoutRequestsRealtime').then(
-      (m) => m.CheckoutRequestsRealtime,
-    ),
-  { ssr: false },
-);
-
-export {
-  useCheckoutRequests,
-  useCheckoutRequestsPendingCount,
+export { useCheckoutRequests } from '@/components/dashboard/checkout-requests-context';
+export type {
+  CheckoutRequestsContextValue,
+  CheckoutRequestsLoadStatus,
 } from '@/components/dashboard/checkout-requests-context';
-export type { CheckoutRequestsContextValue } from '@/components/dashboard/checkout-requests-context';
 
 type Props = {
   restaurantId: string;
   restaurantSlug: string;
-  /** Owner dashboard has no checkout queue nav badge or Realtime sync. */
   enabled: boolean;
   initialRequests?: BillSplit[];
   children: ReactNode;
 };
 
+/**
+ * Route-scoped checkout detail provider mounted only under `/dashboard/r/[slug]/checkout`.
+ * Nav badge, `bill_splits` Realtime, and post-payment print ask live at the store layout level.
+ */
 export function CheckoutRequestsProvider({
   restaurantId,
   restaurantSlug,
@@ -65,24 +55,19 @@ export function CheckoutRequestsProvider({
   initialRequests = [],
   children,
 }: Props) {
+  const { checkoutChangeSeq, refreshBadges } = useDashboardQueueBadges();
+  const printAsk = usePendingCheckoutPrintAsk(restaurantId);
+  const [status, setStatus] = useState<CheckoutRequestsLoadStatus>(enabled ? 'loading' : 'ready');
   const [requests, setRequests] = useState<BillSplit[]>(() =>
     enabled ? initialRequests : [],
   );
   const [collectedPaymentsBySession, setCollectedPaymentsBySession] = useState<
     Map<string, SessionCollectedPayment[]>
   >(() => new Map());
-  const [printAsk, setPrintAskState] = useState<CheckoutPrintAsk | null>(
-    () => readPendingCheckoutPrintAsk(),
-  );
-  const printAskRef = useRef<CheckoutPrintAsk | null>(readPendingCheckoutPrintAsk());
-  const setPrintAsk = useCallback((ask: CheckoutPrintAsk | null) => {
-    writePendingCheckoutPrintAsk(ask);
-    printAskRef.current = ask;
-    setPrintAskState(ask);
-  }, []);
-  printAskRef.current = printAsk;
+
   const reloadSeqRef = useRef(0);
-  const supabase = useMemo(() => createClient(), []);
+  const lastSeenChangeSeqRef = useRef(checkoutChangeSeq);
+  const prevPrintAskRef = useRef(printAsk);
 
   const reload = useCallback(async () => {
     if (!enabled) return;
@@ -93,7 +78,7 @@ export function CheckoutRequestsProvider({
       if (seq !== reloadSeqRef.current) return;
       setRequests((prev) => {
         const merged = mergeBillSplitsFromRefresh(prev, incoming);
-        const ask = printAskRef.current;
+        const ask = readPendingCheckoutPrintAsk(restaurantId);
         // Keep the paid row on screen until staff answers the print question.
         if (!ask) return merged;
         if (merged.some((row) => row.id === ask.billSplitId)) return merged;
@@ -106,10 +91,35 @@ export function CheckoutRequestsProvider({
           prev,
         ),
       );
+      setStatus('ready');
     } catch {
       if (seq !== reloadSeqRef.current) return;
+      setStatus((prev) => (prev === 'ready' ? prev : 'failed'));
     }
-  }, [enabled, restaurantSlug]);
+  }, [enabled, restaurantId, restaurantSlug]);
+
+  useEffect(() => {
+    void reload();
+    return () => {
+      reloadSeqRef.current += 1;
+    };
+  }, [reload]);
+
+  useEffect(() => {
+    if (checkoutChangeSeq === lastSeenChangeSeqRef.current) return;
+    lastSeenChangeSeqRef.current = checkoutChangeSeq;
+    void reload();
+  }, [checkoutChangeSeq, reload]);
+
+  // Remove the held allPaid row when the global print-ask host clears it.
+  useEffect(() => {
+    const prevAsk = prevPrintAskRef.current;
+    prevPrintAskRef.current = printAsk;
+    if (prevAsk && !printAsk && prevAsk.allPaid) {
+      setRequests((prev) => prev.filter((row) => row.id !== prevAsk.billSplitId));
+      void refreshBadges();
+    }
+  }, [printAsk, refreshBadges]);
 
   const updateRequests = useCallback((updater: (prev: BillSplit[]) => BillSplit[]) => {
     setRequests(updater);
@@ -138,23 +148,18 @@ export function CheckoutRequestsProvider({
       billSplitId: string;
       sessionId: string | null | undefined;
       outcome: ConfirmPaymentClientOutcome;
-      printAsk?: CheckoutPrintAsk | null;
+      holdRowForPrintAsk?: boolean;
       heldRow?: BillSplit;
     }) => {
       const { billSplitId, sessionId, outcome } = params;
-      if (params.printAsk) {
-        printAskRef.current = params.printAsk;
-        setPrintAsk(params.printAsk);
-      }
       // Keep the queue row until staff answers the print question after the last payment.
-      const queueOutcome =
-        params.printAsk?.allPaid
-          ? { ...outcome, all_paid: false }
-          : outcome;
+      const queueOutcome = params.holdRowForPrintAsk
+        ? { ...outcome, all_paid: false }
+        : outcome;
       setRequests((prev) => {
         let next = applyConfirmPaymentToRequests(prev, billSplitId, queueOutcome);
         if (
-          params.printAsk?.allPaid &&
+          params.holdRowForPrintAsk &&
           params.heldRow &&
           !next.some((row) => row.id === billSplitId)
         ) {
@@ -185,24 +190,14 @@ export function CheckoutRequestsProvider({
           });
         }
       }
+      void refreshBadges();
     },
-    [setPrintAsk],
+    [refreshBadges],
   );
-
-  const finishPrintAsk = useCallback(
-    (ask: CheckoutPrintAsk) => {
-      setPrintAsk(null);
-      if (!ask.allPaid) return;
-      setRequests((prev) => prev.filter((row) => row.id !== ask.billSplitId));
-    },
-    [setPrintAsk],
-  );
-
-  useRestaurantStaffEntryReconcile(enabled, reload);
-
 
   const value = useMemo(
     () => ({
+      status,
       requests,
       pendingCount: requests.length,
       reload,
@@ -210,39 +205,21 @@ export function CheckoutRequestsProvider({
       upsertRequestFromSubmit,
       getCollectedForSession,
       applyConfirmPaymentOutcome,
-      printAsk,
-      setPrintAsk,
     }),
     [
+      status,
       requests,
       reload,
       updateRequests,
       upsertRequestFromSubmit,
       getCollectedForSession,
       applyConfirmPaymentOutcome,
-      printAsk,
-      setPrintAsk,
     ],
   );
 
   return (
     <CheckoutRequestsContext.Provider value={value}>
-      <CheckoutRequestsRealtime
-        supabase={supabase}
-        restaurantId={restaurantId}
-        enabled={enabled}
-        onRefresh={() => {
-          void reload();
-        }}
-      />
       {children}
-      {enabled ? (
-        <CheckoutPrintAskController
-          ask={printAsk}
-          restaurantSlug={restaurantSlug}
-          onDone={finishPrintAsk}
-        />
-      ) : null}
     </CheckoutRequestsContext.Provider>
   );
 }

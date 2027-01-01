@@ -80,10 +80,9 @@ import {
 import type { MenuOrderSubmitSuccess } from '@/lib/menu-order-submit';
 import { scheduleMenuOrderPostSubmitEffects } from '@/lib/menu-order-post-submit';
 import {
-  appendFailureNeedsSessionRefresh,
   appendCartFingerprint,
   executeMenuOrderSubmit,
-  geoFailureFromMenuOrderSubmitFailure,
+  handleMenuOrderSubmitFailure,
   resolveAppendClientRequestId,
   type MenuOrderSubmitFailure,
 } from '@/lib/menu-order-submit';
@@ -97,11 +96,9 @@ import {
 import { CustomerGeoPromptModal } from '@/components/menu/CustomerGeoPromptModal';
 import { guestOrderingEnabled } from '@/lib/guest-table-ordering';
 import {
-  guestOrderGateFromCachedState,
-  guestOrderGateFromSessionContext,
-  withIndividualHold,
   guestOrderingActionHint,
   guestOrderingBannerHint,
+  resolveGuestOrderGate,
 } from '@/lib/customer-menu-order-gate';
 import type { CustomerSessionContext } from '@/lib/customer-session-context';
 import { useCustomerSessionContext } from '@/lib/use-customer-session-context';
@@ -364,19 +361,17 @@ export function MenuOrderingController({
 
   const markIndividualHold = individualHold.markHold;
 
-  const ensureGuestCanPlaceOrder = useCallback(async () => {
-    const gate = await (async () => {
-      if (!sessionResolved) {
-        const data = await refreshSessionContext('gate');
-        return guestOrderGateFromSessionContext(data);
-      }
-      const cached = guestOrderGateFromCachedState(isDemo ?? false, activeSession);
-      if (cached) return cached;
-      const data = await refreshSessionContext('gate');
-      return guestOrderGateFromSessionContext(data);
-    })();
-    return withIndividualHold(gate, individualHold.hold);
-  }, [activeSession, individualHold.hold, isDemo, refreshSessionContext, sessionResolved]);
+  const ensureGuestCanPlaceOrder = useCallback(
+    () =>
+      resolveGuestOrderGate({
+        sessionResolved,
+        isDemo: isDemo ?? false,
+        activeSession,
+        individualHold: individualHold.hold,
+        refreshSessionContext: () => refreshSessionContext('gate'),
+      }),
+    [activeSession, individualHold.hold, isDemo, refreshSessionContext, sessionResolved],
+  );
 
   const orderingChannel = useMemo(
     () =>
@@ -861,61 +856,29 @@ export function MenuOrderingController({
   }, [onSubmittingChange, submitting]);
 
   const showSubmitFailure = useCallback(
-    async (failure: MenuOrderSubmitFailure) => {
-      if (failure.kind === 'gate') {
-        showToast(
-          guestOrderingActionHint(lang, failure.sessionStatus, failure.individualHold),
-          'info',
-        );
-        return;
-      }
-      const geoFailure = geoFailureFromMenuOrderSubmitFailure(failure);
-      if (geoFailure) {
-        if (failure.kind === 'append') {
-          clearWarmCustomerGeoSnapshot();
-        }
-        setGeoPromptFailure(geoFailure);
-        return;
-      }
-      if (failure.kind === 'append') {
-        if (failure.code === 'individual_called') {
-          markIndividualHold();
-          showToast(t.individualCalledHint, 'info');
-          return;
-        }
-        if (failure.code === 'guest_order_stopped') {
-          setOrderStopNotice({
-            stopAt: failure.stopAt ?? '—',
-            hoursLabel: failure.hoursLabel ?? '',
-          });
+    (failure: MenuOrderSubmitFailure) =>
+      handleMenuOrderSubmitFailure({
+        failure,
+        messages: {
+          individualCalledHint: t.individualCalledHint,
+          buffetChangedRetry: t.buffetChangedRetry,
+          billDisabledHint: t.billDisabledHint,
+          buffetRequired: t.buffetRequired,
+          submitRateLimited: t.submitRateLimited,
+          submitFailed: t.submitFailed,
+          limitErrorMessage: (code) => messageForSushiLimitError(code, t),
+        },
+        gateHint: (sessionStatus, hold) => guestOrderingActionHint(lang, sessionStatus, hold),
+        markIndividualHold,
+        refreshSessionContext: () => refreshSessionContext('gate'),
+        onToast: showToast,
+        onGeoFailure: setGeoPromptFailure,
+        onOrderStopped: (notice) => {
+          setOrderStopNotice(notice);
           setCartOpen(false);
-          return;
-        }
-        if (failure.code === 'buffet_changed') {
-          // Table switched buffet meanwhile: re-read session → catalog + cart reprice.
-          await refreshSessionContext('gate');
-          showToast(t.buffetChangedRetry, 'info');
-          return;
-        }
-        if (appendFailureNeedsSessionRefresh(failure.code)) {
-          await refreshSessionContext('gate');
-          showToast(t.billDisabledHint, 'info');
-          return;
-        }
-        if (failure.code === 'buffet_required') showToast(t.buffetRequired, 'info');
-        else if (
-          failure.code === 'per_person_limit_exceeded' ||
-          failure.code === 'limited_item_requires_headcount' ||
-          failure.code === 'menu_item_off_time_slot'
-        ) {
-          showToast(messageForSushiLimitError(failure.code, t), 'info');
-        }
-        else if (failure.code === 'rate_limited') showToast(t.submitRateLimited, 'error');
-        else showToast(t.submitFailed, 'error');
-        return;
-      }
-      showToast(t.submitFailed, 'error');
-    },
+        },
+        clearWarmGeoSnapshot: clearWarmCustomerGeoSnapshot,
+      }),
     [lang, markIndividualHold, refreshSessionContext, t],
   );
 

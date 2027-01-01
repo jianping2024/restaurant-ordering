@@ -30,7 +30,8 @@ function itemsSummary(after: Record<string, unknown>): string {
 /** Sole human-readable 详情 cell for operation log rows. */
 export function formatOperationLogDetail(
   lang: UILanguage,
-  row: Pick<OperationLogRow, 'action_type' | 'before_data' | 'after_data'>,
+  row: Pick<OperationLogRow, 'action_type' | 'before_data' | 'after_data'> &
+    Partial<Pick<OperationLogRow, 'entity_type'>>,
 ): string {
   const t = getMessages(lang).operationLogs;
   const after = row.after_data || {};
@@ -216,6 +217,21 @@ export function formatOperationLogDetail(
       if (!time) return t.detailBuffetFridayOff;
       return t.detailBuffetFridayOn.replace('{time}', time.slice(0, 5));
     }
+    case AUDIT_EVENT.CUSTOMER_UPDATED: {
+      const fields = Array.isArray(after.fields) ? after.fields : [];
+      const names = [
+        fields.includes('tags') ? t.customerFieldTags : '',
+        fields.includes('preference_note') ? t.customerFieldNote : '',
+      ].filter(Boolean);
+      return t.detailCustomerUpdated.replace('{fields}', names.join('、') || '—');
+    }
+    case AUDIT_EVENT.GUEST_INFO_CLEARED:
+      return row.entity_type === 'reservation' ? t.guestInfoReservation : t.guestInfoTakeaway;
+    case AUDIT_EVENT.GUEST_INFO_BULK_CLEARED:
+      return t.detailGuestInfoBulk
+        .replace('{reservations}', String(asNumber(after.reservations) ?? 0))
+        .replace('{takeaways}', String(asNumber(after.takeaways) ?? 0))
+        .replace('{customers}', String(asNumber(after.customers) ?? 0));
     default:
       return '—';
   }

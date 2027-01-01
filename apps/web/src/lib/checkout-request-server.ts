@@ -251,7 +251,8 @@ export async function submitCheckoutRequestForTable(
     p_persons: payloadForPersist.persons,
     p_result: payloadForPersist.result,
     p_total_amount: total,
-    p_customer_nif: payloadForPersist.customerNif ?? null,
+    // Unused since tax numbers live on invoices only; still sent so PostgREST picks this overload.
+    p_customer_nif: null,
   });
 
   if (rpcErr) {

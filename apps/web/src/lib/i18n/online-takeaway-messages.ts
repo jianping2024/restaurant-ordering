@@ -1,4 +1,5 @@
 import type { UILanguage } from '@/lib/i18n';
+import { GUEST_PRIVACY_NOTICE } from '@/lib/i18n/customer-messages';
 
 export function getOnlineTakeawayMessages(lang: UILanguage) {
   if (lang === 'en') {
@@ -31,6 +32,7 @@ export function getOnlineTakeawayMessages(lang: UILanguage) {
         invalidPhone: 'Invalid phone number. Check the dial code and digits.',
         invalidEmail: 'Invalid email address.',
         noteLabel: 'Order note (optional)',
+        privacy: GUEST_PRIVACY_NOTICE.en,
         whatsappPaymentHint:
           'After submitting, send your order to the restaurant on WhatsApp to confirm and pay.',
         subtotal: 'Subtotal',
@@ -99,6 +101,7 @@ export function getOnlineTakeawayMessages(lang: UILanguage) {
         ticketPrintFailed: 'Order accepted, but kitchen ticket failed to queue. Tap "Reprint ticket" to retry.',
         cannotDeclinePaidOrder: 'Paid orders cannot be declined directly.',
         cancelAfterAcceptConfirm: 'This order was already sent to the kitchen. Please notify the kitchen to stop preparing it. Cancel anyway?',
+        cancelReadyConfirm: 'This order is ready but unpaid. Cancel it?',
         paymentMethodLabel: 'Payment method',
         cashReceived: 'Cash received',
         changeDue: 'Change due',
@@ -212,6 +215,7 @@ export function getOnlineTakeawayMessages(lang: UILanguage) {
         invalidPhone: 'Telemóvel inválido. Verifique o indicativo e o número.',
         invalidEmail: 'E-mail inválido.',
         noteLabel: 'Observações (opcional)',
+        privacy: GUEST_PRIVACY_NOTICE.pt,
         whatsappPaymentHint:
           'Após submeter, envie o pedido ao restaurante por WhatsApp para confirmar e pagar.',
         subtotal: 'Subtotal',
@@ -280,6 +284,7 @@ export function getOnlineTakeawayMessages(lang: UILanguage) {
         ticketPrintFailed: 'Pedido aceite, mas falhou ao enviar o talão para a cozinha. Clique em "Reimprimir talão".',
         cannotDeclinePaidOrder: 'Pedidos pagos não podem ser recusados diretamente.',
         cancelAfterAcceptConfirm: 'Este pedido já foi enviado para a cozinha. Avise a cozinha para parar o preparo. Cancelar mesmo assim?',
+        cancelReadyConfirm: 'Este pedido está pronto mas não foi pago. Cancelar?',
         paymentMethodLabel: 'Método de pagamento',
         cashReceived: 'Dinheiro recebido',
         changeDue: 'Troco',
@@ -392,6 +397,7 @@ export function getOnlineTakeawayMessages(lang: UILanguage) {
       invalidPhone: '手机号无效，请检查区号和号码。',
       invalidEmail: '邮箱格式无效，请检查。',
       noteLabel: '订单备注（选填）',
+      privacy: GUEST_PRIVACY_NOTICE.zh,
       whatsappPaymentHint: '提交后，请将订单发到店家 WhatsApp 确认并付款。',
       subtotal: '菜品小计',
       packagingFee: '打包费',
@@ -459,6 +465,7 @@ export function getOnlineTakeawayMessages(lang: UILanguage) {
       ticketPrintFailed: '订单已接单，但后厨小票入队失败，请点击「重打小票」重试。',
       cannotDeclinePaidOrder: '该订单已收款，无法直接取消。',
       cancelAfterAcceptConfirm: '该订单已发单给后厨，取消后请通知厨房停做。确认取消吗？',
+      cancelReadyConfirm: '该订单已出餐、还没付款。确认取消吗？',
       paymentMethodLabel: '收款方式',
       cashReceived: '实收现金',
       changeDue: '找零',

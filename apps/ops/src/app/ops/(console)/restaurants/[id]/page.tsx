@@ -11,6 +11,7 @@ import {
   type ProFeatureProduct,
   type RestaurantCountryCode,
 } from '@mesa/shared';
+import { loadCustomerProgramEnabled } from '@/lib/customer-program';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlatformAdmin } from '@/lib/platform-auth';
 import { getTenantAppUrl } from '@/lib/tenant-app-url';
@@ -21,6 +22,7 @@ import {
   isOpsRestaurantDeletable,
   resolveOpsLicenseHealth,
 } from '@/lib/ops-license-status';
+import { RestaurantCustomerProgramPanel } from './RestaurantCustomerProgramPanel';
 import { RestaurantDeletePanel } from './RestaurantDeletePanel';
 import { RestaurantDetailActions } from './RestaurantDetailActions';
 import { RestaurantEditPanel } from './RestaurantEditPanel';
@@ -66,7 +68,7 @@ export default async function RestaurantDetailPage({ params }: PageProps) {
   });
   const ownerEmail = row.owner_email || owner?.data?.user?.email || null;
 
-  const [featureKeys, { data: productRows }, { data: baseRow }, fiscalSigning] = await Promise.all([
+  const [featureKeys, { data: productRows }, { data: baseRow }, fiscalSigning, customerProgramEnabled] = await Promise.all([
     loadRestaurantProFeatureGrantKeys(admin, row.id),
     admin
       .from('pro_feature_products')
@@ -78,6 +80,7 @@ export default async function RestaurantDetailPage({ params }: PageProps) {
       .eq('id', 'default')
       .maybeSingle(),
     getFiscalSigningRestaurantStatus(admin, row.id),
+    loadCustomerProgramEnabled(admin, row.id),
   ]);
   const products = (productRows ?? [])
     .map((p) => parseProFeatureProduct(p))
@@ -140,6 +143,13 @@ export default async function RestaurantDetailPage({ params }: PageProps) {
           products,
           base,
         }}
+      />
+
+      <RestaurantCustomerProgramPanel
+        restaurantId={row.id}
+        readOnly={!isAdmin}
+        isOnPrem={row.deployment_mode === 'on_prem'}
+        initialEnabled={customerProgramEnabled}
       />
 
       <section className="mt-8 rounded-lg border border-zinc-800 bg-zinc-900 p-5">

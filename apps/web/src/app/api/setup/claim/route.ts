@@ -101,6 +101,7 @@ export async function POST(req: Request) {
       licenseValidUntil: claimJson.licenseValidUntil ?? null,
       plan: claimJson.plan,
       proValidUntil: claimJson.proValidUntil,
+      customerProgramEnabled: claimJson.customerProgramEnabled,
       suspendedAt: claimJson.suspendedAt ?? null,
       suspensionReason: claimJson.suspensionReason ?? null,
       leaseToken: claimJson.leaseToken,

@@ -116,7 +116,7 @@ function renderReservationSheet(params: {
 }): string {
   const { item, restaurantName, lang, timeZone, printedLabel, t, g } = params;
   const { row, whenLabel } = item;
-  const scrubbed = row.guest_phone === null;
+  const scrubbed = row.guest_name === null;
   const partyLabel = fillTemplate(t.partySize, { count: row.party_size });
   const statusLabel = t.status[row.status];
   const createdLabel = fillTemplate(t.createdAt, {
@@ -320,7 +320,7 @@ export function printReservationDayList(options: {
 
   const rowsHtml = dayRows
     .map((row) => {
-      const scrubbed = row.guest_phone === null;
+      const scrubbed = row.guest_name === null;
       const tablesText =
         row.assigned_tables && row.assigned_tables.length > 0
           ? row.assigned_tables.map((tb) => tb.displayName).join(' + ')

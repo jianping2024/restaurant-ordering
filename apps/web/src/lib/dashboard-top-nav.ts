@@ -44,6 +44,7 @@ export const DASHBOARD_TOP_NAV_ORDER = [
   'checkout',
   'reservations',
   'onlineTakeaway',
+  'customers',
   'orders',
   'dishHistory',
   'guestNotice',
@@ -209,8 +210,16 @@ export function buildDashboardTopNavItems(input: {
   restaurantSlug: string;
   premiumLockedNavIds?: ReadonlySet<string>;
   multiStoreOverview?: boolean;
+  /** `loadCustomersNavVisible` — the customer program is an Ops switch, not a capability. */
+  customersVisible?: boolean;
 }): ProductTopNavItem[] {
-  const { capabilities: capsPayload, restaurantSlug, premiumLockedNavIds, multiStoreOverview } = input;
+  const {
+    capabilities: capsPayload,
+    restaurantSlug,
+    premiumLockedNavIds,
+    multiStoreOverview,
+    customersVisible,
+  } = input;
   const capabilities = fromCapabilitiesPayload(capsPayload);
 
   const items: ProductTopNavItem[] = [];
@@ -234,6 +243,7 @@ export function buildDashboardTopNavItems(input: {
     }
     const permission = NAV_PERMISSION[item.id];
     if (!permission || !can(capabilities, permission)) continue;
+    if (id === 'customers' && !customersVisible) continue;
     const premiumKey = NAV_PREMIUM_KEY[item.id as keyof typeof NAV_PREMIUM_KEY];
     const proLocked = Boolean(premiumLockedNavIds?.has(item.id) && premiumKey);
     // Ops-only add-ons stay hidden unless entitled for this store (no upgrade-link teaser).

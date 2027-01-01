@@ -26,7 +26,6 @@ describe('checkout-split-intent', () => {
     assert.equal(payload.result[0]?.amount, 42.5);
     assert.equal(payload.persons[0]?.party_id, payload.result[0]?.party_id);
     assert.match(payload.result[0]?.party_id ?? '', /^[0-9a-f-]{36}$/i);
-    assert.equal(payload.customerNif, null);
   });
 
   it('stamps whole_table amount from authoritative total, not client placeholder', () => {
@@ -36,7 +35,6 @@ describe('checkout-split-intent', () => {
         splitMode: 'whole_table',
         persons: [{ name: WHOLE_TABLE_PAYER_KEY, party_id: existingId }],
         result: [{ name: WHOLE_TABLE_PAYER_KEY, amount: 0, party_id: existingId }],
-        customerNif: '123456789',
       },
       { authoritativeWholeTableTotal: 56.45 },
     );
@@ -44,7 +42,6 @@ describe('checkout-split-intent', () => {
     assert.equal(stamped.result[0]?.amount, 56.45);
     assert.equal(stamped.result[0]?.party_id, existingId);
     assert.equal(stamped.persons[0]?.party_id, existingId);
-    assert.equal(stamped.customerNif, '123456789');
   });
 
   it('treats persisted whole_table as no draft split mode', () => {

@@ -105,8 +105,20 @@ describe('buildDashboardTopNavItems', () => {
     const items = buildDashboardTopNavItems({
       capabilities: toCapabilitiesPayload(resolveCapabilitiesForOwner()),
       restaurantSlug: 'demo',
+      customersVisible: true,
     });
     assert.deepEqual(items.map((item) => item.id), [...DASHBOARD_TOP_NAV_ORDER]);
+  });
+
+  it('hides customers unless the store program makes it visible', () => {
+    const capabilities = toCapabilitiesPayload(resolveCapabilitiesForOwner());
+    for (const customersVisible of [undefined, false]) {
+      const items = buildDashboardTopNavItems({ capabilities, restaurantSlug: 'demo', customersVisible });
+      assert.deepEqual(
+        items.map((item) => item.id),
+        DASHBOARD_TOP_NAV_ORDER.filter((id) => id !== 'customers'),
+      );
+    }
   });
 
   it('hides locked ops-only Pro add-ons while keeping regular Pro upgrade links', () => {

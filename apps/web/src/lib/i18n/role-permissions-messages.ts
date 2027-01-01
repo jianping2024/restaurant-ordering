@@ -65,6 +65,7 @@ const ROLE_PERMISSION_MESSAGES = {
       printAgentReceiptPrinters: '查看打印机列表',
       onlineTakeawayManage: '接单与处理外卖',
       onlineTakeawayToggle: '开关线上外卖',
+      customersManage: '编辑、清除客人资料',
     },
   },
   en: {
@@ -132,6 +133,7 @@ const ROLE_PERMISSION_MESSAGES = {
       printAgentReceiptPrinters: 'List receipt printers',
       onlineTakeawayManage: 'Accept & manage online orders',
       onlineTakeawayToggle: 'Pause / resume online takeaway',
+      customersManage: 'Edit & erase guest details',
     },
   },
   pt: {
@@ -198,6 +200,7 @@ const ROLE_PERMISSION_MESSAGES = {
       printAgentReceiptPrinters: 'Listar impressoras',
       onlineTakeawayManage: 'Aceitar e gerir pedidos online',
       onlineTakeawayToggle: 'Pausar / retomar takeaway online',
+      customersManage: 'Editar e apagar dados de clientes',
     },
   },
   es: {
@@ -265,6 +268,7 @@ const ROLE_PERMISSION_MESSAGES = {
       printAgentReceiptPrinters: 'Listar impresoras de tickets',
       onlineTakeawayManage: 'Aceptar y gestionar pedidos online',
       onlineTakeawayToggle: 'Pausar / reanudar takeaway online',
+      customersManage: 'Editar y borrar datos de clientes',
     },
   },
   fr: {
@@ -333,6 +337,7 @@ const ROLE_PERMISSION_MESSAGES = {
       printAgentReceiptPrinters: 'Lister les imprimantes tickets',
       onlineTakeawayManage: 'Accepter et gérer les commandes en ligne',
       onlineTakeawayToggle: 'Mettre en pause / reprendre le takeaway en ligne',
+      customersManage: 'Modifier et effacer les données clients',
     },
   },
   de: {
@@ -401,6 +406,7 @@ const ROLE_PERMISSION_MESSAGES = {
       printAgentReceiptPrinters: 'Bondrucker auflisten',
       onlineTakeawayManage: 'Online-Bestellungen annehmen & verwalten',
       onlineTakeawayToggle: 'Online-Takeaway pausieren / fortsetzen',
+      customersManage: 'Gästedaten bearbeiten & löschen',
     },
   },
 } as const;

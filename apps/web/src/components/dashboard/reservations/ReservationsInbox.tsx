@@ -6,13 +6,16 @@ import { useDashboardQueueBadges } from '@/components/dashboard/DashboardQueueBa
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { CreateReservationModal } from '@/components/dashboard/reservations/CreateReservationModal';
 import { ReservationTablePicker } from '@/components/dashboard/reservations/ReservationTablePicker';
+import { ReservationsHistoryView } from '@/components/dashboard/reservations/ReservationsHistoryView';
 import { ReservationsTimelineView } from '@/components/dashboard/reservations/ReservationsTimelineView';
 import { useReservations } from '@/components/dashboard/reservations/reservations-context';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { ClearGuestInfoButton } from '@/components/dashboard/customers/GuestInfoButtons';
 import { Button, buttonClasses } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SoundAlertToggle } from '@/components/ui/SoundAlertToggle';
 import { formatCalendarDayWithWeekday, formatCollectedPaymentTime } from '@/lib/format-dashboard-date';
+import { isReservationGuestInfoClearable } from '@/lib/customers/customer-rules';
 import type { UILanguage } from '@/lib/i18n';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import {
@@ -48,7 +51,7 @@ type Props = {
 };
 
 type FilterTab = 'all' | 'unassigned' | ReservationStatus;
-type ViewMode = 'inbox' | 'timeline';
+type ViewMode = 'inbox' | 'timeline' | 'history';
 
 const RESERVATION_STATUS_STYLE: Record<
   ReservationStatus,
@@ -240,6 +243,12 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
     />
   );
 
+  const viewTabLabels: Record<ViewMode, string> = {
+    inbox: t.tabInbox,
+    timeline: t.tabTimeline,
+    history: t.tabHistory,
+  };
+
   const filterTabs: { id: FilterTab; label: string; count: number; dotClass?: string }[] = [
     { id: 'all', label: t.filterAll, count: counts.all },
     {
@@ -294,7 +303,7 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
       ) : null}
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-b border-brand-border pb-2">
-        {(['inbox', 'timeline'] as const).map((mode) => (
+        {(['inbox', 'timeline', 'history'] as const).map((mode) => (
           <button
             key={mode}
             type="button"
@@ -305,7 +314,7 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
                 : 'text-brand-text-muted hover:bg-brand-card hover:text-brand-text'
             }`}
           >
-            <span>{mode === 'inbox' ? t.tabInbox : t.tabTimeline}</span>
+            <span>{viewTabLabels[mode]}</span>
             {mode === 'timeline' && counts.unassigned > 0 ? (
               <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-amber-500 px-1.5 py-px text-[11px] font-bold leading-tight tabular-nums text-white">
                 {counts.unassigned}
@@ -315,7 +324,9 @@ export function ReservationsInbox({ restaurantName, restaurantSlug, hasLogo }: P
         ))}
       </div>
 
-      {viewMode === 'timeline' ? (
+      {viewMode === 'history' ? (
+        <ReservationsHistoryView />
+      ) : viewMode === 'timeline' ? (
         <div className="mt-4">
           <ReservationsTimelineView
             activeDate={activeDate}
@@ -554,7 +565,7 @@ function ReservationCard({
   onAssignTables: (acceptFirst: boolean) => void;
 }) {
   const { api, timeZone } = useDashboardStore();
-  const { applyReservation, reload } = useReservations();
+  const { applyReservation, reload, today } = useReservations();
   const [note, setNote] = useState(row.merchant_note ?? '');
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -562,7 +573,7 @@ function ReservationCard({
   const [failure, setFailure] = useState<string | null>(null);
   const [emailFeedback, setEmailFeedback] = useState(false);
   const [noteSaved, setNoteSaved] = useState(false);
-  const scrubbed = row.guest_phone === null;
+  const scrubbed = row.guest_name === null;
 
   useEffect(() => {
     setNote(row.merchant_note ?? '');
@@ -886,6 +897,9 @@ function ReservationCard({
                 >
                   {t.reopen}
                 </Button>
+              ) : null}
+              {today && isReservationGuestInfoClearable(row, today) ? (
+                <ClearGuestInfoButton kind="reservation" id={row.id} onCleared={reload} />
               ) : null}
             </div>
           </div>

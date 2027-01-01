@@ -28,6 +28,7 @@ type Props = {
   capabilities: CapabilitiesPayload;
   premiumLockedNavIds?: ReadonlySet<string>;
   storeSwitch?: StoreSwitchData | null;
+  customersVisible: boolean;
 };
 
 export function DashboardTopBar({
@@ -37,6 +38,7 @@ export function DashboardTopBar({
   capabilities,
   premiumLockedNavIds,
   storeSwitch,
+  customersVisible,
 }: Props) {
   const { lang } = useLanguage();
   const navT = getMessages(lang).nav;
@@ -46,6 +48,7 @@ export function DashboardTopBar({
     restaurantSlug: restaurant.slug,
     premiumLockedNavIds,
     multiStoreOverview: storeSwitch != null,
+    customersVisible,
   });
   const [openPanel, setOpenPanel] = useState<TopBarPanel>('none');
 

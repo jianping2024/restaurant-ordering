@@ -18,19 +18,14 @@ export const ACTIVE_BILL_SPLIT_STATUSES = ['pending', 'confirmed', 'requested'] 
 
 /** Payload to reopen a preserved active plan (resume → floor call-checkout). */
 export function checkoutPayloadFromBillSplit(
-  split: Pick<BillSplit, 'split_mode' | 'persons' | 'result' | 'customer_nif'>,
+  split: Pick<BillSplit, 'split_mode' | 'persons' | 'result'>,
 ): CheckoutRequestPayload | null {
   const splitMode = parseSplitMode(split.split_mode);
   if (!splitMode) return null;
   const persons = Array.isArray(split.persons) ? (split.persons as SplitPerson[]) : [];
   const result = Array.isArray(split.result) ? (split.result as SplitResult[]) : [];
   if (persons.length === 0 || result.length === 0) return null;
-  return {
-    splitMode,
-    persons,
-    result,
-    customerNif: split.customer_nif ?? null,
-  };
+  return { splitMode, persons, result };
 }
 
 export async function loadActiveBillSplitForSession(params: {

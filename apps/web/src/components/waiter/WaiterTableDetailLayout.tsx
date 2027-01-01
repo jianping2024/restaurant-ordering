@@ -499,7 +499,6 @@ function WaiterTableCallCheckoutControl({
             emptySession: checkout.callCheckoutEmptySession,
             noActiveSession: checkout.callCheckoutNoActiveSession,
             tableNotAvailable: checkout.callCheckoutTableNotAvailable,
-            invalidNif: bill.nifInvalid,
             splitPlanLocked: bill.splitPlanLocked,
             fallback: checkout.callCheckoutFailed,
           }),

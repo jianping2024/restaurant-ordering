@@ -1042,6 +1042,7 @@ export function OnlineTakeawayGuestPage({
               value={guestNote}
               onChange={(e) => setGuestNote(e.target.value)}
             />
+            <p className="text-xs leading-relaxed text-brand-text-muted">{t.privacy}</p>
 
             <div className="rounded-xl border border-brand-gold/40 bg-brand-gold/10 px-3 py-2.5">
               <p className="text-xs text-brand-ink">{t.whatsappPaymentHint}</p>

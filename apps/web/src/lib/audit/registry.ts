@@ -30,8 +30,16 @@ import { unpaidTableClosedDefinition } from '@/lib/audit/builders/unpaid-table-c
 import type { AuditEventDefinition } from '@/lib/audit/types';
 import { AUDIT_EVENT, type AuditEventKey } from '@/lib/audit/types';
 
+/** Logged inside the customer SQL functions, in the same transaction as the change. */
+type SqlLoggedEvent =
+  | typeof AUDIT_EVENT.CUSTOMER_UPDATED
+  | typeof AUDIT_EVENT.CUSTOMER_ANONYMIZED
+  | typeof AUDIT_EVENT.GUEST_INFO_CLEARED
+  | typeof AUDIT_EVENT.GUEST_INFO_BULK_CLEARED;
+type BuilderEvent = Exclude<AuditEventKey, SqlLoggedEvent>;
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const REGISTRY: Record<AuditEventKey, AuditEventDefinition<any>> = {
+const REGISTRY: Record<BuilderEvent, AuditEventDefinition<any>> = {
   [AUDIT_EVENT.UNPAID_TABLE_CLOSED]: unpaidTableClosedDefinition,
   [AUDIT_EVENT.ITEM_DELETED]: itemDeletedDefinition,
   [AUDIT_EVENT.ITEM_VOIDED]: itemVoidedDefinition,
@@ -58,5 +66,5 @@ const REGISTRY: Record<AuditEventKey, AuditEventDefinition<any>> = {
 };
 
 export function getAuditEventDefinition(key: AuditEventKey): AuditEventDefinition<unknown> | null {
-  return REGISTRY[key] ?? null;
+  return REGISTRY[key as BuilderEvent] ?? null;
 }

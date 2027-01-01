@@ -15,6 +15,19 @@ export function isListPageSize(value: number): value is ListPageSize {
   return (LIST_PAGE_SIZES as readonly number[]).includes(value);
 }
 
+/** `?page=&page_size=` of a dashboard list API; anything invalid falls back to the defaults. */
+export function parseListPageParams(search: URLSearchParams): {
+  page: number;
+  pageSize: ListPageSize;
+} {
+  const page = Number(search.get('page') ?? 1);
+  const pageSize = Number(search.get('page_size') ?? LIST_DEFAULT_PAGE_SIZE);
+  return {
+    page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+    pageSize: isListPageSize(pageSize) ? pageSize : LIST_DEFAULT_PAGE_SIZE,
+  };
+}
+
 /** Clamp page into range and slice one page of an in-memory list. */
 export function paginateList<T>(
   items: readonly T[],

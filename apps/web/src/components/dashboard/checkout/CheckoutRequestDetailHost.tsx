@@ -211,7 +211,6 @@ export function CheckoutRequestDetailHost({
               emptySession: t.callCheckoutEmptySession,
               noActiveSession: t.callCheckoutNoActiveSession,
               tableNotAvailable: t.callCheckoutTableNotAvailable,
-              invalidNif: billT.nifInvalid,
               splitPlanLocked: billT.splitPlanLocked,
               evenSplitLocked: billT.evenSplitLocked,
               fallback: t.callCheckoutFailed,
@@ -248,7 +247,6 @@ export function CheckoutRequestDetailHost({
     }
     return true;
   }, [
-    billT.nifInvalid,
     billT.splitPlanLocked,
     getCollectedForSession,
     request,
@@ -526,7 +524,6 @@ export function CheckoutRequestDetailHost({
             emptySession: t.callCheckoutEmptySession,
             noActiveSession: t.callCheckoutNoActiveSession,
             tableNotAvailable: t.callCheckoutTableNotAvailable,
-            invalidNif: billT.nifInvalid,
             splitPlanLocked: billT.splitPlanLocked,
             evenSplitLocked: billT.evenSplitLocked,
             fallback: t.callCheckoutFailed,

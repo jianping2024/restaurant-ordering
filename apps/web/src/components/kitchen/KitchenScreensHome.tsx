@@ -27,6 +27,7 @@ type Props = {
   screens: KitchenScreen[];
   /** ≥2 enterable stores → «切换店铺» in the account menu. */
   showSwitchStore?: boolean;
+  customersVisible: boolean;
 };
 
 export function KitchenScreensHome(props: Props) {
@@ -47,6 +48,7 @@ function KitchenScreensHomeInner({
   asOwner = false,
   screens,
   showSwitchStore = false,
+  customersVisible,
   handleSignOut,
   exitLabel,
   confirmBeforeSignOut,
@@ -58,6 +60,7 @@ function KitchenScreensHomeInner({
   const navItems = buildDashboardTopNavItems({
     capabilities,
     restaurantSlug: restaurant.slug,
+    customersVisible,
   });
   const logoHref = dashboardLogoHref(restaurant.slug, capabilities);
 

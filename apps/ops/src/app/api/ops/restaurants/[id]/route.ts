@@ -6,6 +6,7 @@ import {
   type PrintLocale,
 } from '@mesa/shared';
 import { requirePlatformAdminRole } from '@/lib/platform-auth';
+import { loadCustomerProgramEnabled } from '@/lib/customer-program';
 import { writePlatformAudit } from '@/lib/platform-audit';
 import { replaceRestaurantProFeatureGrants } from '@mesa/shared';
 import { purgeRestaurantForOps } from '@/lib/purge-restaurant';
@@ -183,6 +184,20 @@ export async function PATCH(req: Request, context: RouteContext) {
     if (body.plan !== existing.plan) {
       updates.plan = body.plan;
       metadata.plan = { from: existing.plan, to: body.plan };
+    }
+  }
+
+  if (body.customerProgramEnabled !== undefined) {
+    if (typeof body.customerProgramEnabled !== 'boolean') {
+      return NextResponse.json({ error: 'invalid_customer_program_enabled' }, { status: 400 });
+    }
+    const current = await loadCustomerProgramEnabled(admin, id);
+    if (current === null) {
+      return NextResponse.json({ error: 'customer_program_unavailable' }, { status: 500 });
+    }
+    if (body.customerProgramEnabled !== current) {
+      updates.customer_program_enabled = body.customerProgramEnabled;
+      metadata.customerProgramEnabled = { from: current, to: body.customerProgramEnabled };
     }
   }
 

@@ -7,7 +7,6 @@ export async function requestCheckoutRequest(params: {
   splitMode: SplitMode | null;
   persons: SplitPerson[];
   result: SplitResult[];
-  customerNif?: string | null;
   allowPartialByItem?: boolean;
   /** Staff collect write only — see `submitCheckoutRequestForTable` `allowCutChange`. */
   allowCutChange?: boolean;
@@ -17,7 +16,7 @@ export async function requestCheckoutRequest(params: {
   | { ok: true; bill_split_id: string; session_id: string; result: SplitResult[] }
   | { ok: false; error: string; lineKeys?: string[]; names?: string[] }
 > {
-  const { slug, tableId, splitMode, persons, result, customerNif, allowPartialByItem, allowCutChange, guestClientId } =
+  const { slug, tableId, splitMode, persons, result, allowPartialByItem, allowCutChange, guestClientId } =
     params;
   try {
     const res = await fetch(
@@ -31,7 +30,6 @@ export async function requestCheckoutRequest(params: {
           split_mode: checkoutIntentFromDraftSplitMode(splitMode),
           persons,
           result,
-          ...(customerNif ? { customer_nif: customerNif } : {}),
           ...(allowPartialByItem ? { allow_partial_by_item: true } : {}),
           ...(allowCutChange ? { allow_cut_change: true } : {}),
           ...(guestClientId ? { guest_client_id: guestClientId } : {}),

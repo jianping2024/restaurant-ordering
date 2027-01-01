@@ -141,6 +141,12 @@ export const ROLE_PERMISSION_PAGE_TREE: readonly PermissionTreeNode[] = [
       label: { source: 'action', labelKey: 'onlineTakeawayToggle' },
     },
   ]),
+  navPage('customers', [
+    {
+      permission: 'customers.manage',
+      label: { source: 'action', labelKey: 'customersManage' },
+    },
+  ]),
   navPage('waiterBoard', [
     {
       permission: 'dashboard.waiter_board.dining_headcount.view',

@@ -252,7 +252,7 @@ type InvoiceJobInput = {
   requestId: string;
   ticket: Omit<CheckoutInvoiceTicket, 'party_id' | 'coupons'> & {
     id: string;
-    bill_split_id: string;
+    source_sale_id: string;
     table_display_name: string;
   };
 };
@@ -263,7 +263,7 @@ function invoiceJobIdentity({ requestId, ticket }: InvoiceJobInput): InvoiceJobI
     request_id: requestId,
     ticket_id: ticket.id,
     source_system: 'farvoo',
-    source_sale_id: ticket.bill_split_id,
+    source_sale_id: ticket.source_sale_id,
     table_display_name: ticket.table_display_name,
   };
 }

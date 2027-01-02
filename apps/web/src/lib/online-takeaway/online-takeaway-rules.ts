@@ -587,6 +587,8 @@ export type OnlineTakeawayOrderRow = {
   /** Enriched live from `table_sessions` on staff reads (never stored as a stale copy). */
   table_session_status?: 'open' | 'billing' | 'closed' | null;
   table_display_name?: string | null;
+  /** Enriched live from `checkout_invoice_tickets` on staff reads (never stored as a stale copy). */
+  invoice_ticket_id?: string | null;
   merchant_note: string | null;
   handled_by_name: string | null;
   handled_at: string | null;
@@ -633,6 +635,7 @@ export type OnlineTakeawayOrderListItem = Pick<
   | 'table_session_id'
   | 'table_session_status'
   | 'table_display_name'
+  | 'invoice_ticket_id'
   | 'payment_status'
   | 'payment_method'
   | 'guest_name'

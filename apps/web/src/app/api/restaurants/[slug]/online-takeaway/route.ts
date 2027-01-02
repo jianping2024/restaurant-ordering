@@ -29,6 +29,7 @@ export async function GET(
       onlinePaused: store?.onlinePaused ?? false,
       settings: store?.settings ?? null,
       canCheckout: ctx.canCheckout,
+      canPrintInvoice: ctx.canPrintInvoice,
     });
   } catch {
     return NextResponse.json({ error: 'fetch_failed' }, { status: 500 });

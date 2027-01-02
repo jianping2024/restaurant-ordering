@@ -80,16 +80,21 @@ type Props = {
   /** Null = closed. */
   ticket: OrderHistoryInvoiceTicket | null;
   busy: boolean;
+  /** Optional prefill (e.g. online takeaway `guest_nif` / `guest_name`). */
+  initialCustomerNif?: string | null;
+  initialCustomerName?: string | null;
   labels: FiscalBuyerFieldLabels & { title: string; confirm: string; cancel: string };
   paymentLabels: Record<BillSyncPaymentMethod, string>;
   onClose: () => void;
   onConfirm: (buyer: { customerNif: string; customerName: string }) => void;
 };
 
-/** Order history: who the invoice is for. Amount and tender are fixed by the ticket. */
+/** Order history / takeaway: who the invoice is for. Amount and tender are fixed by the ticket. */
 export function PrintFiscalInvoiceModal({
   ticket,
   busy,
+  initialCustomerNif,
+  initialCustomerName,
   labels,
   paymentLabels,
   onClose,
@@ -99,9 +104,9 @@ export function PrintFiscalInvoiceModal({
   const [name, setName] = useState('');
 
   useEffect(() => {
-    setNif('');
-    setName('');
-  }, [ticket?.id]);
+    setNif(formatPortugueseNif(initialCustomerNif ?? ''));
+    setName((initialCustomerName ?? '').trim());
+  }, [ticket?.id, initialCustomerNif, initialCustomerName]);
 
   const nifInvalid = nif.trim().length > 0 && !validatePortugueseNif(nif);
 

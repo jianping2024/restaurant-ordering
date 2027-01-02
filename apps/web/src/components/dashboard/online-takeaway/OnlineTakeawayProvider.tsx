@@ -27,6 +27,7 @@ type OnlineTakeawayContextValue = {
   canManage: boolean;
   canToggleOnline: boolean;
   canCheckout: boolean;
+  canPrintInvoice: boolean;
   reload: () => Promise<void>;
 };
 
@@ -62,6 +63,7 @@ export function OnlineTakeawayProvider({
   const [orders, setOrders] = useState<OnlineTakeawayOrderListItem[]>([]);
   const [onlinePaused, setOnlinePaused] = useState(false);
   const [canCheckout, setCanCheckout] = useState(false);
+  const [canPrintInvoice, setCanPrintInvoice] = useState(false);
   const [settings, setSettings] = useState<OnlineTakeawaySettings>(
     DEFAULT_ONLINE_TAKEAWAY_SETTINGS,
   );
@@ -86,6 +88,7 @@ export function OnlineTakeawayProvider({
         onlinePaused?: boolean;
         settings?: OnlineTakeawaySettings | null;
         canCheckout?: boolean;
+        canPrintInvoice?: boolean;
       };
       if (seq !== reloadSeqRef.current) return;
       if (!Array.isArray(data.orders)) {
@@ -95,6 +98,7 @@ export function OnlineTakeawayProvider({
       setOrders(data.orders);
       if (typeof data.onlinePaused === 'boolean') setOnlinePaused(data.onlinePaused);
       if (typeof data.canCheckout === 'boolean') setCanCheckout(data.canCheckout);
+      if (typeof data.canPrintInvoice === 'boolean') setCanPrintInvoice(data.canPrintInvoice);
       if (data.settings) setSettings(data.settings);
       setStatus('ready');
     } catch {
@@ -125,9 +129,20 @@ export function OnlineTakeawayProvider({
       canManage,
       canToggleOnline,
       canCheckout,
+      canPrintInvoice,
       reload,
     }),
-    [status, orders, onlinePaused, settings, canManage, canToggleOnline, canCheckout, reload],
+    [
+      status,
+      orders,
+      onlinePaused,
+      settings,
+      canManage,
+      canToggleOnline,
+      canCheckout,
+      canPrintInvoice,
+      reload,
+    ],
   );
 
   return (

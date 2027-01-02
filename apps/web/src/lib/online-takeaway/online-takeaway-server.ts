@@ -22,6 +22,8 @@ import {
 } from '@/lib/bill-sync-payload';
 import { getCustomerMessages } from '@/lib/i18n/customer-messages';
 import { enqueueCashDrawerOpen } from '@/lib/cash-drawer-enqueue';
+import { buildOnlineTakeawayCollectionTicket } from '@/lib/checkout-invoice-ticket-server';
+import { fetchInPostgrestChunks } from '@/lib/waiter-board-active-orders';
 import { enqueueStationTicketsForOnlineTakeaway } from '@/lib/station-ticket-enqueue';
 import {
   ONLINE_TAKEAWAY_PENDING_STATUSES,
@@ -463,15 +465,33 @@ export async function listOnlineTakeawayOrders(
   const sessionIds = Array.from(
     new Set(rows.map((r) => r.table_session_id).filter((id): id is string => Boolean(id))),
   );
-  if (sessionIds.length === 0) return rows;
+  const standalonePaidIds = rows
+    .filter((r) => !r.table_session_id && r.payment_status === 'paid')
+    .map((r) => r.id);
 
-  const { data: sessions } = await admin
-    .from('table_sessions')
-    .select('id, status, table_id')
-    .eq('restaurant_id', restaurantId)
-    .in('id', sessionIds);
+  const [sessionsRes, ticketRowsRes] = await Promise.all([
+    sessionIds.length
+      ? admin
+          .from('table_sessions')
+          .select('id, status, table_id')
+          .eq('restaurant_id', restaurantId)
+          .in('id', sessionIds)
+      : Promise.resolve({ data: [] }),
+    standalonePaidIds.length
+      ? fetchInPostgrestChunks<{ id: string; online_takeaway_order_id: string | null }>(
+          standalonePaidIds,
+          (chunk) =>
+            admin
+              .from('checkout_invoice_tickets')
+              .select('id, online_takeaway_order_id')
+              .eq('restaurant_id', restaurantId)
+              .in('online_takeaway_order_id', chunk),
+        )
+      : Promise.resolve({ data: [] }),
+  ]);
+
   const sessionById = new Map(
-    (sessions ?? []).map((s) => [
+    (sessionsRes.data ?? []).map((s) => [
       s.id as string,
       {
         status: s.status as 'open' | 'billing' | 'closed',
@@ -479,6 +499,10 @@ export async function listOnlineTakeawayOrders(
       },
     ]),
   );
+  const ticketIdByOrderId = new Map<string, string>();
+  for (const t of ticketRowsRes.data) {
+    if (t.online_takeaway_order_id) ticketIdByOrderId.set(t.online_takeaway_order_id, t.id);
+  }
 
   const tableIds = Array.from(new Set(Array.from(sessionById.values()).map((s) => s.tableId)));
   const { data: tables } = tableIds.length
@@ -493,7 +517,10 @@ export async function listOnlineTakeawayOrders(
   );
 
   return rows.map((row) => {
-    if (!row.table_session_id) return row;
+    const ticketId = ticketIdByOrderId.get(row.id) ?? null;
+    if (!row.table_session_id) {
+      return ticketId ? { ...row, invoice_ticket_id: ticketId } : row;
+    }
     const session = sessionById.get(row.table_session_id);
     if (!session) return row;
     return {
@@ -532,6 +559,7 @@ export type StaffOnlineTakeawayUpdateResult =
       ok: true;
       order: OnlineTakeawayOrderRow;
       checkout?: { tableId: string; billSplitId: string };
+      invoiceTicketId?: string;
       ticketPrintError?: string;
     }
   | { ok: false; status: number; error: string };
@@ -817,29 +845,61 @@ export async function updateOnlineTakeawayOrderStatus(
       return { ok: false, status: 422, error: tender.error };
     }
 
-    patch.payment_provider = 'mock';
-    patch.payment_method = tender.paymentMethod;
-    patch.payment_lines = tender.payment_lines;
-    patch.payment_status = 'paid';
-    patch.paid_at = nowIso;
-    patch.collected_by_user_id = params.actorUserId;
-    patch.collected_by_name = params.actorName;
-    if (isOnlineTakeawayReadyStatus(order.status)) {
-      patch.status = 'completed';
-      patch.completed_at = nowIso;
+    const builtTicket = await buildOnlineTakeawayCollectionTicket({
+      admin,
+      restaurantId: params.restaurantId,
+      order: {
+        id: order.id,
+        items_snapshot: order.items_snapshot,
+        packaging_fee_eur: Number(order.packaging_fee_eur),
+        total_eur: Number(order.total_eur),
+        created_at: order.created_at,
+      },
+      paymentMethod: tender.paymentMethod,
+      paymentLines: tender.payment_lines,
+    });
+    if (!builtTicket.ok) {
+      return { ok: false, status: 409, error: builtTicket.error };
     }
 
-    const { data: paidOrder, error: payError } = await admin
-      .from('online_takeaway_orders')
-      .update(patch)
-      .eq('id', params.orderId)
-      .eq('restaurant_id', params.restaurantId)
-      .not('status', 'in', '(declined,cancelled,refunded)')
-      .neq('payment_status', 'paid')
-      .select('*')
-      .maybeSingle();
-    if (payError || !paidOrder) {
-      return { ok: false, status: 409, error: 'already_paid' };
+    const { data: rpcData, error: rpcError } = await admin.rpc('collect_online_takeaway_payment', {
+      p_restaurant_id: params.restaurantId,
+      p_order_id: params.orderId,
+      p_payment_method: tender.paymentMethod,
+      p_payment_lines: tender.payment_lines,
+      p_actor_user_id: params.actorUserId,
+      p_actor_name: params.actorName,
+      p_ticket: {
+        lines: builtTicket.ticket.lines,
+        gross_before_discount: builtTicket.ticket.gross_before_discount,
+        discount_total: builtTicket.ticket.discount_total,
+        gross_total: builtTicket.ticket.gross_total,
+        payment_method: builtTicket.ticket.payment_method,
+        payment_lines: builtTicket.ticket.payment_lines,
+      },
+    });
+    if (rpcError) {
+      return { ok: false, status: 500, error: 'collect_payment_failed' };
+    }
+    const rpcResult = (rpcData ?? {}) as {
+      ok?: boolean;
+      error?: string;
+      order?: OnlineTakeawayOrderRow;
+      ticket_id?: string;
+    };
+    if (!rpcResult.ok || !rpcResult.order || !rpcResult.ticket_id) {
+      const code = rpcResult.error ?? 'already_paid';
+      const status =
+        code === 'order_not_found'
+          ? 404
+          : code === 'already_paid' ||
+              code === 'invalid_state_transition' ||
+              code === 'use_table_checkout_to_complete' ||
+              code === 'ticket_total_mismatch' ||
+              code === 'ticket_payment_mismatch'
+            ? 409
+            : 500;
+      return { ok: false, status, error: code };
     }
 
     if (tender.cashPortion > 0) {
@@ -851,7 +911,11 @@ export async function updateOnlineTakeawayOrderStatus(
       });
     }
     await notifyOnlineTakeawayOrderChanged(admin, order.tracking_token);
-    return { ok: true, order: paidOrder as OnlineTakeawayOrderRow };
+    return {
+      ok: true,
+      order: { ...rpcResult.order, invoice_ticket_id: rpcResult.ticket_id },
+      invoiceTicketId: rpcResult.ticket_id,
+    };
   }
 
   if (params.action === 'decline' || params.action === 'cancel') {

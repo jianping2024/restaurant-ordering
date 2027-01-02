@@ -18,6 +18,7 @@ import { sumBillableSessionTotal } from './billable-session-lines';
 import {
   buildCheckoutInvoiceTicket,
   buildConsultaBill,
+  buildOnlineTakeawayInvoiceTicket,
   fillInvoiceTicketLines,
   type CheckoutInvoiceTicket,
   type CheckoutTicketSplit,
@@ -865,5 +866,85 @@ describe('coupons on the ticket', () => {
   it('collecting the price without the coupon is refused', () => {
     const out = collect([cash], 58.51);
     assert.equal(out.ok ? null : out.error, 'collected_amount_mismatch');
+  });
+});
+
+describe('online takeaway invoice tickets', () => {
+  const baseOrder = {
+    id: '00000000-0000-0000-0000-0000000000aa',
+    items_snapshot: [
+      {
+        menuItemId: 'dish-a',
+        name: 'Frango',
+        namePt: 'Frango Grelhado',
+        nameEn: 'Grilled Chicken',
+        nameZh: '烤鸡',
+        qty: 2,
+        unitPriceEur: 12.5,
+        vatRate: 13,
+      },
+      {
+        menuItemId: 'dish-b',
+        name: 'Agua',
+        namePt: 'Água',
+        nameEn: 'Water',
+        nameZh: '水',
+        qty: 1,
+        unitPriceEur: 2,
+        vatRate: 13,
+      },
+    ],
+    packaging_fee_eur: 1.5,
+    total_eur: 28.5,
+    created_at: '2027-01-02T12:00:00.000Z',
+  };
+
+  it('builds dish and TAKEAWAY packaging fee lines from catalog, ignoring snapshot vatRate', () => {
+    const out = buildOnlineTakeawayInvoiceTicket({
+      order: baseOrder,
+      paymentMethod: 'MIXED',
+      paymentLines: [
+        { method: 'MULTIBANCO', amount: '20.00' },
+        { method: 'CASH', amount: '8.50' },
+      ],
+      itemCodeByMenuId: { 'dish-a': 'P01' },
+      vatRates: {
+        byMenuId: { 'dish-a': 13 },
+        byBuffetId: {},
+        takeaway: 23,
+      },
+    });
+    assert.ok(out.ok);
+    assert.equal(out.ticket.gross_before_discount, '28.50');
+    assert.equal(out.ticket.discount_total, '0.00');
+    assert.equal(out.ticket.gross_total, '28.50');
+    assert.deepEqual(
+      out.ticket.lines.map((l) => [l.item_code, l.name, l.qty, l.vat_rate, l.line_gross]),
+      [
+        ['P01', 'Frango Grelhado', '2', '13.00', '25.00'],
+        [null, 'Água', '1', null, '2.00'],
+        ['TAKEAWAY', 'TAKE AWAY (PAGA À PARTE).', '1', '23.00', '1.50'],
+      ],
+    );
+  });
+
+  it('rejects total mismatch and payment lines mismatch', () => {
+    const mismatch = buildOnlineTakeawayInvoiceTicket({
+      order: { ...baseOrder, total_eur: 29 },
+      paymentMethod: 'CASH',
+      paymentLines: [{ method: 'CASH', amount: '29.00' }],
+      itemCodeByMenuId: {},
+      vatRates: { byMenuId: {}, byBuffetId: {}, takeaway: 23 },
+    });
+    assert.equal(mismatch.ok ? null : mismatch.error, 'bill_total_mismatch');
+
+    const badTender = buildOnlineTakeawayInvoiceTicket({
+      order: baseOrder,
+      paymentMethod: 'CASH',
+      paymentLines: [{ method: 'CASH', amount: '28.00' }],
+      itemCodeByMenuId: {},
+      vatRates: { byMenuId: {}, byBuffetId: {}, takeaway: 23 },
+    });
+    assert.equal(badTender.ok ? null : badTender.error, 'payment_lines_mismatch');
   });
 });

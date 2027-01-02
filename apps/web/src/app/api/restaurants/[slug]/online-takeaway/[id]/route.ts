@@ -70,6 +70,7 @@ export async function PATCH(
   return NextResponse.json({
     order: result.order,
     ...(result.checkout ? { checkout: result.checkout } : {}),
+    ...(result.invoiceTicketId ? { invoiceTicketId: result.invoiceTicketId } : {}),
     ...(result.ticketPrintError ? { ticketPrintError: result.ticketPrintError } : {}),
   });
 }

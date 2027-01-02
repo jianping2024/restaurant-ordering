@@ -107,7 +107,7 @@ export async function enqueueInvoiceTicketJob(
       request_id: requestId,
       ticket_id: ticketId,
       source_system: 'farvoo',
-      source_sale_id: ticket.bill_split_id,
+      source_sale_id: ticket.source_sale_id,
       table_display_name: ticket.table_display_name,
       payload: issued
         ? buildInvoiceReprintPayload({ requestId, ticket, documentId: issued.document_id })
@@ -116,7 +116,9 @@ export async function enqueueInvoiceTicketJob(
             ticket,
             customerNif: input.customerNif,
             customerName: input.customerName,
-            tableSessionIds: await loadMealSessionIds(admin, restaurantId, ticket.session_id),
+            tableSessionIds: ticket.session_id
+              ? await loadMealSessionIds(admin, restaurantId, ticket.session_id)
+              : [],
           }),
       status: 'pending',
       created_by: input.createdBy,

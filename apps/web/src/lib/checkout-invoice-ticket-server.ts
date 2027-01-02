@@ -10,13 +10,18 @@ import {
 import {
   buildCheckoutInvoiceTicket,
   buildConsultaBill,
+  buildOnlineTakeawayInvoiceTicket,
+  buildOrdersFromOnlineTakeawaySnapshot,
   fillInvoiceTicketLines,
   isInvoiceLineIncomplete,
+  type BuildCheckoutInvoiceTicketResult,
   type CheckoutInvoiceTicket,
   type CheckoutInvoiceTicketLine,
   type CheckoutTicketSplit,
   type InvoiceItemCatalog,
+  type OnlineTakeawayTicketSource,
 } from '@/lib/checkout-invoice-ticket';
+import { formatOnlineTakeawayDailyLabel } from '@/lib/online-takeaway/online-takeaway-rules';
 import { loadActiveBillSplitForSession } from '@/lib/checkout-active-bill-split';
 import {
   SESSION_COLLECTED_PAYMENT_SELECT,
@@ -41,7 +46,7 @@ export type CheckoutCollectContext = {
 
 type Scope = { admin: SupabaseClient; restaurantId: string };
 
-async function loadInvoiceItemCatalog(
+export async function loadInvoiceItemCatalog(
   { admin, restaurantId }: Scope,
   orders: Order[],
 ): Promise<InvoiceItemCatalog> {
@@ -198,10 +203,30 @@ export async function buildSessionConsultaBill(
   });
 }
 
+/** Ticket for one standalone online takeaway collection. */
+export async function buildOnlineTakeawayCollectionTicket(
+  params: Scope & {
+    order: OnlineTakeawayTicketSource;
+    paymentMethod: BillSyncPaymentMethod;
+    paymentLines: BillSyncPaymentLine[];
+  },
+): Promise<BuildCheckoutInvoiceTicketResult> {
+  const orders = buildOrdersFromOnlineTakeawaySnapshot(params.order);
+  const catalog = await loadInvoiceItemCatalog(params, orders);
+  return buildOnlineTakeawayInvoiceTicket({
+    order: params.order,
+    paymentMethod: params.paymentMethod,
+    paymentLines: params.paymentLines,
+    ...catalog,
+  });
+}
+
 export type StoredInvoiceTicket = Omit<CheckoutInvoiceTicket, 'party_id' | 'coupons'> & {
   id: string;
-  session_id: string;
-  bill_split_id: string;
+  session_id: string | null;
+  bill_split_id: string | null;
+  online_takeaway_order_id: string | null;
+  source_sale_id: string;
   table_display_name: string;
 };
 
@@ -213,20 +238,29 @@ export async function loadInvoiceTicketForIssue(
   const { data } = await admin
     .from('checkout_invoice_tickets')
     .select(
-      'id, session_id, bill_split_id, lines, gross_before_discount, discount_total, gross_total, payment_method, payment_lines, bill_splits(display_name)',
+      'id, session_id, bill_split_id, online_takeaway_order_id, lines, gross_before_discount, discount_total, gross_total, payment_method, payment_lines, bill_splits(display_name), online_takeaway_orders(id, order_code, daily_seq, items_snapshot, packaging_fee_eur, created_at)',
     )
     .eq('id', ticketId)
     .eq('restaurant_id', restaurantId)
     .maybeSingle();
   if (!data) return null;
 
+  const takeawayOrder = data.online_takeaway_orders as unknown as
+    | (Pick<OnlineTakeawayTicketSource, 'id' | 'items_snapshot' | 'packaging_fee_eur' | 'created_at'> & {
+        order_code: string;
+        daily_seq: number | null;
+      })
+    | null;
+
   let lines = data.lines as CheckoutInvoiceTicketLine[];
   if (lines.some(isInvoiceLineIncomplete)) {
-    const orders = await loadCustomerSessionOrders({
-      admin,
-      restaurantId,
-      sessionId: data.session_id as string,
-    });
+    const orders = takeawayOrder
+      ? buildOrdersFromOnlineTakeawaySnapshot(takeawayOrder)
+      : await loadCustomerSessionOrders({
+          admin,
+          restaurantId,
+          sessionId: data.session_id as string,
+        });
     const filled = fillInvoiceTicketLines(
       lines,
       orders,
@@ -248,11 +282,21 @@ export async function loadInvoiceTicketForIssue(
   }
 
   const split = data.bill_splits as unknown as { display_name: string | null } | null;
+  const onlineTakeawayOrderId = (data.online_takeaway_order_id as string | null) ?? null;
+  const billSplitId = (data.bill_split_id as string | null) ?? null;
+  const tableDisplayName = takeawayOrder
+    ? takeawayOrder.daily_seq != null
+      ? formatOnlineTakeawayDailyLabel(takeawayOrder.daily_seq, 'pt')
+      : `#${takeawayOrder.order_code}`
+    : split?.display_name?.trim() || '—';
+
   return {
     id: data.id as string,
-    session_id: data.session_id as string,
-    bill_split_id: data.bill_split_id as string,
-    table_display_name: split?.display_name?.trim() || '—',
+    session_id: (data.session_id as string | null) ?? null,
+    bill_split_id: billSplitId,
+    online_takeaway_order_id: onlineTakeawayOrderId,
+    source_sale_id: (onlineTakeawayOrderId ?? billSplitId) as string,
+    table_display_name: tableDisplayName,
     lines,
     gross_before_discount: Number(data.gross_before_discount).toFixed(2),
     discount_total: Number(data.discount_total).toFixed(2),

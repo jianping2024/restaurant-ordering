@@ -35,7 +35,7 @@ import { coerceCartPrice } from '@/lib/cart-totals';
 import type { SessionCollectedPayment } from '@/lib/checkout-session-payments';
 import { discountedObligationAmount } from '@/lib/checkout-split-math';
 import { resolveCheckoutSeatDues } from '@/lib/checkout-split-settlement';
-import { TAKEAWAY_ITEM_CODE } from '@/lib/checkout-takeaway';
+import { buildTakeawayChargeItem, TAKEAWAY_ITEM_CODE } from '@/lib/checkout-takeaway';
 import {
   billCouponTotal,
   resolveCouponDiscounts,
@@ -568,6 +568,110 @@ export function buildCheckoutInvoiceTicket(
         coupon_id: coupon.coupon_id,
         amount: centsToEuros(couponCents[index]!),
       })),
+    },
+  };
+}
+
+export type OnlineTakeawayTicketLineSnapshot = {
+  menuItemId: string;
+  name: string;
+  namePt: string;
+  nameEn: string;
+  nameZh: string;
+  qty: number;
+  unitPriceEur: number;
+};
+
+export type OnlineTakeawayTicketSource = {
+  id: string;
+  items_snapshot: readonly OnlineTakeawayTicketLineSnapshot[];
+  packaging_fee_eur: number;
+  total_eur: number;
+  created_at: string;
+};
+
+/**
+ * Convert a standalone online takeaway order snapshot into synthetic `Order[]` so the sole
+ * {@link buildBillGrossLines} / {@link billContent} pipeline prices and labels it identically to dine-in.
+ * Deliberately ignores snapshot `vatRate` so missing menu VAT stays null until filled from `menu_items`.
+ */
+export function buildOrdersFromOnlineTakeawaySnapshot(
+  source: Pick<OnlineTakeawayTicketSource, 'id' | 'items_snapshot' | 'packaging_fee_eur' | 'created_at'>,
+): Order[] {
+  const items: OrderItem[] = source.items_snapshot.map((line) => ({
+    id: line.menuItemId,
+    name: line.namePt || line.name,
+    name_pt: line.namePt || line.name,
+    name_en: line.nameEn || undefined,
+    name_zh: line.nameZh || undefined,
+    qty: line.qty,
+    price: Number(line.unitPriceEur),
+    emoji: '🍽️',
+    item_status: 'done',
+    batch_id: `takeaway:${source.id}`,
+    added_at: source.created_at,
+  }));
+  const packagingFee = Number(source.packaging_fee_eur);
+  if (Number.isFinite(packagingFee) && packagingFee > 0) {
+    items.push(
+      buildTakeawayChargeItem({
+        lineId: `${source.id}-packaging`,
+        amount: packagingFee,
+        qty: 1,
+        batchId: `takeaway:${source.id}`,
+        addedAt: source.created_at,
+      }),
+    );
+  }
+  return [
+    {
+      id: `takeaway:${source.id}`,
+      restaurant_id: '',
+      table_id: '',
+      display_name: '',
+      items,
+      status: 'done',
+      total_amount: 0,
+      created_at: source.created_at,
+      updated_at: source.created_at,
+    },
+  ];
+}
+
+/** Sole ticket builder for standalone online takeaway orders. Delivery fee is never invoiced. */
+export function buildOnlineTakeawayInvoiceTicket(
+  input: {
+    order: OnlineTakeawayTicketSource;
+    paymentMethod: BillSyncPaymentMethod;
+    paymentLines: BillSyncPaymentLine[];
+  } & InvoiceItemCatalog,
+): BuildCheckoutInvoiceTicketResult {
+  const fail = (error: CheckoutInvoiceTicketError) => ({ ok: false as const, error });
+  const dueCents = eurosToCents(Number(input.order.total_eur));
+  if (dueCents <= 0) return fail('nothing_due');
+  if (!paymentLinesMatch(input.paymentMethod, input.paymentLines, dueCents)) {
+    return fail('payment_lines_mismatch');
+  }
+
+  const orders = buildOrdersFromOnlineTakeawaySnapshot(input.order);
+  const billLines = buildBillGrossLines(orders).filter((line) => line.cents > 0);
+  if (billLines.length === 0) return fail('nothing_due');
+  if (sumCents(billLines) !== dueCents) return fail('bill_total_mismatch');
+
+  const ticketLines = billLines.map(({ qty, ...line }) => ({ ...line, scaledQty: scaledQty(qty) }));
+  return {
+    ok: true,
+    ticket: {
+      party_id: null,
+      ...billContent(
+        ticketLines,
+        ticketLines.map(() => 0),
+        dueCents,
+        input,
+      ),
+      payment_method: input.paymentMethod,
+      payment_lines: input.paymentLines,
+      coupons: [],
     },
   };
 }

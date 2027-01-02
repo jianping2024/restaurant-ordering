@@ -10,6 +10,7 @@ import {
   cashTenderDefaultRaw,
   checkoutPaymentTenderBlocked,
 } from '@/components/dashboard/checkout/CheckoutPaymentTenderFields';
+import { PrintFiscalInvoiceModal } from '@/components/dashboard/checkout/PrintFiscalInvoiceModal';
 import {
   ClearExpiredGuestInfoButton,
   ClearGuestInfoButton,
@@ -22,11 +23,14 @@ import { DecimalInput } from '@/components/ui/DecimalInput';
 import { Modal } from '@/components/ui/Modal';
 import { SoundAlertToggle } from '@/components/ui/SoundAlertToggle';
 import { Spinner } from '@/components/ui/Spinner';
-import type { BillSyncPaymentMethod } from '@/lib/bill-sync-payload';
+import { parseBillSyncPaymentMethod, type BillSyncPaymentMethod } from '@/lib/bill-sync-payload';
+import { shouldAutoIssueFiscalAfterCollect } from '@/lib/checkout-print-ask';
+import { writePendingCheckoutPrintAsk } from '@/lib/checkout-print-ask-store';
 import { isTakeawayGuestInfoClearable } from '@/lib/customers/customer-rules';
 import { dashboardStoreHref } from '@/lib/dashboard-store-routes';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getCustomerMessages } from '@/lib/i18n/customer-messages';
+import { getMessages } from '@/lib/i18n/messages';
 import { getOnlineTakeawayMessages } from '@/lib/i18n/online-takeaway-messages';
 import {
   playTakeawayAlertSound,
@@ -41,13 +45,15 @@ import {
   type OnlineTakeawayOrderListItem,
 } from '@/lib/online-takeaway/online-takeaway-rules';
 import type { StaffOnlineTakeawayAction } from '@/lib/online-takeaway/online-takeaway-server';
+import type { OrderHistoryInvoiceTicket } from '@/lib/order-history/invoice-tickets';
 import { STAFF_INBOX_COLUMN_CLASS } from '@/lib/staff-shell-layout';
+import { useStaffPrintFiscalInvoice } from '@/lib/use-staff-print-fiscal-invoice';
 
 type TabKey = 'pending' | 'active' | 'done';
 
 export default function DashboardOnlineTakeawayPage() {
   const router = useRouter();
-  const { slug } = useDashboardStore();
+  const { restaurantId, slug } = useDashboardStore();
   const {
     onlineTakeawaySoundEnabled: soundEnabled,
     setOnlineTakeawaySoundEnabled: setSoundEnabled,
@@ -61,11 +67,19 @@ export default function DashboardOnlineTakeawayPage() {
     canManage,
     canToggleOnline,
     canCheckout,
+    canPrintInvoice,
     reload,
   } = useOnlineTakeaway();
   const { lang } = useLanguage();
   const t = getOnlineTakeawayMessages(lang).staff;
   const customerT = getCustomerMessages(lang);
+  const messages = getMessages(lang);
+  const checkoutT = messages.checkout;
+  const billT = messages.bill;
+  const { busy: invoiceBusy, printFiscalInvoice } = useStaffPrintFiscalInvoice(slug);
+  const [invoiceModalOrder, setInvoiceModalOrder] = useState<OnlineTakeawayOrderListItem | null>(
+    null,
+  );
 
   const [tab, setTab] = useState<TabKey>('pending');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -199,7 +213,52 @@ export default function DashboardOnlineTakeawayPage() {
         setActionError(t.actionFailed);
         return;
       }
+      const data = (await res.json().catch(() => ({}))) as {
+        invoiceTicketId?: string;
+        order?: { payment_method?: string | null; paid_at?: string | null };
+      };
+      const paidOrder = payOrder;
+      const resolvedMethod =
+        parseBillSyncPaymentMethod(data.order?.payment_method) ?? payMethod;
+      const customerNif = paidOrder.guest_nif ?? '';
+      const customerName = paidOrder.guest_name ?? '';
       setPayOrder(null);
+      if (canPrintInvoice && data.invoiceTicketId) {
+        const askBase = {
+          fiscal: true,
+          paymentMethod: resolvedMethod,
+          customerNif,
+        };
+        writePendingCheckoutPrintAsk(restaurantId, {
+          billSplitId: paidOrder.id,
+          sessionId: '',
+          tableId: '',
+          discountRate: 0,
+          fiscal: true,
+          wholeTable: true,
+          allPaid: true,
+          obligation: due,
+          paymentMethod: resolvedMethod,
+          customerNif,
+          customerName,
+          cashTendered:
+            resolvedMethod === 'CASH' ? parseOptionalDecimal(tenderRaw) : null,
+          collection: {
+            id: `takeaway:${data.invoiceTicketId}`,
+            party_id: null,
+            person_index: null,
+            person_name: customerName || `#${paidOrder.order_code}`,
+            amount: due,
+            gross_amount: due,
+            coupon_amount: 0,
+            created_at: data.order?.paid_at ?? new Date().toISOString(),
+            payment_method: resolvedMethod,
+            payment_lines: null,
+            invoice_ticket_id: data.invoiceTicketId,
+          },
+          autoIssueFiscal: shouldAutoIssueFiscalAfterCollect(askBase),
+        });
+      }
       await Promise.all([reload(), refreshBadges()]);
     } finally {
       setPayBusy(false);
@@ -470,6 +529,23 @@ export default function DashboardOnlineTakeawayPage() {
                 </div>
               ) : null}
 
+              {!order.table_session_id &&
+              order.payment_status === 'paid' &&
+              order.invoice_ticket_id &&
+              canPrintInvoice ? (
+                <div className="mt-3 flex justify-end">
+                  <Button
+                    variant="outline"
+                    onClick={() => setInvoiceModalOrder(order)}
+                    loading={invoiceBusy && invoiceModalOrder?.id === order.id}
+                  >
+                    {invoiceBusy && invoiceModalOrder?.id === order.id
+                      ? checkoutT.printInvoiceOperating
+                      : checkoutT.printInvoice}
+                  </Button>
+                </div>
+              ) : null}
+
               {canManage ? (
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   {isOnlineTakeawayOrderPending(order.status) ? (
@@ -667,6 +743,48 @@ export default function DashboardOnlineTakeawayPage() {
           const id = cancelOrder.id;
           await handleAction(id, 'cancel');
           setCancelOrder(null);
+        }}
+      />
+
+      <PrintFiscalInvoiceModal
+        ticket={
+          invoiceModalOrder?.invoice_ticket_id
+            ? ({
+                id: invoiceModalOrder.invoice_ticket_id,
+                personIndex: null,
+                amount: Number(invoiceModalOrder.total_eur),
+                paymentMethod: parseBillSyncPaymentMethod(invoiceModalOrder.payment_method),
+              } satisfies OrderHistoryInvoiceTicket)
+            : null
+        }
+        busy={invoiceBusy}
+        initialCustomerNif={invoiceModalOrder?.guest_nif}
+        initialCustomerName={invoiceModalOrder?.guest_name}
+        labels={{
+          title: checkoutT.printInvoiceModalTitle,
+          nif: checkoutT.printInvoiceNif,
+          nifOptional: checkoutT.printInvoiceOptional,
+          nifInvalid: billT.nifInvalid,
+          name: checkoutT.printInvoiceName,
+          nameOptional: checkoutT.printInvoiceOptional,
+          documentTypeHint: checkoutT.printInvoiceDocumentTypeHint,
+          confirm: checkoutT.printInvoice,
+          cancel: checkoutT.printInvoiceCancel,
+        }}
+        paymentLabels={{
+          CASH: checkoutT.paymentMethodCash,
+          MULTIBANCO: checkoutT.paymentMethodMultibanco,
+          MIXED: checkoutT.paymentMethodMixed,
+        }}
+        onClose={() => {
+          if (!invoiceBusy) setInvoiceModalOrder(null);
+        }}
+        onConfirm={(buyer) => {
+          const ticketId = invoiceModalOrder?.invoice_ticket_id;
+          if (!ticketId) return;
+          void printFiscalInvoice({ ticketId, ...buyer }).finally(() =>
+            setInvoiceModalOrder(null),
+          );
         }}
       />
     </div>

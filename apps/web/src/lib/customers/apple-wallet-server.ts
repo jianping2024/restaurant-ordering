@@ -503,9 +503,9 @@ export async function buildCustomerApplePassBuffer(
           value: String(stats.points),
         },
         {
-          key: 'member_code',
-          label: 'CODE',
-          value: customer.member_code,
+          key: 'balance',
+          label: 'BALANCE',
+          value: '€0.00',
         },
       ],
       backFields,

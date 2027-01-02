@@ -12,6 +12,7 @@ import {
   mesaSelectionChipShellClass,
   mesaSelectionChipSoftClass,
 } from '@/lib/mesa-selection-chip';
+import { isValidBuffetPriceDraft } from '@/components/dashboard/menu-item-editor/menu-item-editor-form';
 import { DECIMAL_INPUT_HTML_PROPS, normalizeDecimalInput } from '@mesa/shared';
 import type { MenuBlockedAvailabilityEntry, MenuTimeSlot } from '@/lib/menu-time-slot';
 import type { Buffet } from '@/types';
@@ -58,15 +59,10 @@ type Props = {
   menuTimeSlots: readonly MenuTimeSlot[];
   /** Show the「价格须 ≥ 0」state on rows that fail {@link isValidBuffetPriceDraft}. */
   showErrors: boolean;
+  /** Called when any buffet price input loses focus (for immediate inline validation). */
+  onPriceBlur?: () => void;
   labels: Labels;
 };
-
-/** Required, finite, ≥ 0 (0 = included in the buffet in sushi mode). */
-export function isValidBuffetPriceDraft(price: string): boolean {
-  if (!price.trim()) return false;
-  const n = Number(price);
-  return Number.isFinite(n) && n >= 0;
-}
 
 /**
  * Sole dish-form editor for「Buffet 价格与供应时段」: one card per buffet
@@ -79,6 +75,7 @@ export function MenuItemBuffetPricesField({
   dishDefaultBlocked,
   menuTimeSlots,
   showErrors,
+  onPriceBlur,
   labels,
 }: Props) {
   const [expandedByBuffetId, setExpandedByBuffetId] = useState<Record<string, boolean>>({});
@@ -147,8 +144,10 @@ export function MenuItemBuffetPricesField({
                 <input
                   aria-label={`${nameOf(row.buffet_id)} €`}
                   aria-invalid={invalid || undefined}
+                  data-buffet-price-invalid={invalid ? 'true' : undefined}
                   {...DECIMAL_INPUT_HTML_PROPS}
                   value={row.price}
+                  onBlur={onPriceBlur}
                   onChange={(e) =>
                     onChange(
                       rows.map((r, i) =>

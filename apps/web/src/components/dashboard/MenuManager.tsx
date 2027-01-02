@@ -11,11 +11,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { NativeSelect } from '@/components/ui/NativeSelect';
 import { MenuItemListThumb } from '@/components/dashboard/MenuItemListThumb';
-import { isValidBuffetPriceDraft } from '@/components/dashboard/MenuItemBuffetPricesField';
-import {
-  summarizeMenuBlockedAvailability,
-  type MenuAvailabilityMatrixLabels,
-} from '@/components/dashboard/MenuAvailabilityMatrixField';
+import { summarizeMenuBlockedAvailability } from '@/components/dashboard/MenuAvailabilityMatrixField';
 import type { MenuItemBuffetPriceMap } from '@/lib/instore-takeaway';
 import {
   CATEGORY_TREE_LEAD,
@@ -40,38 +36,17 @@ import {
 import { dishVideoEncodingSupported, encodeDishVideos } from '@/lib/menu-dish-video-encode';
 import { resolveMenuImageDisplayUrl } from '@/lib/menu-image';
 import {
-  EMPTY_MENU_ITEM_PHOTO_DRAFT,
-  type MenuItemPhotoDraft,
-} from '@/components/dashboard/MenuItemPhotoField';
-import {
-  defaultItemForm,
   MenuItemEditorModal,
-  type DishEditorLang,
-  type DishEditorTab,
-  type ItemForm,
+  type MenuItemEditorSavedResult,
 } from '@/components/dashboard/MenuItemEditorModal';
+import { buildMenuAvailabilityMatrixLabels } from '@/components/dashboard/menu-item-editor/menu-item-editor-form';
 import { DishVideoBatchModal } from '@/components/dashboard/DishVideoBatchModal';
-import {
-  buildMenuNotePresetEditorGroups,
-  type MenuNotePreset,
-  type MenuNotePresetGroup,
-} from '@/lib/menu-note-presets';
+import type { MenuNotePreset, MenuNotePresetGroup } from '@/lib/menu-note-presets';
 import { NotePresetsManager } from '@/components/dashboard/NotePresetsManager';
 import { ChoiceGroupsManager } from '@/components/dashboard/ChoiceGroupsManager';
-import {
-  choiceBindingsForDishForm,
-  type MenuChoiceGroup,
-  type MenuChoiceOption,
-} from '@/lib/menu-choice-options';
-import {
-  menuItemHasDuplicateCode,
-  siblingCategoryHasDuplicateCode,
-} from '@/lib/menu-code-uniqueness';
-import {
-  isAllowedMenuVatRate,
-  normalizeMenuVatRate,
-  parseMenuVatRate,
-} from '@/lib/menu-vat-rate';
+import type { MenuChoiceGroup, MenuChoiceOption } from '@/lib/menu-choice-options';
+import { siblingCategoryHasDuplicateCode } from '@/lib/menu-code-uniqueness';
+import { normalizeMenuVatRate } from '@/lib/menu-vat-rate';
 import {
   collectCategorySubtreeIds,
   getMenuCategoryLabel,
@@ -90,20 +65,11 @@ import {
   MENU_ITEM_CODE_MAX_LENGTH,
   normalizeMenuItemCode,
 } from '@/lib/menu-print-label';
-import {
-  normalizePrintStationIds,
-  resolveEffectivePrintStationIds,
-} from '@/lib/print-station-resolve';
+import { resolveEffectivePrintStationIds } from '@/lib/print-station-resolve';
 import { PrintStationsManager } from '@/components/dashboard/PrintStationsManager';
 import { RecommendedMenuItemsManager } from '@/components/dashboard/RecommendedMenuItemsManager';
 import { SortOrderDragHandle } from '@/components/dashboard/SortOrderDragHandle';
 import { SettingsPageHelp } from '@/components/dashboard/settings/SettingsPageHelp';
-import {
-  normalizeTakeawayRole,
-  salesChannelsFromTakeawayRole,
-  takeawayRoleFromSalesChannels,
-  takeawayRoleNeedsTakeawayPrice,
-} from '@/lib/instore-takeaway';
 import {
   loadSavedMenuManagerTab,
   MENU_MANAGER_DEFAULT_TAB,
@@ -116,7 +82,6 @@ import { dashboardStickyToolbarShellClass } from '@/lib/waiter-staff-sticky-chro
 import {
   batchSetMenuItemsAvailableClient,
   createMenuCategoryClient,
-  createMenuItemClient,
   deleteMenuCategoryClient,
   deleteMenuItemClient,
   mapMenuCategoryApiError,
@@ -125,7 +90,6 @@ import {
   reorderMenuCategoriesClient,
   reorderMenuItemsClient,
   updateMenuCategoryClient,
-  updateMenuItemClient,
 } from '@/lib/dashboard-menu-client';
 import type { DishCouponUsage } from '@/lib/coupons/coupon-rules';
 import { fillTemplate } from '@/lib/i18n/fill-template';
@@ -256,27 +220,7 @@ export function MenuManager({
     useState<MenuItemBuffetPriceMap>(initialMenuItemBuffetPrices);
   const [buffetAvailabilityByItemId, setBuffetAvailabilityByItemId] =
     useState<MenuItemBuffetAvailabilityMap>(initialMenuItemBuffetAvailability);
-  const [buffetPriceErrorsShown, setBuffetPriceErrorsShown] = useState(false);
-  const [defaultScheduleExpanded, setDefaultScheduleExpanded] = useState(false);
-  const availabilityMatrixLabels: MenuAvailabilityMatrixLabels = useMemo(
-    () => ({
-      slotColumn: t.itemAvailabilitySlotCol,
-      weekday: t.itemAvailabilityWeekday,
-      weekend: t.itemAvailabilityWeekend,
-      holiday: t.itemAvailabilityHoliday,
-      served: t.itemAvailabilityServed,
-      notServed: t.itemAvailabilityNotServed,
-      allServed: t.itemTimeSlotAllDay,
-      noneServed: t.itemAvailabilityNone,
-      resetAllServed: t.itemAvailabilityResetAll,
-      notServedSuffix: t.itemAvailabilityNotServedSuffix,
-      onlyServedPrefix: t.itemAvailabilityOnlyServedPrefix,
-      onlyServedSuffix: t.itemAvailabilityOnlyServedSuffix,
-      allDaySuffix: t.itemAvailabilityAllDaySuffix,
-      matrixHint: t.itemAvailabilityMatrixHint,
-    }),
-    [t],
-  );
+  const availabilityMatrixLabels = useMemo(() => buildMenuAvailabilityMatrixLabels(t), [t]);
   const [categories, setCategories] = useState<MenuCategory[]>(initialCategories);
   const [printStations, setPrintStations] = useState<PrintStation[]>(initialPrintStations);
   const [recommendedItemIds, setRecommendedItemIds] = useState<string[]>(initialRecommendedItemIds);
@@ -285,11 +229,6 @@ export function MenuManager({
   const [notePresets, setNotePresets] = useState<MenuNotePreset[]>(initialNotePresets);
   const [choiceGroups, setChoiceGroups] = useState<MenuChoiceGroup[]>(initialChoiceGroups);
   const [choiceOptions, setChoiceOptions] = useState<MenuChoiceOption[]>(initialChoiceOptions);
-
-  const notePresetEditorGroups = useMemo(
-    () => buildMenuNotePresetEditorGroups(notePresetGroups, notePresets),
-    [notePresetGroups, notePresets],
-  );
 
   useEffect(() => {
     setPrintStations(initialPrintStations);
@@ -309,16 +248,7 @@ export function MenuManager({
   const [categoryPanelMode, setCategoryPanelMode] = useState<'none' | 'edit' | 'create-child' | 'create-root'>('none');
 
   const [itemModalOpen, setItemModalOpen] = useState(false);
-  const [itemEditorTab, setItemEditorTab] = useState<DishEditorTab>('basic');
-  const [itemEditorLang, setItemEditorLang] = useState<DishEditorLang>('pt');
-  const [emojiPickerExpanded, setEmojiPickerExpanded] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
-  const [itemForm, setItemForm] = useState<ItemForm>(defaultItemForm);
-  const [itemSaving, setItemSaving] = useState(false);
-  const [itemError, setItemError] = useState('');
-  const [photoDraft, setPhotoDraft] = useState<MenuItemPhotoDraft>(EMPTY_MENU_ITEM_PHOTO_DRAFT);
-  /** Remounts MenuItemPhotoField per modal open (fresh pick / effect / encode state). */
-  const [photoFieldKey, setPhotoFieldKey] = useState(0);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>({ open: false });
   const [confirmLoading, setConfirmLoading] = useState(false);
   const MAX_CATEGORY_DEPTH = MAX_MENU_CATEGORY_DEPTH;
@@ -503,13 +433,6 @@ export function MenuManager({
       .join(' · ');
   };
 
-  const inheritStationNameForForm = (categoryId: string): string | null => {
-    const eff = resolveEffectivePrintStationIds([], categoryId || null, categories);
-    if (eff.length === 0) return null;
-    const st = printStations.find((p) => p.id === eff[0]);
-    return st ? getPrintStationDisplayName(st, lang) : eff[0]!;
-  };
-
   const filteredItems = useMemo(() => {
     const collectDescendants = (rootId: string): string[] => {
       const acc: string[] = [];
@@ -558,94 +481,36 @@ export function MenuManager({
     setDishListError('');
   }, [itemListFilterValue, dishSearch]);
 
-  const resetImageUi = () => {
-    setPhotoDraft(EMPTY_MENU_ITEM_PHOTO_DRAFT);
-    setPhotoFieldKey((k) => k + 1);
-  };
-
   const closeItemModal = () => {
     setItemModalOpen(false);
     setEditingItem(null);
-    resetImageUi();
-    setItemError('');
   };
 
+  const defaultCreateCategoryId = showAllMenuItemTypes
+    ? topCategories[0]?.id || ''
+    : selectedSubId || selectedTopId || topCategories[0]?.id || '';
+
   const openItemCreateModal = () => {
-    const defaultCategoryId =
-      showAllMenuItemTypes
-        ? (topCategories[0]?.id || '')
-        : (selectedSubId || selectedTopId || topCategories[0]?.id || '');
     setEditingItem(null);
-    setItemForm({ ...defaultItemForm, category_id: defaultCategoryId });
-    setBuffetPriceErrorsShown(false);
-    setDefaultScheduleExpanded(false);
-    setItemEditorTab('basic');
-    setItemEditorLang('pt');
-    setEmojiPickerExpanded(false);
-    setItemError('');
-    resetImageUi();
     setItemModalOpen(true);
   };
 
   const openItemEditModal = (item: MenuItem) => {
     setEditingItem(item);
-    setItemForm({
-      name_pt: item.name_pt,
-      name_en: item.name_en || '',
-      name_zh: item.name_zh || '',
-      description_pt: item.description_pt || '',
-      description_en: item.description_en || '',
-      description_zh: item.description_zh || '',
-      price: String(item.price),
-      vat_rate: String(normalizeMenuVatRate(item.vat_rate)),
-      category_id: item.category_id || '',
-      item_code: item.item_code || '',
-      print_station_ids: normalizePrintStationIds(item.print_station_ids),
-      emoji: item.emoji,
-      available: item.available,
-      is_vegetarian: item.is_vegetarian === true,
-      station_print_pt: item.station_print_pt !== false,
-      station_print_en: item.station_print_en === true,
-      station_print_zh: item.station_print_zh === true,
-      note_preset_group_ids: item.note_preset_group_ids || [],
-      allergen_codes: item.allergen_codes || [],
-      flavor_codes: item.flavor_codes || [],
-      choice_bindings: choiceBindingsForDishForm(item.choice_bindings || []),
-      topping_binding: item.topping_binding ?? null,
-      per_person_qty_limit:
-        item.per_person_qty_limit != null ? String(item.per_person_qty_limit) : '',
-      over_limit_unit_price:
-        item.over_limit_unit_price != null ? String(item.over_limit_unit_price) : '',
-      blocked_availability: [...(item.blocked_availability ?? [])],
-      ...(() => {
-        const channels = salesChannelsFromTakeawayRole(item.takeaway_role);
-        return {
-          sales_dine_in: channels.dineIn,
-          sales_takeaway: channels.takeaway,
-          sales_packaging: channels.packaging,
-        };
-      })(),
-      takeaway_price:
-        item.takeaway_price != null ? String(item.takeaway_price) : '',
-      buffet_prices: Object.entries(buffetPricesByItemId[item.id] ?? {}).map(
-        ([buffetId, price]) => {
-          const override = buffetAvailabilityByItemId[item.id]?.[buffetId] ?? null;
-          return {
-            buffet_id: buffetId,
-            price: String(price),
-            blocked_availability: override ? [...override] : null,
-          };
-        },
-      ),
-    });
-    setBuffetPriceErrorsShown(false);
-    setDefaultScheduleExpanded((item.blocked_availability?.length ?? 0) > 0);
-    setItemEditorTab('basic');
-    setItemEditorLang('pt');
-    setEmojiPickerExpanded(false);
-    setItemError('');
-    resetImageUi();
     setItemModalOpen(true);
+  };
+
+  const handleItemSaved = ({
+    item,
+    buffetPrices,
+    buffetAvailability,
+    isEdit,
+  }: MenuItemEditorSavedResult) => {
+    setBuffetPricesByItemId((prev) => ({ ...prev, [item.id]: buffetPrices }));
+    setBuffetAvailabilityByItemId((prev) => ({ ...prev, [item.id]: buffetAvailability }));
+    if (isEdit) setItems((prev) => prev.map((i) => (i.id === item.id ? item : i)));
+    else setItems((prev) => [...prev, item]);
+    closeItemModal();
   };
 
   /** Current filtered/searched list: has photo, no video yet (existing motion never enters batch). */
@@ -717,154 +582,6 @@ export function MenuManager({
         dishVideoBatch.total,
       )
     : null;
-
-  const isImageError = itemError === t.imageTooLarge || itemError === t.imageTypeInvalid;
-
-  const saveItem = async () => {
-    if (photoDraft.busy) return;
-    if (!itemForm.name_pt.trim()) {
-      setItemEditorTab('basic');
-      setItemEditorLang('pt');
-      return setItemError(t.ptNameRequired);
-    }
-    if (!itemForm.price || Number.isNaN(Number(itemForm.price))) {
-      setItemEditorTab('basic');
-      return setItemError(t.validPrice);
-    }
-    const vatRate = parseMenuVatRate(itemForm.vat_rate);
-    if (vatRate === null || !isAllowedMenuVatRate(vatRate)) {
-      setItemEditorTab('basic');
-      return setItemError(t.vatRateRequired);
-    }
-    if (!itemForm.category_id) {
-      setItemEditorTab('basic');
-      return setItemError(t.categoryRequired);
-    }
-    const selectedCategoryRow = categories.find((c) => c.id === itemForm.category_id);
-    if (!selectedCategoryRow) {
-      setItemEditorTab('basic');
-      return setItemError(t.categoryRequired);
-    }
-
-    const normalizedItemCode = normalizeMenuItemCode(itemForm.item_code);
-    if (!normalizedItemCode) {
-      setItemEditorTab('basic');
-      setItemError(t.errItemCodeRequired);
-      return;
-    }
-    if (menuItemHasDuplicateCode(items, normalizedItemCode, editingItem?.id)) {
-      setItemEditorTab('basic');
-      setItemError(t.errItemCodeDuplicate);
-      return;
-    }
-    const salesRole = takeawayOrderingEnabled
-      ? takeawayRoleFromSalesChannels({
-          dineIn: itemForm.sales_dine_in,
-          takeaway: itemForm.sales_takeaway,
-          packaging: itemForm.sales_packaging,
-        })
-      : editingItem
-        ? normalizeTakeawayRole(editingItem.takeaway_role)
-        : ('none' as const);
-    if (
-      takeawayOrderingEnabled &&
-      takeawayRoleNeedsTakeawayPrice(salesRole) &&
-      (!itemForm.takeaway_price.trim() ||
-        Number.isNaN(Number(itemForm.takeaway_price)) ||
-        Number(itemForm.takeaway_price) < 0)
-    ) {
-      setItemEditorTab('pricing');
-      return setItemError(t.validTakeawayPrice);
-    }
-    const sellsDineIn = salesRole === 'none' || salesRole === 'sellable';
-    const buffetPriceRows = sellsDineIn ? itemForm.buffet_prices : [];
-    if (buffetPriceRows.some((row) => !isValidBuffetPriceDraft(row.price))) {
-      setBuffetPriceErrorsShown(true);
-      setItemEditorTab('pricing');
-      return setItemError(t.buffetPriceInvalid);
-    }
-
-    setItemSaving(true);
-    setItemError('');
-    const itemInput = {
-      name_pt: itemForm.name_pt.trim(),
-      name_en: itemForm.name_en.trim() || null,
-      name_zh: itemForm.name_zh.trim() || null,
-      description_pt: itemForm.description_pt.trim() || null,
-      description_en: itemForm.description_en.trim() || null,
-      description_zh: itemForm.description_zh.trim() || null,
-      price: Number(itemForm.price),
-      vat_rate: vatRate,
-      category_id: selectedCategoryRow.id,
-      emoji: itemForm.emoji,
-      available: itemForm.available,
-      is_vegetarian: itemForm.is_vegetarian,
-      station_print_pt: itemForm.station_print_pt,
-      station_print_en: itemForm.station_print_en && !!itemForm.name_en.trim(),
-      station_print_zh: itemForm.station_print_zh && !!itemForm.name_zh.trim(),
-      note_preset_group_ids: itemForm.note_preset_group_ids,
-      allergen_codes: itemForm.allergen_codes,
-      flavor_codes: itemForm.flavor_codes,
-      choice_bindings: itemForm.choice_bindings,
-      topping_binding: itemForm.topping_binding,
-      print_station_ids: normalizePrintStationIds(itemForm.print_station_ids),
-      item_code: normalizedItemCode,
-      per_person_qty_limit: itemForm.per_person_qty_limit.trim()
-        ? Number(itemForm.per_person_qty_limit)
-        : null,
-      over_limit_unit_price: itemForm.over_limit_unit_price.trim()
-        ? Number(itemForm.over_limit_unit_price)
-        : null,
-      blocked_availability: itemForm.blocked_availability,
-      takeaway_role: salesRole,
-      takeaway_price: takeawayRoleNeedsTakeawayPrice(salesRole)
-        ? Number(
-            takeawayOrderingEnabled
-              ? itemForm.takeaway_price
-              // ui-guard-ignore: no-raw-takeaway-price editing raw form field, not channel display
-              : (editingItem?.takeaway_price ?? itemForm.takeaway_price),
-          )
-        : null,
-      buffet_prices: buffetPriceRows.map((row) => ({
-        buffet_id: row.buffet_id,
-        price: Number(row.price),
-        blocked_availability: row.blocked_availability,
-      })),
-    };
-
-    try {
-      const saved = editingItem
-        ? await updateMenuItemClient(storeSlug, editingItem.id, itemInput)
-        : await createMenuItemClient(storeSlug, itemInput);
-      if (!saved.ok) {
-        setItemError(mapMenuItemApiError(saved.error, saved.message, t));
-        return;
-      }
-
-      let row = saved.data.item;
-      const savedBuffetPrices = saved.data.buffet_prices;
-      const savedBuffetAvailability = saved.data.buffet_availability;
-      setBuffetPricesByItemId((prev) => ({ ...prev, [row.id]: savedBuffetPrices }));
-      setBuffetAvailabilityByItemId((prev) => ({ ...prev, [row.id]: savedBuffetAvailability }));
-      const { file, stripImage, video, stripVideo } = photoDraft;
-      if (file || stripImage || video || stripVideo) {
-        const imageResult = await setMenuItemImageClient(storeSlug, row.id, { file, stripImage, video, stripVideo });
-        if (!imageResult.ok) {
-          setItemError(mapMenuItemApiError(imageResult.error, imageResult.message, t));
-          return;
-        }
-        row = imageResult.data.item;
-      }
-
-      if (editingItem) setItems((prev) => prev.map((i) => (i.id === editingItem.id ? row : i)));
-      else setItems((prev) => [...prev, row]);
-      closeItemModal();
-    } catch {
-      setItemError(t.saveFail);
-    } finally {
-      setItemSaving(false);
-    }
-  };
 
   const deleteItem = async (item: MenuItem, couponsConfirmed: boolean) => {
     const result = await deleteMenuItemClient(storeSlug, item.id, couponsConfirmed);
@@ -1948,44 +1665,26 @@ export function MenuManager({
       <MenuItemEditorModal
         open={itemModalOpen}
         onClose={closeItemModal}
-        onSave={() => void saveItem()}
         editingItem={editingItem}
-        itemForm={itemForm}
-        setItemForm={setItemForm}
-        itemSaving={itemSaving}
-        itemError={itemError}
-        setItemError={setItemError}
-        isImageError={isImageError}
-        photoDraft={photoDraft}
-        setPhotoDraft={setPhotoDraft}
-        photoFieldKey={photoFieldKey}
-        itemEditorTab={itemEditorTab}
-        setItemEditorTab={setItemEditorTab}
-        itemEditorLang={itemEditorLang}
-        setItemEditorLang={setItemEditorLang}
-        defaultScheduleExpanded={defaultScheduleExpanded}
-        setDefaultScheduleExpanded={setDefaultScheduleExpanded}
-        emojiPickerExpanded={emojiPickerExpanded}
-        setEmojiPickerExpanded={setEmojiPickerExpanded}
-        buffetPriceErrorsShown={buffetPriceErrorsShown}
-        lang={lang}
-        t={t}
-        proBadgeLabel={getMessages(lang).premiumUpgrade.proBadge}
+        defaultCategoryId={defaultCreateCategoryId}
+        storeSlug={storeSlug}
+        initialBuffetPrices={editingItem ? (buffetPricesByItemId[editingItem.id] ?? {}) : {}}
+        initialBuffetAvailability={
+          editingItem ? (buffetAvailabilityByItemId[editingItem.id] ?? {}) : {}
+        }
         canManageDishVideo={canManageDishVideo}
         dishVideoPro={dishVideoPro}
         flavorHintsEnabled={flavorHintsEnabled}
         takeawayOrderingEnabled={takeawayOrderingEnabled}
-        groupedCategoryOptions={groupedCategoryOptions}
-        getCategoryLabel={getCategoryLabel}
-        buffets={buffets}
-        menuTimeSlots={menuTimeSlots}
-        availabilityMatrixLabels={availabilityMatrixLabels}
-        choiceGroups={choiceGroups}
         categories={categories}
         items={items}
-        notePresetEditorGroups={notePresetEditorGroups}
+        buffets={buffets}
+        menuTimeSlots={menuTimeSlots}
+        choiceGroups={choiceGroups}
+        notePresetGroups={notePresetGroups}
+        notePresets={notePresets}
         printStations={printStations}
-        inheritStationNameForForm={inheritStationNameForForm}
+        onSaved={handleItemSaved}
         onManageChoiceGroups={() => {
           closeItemModal();
           switchTab('choice_groups');

@@ -32,10 +32,14 @@ export type SessionCollectedPayment = {
   payment_lines?: BillSyncPaymentLine[] | null;
   /** Ticket this payment is invoiced from; null = collected before tickets existed. */
   invoice_ticket_id: string | null;
+  /** Member linked at checkout; null when guest was not a member or before phase 4. */
+  customer_id?: string | null;
+  /** Resolved display name for order history; not stored on the payment row. */
+  customer_name?: string | null;
 };
 
 export const SESSION_COLLECTED_PAYMENT_SELECT =
-  'id, session_id, party_id, person_index, person_name, amount, gross_amount, coupon_amount, created_at, payment_method, payment_lines, invoice_ticket_id' as const;
+  'id, session_id, party_id, person_index, person_name, amount, gross_amount, coupon_amount, created_at, payment_method, payment_lines, invoice_ticket_id, customer_id' as const;
 
 function parseLedgerPartyId(raw: unknown): string | null {
   return parseOptionalPartyId(raw) ?? null;
@@ -54,6 +58,7 @@ type SessionCollectedPaymentRow = {
   payment_method?: unknown;
   payment_lines?: unknown;
   invoice_ticket_id?: unknown;
+  customer_id?: unknown;
 };
 
 function parseSessionCollectedPayment(row: SessionCollectedPaymentRow): SessionCollectedPayment {
@@ -74,6 +79,7 @@ function parseSessionCollectedPayment(row: SessionCollectedPaymentRow): SessionC
     ),
     payment_lines: parseBillSyncPaymentLines(row.payment_lines),
     invoice_ticket_id: typeof row.invoice_ticket_id === 'string' ? row.invoice_ticket_id : null,
+    customer_id: typeof row.customer_id === 'string' ? row.customer_id : null,
   };
 }
 

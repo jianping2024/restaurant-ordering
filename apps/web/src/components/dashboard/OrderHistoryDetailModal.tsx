@@ -32,7 +32,7 @@ import { mayFiscalBillQueue } from '@/lib/bill-sync-permission';
 import { useStaffPrintFiscalInvoice } from '@/lib/use-staff-print-fiscal-invoice';
 import { PrintFiscalInvoiceModal } from '@/components/dashboard/checkout/PrintFiscalInvoiceModal';
 import type { OrderHistoryInvoiceTicket } from '@/lib/order-history/invoice-tickets';
-import { fromCapabilitiesPayload, type CapabilitiesPayload } from '@/lib/permissions/can';
+import { can, fromCapabilitiesPayload, type CapabilitiesPayload } from '@/lib/permissions/can';
 interface Props {
   entry: OrderHistoryEntry | null;
   entries: OrderHistoryEntry[];
@@ -64,6 +64,7 @@ export function OrderHistoryDetailModal({
   const billT = getMessages(lang).bill;
   const capabilities = fromCapabilitiesPayload(capabilitiesPayload ?? ([] as CapabilitiesPayload));
   const canPrintInvoice = billSyncToFiscal && mayFiscalBillQueue(capabilities);
+  const canCorrectLoyalty = can(capabilities, 'loyalty.correct');
   /** Ticket waiting for the buyer's NIF / name. */
   const [invoiceTicket, setInvoiceTicket] = useState<OrderHistoryInvoiceTicket | null>(null);
   const {
@@ -207,6 +208,7 @@ export function OrderHistoryDetailModal({
           itemCodeByMenuId={itemCodeByMenuId}
           lang={lang}
           printHandlers={printHandlers}
+          canCorrectLoyalty={canCorrectLoyalty}
         />
 
         {canPrintBill || tableTickets.length > 0 ? (

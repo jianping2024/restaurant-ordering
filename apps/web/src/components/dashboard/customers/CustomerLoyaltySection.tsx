@@ -107,8 +107,12 @@ export function CustomerLoyaltySection({
           onClose={() => setAdjusting(false)}
           onDone={() => {
             setAdjusting(false);
-            void reload();
-            void onChanged();
+            if (onReload) {
+              void onReload();
+            } else {
+              void reload();
+              void onChanged();
+            }
           }}
         />
       ) : null}

@@ -27,7 +27,11 @@ import { formatOperationLogDetail, operationLogActionLabel } from '@/lib/operati
 import type { OperationLogRow } from '@/lib/operation-logs/types';
 import { calendarDateInTimezone } from '@/lib/zoned-time';
 
-type DetailResponse = { customer: CustomerDetail; logs: OperationLogRow[] };
+type DetailResponse = {
+  customer: CustomerDetail;
+  logs: OperationLogRow[];
+  loyalty: CustomerLoyaltySummary | null;
+};
 type DetailTab = 'coupons' | 'loyalty' | 'orders' | 'logs';
 
 /** 客户 360: compact identity header, KPI strip, tabbed history, and sticky notes rail on desktop. */
@@ -42,9 +46,7 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
   const url = api(`/customers/${customerId}`);
   const { data, failed, reload } = useCustomerData<DetailResponse>(url);
   const isMember = data?.customer.enrollment_status === 'member';
-  const loyalty = useCustomerData<CustomerLoyaltySummary>(
-    isMember ? api(`/customers/${customerId}/loyalty`) : null,
-  );
+  const loyaltyData = data?.loyalty ?? null;
   const [activeTab, setActiveTab] = useState<DetailTab>('coupons');
   const [anonymizing, setAnonymizing] = useState(false);
   const [issuing, setIssuing] = useState(false);
@@ -80,7 +82,6 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
   const currentTab: DetailTab = isMember ? activeTab : activeTab === 'logs' ? 'logs' : 'orders';
 
   const onCouponVoided = () => {
-    void loyalty.reload();
     void reload();
   };
 
@@ -159,13 +160,13 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
               <>
                 <Stat
                   label={loyaltyT.pointsBalance}
-                  value={loyalty.data ? `${loyalty.data.balance} ${loyaltyT.pointsUnit}` : '—'}
+                  value={loyaltyData ? `${loyaltyData.balance} ${loyaltyT.pointsUnit}` : '—'}
                   highlight
                   onClick={() => setActiveTab('loyalty')}
                 />
                 <Stat
                   label={loyaltyT.earnCount30d}
-                  value={loyalty.data ? loyalty.data.earn_count_30d : '—'}
+                  value={loyaltyData ? loyaltyData.earn_count_30d : '—'}
                   onClick={() => setActiveTab('loyalty')}
                 />
               </>
@@ -214,9 +215,9 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
                 <CustomerLoyaltySection
                   customerId={customer.id}
                   active={customer.status === 'active'}
-                  data={loyalty.data}
-                  failed={loyalty.failed}
-                  onReload={loyalty.reload}
+                  data={loyaltyData}
+                  failed={isMember && loyaltyData === null}
+                  onReload={reload}
                   onChanged={reload}
                 />
               </div>

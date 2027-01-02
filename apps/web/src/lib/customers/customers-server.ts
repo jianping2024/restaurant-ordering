@@ -121,6 +121,7 @@ export async function searchCustomers(
         created_at: row.created_at,
         reservation_count: Number(row.reservation_count),
         takeaway_count: Number(row.takeaway_count),
+        earn_count_30d: Number(row.earn_count_30d ?? 0),
         last_activity_at: row.last_activity_at,
       };
     }),

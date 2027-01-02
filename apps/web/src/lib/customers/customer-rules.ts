@@ -44,6 +44,7 @@ export type CustomerListItem = {
   created_at?: string;
   reservation_count?: number;
   takeaway_count?: number;
+  earn_count_30d?: number;
   last_activity_at?: string | null;
 };
 

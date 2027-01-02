@@ -7,12 +7,14 @@ import { CampaignsPanel } from '@/components/dashboard/coupons/CampaignsPanel';
 import { CouponList } from '@/components/dashboard/coupons/CouponList';
 import { CouponSettingsPanel } from '@/components/dashboard/coupons/CouponSettingsPanel';
 import { IssueCouponsDialog } from '@/components/dashboard/coupons/IssueCouponsDialog';
+import { LoyaltySettingsPanel } from '@/components/dashboard/coupons/LoyaltySettingsPanel';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { getCouponMessages } from '@/lib/i18n/coupon-messages';
+import { getLoyaltyMessages } from '@/lib/i18n/loyalty-messages';
 
-type Tab = 'coupons' | 'campaigns' | 'settings';
+type Tab = 'coupons' | 'campaigns' | 'loyalty' | 'settings';
 
 /** 「客户 → 优惠券」: issued coupons, theme campaigns, limits. */
 export function CouponsManager() {
@@ -45,13 +47,19 @@ export function CouponsManager() {
         tabs={[
           { id: 'coupons', label: t.tabCoupons },
           { id: 'campaigns', label: t.tabCampaigns },
-          ...(canChangeCouponSettings ? [{ id: 'settings', label: t.tabSettings }] : []),
+          ...(canChangeCouponSettings
+            ? [
+                { id: 'loyalty', label: getLoyaltyMessages(lang).tabLoyalty },
+                { id: 'settings', label: t.tabSettings },
+              ]
+            : []),
         ]}
         activeId={tab}
         onChange={(id) => setTab(id as Tab)}
       />
       {tab === 'coupons' ? <CouponList key={issuedCount} /> : null}
       {tab === 'campaigns' ? <CampaignsPanel /> : null}
+      {tab === 'loyalty' ? <LoyaltySettingsPanel /> : null}
       {tab === 'settings' ? <CouponSettingsPanel /> : null}
       {issuing ? (
         <IssueCouponsDialog

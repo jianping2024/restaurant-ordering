@@ -274,7 +274,7 @@ export async function loadCouponSettings(
   const { data, error } = await admin
     .from('customer_program_settings')
     .select(
-      'auth_email_daily_limit, manual_coupon_max_amount_eur, manual_coupon_max_item_qty, manual_coupon_max_headcount, max_cash_coupons_per_table, max_menu_item_coupons_per_table, max_buffet_headcount_coupons_per_table',
+      'auth_email_daily_limit, manual_coupon_max_amount_eur, manual_coupon_max_item_qty, manual_coupon_max_headcount, max_cash_coupons_per_table, max_menu_item_coupons_per_table, max_buffet_headcount_coupons_per_table, manual_points_max_delta',
     )
     .eq('restaurant_id', restaurantId)
     .maybeSingle();
@@ -296,6 +296,7 @@ export async function saveCouponSettings(
     p_max_cash_per_table: settings.max_cash_coupons_per_table,
     p_max_menu_item_per_table: settings.max_menu_item_coupons_per_table,
     p_max_buffet_headcount_per_table: settings.max_buffet_headcount_coupons_per_table,
+    p_manual_points_max_delta: settings.manual_points_max_delta,
     ...operatorArgs(handler),
   });
   return !error;

@@ -94,6 +94,7 @@ export const ROLE_TEMPLATES: Record<RolePresetKey, readonly string[]> = {
     'dashboard.overview.view',
     'dashboard.settings.view',
     'dashboard.value_analytics.view',
+    'loyalty.correct',
     'settings.buffet.manage',
     'settings.features.manage',
     'settings.profile.manage',

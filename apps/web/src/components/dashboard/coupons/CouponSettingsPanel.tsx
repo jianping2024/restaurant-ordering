@@ -14,6 +14,7 @@ import { customerApi } from '@/lib/customers/client-api';
 import { useCustomerData } from '@/lib/customers/use-customer-data';
 import { getCouponMessages } from '@/lib/i18n/coupon-messages';
 import { customerErrorText, getCustomerMessages } from '@/lib/i18n/customer-messages';
+import { getLoyaltyMessages } from '@/lib/i18n/loyalty-messages';
 
 const TABLE_LIMITS = [
   ['max_cash_coupons_per_table', 'typeCash'],
@@ -96,6 +97,14 @@ export function CouponSettingsPanel() {
           min={1}
           value={settings.auth_email_daily_limit}
           onChange={(value) => patch({ auth_email_daily_limit: value })}
+        />
+      </CouponField>
+      <CouponField label={getLoyaltyMessages(lang).manualPointsMax}>
+        <IntegerInput
+          className={COUPON_FIELD_CLASS}
+          min={1}
+          value={settings.manual_points_max_delta}
+          onChange={(value) => patch({ manual_points_max_delta: value })}
         />
       </CouponField>
       <Button type="button" loading={saving} onClick={() => void save()}>

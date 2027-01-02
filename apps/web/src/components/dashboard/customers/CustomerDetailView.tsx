@@ -6,6 +6,7 @@ import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider
 import { CouponList } from '@/components/dashboard/coupons/CouponList';
 import { IssueCouponsDialog } from '@/components/dashboard/coupons/IssueCouponsDialog';
 import { AnonymizeCustomerDialog } from '@/components/dashboard/customers/AnonymizeCustomerDialog';
+import { CustomerLoyaltySection } from '@/components/dashboard/customers/CustomerLoyaltySection';
 import { LoadPlaceholder } from '@/components/dashboard/customers/LoadPlaceholder';
 import { MemberActions } from '@/components/dashboard/customers/MemberActions';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -113,6 +114,14 @@ export function CustomerDetailView({ customerId }: { customerId: string }) {
 
       {customer.enrollment_status === 'member' && !erased ? (
         <MemberActions customer={customer} url={url} onChanged={reload} />
+      ) : null}
+
+      {customer.enrollment_status === 'member' ? (
+        <CustomerLoyaltySection
+          customerId={customer.id}
+          active={customer.status === 'active'}
+          onChanged={reload}
+        />
       ) : null}
 
       {customer.enrollment_status === 'member' ? (

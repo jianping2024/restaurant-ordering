@@ -70,6 +70,7 @@ const ROLE_PERMISSION_MESSAGES = {
       couponsIssue: '发放优惠券与活动',
       couponsVoid: '作废优惠券',
       couponsSettings: '修改优惠券设置',
+      loyaltyCorrect: '更正扫错会员（当天）',
     },
   },
   en: {
@@ -142,6 +143,7 @@ const ROLE_PERMISSION_MESSAGES = {
       couponsIssue: 'Issue coupons & campaigns',
       couponsVoid: 'Void coupons',
       couponsSettings: 'Change coupon settings',
+      loyaltyCorrect: 'Correct wrong member (same day)',
     },
   },
   pt: {
@@ -213,6 +215,7 @@ const ROLE_PERMISSION_MESSAGES = {
       couponsIssue: 'Emitir cupões e campanhas',
       couponsVoid: 'Anular cupões',
       couponsSettings: 'Alterar definições de cupões',
+      loyaltyCorrect: 'Corrigir membro errado (mesmo dia)',
     },
   },
   es: {
@@ -285,6 +288,7 @@ const ROLE_PERMISSION_MESSAGES = {
       couponsIssue: 'Emitir cupones y campañas',
       couponsVoid: 'Anular cupones',
       couponsSettings: 'Cambiar ajustes de cupones',
+      loyaltyCorrect: 'Corregir socio erróneo (mismo día)',
     },
   },
   fr: {
@@ -358,6 +362,7 @@ const ROLE_PERMISSION_MESSAGES = {
       couponsIssue: 'Émettre des bons et campagnes',
       couponsVoid: 'Annuler des bons',
       couponsSettings: 'Modifier les réglages des bons',
+      loyaltyCorrect: 'Corriger une erreur de membre (jour même)',
     },
   },
   de: {
@@ -431,6 +436,7 @@ const ROLE_PERMISSION_MESSAGES = {
       couponsIssue: 'Gutscheine & Aktionen ausgeben',
       couponsVoid: 'Gutscheine stornieren',
       couponsSettings: 'Gutschein-Einstellungen ändern',
+      loyaltyCorrect: 'Falsches Mitglied korrigieren (selber Tag)',
     },
   },
 } as const;

@@ -102,6 +102,7 @@ export type CouponSettings = CouponTableLimits & {
   manual_coupon_max_amount_eur: number;
   manual_coupon_max_item_qty: number;
   manual_coupon_max_headcount: number;
+  manual_points_max_delta: number;
 };
 /** A store without a settings row; same values as the column defaults. */
 export const DEFAULT_COUPON_SETTINGS: CouponSettings = {
@@ -112,6 +113,7 @@ export const DEFAULT_COUPON_SETTINGS: CouponSettings = {
   max_cash_coupons_per_table: 1,
   max_menu_item_coupons_per_table: 1,
   max_buffet_headcount_coupons_per_table: 1,
+  manual_points_max_delta: 100,
 };
 
 /** One coupon is over the store limit, and who asks may not change the settings. */
@@ -148,6 +150,7 @@ export const CAMPAIGN_NAME_MAX_LENGTH = 60;
 export const COUPON_VOID_REASON_MAX_LENGTH = 200;
 const TOTAL_LIMIT_MAX = 9_999_999;
 const AUTH_EMAIL_DAILY_LIMIT_MAX = 10_000;
+const MANUAL_POINTS_MAX_DELTA_CAP = 100_000;
 
 function positiveInt(raw: unknown, max: number): number | null {
   return typeof raw === 'number' && Number.isInteger(raw) && raw > 0 && raw <= max ? raw : null;
@@ -308,12 +311,18 @@ export function parseCouponSettings(raw: unknown): CouponSettings | null {
   };
   if (emails === null || amount === null || qty === null || headcount === null) return null;
   if (Object.values(limits).includes(null)) return null;
+  const maxPointsDelta =
+    b.manual_points_max_delta === undefined
+      ? DEFAULT_COUPON_SETTINGS.manual_points_max_delta
+      : positiveInt(b.manual_points_max_delta, MANUAL_POINTS_MAX_DELTA_CAP);
+  if (maxPointsDelta === null) return null;
   return {
     ...(limits as CouponTableLimits),
     auth_email_daily_limit: emails,
     manual_coupon_max_amount_eur: amount,
     manual_coupon_max_item_qty: qty,
     manual_coupon_max_headcount: headcount,
+    manual_points_max_delta: maxPointsDelta,
   };
 }
 

@@ -268,13 +268,13 @@ export function CreateReservationModal({ defaultDate, onClose, onCreated }: Prop
         </div>
 
         {/* Date, time, party */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)]">
           <Input
             label={t.createDate}
             type="date"
             min={minDate}
             value={date}
-            className="min-w-0 pr-2.5 tabular-nums"
+            className="min-w-0 px-3 tabular-nums"
             onChange={(e) => {
               setDate(e.target.value);
               setSelectedTableIds([]);

@@ -282,6 +282,7 @@ export const MESSAGES_FR = {
     "operationFailed": "L'opération a échoué, veuillez réessayer"
   },
   "tableGroups": {
+    "takeawayOpenTables": "Ces tables sont encore ouvertes et ne peuvent ni entrer dans le groupe à emporter ni en sortir : {tables}",
     "tabTables": "Configuration des tables",
     "tabGroups": "Groupes",
     "add": "Nouveau groupe",

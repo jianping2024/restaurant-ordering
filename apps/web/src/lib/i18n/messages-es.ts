@@ -282,6 +282,7 @@ export const MESSAGES_ES = {
     "operationFailed": "La operación ha fallado, inténtalo de nuevo"
   },
   "tableGroups": {
+    "takeawayOpenTables": "Estas mesas siguen abiertas y no pueden entrar ni salir del grupo para llevar: {tables}",
     "tabTables": "Configuración de mesas",
     "tabGroups": "Grupos",
     "add": "Nuevo grupo",

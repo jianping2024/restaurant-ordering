@@ -230,7 +230,7 @@ export function TableGroupsManager({
         ? await updateTableGroupClient(storeSlug, { group_id: editing.id, ...payload })
         : await createTableGroupClient(storeSlug, payload);
       if (!result.ok) {
-        setFormError(mapTableGroupApiError(result.error, result.message, t));
+        setFormError(mapTableGroupApiError(result, t));
         return;
       }
       publish(result.data.groups, result.data.members, result.data.tables);
@@ -263,7 +263,7 @@ export function TableGroupsManager({
     if (!result.ok) {
       setGroups(previousGroups);
       setMembers(previousMembers);
-      setError(mapTableGroupApiError(result.error, result.message, t));
+      setError(mapTableGroupApiError(result, t));
       return;
     }
     publish(result.data.groups, result.data.members);
@@ -282,12 +282,12 @@ export function TableGroupsManager({
     setError('');
     const result = await deleteTableGroupClient(storeSlug, deleteTarget.id);
     setDeleteLoading(false);
+    setDeleteTarget(null);
     if (!result.ok) {
-      setError(mapTableGroupApiError(result.error, result.message, t));
+      setError(mapTableGroupApiError(result, t));
       return;
     }
     publish(result.data.groups, result.data.members);
-    setDeleteTarget(null);
   };
 
   return (

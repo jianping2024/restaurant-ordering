@@ -7,7 +7,13 @@ import { requireSettingsRestaurantAuth } from '@/lib/settings-restaurant-auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { RestaurantTimeZone } from '@/lib/zoned-time';
 
-export type MutationError = { error: string; message?: string; status: number };
+export type MutationError = {
+  error: string;
+  message?: string;
+  status: number;
+  /** Labels of the tables / group that blocked the change, for the user-facing message. */
+  displayNames?: string[];
+};
 
 export type WritableOperationalContext = {
   admin: SupabaseClient;
@@ -17,7 +23,7 @@ export type WritableOperationalContext = {
 
 export function dashboardApiError(result: MutationError) {
   return NextResponse.json(
-    { error: result.error, message: result.message },
+    { error: result.error, message: result.message, display_names: result.displayNames },
     { status: result.status },
   );
 }

@@ -282,6 +282,7 @@ export const MESSAGES_DE = {
     "operationFailed": "Vorgang fehlgeschlagen, bitte erneut versuchen"
   },
   "tableGroups": {
+    "takeawayOpenTables": "Diese Tische sind noch offen und können nicht in die Take-away-Gruppe oder aus ihr heraus verschoben werden: {tables}",
     "tabTables": "Tischkonfiguration",
     "tabGroups": "Gruppen",
     "add": "Neue Gruppe",

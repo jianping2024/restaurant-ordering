@@ -2,7 +2,9 @@ import { restaurantApiPath } from '@/lib/dashboard-store-routes';
 import type { RestaurantTableGroup, RestaurantTableGroupMember } from '@/lib/restaurant-table-groups';
 import type { RestaurantTableQrRow } from '@/lib/restaurant-tables';
 
-type ApiError = { error: string; message?: string };
+type ApiError = { error: string; message?: string; display_names?: string[] };
+
+type RequestFailure = { ok: false; error: string; message?: string; displayNames?: string[] };
 
 async function parseJson<T>(res: Response): Promise<T & ApiError> {
   return (await res.json().catch(() => ({}))) as T & ApiError;
@@ -11,12 +13,17 @@ async function parseJson<T>(res: Response): Promise<T & ApiError> {
 async function request<T>(
   url: string,
   init?: RequestInit,
-): Promise<{ ok: true; data: T } | { ok: false; error: string; message?: string }> {
+): Promise<{ ok: true; data: T } | RequestFailure> {
   try {
     const res = await fetch(url, { credentials: 'include', ...init });
     const data = await parseJson<T>(res);
     if (!res.ok) {
-      return { ok: false, error: data.error || 'request_failed', message: data.message };
+      return {
+        ok: false,
+        error: data.error || 'request_failed',
+        message: data.message,
+        displayNames: data.display_names,
+      };
     }
     return { ok: true, data };
   } catch {
@@ -74,11 +81,22 @@ export async function deleteTableGroupClient(slug: string, groupId: string) {
 }
 
 export function mapTableGroupApiError(
-  code: string,
-  message: string | undefined,
-  labels: { duplicateName: string; invalidName: string; saveFail: string; deleteFail: string },
+  failure: RequestFailure,
+  labels: {
+    duplicateName: string;
+    invalidName: string;
+    saveFail: string;
+    deleteFail: string;
+    takeawayGroupExists: string;
+    takeawayOpenTables: string;
+  },
 ): string {
-  switch (code) {
+  const names = (failure.displayNames ?? []).join(', ');
+  switch (failure.error) {
+    case 'takeaway_group_has_open_sessions':
+      return labels.takeawayOpenTables.replace('{tables}', names);
+    case 'takeaway_group_exists':
+      return labels.takeawayGroupExists.replace('{name}', names);
     case 'duplicate_group_name':
       return labels.duplicateName;
     case 'invalid_group_name':
@@ -86,6 +104,6 @@ export function mapTableGroupApiError(
     case 'delete_failed':
       return labels.deleteFail;
     default:
-      return message || labels.saveFail;
+      return failure.message || labels.saveFail;
   }
 }

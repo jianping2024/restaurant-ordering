@@ -3,8 +3,10 @@
 import { useState } from 'react';
 import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider';
 import { ActionDialog, useRequest } from '@/components/dashboard/customers/ActionDialog';
+import { MemberMoreMenu, type MemberMenuItem } from '@/components/dashboard/customers/MemberMoreMenu';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { Input } from '@/components/ui/Input';
 import { PhoneInput } from '@/components/ui/PhoneInput';
 import { showToast } from '@/components/ui/Toast';
@@ -29,10 +31,15 @@ export function MemberActions({
   customer,
   url,
   onChanged,
+  onAnonymize,
+  variant = 'card',
 }: {
   customer: CustomerDetail;
   url: string;
   onChanged: () => Promise<void>;
+  /** Optional danger action grouped inside the compact `···` menu. */
+  onAnonymize?: () => void;
+  variant?: 'card' | 'menu';
 }) {
   const { canManageCustomers, canChangeMemberEmail } = useDashboardStore();
   const { lang } = useLanguage();
@@ -46,7 +53,8 @@ export function MemberActions({
     ['status', active ? t.disable : t.enable, canManageCustomers],
   ];
   const visible = actions.filter(([, , allowed]) => allowed);
-  if (visible.length === 0) return null;
+
+  if (visible.length === 0 && !onAnonymize) return null;
 
   const dialog: DialogProps = {
     customer,
@@ -58,6 +66,39 @@ export function MemberActions({
       void onChanged();
     },
   };
+
+  const dialogs = (
+    <>
+      {open === 'phone' ? <PhoneDialog {...dialog} /> : null}
+      {open === 'email' ? <EmailDialog {...dialog} /> : null}
+      {open === 'birthday' ? <BirthdayDialog {...dialog} /> : null}
+      {open === 'status' ? <StatusDialog {...dialog} /> : null}
+    </>
+  );
+
+  if (variant === 'menu') {
+    const items: MemberMenuItem[] = visible.map(([action, label]) => ({
+      id: action,
+      label,
+      danger: action === 'status' && active,
+      onSelect: () => setOpen(action),
+    }));
+    if (onAnonymize) {
+      items.push({
+        id: 'anonymize',
+        label: t.anonymize,
+        danger: true,
+        dividerBefore: visible.length > 0,
+        onSelect: onAnonymize,
+      });
+    }
+    return (
+      <>
+        <MemberMoreMenu label={t.moreActions} items={items} />
+        {dialogs}
+      </>
+    );
+  }
 
   return (
     <section
@@ -81,10 +122,7 @@ export function MemberActions({
           </Button>
         ))}
       </div>
-      {open === 'phone' ? <PhoneDialog {...dialog} /> : null}
-      {open === 'email' ? <EmailDialog {...dialog} /> : null}
-      {open === 'birthday' ? <BirthdayDialog {...dialog} /> : null}
-      {open === 'status' ? <StatusDialog {...dialog} /> : null}
+      {dialogs}
     </section>
   );
 }
@@ -230,11 +268,11 @@ function BirthdayDialog({ customer, url, onClose, onDone }: DialogProps) {
       onClose={onClose}
       onConfirm={() => void submit()}
     >
-      <Input
+      <DatePicker
         label={t.birthdayLabel}
-        type="date"
         value={birthday}
-        onChange={(event) => setBirthday(event.target.value)}
+        locale={reservationGuestLocale(lang)}
+        onChange={setBirthday}
       />
     </ActionDialog>
   );

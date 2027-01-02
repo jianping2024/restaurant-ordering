@@ -45,7 +45,9 @@ export type GuestCoupon = CouponReward & {
   valid_until: string;
   state: CouponState;
 };
+export type CouponSource = 'manual' | 'theme' | 'loyalty_redeem';
 export type CouponListItem = GuestCoupon & {
+  source?: CouponSource;
   customer_id: string;
   customer_name: string | null;
   void_reason: string | null;

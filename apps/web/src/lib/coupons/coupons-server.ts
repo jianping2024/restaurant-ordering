@@ -95,6 +95,7 @@ export async function searchCoupons(
     redeemed_total: Number(rows[0]?.redeemed_total ?? 0),
     items: rows.map((row) => ({
       ...guestCoupon(row),
+      source: row.source,
       customer_id: row.customer_id,
       customer_name: row.customer_name,
       void_reason: row.void_reason,

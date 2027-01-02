@@ -230,6 +230,7 @@ validate_uat_evidence() {
   files="$(changed_product_files)"
   if echo "$files" | grep -qE '^(apps/web|apps/ops|packages)/'; then
     echo "$evidence" | grep -qF 'mesa-local-uat' || die "web/ops/packages 改动：证据须含 mesa-local-uat（gate.sh uat-evidence -- node scripts/mesa-local-uat.mjs …）"
+    echo "$evidence" | grep -qE 'mesa-local-uat\.mjs[[:space:]]+(req|wait-json|assert)\b.*exit[[:space:]]*=[[:space:]]*0' || die "web/ops/packages 改动：仅 stack-health/login 不算功能证据，须至少有一条 exit=0 的 mesa-local-uat.mjs req|wait-json|assert"
   fi
 }
 

@@ -12,6 +12,8 @@ import {
 } from '@/components/menu/CustomerMenuStorefrontScroll';
 import { MemberEntryLink } from '@/components/member/MemberEntryLink';
 import { MemberJoinAfterOrder } from '@/components/member/MemberJoinCard';
+import { TakeawayCheckoutSummary } from '@/components/online-takeaway/TakeawayCheckoutSummary';
+import { useTakeawayCouponPicker } from '@/components/online-takeaway/useTakeawayCouponPicker';
 import { CustomerMenuCategoryNav } from '@/components/menu/CustomerMenuCategoryNav';
 import { CustomerMenuBottomSheet } from '@/components/menu/CustomerMenuBottomSheet';
 import { CustomerMenuItemDetailSheet } from '@/components/menu/CustomerMenuItemDetailSheet';
@@ -404,8 +406,16 @@ export function OnlineTakeawayGuestPage({
       ),
     [cartList],
   );
-
-  const totalEur = Number((subtotalEur + settings.packagingFeeEur).toFixed(2));
+  const couponPicker = useTakeawayCouponPicker({
+    slug,
+    memberEntry: Boolean(memberEntry),
+    open: checkoutOpen,
+    cartList,
+  });
+  const couponDiscountEur = couponPicker.discountEur;
+  const totalEur = Number(
+    (subtotalEur + settings.packagingFeeEur - couponDiscountEur).toFixed(2),
+  );
   const categoryScrollMode = customerMenuCategoryScrollModeForStorefront(true, restaurant);
 
   function updateQty(item: MenuItem, delta: number) {
@@ -485,6 +495,7 @@ export function OnlineTakeawayGuestPage({
             guestNote: guestNote.trim() || null,
             deliveryAddress: null,
             source,
+            couponId: couponPicker.activeCouponId,
             items: cartList.map((entry) => ({
               menuItemId: entry.item.id,
               qty: entry.qty,
@@ -909,6 +920,14 @@ export function OnlineTakeawayGuestPage({
                                 </span>
                               </div>
                             ) : null}
+                            {couponDiscountEur > 0 ? (
+                              <div className="flex justify-between text-brand-gold">
+                                <span>{t.couponDiscount}</span>
+                                <span className="tabular-nums">
+                                  −€{couponDiscountEur.toFixed(2)}
+                                </span>
+                              </div>
+                            ) : null}
                             <div className="flex justify-between pt-2 text-sm font-bold text-brand-ink">
                               <span>{t.total}</span>
                               <span className="tabular-nums">€{totalEur.toFixed(2)}</span>
@@ -1091,22 +1110,18 @@ export function OnlineTakeawayGuestPage({
               <p className="text-xs text-brand-ink">{t.whatsappPaymentHint}</p>
             </div>
 
-            <div className="space-y-1 border-t border-brand-border pt-3 text-sm">
-              <div className="flex justify-between text-brand-text-muted">
-                <span>{t.subtotal}</span>
-                <span className="tabular-nums">€{subtotalEur.toFixed(2)}</span>
-              </div>
-              {settings.packagingFeeEur > 0 ? (
-                <div className="flex justify-between text-brand-text-muted">
-                  <span>{t.packagingFee}</span>
-                  <span className="tabular-nums">€{settings.packagingFeeEur.toFixed(2)}</span>
-                </div>
-              ) : null}
-              <div className="flex justify-between pt-1 text-base font-bold text-brand-ink">
-                <span>{t.total}</span>
-                <span className="tabular-nums">€{totalEur.toFixed(2)}</span>
-              </div>
-            </div>
+            <TakeawayCheckoutSummary
+              showCoupons={Boolean(memberEntry)}
+              choices={couponPicker.choices}
+              limits={couponPicker.limits}
+              submitting={submitting}
+              onToggleCoupon={(id, checked) => couponPicker.setSelectedCouponId(checked ? id : null)}
+              subtotalEur={subtotalEur}
+              packagingFeeEur={settings.packagingFeeEur}
+              couponDiscountEur={couponDiscountEur}
+              totalEur={totalEur}
+              labels={t}
+            />
 
             {submitError ? <p className="text-xs text-red-500">{submitError}</p> : null}
           </form>

@@ -334,28 +334,39 @@ function publicPathPrefix(slug: string): string {
   return isOnPremMode() ? '' : `/${encodeURIComponent(slug)}`;
 }
 
-async function loadCustomerPointsAndVisits(
+async function loadCustomerCardStats(
   admin: SupabaseClient,
   restaurantId: string,
   customerId: string,
-): Promise<{ points: number; visitCount: number }> {
-  const ledgerRes = await admin
-    .from('customer_loyalty_ledger')
-    .select('points_delta, reason')
-    .eq('restaurant_id', restaurantId)
-    .eq('customer_id', customerId);
+): Promise<{ points: number; visitCount: number; couponCount: number }> {
+  const [balanceRes, visitsRes, couponsRes] = await Promise.all([
+    admin.rpc('customer_loyalty_balance', {
+      p_restaurant_id: restaurantId,
+      p_customer_id: customerId,
+    }),
+    admin
+      .from('customer_loyalty_ledger')
+      .select('id', { count: 'exact', head: true })
+      .eq('restaurant_id', restaurantId)
+      .eq('customer_id', customerId)
+      .in('reason', ['earn_dine_in', 'earn_takeaway']),
+    admin
+      .from('coupons')
+      .select('id', { count: 'exact', head: true })
+      .eq('restaurant_id', restaurantId)
+      .eq('customer_id', customerId)
+      .eq('status', 'issued'),
+  ]);
 
-  let points = 0;
-  let visitCount = 0;
-  if (!ledgerRes.error && Array.isArray(ledgerRes.data)) {
-    for (const row of ledgerRes.data as Array<{ points_delta?: number; reason?: string }>) {
-      points += Number(row.points_delta ?? 0);
-      if (row.reason === 'earn_dine_in' || row.reason === 'earn_takeaway') {
-        visitCount += 1;
-      }
-    }
-  }
-  return { points: Math.max(0, points), visitCount };
+  if (balanceRes.error) throw new Error(`apple_wallet_balance_failed: ${balanceRes.error.message}`);
+  if (visitsRes.error) throw new Error(`apple_wallet_visits_failed: ${visitsRes.error.message}`);
+  if (couponsRes.error) throw new Error(`apple_wallet_coupons_failed: ${couponsRes.error.message}`);
+
+  return {
+    points: Math.max(0, Number(balanceRes.data ?? 0)),
+    visitCount: Math.max(0, Number(visitsRes.count ?? 0)),
+    couponCount: Math.max(0, Number(couponsRes.count ?? 0)),
+  };
 }
 
 export async function buildCustomerApplePassBuffer(
@@ -391,7 +402,7 @@ export async function buildCustomerApplePassBuffer(
       .eq('restaurant_id', input.restaurantId)
       .eq('id', input.customerId)
       .single(),
-    loadCustomerPointsAndVisits(admin, input.restaurantId, input.customerId),
+    loadCustomerCardStats(admin, input.restaurantId, input.customerId),
   ]);
 
   if (restaurantRes.error || !restaurantRes.data) {
@@ -502,6 +513,13 @@ export async function buildCustomerApplePassBuffer(
           label: 'POINTS',
           value: String(stats.points),
         },
+      ],
+      auxiliaryFields: [
+        {
+          key: 'coupons',
+          label: 'COUPONS',
+          value: String(stats.couponCount),
+        },
         {
           key: 'balance',
           label: 'BALANCE',
@@ -512,7 +530,7 @@ export async function buildCustomerApplePassBuffer(
     },
     barcodes: [
       {
-        format: 'PKBarcodeFormatCode128',
+        format: 'PKBarcodeFormatQR',
         message: passToken,
         messageEncoding: 'iso-8859-1',
         altText: customer.member_code,

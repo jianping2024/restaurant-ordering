@@ -392,6 +392,23 @@ for (const rel of targets) {
     }
   });
 
+  // 9b. Native date input (must use shared DatePicker for consistent theming & readability)
+  if (!rel.startsWith('apps/web/src/components/ui/')) {
+    lines.forEach((l, i) => {
+      const trimmed = l.trim();
+      if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) return;
+      if (/\btype\s*=\s*["']date["']/.test(l)) {
+        report(
+          rel,
+          lines,
+          i + 1,
+          'no-native-date-input',
+          '禁止直接使用原生 type="date"；请改用 @/components/ui/DatePicker（基于 react-day-picker，主题一致且支持今天/明天快捷选择）',
+        );
+      }
+    });
+  }
+
   // 10. Component size & useState ratchet (industry line: 400 lines / 6 useState; legacy: +20 lines max, useState non-increasing)
   if (!isAuditAll && rel.startsWith(COMPONENT_SRC_PREFIX) && rel.endsWith('.tsx') && !hasFileIgnore(lines, 'no-oversized-component')) {
     const currentLines = countLines(text);

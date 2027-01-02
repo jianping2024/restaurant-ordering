@@ -40,7 +40,7 @@ type Props = {
  * Staff manual booking modal (phone / walk-in):
  * - Created directly as `confirmed` (no online anti-spam cap; idempotent `client_request_id`).
  * - Phone strips spaces/dashes and auto-prefixes `+351` for bare 9-digit PT numbers.
- * - "Send confirmation email" checkbox appears (default checked) only when an email is entered.
+ * - "Send confirmation email" checkbox stays visible (disabled until an email is entered) to avoid layout shift.
  * - Live table suggestions & conflict detection reuse the shared pure scheduling rules.
  */
 export function CreateReservationModal({ defaultDate, onClose, onCreated }: Props) {
@@ -355,40 +355,20 @@ export function CreateReservationModal({ defaultDate, onClose, onCreated }: Prop
             />
           </div>
 
-          {/* Collapsible optional email & note */}
-          <details
-            className="group rounded-xl bg-brand-bg/45 px-3 py-2.5"
-            open={Boolean(trimmedEmail || guestNote.trim() || (touched.email && getContactError('email')))}
-          >
-            <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-brand-text-muted hover:text-brand-text">
-              <span>{t.createEmail} / {t.createNote}</span>
-              <span className="transition group-open:rotate-45">+</span>
-            </summary>
-            <div className="mt-3 space-y-3">
-              <div className="space-y-2">
-                <Input
-                  ref={emailRef}
-                  label={t.createEmail}
-                  type="email"
-                  maxLength={254}
-                  placeholder="guest@example.com"
-                  value={guestEmail}
-                  error={touched.email ? getContactError('email') ?? undefined : undefined}
-                  onChange={(e) => setGuestEmail(e.target.value)}
-                  onBlur={() => markTouched('email')}
-                />
-                {trimmedEmail ? (
-                  <label className="flex cursor-pointer select-none items-center gap-2 text-xs text-brand-text">
-                    <input
-                      type="checkbox"
-                      checked={sendEmail}
-                      onChange={(e) => setSendEmail(e.target.checked)}
-                      className="h-4 w-4 rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
-                    />
-                    {t.createSendEmail}
-                  </label>
-                ) : null}
-              </div>
+          {/* Optional email & note — kept flat so the modal never jumps height */}
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input
+                ref={emailRef}
+                label={t.createEmail}
+                type="email"
+                maxLength={254}
+                placeholder="guest@example.com"
+                value={guestEmail}
+                error={touched.email ? getContactError('email') ?? undefined : undefined}
+                onChange={(e) => setGuestEmail(e.target.value)}
+                onBlur={() => markTouched('email')}
+              />
               <Input
                 label={t.createNote}
                 maxLength={RESERVATION_GUEST_NOTE_MAX}
@@ -397,7 +377,21 @@ export function CreateReservationModal({ defaultDate, onClose, onCreated }: Prop
                 onChange={(e) => setGuestNote(e.target.value)}
               />
             </div>
-          </details>
+            <label
+              className={`flex select-none items-center gap-2 text-xs ${
+                trimmedEmail ? 'cursor-pointer text-brand-text' : 'cursor-not-allowed text-brand-text-muted/60'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={Boolean(trimmedEmail) && sendEmail}
+                disabled={!trimmedEmail}
+                onChange={(e) => setSendEmail(e.target.checked)}
+                className="h-4 w-4 rounded border-brand-border text-brand-gold focus:ring-brand-gold/40 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+              {t.createSendEmail}
+            </label>
+          </div>
 
           {error ? (
             <p

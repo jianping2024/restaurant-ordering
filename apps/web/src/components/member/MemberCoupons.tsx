@@ -1,6 +1,8 @@
 'use client';
 
+import { useEffect } from 'react';
 import { GUEST_PAGE_SECTION_CLASS } from '@/components/customer/GuestStorePage';
+import { MEMBER_COUPONS_REFRESH_EVENT } from '@/components/member/MemberLoyalty';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import type { GuestCoupon, MemberCoupons as MemberCouponsData } from '@/lib/coupons/coupon-rules';
@@ -15,6 +17,11 @@ export function MemberCoupons({ url }: { url: string }) {
   const t = getCouponMessages(lang);
   const memberT = getMemberMessages(lang);
   const { data, failed, reload } = useCustomerData<MemberCouponsData>(`${url}/coupons`);
+  useEffect(() => {
+    const onRefresh = () => void reload();
+    window.addEventListener(MEMBER_COUPONS_REFRESH_EVENT, onRefresh);
+    return () => window.removeEventListener(MEMBER_COUPONS_REFRESH_EVENT, onRefresh);
+  }, [reload]);
   const coupons = data?.items;
 
   const usable = coupons?.filter((coupon) => coupon.state === 'usable') ?? [];

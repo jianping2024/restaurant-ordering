@@ -141,6 +141,13 @@ export const PERMISSIONS = {
     dangerous: true,
     requires: ['customers.view'],
   },
+  /** Correct a wrong member scan on a same-day dine-in payment without coupons. */
+  'loyalty.correct': {
+    group: 'dashboard_nav',
+    labelKey: 'loyaltyCorrect',
+    dangerous: true,
+    requires: ['customers.view'],
+  },
 
   // Settings (formerly owner-only; grantable to any role per product)
   'settings.profile.manage': {

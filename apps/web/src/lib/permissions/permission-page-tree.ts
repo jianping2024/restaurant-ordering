@@ -153,6 +153,7 @@ export const ROLE_PERMISSION_PAGE_TREE: readonly PermissionTreeNode[] = [
     { permission: 'coupons.issue', label: { source: 'action', labelKey: 'couponsIssue' } },
     { permission: 'coupons.void', label: { source: 'action', labelKey: 'couponsVoid' } },
     { permission: 'coupons.settings', label: { source: 'action', labelKey: 'couponsSettings' } },
+    { permission: 'loyalty.correct', label: { source: 'action', labelKey: 'loyaltyCorrect' } },
   ]),
   navPage('waiterBoard', [
     {

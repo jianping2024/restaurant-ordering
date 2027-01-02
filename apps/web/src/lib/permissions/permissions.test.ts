@@ -107,6 +107,7 @@ describe('permissions registry integrity', () => {
       'dashboard.overview.view',
       'dashboard.settings.view',
       'dashboard.value_analytics.view',
+      'loyalty.correct',
       'settings.buffet.manage',
       'settings.features.manage',
       'settings.profile.manage',
@@ -170,6 +171,12 @@ describe('permissions registry integrity', () => {
       fs.readFileSync(couponsFile!, 'utf8'),
       /ARRAY\['coupons\.issue', 'coupons\.settings', 'coupons\.void'\][\s\S]*?WHERE r\.preset_key = 'owner';/,
     );
+    const loyaltyFile = resolveMigration('20270105120000_loyalty_phase4.sql');
+    assert.ok(loyaltyFile, 'loyalty migration file missing');
+    assert.match(
+      fs.readFileSync(loyaltyFile!, 'utf8'),
+      /SELECT 'loyalty\.correct'[\s\S]*?WHERE r\.preset_key = 'owner';/,
+    );
     const customerKeys: Record<(typeof ROLE_PRESET_KEYS)[number], string[]> = {
       owner: [
         'customers.view',
@@ -178,6 +185,7 @@ describe('permissions registry integrity', () => {
         'coupons.issue',
         'coupons.settings',
         'coupons.void',
+        'loyalty.correct',
       ],
       frontdesk: ['customers.view', 'customers.manage'],
       cashier: ['customers.view'],

@@ -97,6 +97,7 @@ describe('request bodies', () => {
       manual_coupon_max_amount_eur: 100,
       manual_coupon_max_item_qty: 1,
       manual_coupon_max_headcount: 1,
+      manual_points_max_delta: 100,
     };
     const tableLimits = {
       max_cash_coupons_per_table: 0,

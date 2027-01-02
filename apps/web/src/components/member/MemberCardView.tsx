@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { GUEST_PAGE_SECTION_CLASS } from '@/components/customer/GuestStorePage';
 import { MemberCoupons } from '@/components/member/MemberCoupons';
+import { MemberLoyalty } from '@/components/member/MemberLoyalty';
 import { MarketingOptIn } from '@/components/member/MarketingOptIn';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
@@ -80,6 +81,7 @@ export function MemberCardView({
           {member.member_code}
         </p>
       </section>
+      <MemberLoyalty url={url} />
       <MemberCoupons url={url} />
       <ProfileSection
         key={JSON.stringify(member)}

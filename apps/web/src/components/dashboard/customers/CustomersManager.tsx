@@ -18,6 +18,7 @@ import {
 import { DASHBOARD_COMPACT_SEARCH_CLASS } from '@/lib/form-control-text';
 import { getCouponMessages } from '@/lib/i18n/coupon-messages';
 import { getCustomerMessages } from '@/lib/i18n/customer-messages';
+import { getLoyaltyMessages } from '@/lib/i18n/loyalty-messages';
 import type { ListPageSize } from '@/lib/paginate-list';
 import { useDashboardListQuery } from '@/lib/use-dashboard-list-query';
 import { calendarDateInTimezone } from '@/lib/zoned-time';
@@ -70,6 +71,7 @@ export function CustomersManager({ eraseOnly }: { eraseOnly: boolean }) {
         t.colTags,
         t.colReservations,
         t.colTakeaways,
+        getLoyaltyMessages(lang).earnCount30d,
         t.colLastActivity,
       ];
   const rows = data?.items ?? [];
@@ -160,6 +162,7 @@ export function CustomersManager({ eraseOnly }: { eraseOnly: boolean }) {
                     <td className="min-w-[8rem] px-3 py-2">{row.tags?.join('、') || '—'}</td>
                     <td className="px-3 py-2 tabular-nums">{row.reservation_count}</td>
                     <td className="px-3 py-2 tabular-nums">{row.takeaway_count}</td>
+                    <td className="px-3 py-2 tabular-nums">{row.earn_count_30d ?? 0}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-brand-text-muted">
                       {row.last_activity_at
                         ? calendarDateInTimezone(new Date(row.last_activity_at), timeZone)

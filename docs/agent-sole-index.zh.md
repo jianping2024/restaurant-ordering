@@ -15,6 +15,10 @@ never — sole runner `scripts/agent-gates/gate.sh check` (policy in `scripts/ag
 
 never present 多半/应该是/大概 as root cause; conclusions need checkable evidence (code/DB/log/repro); label gaps as 未证实 — see `.cursor/rules/evidence-based-conclusions.mdc`.
 
+### 真机页面点击测试铁律（Will）
+
+改动涉及的每个真实页面/组件，合并或宣称完成前必须在本地隔离端口（`.env.local.dev` `127.0.0.1:54321`）**真机登录、跑通完整页面并做非空数据验证**（亲手点击 + 核对 DB/API 与页面数值一致；演示页、空态点击、单测、HTTP 200/307 均不算）；缺账号或数据时可造临时本地数据测完即清，否则主动报 blocked，禁止跳过后宣称已测。
+
 ### Chrome / top-bar layout UAT
 
 presence of copy or a CSS class is not enough — screenshot the bar and assert the new control shares the designed row/alignment with neighbors (e.g. same vertical mid as the account menu); stretched flex items with top-aligned text will look like a second row.

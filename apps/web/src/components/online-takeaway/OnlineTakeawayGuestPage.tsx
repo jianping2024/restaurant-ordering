@@ -206,14 +206,32 @@ export function OnlineTakeawayGuestPage({
     }
   }, [slug, initialTrackId, initialTrackToken]);
 
-  const fetchTrackedOrder = useCallback(async () => {
+  const trackInFlightRef = useRef(false);
+  const trackQueuedRef = useRef(false);
+  const lastTrackFetchAtRef = useRef(0);
+
+  const fetchTrackedOrder = useCallback(async (opts?: { resume?: boolean }) => {
     if (!trackRef) return;
+    if (trackInFlightRef.current) {
+      // Queue non-resume triggers (e.g. Realtime broadcast) so an in-flight GET never drops a newer status.
+      if (!opts?.resume) trackQueuedRef.current = true;
+      return;
+    }
+    if (
+      opts?.resume &&
+      lastTrackFetchAtRef.current > 0 &&
+      Date.now() - lastTrackFetchAtRef.current < 2000
+    ) {
+      return;
+    }
+    trackInFlightRef.current = true;
     setTrackLoading(true);
     try {
       const res = await fetch(
         `/api/restaurants/${encodeURIComponent(slug)}/customer/online-takeaway/orders/${encodeURIComponent(trackRef.id)}?token=${encodeURIComponent(trackRef.token)}`,
         { cache: 'no-store' },
       );
+      lastTrackFetchAtRef.current = Date.now();
       if (res.status === 404 || res.status === 400) {
         clearTrackingState();
         return;
@@ -223,7 +241,12 @@ export function OnlineTakeawayGuestPage({
         if (data.order) setTrackedOrder(data.order);
       }
     } finally {
+      trackInFlightRef.current = false;
       setTrackLoading(false);
+      if (trackQueuedRef.current) {
+        trackQueuedRef.current = false;
+        void fetchTrackedOrder();
+      }
     }
   }, [slug, trackRef, clearTrackingState]);
 
@@ -257,7 +280,7 @@ export function OnlineTakeawayGuestPage({
     if (!trackRef || isTrackingTerminal) return;
     const onResume = () => {
       if (document.visibilityState === 'visible') {
-        void fetchTrackedOrder();
+        void fetchTrackedOrder({ resume: true });
       }
     };
     document.addEventListener('visibilitychange', onResume);

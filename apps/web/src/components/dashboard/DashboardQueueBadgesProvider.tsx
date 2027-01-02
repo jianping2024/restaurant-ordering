@@ -108,6 +108,7 @@ export function DashboardQueueBadgesProvider({
   const requestSeqRef = useRef(0);
   const lastSuccessAtRef = useRef(0);
   const lastCheckoutCountRef = useRef<number | null>(null);
+  const pendingForceNotifyRef = useRef<Set<'checkout' | 'reservations' | 'takeaway'>>(new Set());
   const reservationsArrivalRef = useRef(createEmptyBadgeArrivalState());
   const takeawayArrivalRef = useRef(createEmptyBadgeArrivalState());
 
@@ -123,6 +124,7 @@ export function DashboardQueueBadgesProvider({
     requestSeqRef.current += 1;
     lastSuccessAtRef.current = 0;
     lastCheckoutCountRef.current = null;
+    pendingForceNotifyRef.current.clear();
     reservationsArrivalRef.current = createEmptyBadgeArrivalState();
     takeawayArrivalRef.current = createEmptyBadgeArrivalState();
     setCheckoutPendingCount(0);
@@ -183,9 +185,15 @@ export function DashboardQueueBadgesProvider({
   ]);
 
   const fetchBadges = useCallback(
-    async (options?: { reason?: StaffEntryReconcileReason }) => {
+    async (options?: {
+      reason?: StaffEntryReconcileReason;
+      forceNotify?: 'checkout' | 'reservations' | 'takeaway';
+    }) => {
       if (!enabled) return;
       const reason = options?.reason;
+      if (options?.forceNotify) {
+        pendingForceNotifyRef.current.add(options.forceNotify);
+      }
       if (
         (reason === 'focus' || reason === 'visibility') &&
         lastSuccessAtRef.current > 0 &&
@@ -205,6 +213,10 @@ export function DashboardQueueBadgesProvider({
         if (seq !== requestSeqRef.current) return;
 
         lastSuccessAtRef.current = Date.now();
+        const forced = pendingForceNotifyRef.current;
+        const forceCheckout = forced.delete('checkout');
+        const forceReservations = forced.delete('reservations');
+        const forceTakeaway = forced.delete('takeaway');
 
         if (checkoutEnabledRef.current && typeof data.checkoutPendingCount === 'number') {
           const prevCount = lastCheckoutCountRef.current;
@@ -212,7 +224,8 @@ export function DashboardQueueBadgesProvider({
           setCheckoutPendingCount(data.checkoutPendingCount);
           if (
             (prevCount !== null && prevCount !== data.checkoutPendingCount) ||
-            reason === 'online'
+            reason === 'online' ||
+            forceCheckout
           ) {
             setCheckoutChangeSeq((prev) => prev + 1);
           }
@@ -232,7 +245,7 @@ export function DashboardQueueBadgesProvider({
               playReservationAlertSound();
             }
           }
-          if (listChanged || reason === 'online') {
+          if (listChanged || reason === 'online' || forceReservations) {
             setReservationsChangeSeq((prev) => prev + 1);
           }
         }
@@ -247,7 +260,7 @@ export function DashboardQueueBadgesProvider({
           if (hasNewArrival && takeawaySoundRef.current) {
             playTakeawayAlertSound();
           }
-          if (listChanged || reason === 'online') {
+          if (listChanged || reason === 'online' || forceTakeaway) {
             setOnlineTakeawayChangeSeq((prev) => prev + 1);
           }
         }
@@ -271,18 +284,15 @@ export function DashboardQueueBadgesProvider({
   const refreshBadges = useCallback(() => fetchBadges(), [fetchBadges]);
 
   const onCheckoutRealtime = useCallback(() => {
-    setCheckoutChangeSeq((prev) => prev + 1);
-    void fetchBadges();
+    void fetchBadges({ forceNotify: 'checkout' });
   }, [fetchBadges]);
 
   const onReservationsRealtime = useCallback(() => {
-    setReservationsChangeSeq((prev) => prev + 1);
-    void fetchBadges();
+    void fetchBadges({ forceNotify: 'reservations' });
   }, [fetchBadges]);
 
   const onTakeawayRealtime = useCallback(() => {
-    setOnlineTakeawayChangeSeq((prev) => prev + 1);
-    void fetchBadges();
+    void fetchBadges({ forceNotify: 'takeaway' });
   }, [fetchBadges]);
 
   const supabase = useMemo(() => createClient(), []);

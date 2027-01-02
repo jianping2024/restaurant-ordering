@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Vercel Ignored Build Step for @mesa/ops (mesa-ops project).
 # Exit 0 → skip; exit 1 → build.
-# Skips when only apps/web/, apps/print-agent/, or docs-only paths changed.
+# Allowlist: only builds when ops, shared packages, or root manifests change.
 
 set -euo pipefail
 
@@ -22,14 +22,12 @@ fi
 while IFS= read -r f; do
   [[ -z "$f" ]] && continue
   case "$f" in
-    apps/web/*|apps/print-agent/*) ;;
-    docs/*) ;;
-    *)
+    apps/ops/*|packages/*|package.json|package-lock.json)
       echo "vercel-ignore-ops: relevant change: $f → building"
       exit 1
       ;;
   esac
 done <<<"$diff_out"
 
-echo "vercel-ignore-ops: only web/print-agent/docs changed → skip ops build"
+echo "vercel-ignore-ops: no ops/packages/manifest changes → skip ops build"
 exit 0

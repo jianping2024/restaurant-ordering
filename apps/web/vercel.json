@@ -2,7 +2,7 @@
   "framework": "nextjs",
   "buildCommand": "npm run build",
   "devCommand": "npm run dev",
-  "installCommand": "cd ../.. && npm ci",
+  "installCommand": "cd ../.. && npm ci --prefer-offline --no-audit --no-fund",
   "ignoreCommand": "bash ../../scripts/vercel-ignore-web.sh",
   "crons": [
     {

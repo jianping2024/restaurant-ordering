@@ -4,6 +4,8 @@ import { fileURLToPath } from 'url';
 const configDir = path.dirname(fileURLToPath(import.meta.url));
 
 const isDockerBuild = process.env.DOCKER_BUILD === '1';
+const isVercelBuild = process.env.VERCEL === '1';
+const skipBuildChecks = isDockerBuild || isVercelBuild;
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -13,10 +15,10 @@ const nextConfig = {
     : {}),
   // Standalone only for Docker image builds (`DOCKER_BUILD=1`). Local `next start` stays normal.
   ...(isDockerBuild ? { output: 'standalone' } : {}),
-  // Store/on-prem Docker: lint+typecheck already ran on the pack machine (`npm run build -w @mesa/web`).
-  // Re-running them in-store has crashed Next's typecheck worker with SIGSEGV (Yummy 2026-12-02) —
-  // skip here; Docker only compiles the standalone image.
-  ...(isDockerBuild
+  // Skip lint+typecheck during Docker and Vercel builds:
+  // - On-prem Docker: already ran on the pack machine; typecheck worker has SIGSEGV'd in-store (Yummy 2026-12-02).
+  // - Vercel: commit gate (`gate.sh check`) already runs lint + typecheck locally; skipping avoids duplicating them on Hobby builders.
+  ...(skipBuildChecks
     ? {
         eslint: { ignoreDuringBuilds: true },
         typescript: { ignoreBuildErrors: true },
@@ -28,6 +30,7 @@ const nextConfig = {
   // Externalize @supabase/* on the server (avoids broken vendor-chunks paths with `@` in filenames).
   experimental: {
     serverComponentsExternalPackages: ['@supabase/supabase-js', '@supabase/ssr'],
+    optimizePackageImports: ['date-fns', 'recharts'],
     ...(isDockerBuild
       ? { outputFileTracingRoot: path.join(configDir, '../..') }
       : {}),

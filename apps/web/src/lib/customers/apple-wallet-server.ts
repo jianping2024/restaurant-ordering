@@ -126,7 +126,99 @@ async function pushTokens(tokens: string[]): Promise<void> {
   });
 }
 
-async function buildCardIcons(storeName: string, logoUrl: string | null): Promise<{
+type WalletTierTheme = {
+  tierLabel: 'MEMBER' | 'GOLD' | 'PLATINUM' | 'BLACK';
+  nextLabel: string;
+  stamps: number;
+  backgroundColor: string;
+  foregroundColor: string;
+  labelColor: string;
+  bgStart: string;
+  bgEnd: string;
+  glow: string;
+  accent: string;
+  barStart: string;
+  barEnd: string;
+  markFill: boolean;
+};
+
+function resolveWalletTier(visitCount: number): WalletTierTheme {
+  const safeVisits = Math.max(0, visitCount);
+  const stamps = safeVisits > 0 && safeVisits % 10 === 0 ? 10 : safeVisits % 10;
+  const remaining = 10 - stamps;
+
+  if (safeVisits >= 30) {
+    return {
+      tierLabel: 'BLACK',
+      nextLabel: stamps === 10 ? '10 / 10 MAX' : 'MAX TIER',
+      stamps,
+      backgroundColor: 'rgb(12, 12, 14)',
+      foregroundColor: 'rgb(248, 245, 238)',
+      labelColor: 'rgb(229, 195, 123)',
+      bgStart: '#181510',
+      bgEnd: '#0b0b0d',
+      glow: 'rgba(229, 195, 123, 0.24)',
+      accent: '#e5c37b',
+      barStart: '#d7b163',
+      barEnd: '#f5dfa8',
+      markFill: true,
+    };
+  }
+  if (safeVisits >= 20) {
+    return {
+      tierLabel: 'PLATINUM',
+      nextLabel: stamps === 10 ? 'PLATINUM UNLOCKED' : `${remaining} TO BLACK`,
+      stamps,
+      backgroundColor: 'rgb(25, 28, 34)',
+      foregroundColor: 'rgb(245, 247, 251)',
+      labelColor: 'rgb(207, 217, 232)',
+      bgStart: '#2b3038',
+      bgEnd: '#14171c',
+      glow: 'rgba(207, 217, 232, 0.26)',
+      accent: '#cfd9e8',
+      barStart: '#b8c6dc',
+      barEnd: '#edf2fa',
+      markFill: true,
+    };
+  }
+  if (safeVisits >= 10) {
+    return {
+      tierLabel: 'GOLD',
+      nextLabel: stamps === 10 ? 'GOLD UNLOCKED' : `${remaining} TO PLATINUM`,
+      stamps,
+      backgroundColor: 'rgb(27, 22, 16)',
+      foregroundColor: 'rgb(251, 247, 239)',
+      labelColor: 'rgb(229, 195, 123)',
+      bgStart: '#2c2317',
+      bgEnd: '#14100b',
+      glow: 'rgba(229, 195, 123, 0.26)',
+      accent: '#e5c37b',
+      barStart: '#d7b163',
+      barEnd: '#f0d89d',
+      markFill: true,
+    };
+  }
+  return {
+    tierLabel: 'MEMBER',
+    nextLabel: `${remaining} TO GOLD`,
+    stamps,
+    backgroundColor: 'rgb(17, 17, 19)',
+    foregroundColor: 'rgb(245, 245, 247)',
+    labelColor: 'rgb(214, 184, 118)',
+    bgStart: '#1d1d21',
+    bgEnd: '#0e0e10',
+    glow: 'rgba(229, 195, 123, 0.16)',
+    accent: '#e5c37b',
+    barStart: '#d7b163',
+    barEnd: '#f0d89d',
+    markFill: false,
+  };
+}
+
+async function buildCardIcons(
+  logoUrl: string | null,
+  tier: WalletTierTheme,
+): Promise<{
   icon: Buffer;
   icon2x: Buffer;
   logo: Buffer;
@@ -154,66 +246,116 @@ async function buildCardIcons(storeName: string, logoUrl: string | null): Promis
     const [icon, icon2x, logo, logo2x] = await Promise.all([
       sharp(sourceBuf).resize(29, 29, { fit: 'cover' }).png().toBuffer(),
       sharp(sourceBuf).resize(58, 58, { fit: 'cover' }).png().toBuffer(),
-      sharp(sourceBuf).resize(160, 50, { fit: 'contain', background: { r: 24, g: 24, b: 27, alpha: 0 } }).png().toBuffer(),
-      sharp(sourceBuf).resize(320, 100, { fit: 'contain', background: { r: 24, g: 24, b: 27, alpha: 0 } }).png().toBuffer(),
+      sharp(sourceBuf).resize(34, 34, { fit: 'cover' }).png().toBuffer(),
+      sharp(sourceBuf).resize(68, 68, { fit: 'cover' }).png().toBuffer(),
     ]);
     return { icon, icon2x, logo, logo2x };
   }
 
-  const initial = (storeName.trim().slice(0, 1) || 'M').toUpperCase();
-  const safeInitial = initial.replace(/[<>&"']/g, 'M');
+  // Pure vector diamond emblem (zero text → never renders tofu □ on Linux/Vercel).
+  // Tight square logo canvas keeps full width for `logoText` (store name never truncates).
+  const diamond = tier.markFill
+    ? `<path d="M29 14L44 29L29 44L14 29Z" fill="${tier.accent}"/>`
+    : `<path d="M29 14L44 29L29 44L14 29Z" fill="none" stroke="${tier.accent}" stroke-width="3.2" stroke-linejoin="round"/>`;
   const svgIcon = Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="58" height="58" viewBox="0 0 58 58">
-      <rect width="58" height="58" rx="12" fill="#18181b"/>
-      <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#c9a24b" font-family="sans-serif" font-size="30" font-weight="700">${safeInitial}</text>
-    </svg>`,
-  );
-  const svgLogo = Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="50" viewBox="0 0 160 50">
-      <rect width="40" height="40" y="5" rx="9" fill="#c9a24b"/>
-      <text x="20" y="27" dominant-baseline="middle" text-anchor="middle" fill="#18181b" font-family="sans-serif" font-size="22" font-weight="700">${safeInitial}</text>
+      <rect width="58" height="58" rx="14" fill="${tier.bgStart}"/>
+      <rect x="1.5" y="1.5" width="55" height="55" rx="12.5" fill="none" stroke="${tier.accent}" stroke-opacity="0.38" stroke-width="2"/>
+      ${diamond}
     </svg>`,
   );
   const [icon, icon2x, logo, logo2x] = await Promise.all([
     sharp(svgIcon).resize(29, 29).png().toBuffer(),
     sharp(svgIcon).resize(58, 58).png().toBuffer(),
-    sharp(svgLogo).resize(160, 50, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer(),
-    sharp(svgLogo).resize(320, 100, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer(),
+    sharp(svgIcon).resize(34, 34).png().toBuffer(),
+    sharp(svgIcon).resize(68, 68).png().toBuffer(),
   ]);
   return { icon, icon2x, logo, logo2x };
+}
+
+/**
+ * Render the metallic strip banner with a razor-sharp 10-segment progress bar.
+ * Pure vector SVG (zero text → crisp on every iPhone, native SF Pro renders numbers on top).
+ */
+async function buildStripImages(tier: WalletTierTheme): Promise<{
+  strip: Buffer;
+  strip2x: Buffer;
+  strip3x: Buffer;
+}> {
+  const w = 375;
+  const h = 123;
+  const padX = 20;
+  const gap = 6;
+  const segCount = 10;
+  const segW = (w - padX * 2 - gap * (segCount - 1)) / segCount;
+  const segY = 92;
+  const segH = 6;
+
+  const segments = Array.from({ length: segCount }, (_, i) => {
+    const x = padX + i * (segW + gap);
+    const active = i < tier.stamps;
+    const fill = active ? 'url(#barGrad)' : 'rgba(255,255,255,0.16)';
+    return `<rect x="${x.toFixed(1)}" y="${segY}" width="${segW.toFixed(1)}" height="${segH}" rx="3" fill="${fill}"/>`;
+  }).join('');
+
+  const svg = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w * 3}" height="${h * 3}" viewBox="0 0 ${w} ${h}">
+      <defs>
+        <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${tier.bgStart}"/>
+          <stop offset="100%" stop-color="${tier.bgEnd}"/>
+        </linearGradient>
+        <radialGradient id="glow" cx="82%" cy="10%" r="72%">
+          <stop offset="0%" stop-color="${tier.glow}"/>
+          <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
+        </radialGradient>
+        <linearGradient id="barGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="${tier.barStart}"/>
+          <stop offset="100%" stop-color="${tier.barEnd}"/>
+        </linearGradient>
+      </defs>
+      <rect width="${w}" height="${h}" fill="url(#bgGrad)"/>
+      <rect width="${w}" height="${h}" fill="url(#glow)"/>
+      <line x1="0" y1="0.5" x2="${w}" y2="0.5" stroke="${tier.accent}" stroke-opacity="0.22" stroke-width="1"/>
+      <line x1="0" y1="${h - 0.5}" x2="${w}" y2="${h - 0.5}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+      ${segments}
+    </svg>`,
+  );
+
+  const [strip, strip2x, strip3x] = await Promise.all([
+    sharp(svg).resize(w, h).png().toBuffer(),
+    sharp(svg).resize(w * 2, h * 2).png().toBuffer(),
+    sharp(svg).resize(w * 3, h * 3).png().toBuffer(),
+  ]);
+  return { strip, strip2x, strip3x };
 }
 
 function publicPathPrefix(slug: string): string {
   return isOnPremMode() ? '' : `/${encodeURIComponent(slug)}`;
 }
 
-async function loadCustomerPointsAndCoupons(
+async function loadCustomerPointsAndVisits(
   admin: SupabaseClient,
   restaurantId: string,
   customerId: string,
-): Promise<{ points: number; couponCount: number }> {
-  const [ledgerRes, couponRes] = await Promise.all([
-    admin
-      .from('customer_loyalty_ledger')
-      .select('points_delta')
-      .eq('restaurant_id', restaurantId)
-      .eq('customer_id', customerId),
-    admin
-      .from('coupons')
-      .select('id', { count: 'exact', head: true })
-      .eq('restaurant_id', restaurantId)
-      .eq('customer_id', customerId)
-      .eq('status', 'issued'),
-  ]);
+): Promise<{ points: number; visitCount: number }> {
+  const ledgerRes = await admin
+    .from('customer_loyalty_ledger')
+    .select('points_delta, reason')
+    .eq('restaurant_id', restaurantId)
+    .eq('customer_id', customerId);
 
   let points = 0;
+  let visitCount = 0;
   if (!ledgerRes.error && Array.isArray(ledgerRes.data)) {
-    for (const row of ledgerRes.data) {
-      points += Number((row as { points_delta?: number }).points_delta ?? 0);
+    for (const row of ledgerRes.data as Array<{ points_delta?: number; reason?: string }>) {
+      points += Number(row.points_delta ?? 0);
+      if (row.reason === 'earn_dine_in' || row.reason === 'earn_takeaway') {
+        visitCount += 1;
+      }
     }
   }
-  const couponCount = couponRes.error ? 0 : (couponRes.count ?? 0);
-  return { points: Math.max(0, points), couponCount };
+  return { points: Math.max(0, points), visitCount };
 }
 
 export async function buildCustomerApplePassBuffer(
@@ -249,7 +391,7 @@ export async function buildCustomerApplePassBuffer(
       .eq('restaurant_id', input.restaurantId)
       .eq('id', input.customerId)
       .single(),
-    loadCustomerPointsAndCoupons(admin, input.restaurantId, input.customerId),
+    loadCustomerPointsAndVisits(admin, input.restaurantId, input.customerId),
   ]);
 
   if (restaurantRes.error || !restaurantRes.data) {
@@ -318,6 +460,7 @@ export async function buildCustomerApplePassBuffer(
     backFields.push({ key: 'phone', label: 'Phone', value: store.phone });
   }
 
+  const tier = resolveWalletTier(stats.visitCount);
   const passJsonObj = {
     formatVersion: 1,
     passTypeIdentifier: publicConfig.passTypeIdentifier,
@@ -326,9 +469,9 @@ export async function buildCustomerApplePassBuffer(
     organizationName: store.name,
     description: `${store.name} Member Card`,
     logoText: store.name,
-    backgroundColor: 'rgb(24, 24, 27)',
-    foregroundColor: 'rgb(250, 250, 249)',
-    labelColor: 'rgb(201, 162, 75)',
+    backgroundColor: tier.backgroundColor,
+    foregroundColor: tier.foregroundColor,
+    labelColor: tier.labelColor,
     webServiceURL: `${cleanBase}/api/restaurants/${encodeURIComponent(input.slug)}/apple-wallet`,
     authenticationToken: authToken,
     ...(locations ? { locations } : {}),
@@ -336,23 +479,28 @@ export async function buildCustomerApplePassBuffer(
     storeCard: {
       headerFields: [
         {
-          key: 'points',
-          label: 'PTS',
-          value: String(stats.points),
+          key: 'tier',
+          label: tier.nextLabel,
+          value: tier.tierLabel,
         },
       ],
       primaryFields: [
+        {
+          key: 'stamps',
+          label: 'STAMPS',
+          value: `${tier.stamps} / 10`,
+        },
+      ],
+      secondaryFields: [
         {
           key: 'member_name',
           label: 'MEMBER',
           value: customer.name || store.name,
         },
-      ],
-      secondaryFields: [
         {
-          key: 'coupons',
-          label: 'COUPONS',
-          value: String(stats.couponCount),
+          key: 'points',
+          label: 'POINTS',
+          value: String(stats.points),
         },
         {
           key: 'member_code',
@@ -364,7 +512,7 @@ export async function buildCustomerApplePassBuffer(
     },
     barcodes: [
       {
-        format: 'PKBarcodeFormatQR',
+        format: 'PKBarcodeFormatCode128',
         message: passToken,
         messageEncoding: 'iso-8859-1',
         altText: customer.member_code,
@@ -373,7 +521,10 @@ export async function buildCustomerApplePassBuffer(
   };
 
   const passJsonBuf = Buffer.from(JSON.stringify(passJsonObj), 'utf8');
-  const icons = await buildCardIcons(store.name, store.logo_url);
+  const [icons, strips] = await Promise.all([
+    buildCardIcons(store.logo_url, tier),
+    buildStripImages(tier),
+  ]);
 
   const files: Record<string, Buffer> = {
     'pass.json': passJsonBuf,
@@ -381,6 +532,9 @@ export async function buildCustomerApplePassBuffer(
     'icon@2x.png': icons.icon2x,
     'logo.png': icons.logo,
     'logo@2x.png': icons.logo2x,
+    'strip.png': strips.strip,
+    'strip@2x.png': strips.strip2x,
+    'strip@3x.png': strips.strip3x,
   };
 
   const manifest: Record<string, string> = {};

@@ -5,14 +5,14 @@ import { useDashboardStore } from '@/components/dashboard/DashboardStoreProvider
 import { useReservations } from '@/components/dashboard/reservations/reservations-context';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { isValidEmail } from '@/lib/form-validation';
+import { CreateReservationTablePanel } from '@/components/dashboard/reservations/CreateReservationTablePanel';
 import { Button } from '@/components/ui/Button';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { Input } from '@/components/ui/Input';
-import { IntegerInput } from '@/components/ui/IntegerInput';
 import { Modal } from '@/components/ui/Modal';
+import { NumberStepper } from '@/components/ui/NumberStepper';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import { TimeHmInput } from '@/components/ui/TimeHmInput';
-import { FORM_CONTROL_SURFACE_CLASS } from '@/lib/form-control-text';
-import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getReservationMessages } from '@/lib/i18n/reservation-messages';
 import {
   normalizeStaffGuestPhone,
@@ -85,6 +85,14 @@ export function CreateReservationModal({ defaultDate, onClose, onCreated }: Prop
   const trimmedEmail = guestEmail.trim();
   const validTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(slotTime);
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const dateLocale = lang === 'zh' ? 'zh-CN' : lang === 'pt' ? 'pt-PT' : 'en-US';
+  const quickDateLabels =
+    lang === 'zh'
+      ? { today: '今天', tomorrow: '明天' }
+      : lang === 'pt'
+        ? { today: 'Hoje', tomorrow: 'Amanhã' }
+        : { today: 'Today', tomorrow: 'Tomorrow' };
+  const quickSlots = ['18:30', '19:00', '19:30', '20:00', '20:30'];
 
   const targetWindow = useMemo(() => {
     if (!validDate || !validTime) return null;
@@ -250,193 +258,170 @@ export function CreateReservationModal({ defaultDate, onClose, onCreated }: Prop
     </div>
   );
 
-  return (
-    <Modal open onClose={onClose} title={t.createTitle} size="lg" footer={footer}>
-      <div className="space-y-4">
-        {/* Source segmented toggle */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-brand-text-muted">{t.createSourceLabel}</span>
-          <SegmentedTabs
-            label={t.createSourceLabel}
-            activeId={source}
-            onChange={(id) => setSource(id as StaffReservationSource)}
-            tabs={[
-              { id: 'phone', label: t.createSourcePhone },
-              { id: 'walk_in', label: t.createSourceWalkIn },
-            ]}
-          />
-        </div>
+  const hasTables = tables.length > 0 && Boolean(targetWindow);
 
-        {/* Date, time, party */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Input
-            label={t.createDate}
-            type="date"
-            min={minDate}
-            value={date}
-            className="min-w-0 pr-2.5 tabular-nums"
-            onChange={(e) => {
-              setDate(e.target.value);
-              setSelectedTableIds([]);
-            }}
-          />
-          <TimeHmInput
-            label={t.createTime}
-            value={slotTime}
-            className="max-w-none tabular-nums"
-            onChange={(val) => {
-              setSlotTime(val);
-              setSelectedTableIds([]);
-            }}
-          />
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="create-res-party" className="text-sm font-medium text-brand-text-muted">
-              {t.createParty}
-            </label>
-            <IntegerInput
-              id="create-res-party"
+  return (
+    <Modal open onClose={onClose} title={t.createTitle} size={hasTables ? '2xl' : 'lg'} footer={footer}>
+      <div className={hasTables ? 'grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]' : 'space-y-4'}>
+        <div className="space-y-4">
+          {/* Source segmented toggle */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium text-brand-text-muted">{t.createSourceLabel}</span>
+            <SegmentedTabs
+              label={t.createSourceLabel}
+              activeId={source}
+              onChange={(id) => setSource(id as StaffReservationSource)}
+              tabs={[
+                { id: 'phone', label: t.createSourcePhone },
+                { id: 'walk_in', label: t.createSourceWalkIn },
+              ]}
+            />
+          </div>
+
+          {/* Date, time, party — purpose-built controls */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)_minmax(0,1fr)]">
+            <DatePicker
+              label={t.createDate}
+              value={date}
+              min={minDate}
+              todayIso={today ?? undefined}
+              locale={dateLocale}
+              quickLabels={quickDateLabels}
+              onChange={(next) => {
+                setDate(next);
+                setSelectedTableIds([]);
+              }}
+            />
+            <TimeHmInput
+              label={t.createTime}
+              value={slotTime}
+              className="h-[46px] max-w-none tabular-nums"
+              onChange={(val) => {
+                setSlotTime(val);
+                setSelectedTableIds([]);
+              }}
+            />
+            <NumberStepper
+              label={t.createParty}
               min={1}
               max={RESERVATION_PARTY_MAX}
               value={partySize}
               onChange={setPartySize}
-              className={`${FORM_CONTROL_SURFACE_CLASS} border-brand-border tabular-nums`}
             />
           </div>
-        </div>
 
-        {/* Guest details */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Input
-            ref={nameRef}
-            label={`${t.createName} *`}
-            maxLength={80}
-            placeholder={t.createNamePlaceholder}
-            value={guestName}
-            error={touched.name ? getContactError('name') ?? undefined : undefined}
-            onChange={(e) => setGuestName(e.target.value)}
-            onBlur={() => markTouched('name')}
-          />
-          <Input
-            ref={phoneRef}
-            label={t.createPhone}
-            type="tel"
-            placeholder={t.createPhonePlaceholder}
-            value={guestPhone}
-            error={touched.phone ? getContactError('phone') ?? undefined : undefined}
-            onChange={(e) => setGuestPhone(e.target.value)}
-            onBlur={() => markTouched('phone')}
-          />
-        </div>
+          {/* Quick common dining slots */}
+          <div className="flex flex-wrap gap-1.5">
+            {quickSlots.map((slot) => (
+              <button
+                key={slot}
+                type="button"
+                onClick={() => {
+                  setSlotTime(slot);
+                  setSelectedTableIds([]);
+                }}
+                className={`rounded-lg px-2.5 py-1 text-xs tabular-nums transition ${
+                  slotTime === slot
+                    ? 'bg-brand-gold font-semibold text-brand-bg'
+                    : 'bg-brand-bg/70 text-brand-text-muted hover:bg-brand-bg hover:text-brand-text'
+                }`}
+              >
+                {slot}
+              </button>
+            ))}
+          </div>
 
-        <div className="space-y-2">
-          <Input
-            ref={emailRef}
-            label={t.createEmail}
-            type="email"
-            maxLength={254}
-            placeholder="guest@example.com"
-            value={guestEmail}
-            error={touched.email ? getContactError('email') ?? undefined : undefined}
-            onChange={(e) => setGuestEmail(e.target.value)}
-            onBlur={() => markTouched('email')}
-          />
-          {trimmedEmail ? (
-            <label className="flex cursor-pointer select-none items-center gap-2 text-xs text-brand-text">
-              <input
-                type="checkbox"
-                checked={sendEmail}
-                onChange={(e) => setSendEmail(e.target.checked)}
-                className="h-4 w-4 rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
+          {/* Core guest contact */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Input
+              ref={nameRef}
+              label={`${t.createName} *`}
+              maxLength={80}
+              placeholder={t.createNamePlaceholder}
+              value={guestName}
+              error={touched.name ? getContactError('name') ?? undefined : undefined}
+              onChange={(e) => setGuestName(e.target.value)}
+              onBlur={() => markTouched('name')}
+            />
+            <Input
+              ref={phoneRef}
+              label={t.createPhone}
+              type="tel"
+              placeholder={t.createPhonePlaceholder}
+              value={guestPhone}
+              error={touched.phone ? getContactError('phone') ?? undefined : undefined}
+              onChange={(e) => setGuestPhone(e.target.value)}
+              onBlur={() => markTouched('phone')}
+            />
+          </div>
+
+          {/* Collapsible optional email & note */}
+          <details
+            className="group rounded-xl bg-brand-bg/45 px-3 py-2.5"
+            open={Boolean(trimmedEmail || guestNote.trim() || (touched.email && getContactError('email')))}
+          >
+            <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-brand-text-muted hover:text-brand-text">
+              <span>{t.createEmail} / {t.createNote}</span>
+              <span className="transition group-open:rotate-45">+</span>
+            </summary>
+            <div className="mt-3 space-y-3">
+              <div className="space-y-2">
+                <Input
+                  ref={emailRef}
+                  label={t.createEmail}
+                  type="email"
+                  maxLength={254}
+                  placeholder="guest@example.com"
+                  value={guestEmail}
+                  error={touched.email ? getContactError('email') ?? undefined : undefined}
+                  onChange={(e) => setGuestEmail(e.target.value)}
+                  onBlur={() => markTouched('email')}
+                />
+                {trimmedEmail ? (
+                  <label className="flex cursor-pointer select-none items-center gap-2 text-xs text-brand-text">
+                    <input
+                      type="checkbox"
+                      checked={sendEmail}
+                      onChange={(e) => setSendEmail(e.target.checked)}
+                      className="h-4 w-4 rounded border-brand-border text-brand-gold focus:ring-brand-gold/40"
+                    />
+                    {t.createSendEmail}
+                  </label>
+                ) : null}
+              </div>
+              <Input
+                label={t.createNote}
+                maxLength={RESERVATION_GUEST_NOTE_MAX}
+                placeholder={t.createNotePlaceholder}
+                value={guestNote}
+                onChange={(e) => setGuestNote(e.target.value)}
               />
-              {t.createSendEmail}
-            </label>
+            </div>
+          </details>
+
+          {error ? (
+            <p
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+              role="alert"
+            >
+              {error}
+            </p>
           ) : null}
         </div>
 
-        <Input
-          label={t.createNote}
-          maxLength={RESERVATION_GUEST_NOTE_MAX}
-          placeholder={t.createNotePlaceholder}
-          value={guestNote}
-          onChange={(e) => setGuestNote(e.target.value)}
-        />
-
-        {/* Optional immediate table assignment */}
-        {tables.length > 0 && targetWindow ? (
-          <section className="space-y-2 rounded-xl border border-brand-border/80 bg-brand-bg/40 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-brand-text">
-                {t.createTablesOptional}
-              </span>
-              <span className="text-[11px] tabular-nums text-brand-text-muted">
-                {slotTime}–{targetWindow.endTimeLabel}
-              </span>
-            </div>
-
-            {suggestions.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                {suggestions.map((s) => {
-                  const key = s.tableIds.join('+');
-                  const active =
-                    selectedTableIds.length === s.tableIds.length &&
-                    s.tableIds.every((id) => selectedTableIds.includes(id));
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setSelectedTableIds(active ? [] : s.tableIds)}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                        active
-                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
-                          : 'border-brand-border bg-brand-card text-brand-text hover:border-brand-gold/60'
-                      }`}
-                    >
-                      {s.displayNames.join(' + ')} ·{' '}
-                      {s.waste === 0
-                        ? t.suggestionExact
-                        : fillTemplate(t.suggestionWaste, { waste: s.waste })}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {tables.map((tb) => {
-                const isBusy = conflictsByTableId.has(tb.id);
-                const isSelected = selectedTableIds.includes(tb.id);
-                return (
-                  <button
-                    key={tb.id}
-                    type="button"
-                    disabled={isBusy && !isSelected}
-                    onClick={() => toggleTable(tb.id)}
-                    className={`rounded-lg border px-2.5 py-1 text-xs transition ${
-                      isSelected
-                        ? 'border-emerald-500 bg-emerald-50 font-semibold text-emerald-800'
-                        : isBusy
-                          ? 'cursor-not-allowed border-brand-border/50 bg-brand-bg/30 text-brand-text-muted/60 line-through'
-                          : 'border-brand-border bg-brand-card text-brand-text hover:border-brand-gold/60'
-                    }`}
-                  >
-                    {tb.displayName}
-                    <span className="ml-1 text-[10px] text-brand-text-muted">
-                      {tb.seatMin}–{tb.seatMax}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        ) : null}
-
-        {error ? (
-          <p
-            className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-            role="alert"
-          >
-            {error}
-          </p>
+        {/* Right column: live table picker */}
+        {hasTables && targetWindow ? (
+          <CreateReservationTablePanel
+            t={t}
+            tables={tables}
+            slotTime={slotTime}
+            endTimeLabel={targetWindow.endTimeLabel}
+            suggestions={suggestions}
+            conflictsByTableId={conflictsByTableId}
+            selectedTableIds={selectedTableIds}
+            onSelectSuggestion={setSelectedTableIds}
+            onToggleTable={toggleTable}
+          />
         ) : null}
       </div>
     </Modal>

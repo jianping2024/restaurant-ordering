@@ -17,16 +17,20 @@ import type { SessionCollectedPayment } from './checkout-session-payments';
 const WATER = '420667ec-e0d4-4343-8f00-99a0beba61b1::1.85';
 const BUFFET = 'buffet:6b5606fc-29c7-4656-b428-8dd6b314306f';
 
+// Stored bills carry one stable id per payer; it also decides who gets the leftover cent.
+const PARTY_IDS = [1, 2, 3, 4].map((n) => `00000000-0000-4000-8000-00000000000${n}`);
+
 describe('hydrate A-03 water split after collect', () => {
   it('keeps 2.78/2.77/1.85 (not 3.18/3.17/1.05)', () => {
     const persons = [
       {
         name: '客人 1',
+        party_id: PARTY_IDS[0],
         item_shares: [{ key: BUFFET, qty_num: 1, qty_den: 1, guest_type: 'adult' as const }],
       },
-      { name: '客人 2', item_shares: [{ key: WATER, qty_num: 3, qty_den: 2 }] },
-      { name: '客人 3', item_shares: [{ key: WATER, qty_num: 3, qty_den: 2 }] },
-      { name: '客人 4', item_shares: [{ key: WATER, qty_num: 1, qty_den: 1 }] },
+      { name: '客人 2', party_id: PARTY_IDS[1], item_shares: [{ key: WATER, qty_num: 3, qty_den: 2 }] },
+      { name: '客人 3', party_id: PARTY_IDS[2], item_shares: [{ key: WATER, qty_num: 3, qty_den: 2 }] },
+      { name: '客人 4', party_id: PARTY_IDS[3], item_shares: [{ key: WATER, qty_num: 1, qty_den: 1 }] },
     ];
     const orderLines: BillSplitOrderLine[] = [
       {
@@ -60,16 +64,16 @@ describe('hydrate A-03 water split after collect', () => {
       split_mode: 'by_item' as const,
       persons,
       result: [
-        { name: '客人 1', amount: 19.95, paid: true },
-        { name: '客人 2', amount: 2.78, paid: true },
-        { name: '客人 3', amount: 2.77, paid: true },
-        { name: '客人 4', amount: 1.85, paid: false },
+        { name: '客人 1', party_id: PARTY_IDS[0], amount: 19.95, paid: true },
+        { name: '客人 2', party_id: PARTY_IDS[1], amount: 2.78, paid: true },
+        { name: '客人 3', party_id: PARTY_IDS[2], amount: 2.77, paid: true },
+        { name: '客人 4', party_id: PARTY_IDS[3], amount: 1.85, paid: false },
       ],
     };
     const payments = [
-      { person_name: '客人 1', amount: 19.95, coupon_amount: 0, person_index: 0 },
-      { person_name: '客人 2', amount: 2.78, coupon_amount: 0, person_index: 1 },
-      { person_name: '客人 3', amount: 2.77, coupon_amount: 0, person_index: 2 },
+      { person_name: '客人 1', party_id: PARTY_IDS[0], amount: 19.95, coupon_amount: 0, person_index: 0 },
+      { person_name: '客人 2', party_id: PARTY_IDS[1], amount: 2.78, coupon_amount: 0, person_index: 1 },
+      { person_name: '客人 3', party_id: PARTY_IDS[2], amount: 2.77, coupon_amount: 0, person_index: 2 },
     ] as SessionCollectedPayment[];
     const locks = buildLockedPersonLineMins(split as never, true, payments);
     const rows = buildByItemConsumerRowsFromPersons(persons, lineSpecs, locks);

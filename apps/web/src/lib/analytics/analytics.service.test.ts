@@ -37,6 +37,7 @@ function mockEmptyAdmin() {
   for (const key of [
     'select',
     'eq',
+    'is',
     'not',
     'gte',
     'lte',

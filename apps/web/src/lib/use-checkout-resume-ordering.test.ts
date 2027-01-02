@@ -9,13 +9,13 @@ test('resolveCheckoutResumeExitHref targets embedded dashboard table detail', ()
   const tableId = 'abc-123';
   assert.equal(
     resolveCheckoutResumeExitHref('cafe-lisboa', tableId),
-    `/dashboard/waiter/${encodeURIComponent(tableId)}`,
+    `/dashboard/r/cafe-lisboa/waiter/${encodeURIComponent(tableId)}`,
   );
 });
 
 test('isCheckoutResumeExitComplete matches exact table detail path', () => {
-  const href = '/dashboard/waiter/table-1';
+  const href = '/dashboard/r/cafe-lisboa/waiter/table-1';
   assert.equal(isCheckoutResumeExitComplete(href, href), true);
-  assert.equal(isCheckoutResumeExitComplete('/dashboard/waiter', href), false);
-  assert.equal(isCheckoutResumeExitComplete('/dashboard/checkout', href), false);
+  assert.equal(isCheckoutResumeExitComplete('/dashboard/r/cafe-lisboa/waiter', href), false);
+  assert.equal(isCheckoutResumeExitComplete('/dashboard/r/cafe-lisboa/checkout', href), false);
 });

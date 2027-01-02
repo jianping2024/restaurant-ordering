@@ -514,7 +514,7 @@ describe('buffetDraftReducesHeadcount & guestCountChangedDefinition', () => {
     assert.equal(buffetDraftReducesHeadcount(activeOrders, { buffetId: buffetA.id, adults: 3, children: 2 }), false);
   });
 
-  it('flags abnormal ITEM_DELETED on guest count reduction and skips abnormal on increase', () => {
+  it('flags abnormal GUEST_COUNT_REDUCED on guest count reduction and skips abnormal on increase', () => {
     const reducedCtx = {
       sessionId: 'sess-1',
       tableId: 'tbl-1',
@@ -532,7 +532,7 @@ describe('buffetDraftReducesHeadcount & guestCountChangedDefinition', () => {
       true,
     );
     const builtReduced = guestCountChangedDefinition.build(reducedCtx);
-    assert.equal(builtReduced.abnormalType, 'ITEM_DELETED');
+    assert.equal(builtReduced.abnormalType, 'GUEST_COUNT_REDUCED');
     assert.equal(builtReduced.riskLevel, 'MEDIUM');
     assert.equal(builtReduced.amountImpact, 20);
     assert.equal(builtReduced.tableId, 'tbl-1');

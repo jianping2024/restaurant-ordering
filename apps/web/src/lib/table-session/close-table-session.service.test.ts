@@ -1,3 +1,4 @@
+import '@/lib/next-server.test-helper';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -86,9 +87,16 @@ describe('closeActiveTableSessionWithOperationalCleanup', () => {
 });
 
 describe('closeTableSessionManual', () => {
-  it('forbids cashier actor on manual force-close path', async () => {
+  it('labels a cashier force-close as cashier_forced; who may close is decided at the API entry', async () => {
+    let rpcArgs: Record<string, unknown> | null = null;
     const result = await closeTableSessionManual({
-      admin: {} as SupabaseClient,
+      admin: {
+        rpc: async (fn: string, args: Record<string, unknown>) => {
+          assert.equal(fn, 'close_table_session_manual');
+          rpcArgs = args;
+          return { data: { ok: false, code: 'forbidden' }, error: null };
+        },
+      } as unknown as SupabaseClient,
       restaurantId: 'rest-1',
       userId: 'user-cashier',
       actor,
@@ -97,9 +105,8 @@ describe('closeTableSessionManual', () => {
       confirmClose: true,
     });
 
-    assert.equal(result.ok, false);
-    if (result.ok) return;
-    assert.equal(result.code, 'forbidden');
+    assert.equal((rpcArgs as Record<string, unknown> | null)?.p_closed_reason, 'cashier_forced');
+    assert.deepEqual(result, { ok: false, code: 'forbidden' });
   });
 
   it('rejects invalid unpaid reason before RPC', async () => {

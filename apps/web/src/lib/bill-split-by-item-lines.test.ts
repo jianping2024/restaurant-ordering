@@ -87,7 +87,7 @@ describe('buildBillSplitOrderLines', () => {
             name: 'susi1',
             name_pt: 'susi1',
             qty: 3,
-            price: 1.5,
+            price: 0,
             emoji: '',
             per_person_qty_limit: 2,
             over_limit_unit_price: 4.5,

@@ -284,18 +284,20 @@ async function buildStripImages(tier: WalletTierTheme): Promise<{
 }> {
   const w = 375;
   const h = 123;
-  const padX = 20;
-  const gap = 6;
+  // Clear the native iOS `primaryFields` label ("STAMPS") on the bottom-left and leave matching right padding.
+  const startX = 94;
+  const endX = 355;
+  const gap = 5;
   const segCount = 10;
-  const segW = (w - padX * 2 - gap * (segCount - 1)) / segCount;
-  const segY = 92;
-  const segH = 6;
+  const segW = (endX - startX - gap * (segCount - 1)) / segCount;
+  const segY = 98;
+  const segH = 5;
 
   const segments = Array.from({ length: segCount }, (_, i) => {
-    const x = padX + i * (segW + gap);
+    const x = startX + i * (segW + gap);
     const active = i < tier.stamps;
     const fill = active ? 'url(#barGrad)' : 'rgba(255,255,255,0.16)';
-    return `<rect x="${x.toFixed(1)}" y="${segY}" width="${segW.toFixed(1)}" height="${segH}" rx="3" fill="${fill}"/>`;
+    return `<rect x="${x.toFixed(1)}" y="${segY}" width="${segW.toFixed(1)}" height="${segH}" rx="2.5" fill="${fill}"/>`;
   }).join('');
 
   const svg = Buffer.from(

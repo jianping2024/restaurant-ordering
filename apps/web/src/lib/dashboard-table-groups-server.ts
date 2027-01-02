@@ -4,6 +4,7 @@ import {
   isValidTableGroupName,
   normalizeTableGroupName,
   sortTableGroups,
+  tableIdsChangingTakeaway,
   TABLE_GROUP_REMARKS_MAX_LEN,
   type RestaurantTableGroup,
   type RestaurantTableGroupMember,
@@ -91,23 +92,45 @@ export async function loadRestaurantTableGroups(
   };
 }
 
-async function takeawayGroupHasOpenSessions(
+/** Open tables may not enter or leave takeaway: their bill keeps the channel stamped at open. */
+async function assertNoOpenTableChangesTakeaway(
   admin: SupabaseClient,
   restaurantId: AuthorizedRestaurantId,
-  tableIds: string[],
-): Promise<boolean | MutationError> {
-  if (tableIds.length === 0) return false;
+  current: TableGroupsPayload,
+  next: { groupId: string | null; tableIds: string[]; isTakeaway: boolean },
+): Promise<MutationError | null> {
+  const changingIds = tableIdsChangingTakeaway(current, next);
+  if (changingIds.length === 0) return null;
   const { data, error } = await admin
     .from('table_sessions')
-    .select('id')
+    .select('table_id')
     .eq('restaurant_id', restaurantId)
-    .in('table_id', tableIds)
-    .in('status', ['open', 'billing'])
-    .limit(1);
+    .in('table_id', changingIds)
+    .in('status', ['open', 'billing']);
   if (error) {
     return { error: 'sessions_query_failed', message: error.message, status: 500 };
   }
-  return (data || []).length > 0;
+  const openIds = new Set((data || []).map((row) => row.table_id as string));
+  if (openIds.size === 0) return null;
+
+  const tables = await loadActiveRestaurantTableRows(admin, restaurantId);
+  if ('error' in tables) return tables;
+  return {
+    error: 'takeaway_group_has_open_sessions',
+    status: 409,
+    displayNames: tables.filter((row) => openIds.has(row.id)).map((row) => row.display_name),
+  };
+}
+
+function otherTakeawayGroupError(
+  current: TableGroupsPayload,
+  next: { groupId: string | null; isTakeaway: boolean },
+): MutationError | null {
+  if (!next.isTakeaway) return null;
+  const other = current.groups.find((g) => g.is_takeaway && g.id !== next.groupId);
+  return other
+    ? { error: 'takeaway_group_exists', status: 409, displayNames: [other.name] }
+    : null;
 }
 
 async function validateTableIds(
@@ -278,9 +301,11 @@ export async function createTableGroup(
   const existing = await loadRestaurantTableGroups(admin, restaurantId);
   if ('error' in existing) return existing;
 
-  if (fields.isTakeaway && existing.groups.some((g) => g.is_takeaway)) {
-    return { error: 'takeaway_group_exists', status: 409 };
-  }
+  const next = { groupId: null, tableIds: fields.tableIds, isTakeaway: fields.isTakeaway };
+  const blocked =
+    otherTakeawayGroupError(existing, next) ??
+    (await assertNoOpenTableChangesTakeaway(admin, restaurantId, existing, next));
+  if (blocked) return blocked;
 
   const nextOrder = nextSortOrder(existing.groups);
 
@@ -340,32 +365,15 @@ export async function updateTableGroup(
 
   const existing = await loadRestaurantTableGroups(admin, restaurantId);
   if ('error' in existing) return existing;
-  const current = existing.groups.find((g) => g.id === id);
-  if (!current) {
+  if (!existing.groups.some((g) => g.id === id)) {
     return { error: 'group_not_found', status: 404 };
   }
 
-  if (
-    fields.isTakeaway &&
-    existing.groups.some((g) => g.is_takeaway && g.id !== id)
-  ) {
-    return { error: 'takeaway_group_exists', status: 409 };
-  }
-
-  const currentMemberIds = existing.members
-    .filter((m) => m.group_id === id)
-    .map((m) => m.table_id);
-  const membersChanging =
-    currentMemberIds.length !== fields.tableIds.length ||
-    currentMemberIds.some((tid) => !fields.tableIds.includes(tid));
-  const unmarkingTakeaway = current.is_takeaway && !fields.isTakeaway;
-  if ((unmarkingTakeaway || (current.is_takeaway && membersChanging)) && currentMemberIds.length > 0) {
-    const open = await takeawayGroupHasOpenSessions(admin, restaurantId, currentMemberIds);
-    if (typeof open !== 'boolean') return open;
-    if (open) {
-      return { error: 'takeaway_group_has_open_sessions', status: 409 };
-    }
-  }
+  const next = { groupId: id, tableIds: fields.tableIds, isTakeaway: fields.isTakeaway };
+  const blocked =
+    otherTakeawayGroupError(existing, next) ??
+    (await assertNoOpenTableChangesTakeaway(admin, restaurantId, existing, next));
+  if (blocked) return blocked;
 
   const { error } = await admin
     .from('restaurant_table_groups')
@@ -517,18 +525,15 @@ export async function deleteTableGroup(
 
   const existing = await loadRestaurantTableGroups(admin, restaurantId);
   if ('error' in existing) return existing;
-  const group = existing.groups.find((g) => g.id === id);
-  if (!group) return { error: 'group_not_found', status: 404 };
-  if (group.is_takeaway) {
-    const tableIds = existing.members
-      .filter((m) => m.group_id === id)
-      .map((m) => m.table_id);
-    const open = await takeawayGroupHasOpenSessions(admin, restaurantId, tableIds);
-    if (typeof open !== 'boolean') return open;
-    if (open) {
-      return { error: 'takeaway_group_has_open_sessions', status: 409 };
-    }
+  if (!existing.groups.some((g) => g.id === id)) {
+    return { error: 'group_not_found', status: 404 };
   }
+  const blocked = await assertNoOpenTableChangesTakeaway(admin, restaurantId, existing, {
+    groupId: id,
+    tableIds: [],
+    isTakeaway: false,
+  });
+  if (blocked) return blocked;
 
   const { error } = await admin
     .from('restaurant_table_groups')

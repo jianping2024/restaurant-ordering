@@ -12,6 +12,7 @@ import {
   listGroupMemberTablesInOrder,
   formatGroupMemberTablePreview,
   sortWaiterTableCards,
+  tableIdsChangingTakeaway,
 } from './restaurant-table-groups';
 import type { RestaurantTableGroup, RestaurantTableGroupMember } from './restaurant-table-groups';
 
@@ -253,5 +254,40 @@ describe('sortTablesForGroupPrint', () => {
       ordered.map((t) => t.id),
       ['t1', 't2', 't3'],
     );
+  });
+});
+
+describe('tableIdsChangingTakeaway', () => {
+  const current = {
+    groups: [
+      { id: 'hall', is_takeaway: false },
+      { id: 'away', is_takeaway: true },
+    ],
+    members: [
+      { group_id: 'hall', table_id: 'h1' },
+      { group_id: 'hall', table_id: 'h2' },
+      { group_id: 'away', table_id: 'w1' },
+      { group_id: 'away', table_id: 'w2' },
+    ],
+  };
+  const change = (groupId: string | null, tableIds: string[], isTakeaway: boolean) =>
+    tableIdsChangingTakeaway(current, { groupId, tableIds, isTakeaway }).sort();
+
+  it('ignores tables that stay in the takeaway group', () => {
+    assert.deepEqual(change('away', ['w1', 'w2', 'new'], true), ['new']);
+    assert.deepEqual(change('away', ['w1'], true), ['w2']);
+    assert.deepEqual(change('away', ['w2', 'w1'], true), []);
+  });
+
+  it('covers every way in or out of takeaway', () => {
+    assert.deepEqual(change('away', ['w1', 'w2', 'h1'], true), ['h1']);
+    assert.deepEqual(change('hall', ['h1', 'h2', 'w1'], false), ['w1']);
+    assert.deepEqual(change('away', ['w1', 'w2'], false), ['w1', 'w2']);
+    assert.deepEqual(change('away', [], false), ['w1', 'w2']);
+    assert.deepEqual(change(null, ['h1', 'w1'], false), ['w1']);
+  });
+
+  it('ignores dine-in only changes', () => {
+    assert.deepEqual(change('hall', ['h1', 'new'], false), []);
   });
 });

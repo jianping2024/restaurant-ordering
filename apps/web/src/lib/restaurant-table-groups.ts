@@ -97,6 +97,28 @@ export function buildTakeawayTableIdSet(
   return ids;
 }
 
+/**
+ * Sole set of tables that enter or leave takeaway when a group is saved (or deleted: no tables).
+ * Tables that stay where they are never count, so they cannot block the save.
+ */
+export function tableIdsChangingTakeaway(
+  current: {
+    groups: readonly Pick<RestaurantTableGroup, 'id' | 'is_takeaway'>[];
+    members: readonly Pick<RestaurantTableGroupMember, 'group_id' | 'table_id'>[];
+  },
+  next: { groupId: string | null; tableIds: readonly string[]; isTakeaway: boolean },
+): string[] {
+  const before = buildTakeawayTableIdSet(true, current.groups, current.members);
+  const nextTableIds = new Set(next.tableIds);
+  const touched = new Set([
+    ...current.members.filter((m) => m.group_id === next.groupId).map((m) => m.table_id),
+    ...next.tableIds,
+  ]);
+  return Array.from(touched).filter(
+    (id) => before.has(id) !== (next.isTakeaway && nextTableIds.has(id)),
+  );
+}
+
 export function buildTableGroupNameByTableId(
   groups: RestaurantTableGroup[],
   members: RestaurantTableGroupMember[],

@@ -7,6 +7,7 @@ import { ReservationLinkCard } from '@/components/dashboard/reservations/Reserva
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
 import { IntegerInput } from '@/components/ui/IntegerInput';
+import { FORM_CONTROL_SURFACE_CLASS } from '@/lib/form-control-text';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getReservationMessages } from '@/lib/i18n/reservation-messages';
 import type { RestaurantBusinessHours } from '@/lib/restaurant-business-hours';
@@ -94,7 +95,7 @@ export function ReservationSettingsManager({ link, today, hours, initialSettings
               <label key={key} className="block">
                 <span className="block text-sm font-medium text-brand-text">{t[label]}</span>
                 <IntegerInput
-                  className="mt-1"
+                  className={`${FORM_CONTROL_SURFACE_CLASS} border-brand-border mt-1 tabular-nums`}
                   value={settings[key]}
                   min={bounds.min}
                   max={bounds.max}

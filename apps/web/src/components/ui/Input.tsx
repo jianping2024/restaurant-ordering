@@ -9,7 +9,7 @@ import {
   type PointerEvent,
   type Ref,
 } from 'react';
-import { FORM_CONTROL_PLACEHOLDER_CLASS, FORM_CONTROL_TEXT_CLASS } from '@/lib/form-control-text';
+import { FORM_CONTROL_SURFACE_CLASS } from '@/lib/form-control-text';
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -90,10 +90,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
               assignRef(ref, node);
             }}
             className={`
-            w-full bg-brand-card border rounded-lg px-4 py-2.5
-            ${FORM_CONTROL_TEXT_CLASS} text-brand-text ${FORM_CONTROL_PLACEHOLDER_CLASS}
-            focus:outline-none focus:ring-2 focus:ring-brand-gold/50
-            transition-colors duration-200
+            ${FORM_CONTROL_SURFACE_CLASS}
             ${error ? 'border-red-500' : 'border-brand-border'}
             ${showClear ? 'pr-11' : ''}
             ${className}

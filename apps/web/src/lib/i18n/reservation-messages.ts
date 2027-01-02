@@ -387,7 +387,7 @@ const ZH: ReservationMessages = {
     changeTables: '改桌',
     tabInbox: '预订列表',
     tabTimeline: '排桌时间轴',
-    tabHistory: '过去的订座',
+    tabHistory: '订座历史',
     pickerTitle: '安排桌位',
     pickerSubtitle: '{when} · {party} 位 · 预计至 {end}',
     pickerSuggested: '推荐方案',

@@ -222,6 +222,55 @@ for (const rel of targets) {
           '裸写 <input type="text|email|tel|url">；请改用 Input 或 PhoneInput（@/components/ui）',
         );
       }
+      if (/\btype\s*=\s*["']time["']/.test(tag)) {
+        report(
+          rel,
+          lines,
+          lineNumberAt(text, m.index),
+          'no-bare-time-input',
+          '裸写 <input type="time">；请改用 TimeHmInput（@/components/ui/TimeHmInput）统一 24h 格式',
+        );
+      }
+    }
+  }
+
+  // 2b. <Input type="time"> outside components/ui/ (always use TimeHmInput for 24h HH:MM)
+  if (!ALLOW_BARE_TEXT_INPUT_PREFIXES.some((p) => rel.startsWith(p))) {
+    const re = /<Input\b/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const end = findJsxTagEnd(text, m.index);
+      if (end < 0) continue;
+      const tag = text.slice(m.index, end + 1);
+      if (/\btype\s*=\s*["']time["']/.test(tag)) {
+        report(
+          rel,
+          lines,
+          lineNumberAt(text, m.index),
+          'no-bare-time-input',
+          '使用 <Input type="time"> 会显示浏览器 AM/PM 控件；请改用 TimeHmInput（@/components/ui/TimeHmInput）',
+        );
+      }
+    }
+  }
+
+  // 2c. <IntegerInput> / <DecimalInput> without explicit className (they only emit font-size, no border/bg/padding)
+  if (!ALLOW_BARE_TEXT_INPUT_PREFIXES.some((p) => rel.startsWith(p))) {
+    const re = /<(IntegerInput|DecimalInput)\b/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const end = findJsxTagEnd(text, m.index);
+      if (end < 0) continue;
+      const tag = text.slice(m.index, end + 1);
+      if (!/\bclassName\s*=/.test(tag)) {
+        report(
+          rel,
+          lines,
+          lineNumberAt(text, m.index),
+          'no-unstyled-number-input',
+          `<${m[1]}> 未传 className（本身无边框/背景/内边距，会变成裸白框）；请传 FORM_CONTROL_SURFACE_CLASS border-brand-border 或对应的紧凑样式常量`,
+        );
+      }
     }
   }
 

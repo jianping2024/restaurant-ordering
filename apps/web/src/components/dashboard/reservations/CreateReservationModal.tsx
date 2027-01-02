@@ -9,6 +9,9 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { IntegerInput } from '@/components/ui/IntegerInput';
 import { Modal } from '@/components/ui/Modal';
+import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
+import { TimeHmInput } from '@/components/ui/TimeHmInput';
+import { FORM_CONTROL_SURFACE_CLASS } from '@/lib/form-control-text';
 import { fillTemplate } from '@/lib/i18n/fill-template';
 import { getReservationMessages } from '@/lib/i18n/reservation-messages';
 import {
@@ -251,116 +254,92 @@ export function CreateReservationModal({ defaultDate, onClose, onCreated }: Prop
     <Modal open onClose={onClose} title={t.createTitle} size="lg" footer={footer}>
       <div className="space-y-4">
         {/* Source segmented toggle */}
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-brand-text-muted">{t.createSourceLabel}</span>
-          <div className="inline-flex rounded-xl border border-brand-border/80 bg-brand-bg/60 p-0.5">
-            {(['phone', 'walk_in'] as const).map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setSource(item)}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
-                  source === item
-                    ? 'bg-brand-card text-brand-text shadow-sm'
-                    : 'text-brand-text-muted hover:text-brand-text'
-                }`}
-              >
-                {item === 'phone' ? t.createSourcePhone : t.createSourceWalkIn}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-brand-text-muted">{t.createSourceLabel}</span>
+          <SegmentedTabs
+            label={t.createSourceLabel}
+            activeId={source}
+            onChange={(id) => setSource(id as StaffReservationSource)}
+            tabs={[
+              { id: 'phone', label: t.createSourcePhone },
+              { id: 'walk_in', label: t.createSourceWalkIn },
+            ]}
+          />
         </div>
 
         {/* Date, time, party */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium text-brand-text-muted">
-              {t.createDate}
-            </span>
-            <Input
-              type="date"
-              min={minDate}
-              value={date}
-              onChange={(e) => {
-                setDate(e.target.value);
-                setSelectedTableIds([]);
-              }}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium text-brand-text-muted">
-              {t.createTime}
-            </span>
-            <Input
-              type="time"
-              value={slotTime}
-              onChange={(e) => {
-                setSlotTime(e.target.value);
-                setSelectedTableIds([]);
-              }}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium text-brand-text-muted">
+          <Input
+            label={t.createDate}
+            type="date"
+            min={minDate}
+            value={date}
+            className="min-w-0 pr-2.5 tabular-nums"
+            onChange={(e) => {
+              setDate(e.target.value);
+              setSelectedTableIds([]);
+            }}
+          />
+          <TimeHmInput
+            label={t.createTime}
+            value={slotTime}
+            className="max-w-none tabular-nums"
+            onChange={(val) => {
+              setSlotTime(val);
+              setSelectedTableIds([]);
+            }}
+          />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="create-res-party" className="text-sm font-medium text-brand-text-muted">
               {t.createParty}
-            </span>
+            </label>
             <IntegerInput
+              id="create-res-party"
               min={1}
               max={RESERVATION_PARTY_MAX}
               value={partySize}
               onChange={setPartySize}
+              className={`${FORM_CONTROL_SURFACE_CLASS} border-brand-border tabular-nums`}
             />
-          </label>
+          </div>
         </div>
 
         {/* Guest details */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium text-brand-text-muted">
-              {t.createName} *
-            </span>
-            <Input
-              ref={nameRef}
-              maxLength={80}
-              placeholder={t.createNamePlaceholder}
-              value={guestName}
-              error={touched.name ? getContactError('name') ?? undefined : undefined}
-              onChange={(e) => setGuestName(e.target.value)}
-              onBlur={() => markTouched('name')}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium text-brand-text-muted">
-              {t.createPhone}
-            </span>
-            <Input
-              ref={phoneRef}
-              type="tel"
-              placeholder={t.createPhonePlaceholder}
-              value={guestPhone}
-              error={touched.phone ? getContactError('phone') ?? undefined : undefined}
-              onChange={(e) => setGuestPhone(e.target.value)}
-              onBlur={() => markTouched('phone')}
-            />
-          </label>
+          <Input
+            ref={nameRef}
+            label={`${t.createName} *`}
+            maxLength={80}
+            placeholder={t.createNamePlaceholder}
+            value={guestName}
+            error={touched.name ? getContactError('name') ?? undefined : undefined}
+            onChange={(e) => setGuestName(e.target.value)}
+            onBlur={() => markTouched('name')}
+          />
+          <Input
+            ref={phoneRef}
+            label={t.createPhone}
+            type="tel"
+            placeholder={t.createPhonePlaceholder}
+            value={guestPhone}
+            error={touched.phone ? getContactError('phone') ?? undefined : undefined}
+            onChange={(e) => setGuestPhone(e.target.value)}
+            onBlur={() => markTouched('phone')}
+          />
         </div>
 
         <div className="space-y-2">
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium text-brand-text-muted">
-              {t.createEmail}
-            </span>
-            <Input
-              ref={emailRef}
-              type="email"
-              maxLength={254}
-              placeholder="guest@example.com"
-              value={guestEmail}
-              error={touched.email ? getContactError('email') ?? undefined : undefined}
-              onChange={(e) => setGuestEmail(e.target.value)}
-              onBlur={() => markTouched('email')}
-            />
-          </label>
+          <Input
+            ref={emailRef}
+            label={t.createEmail}
+            type="email"
+            maxLength={254}
+            placeholder="guest@example.com"
+            value={guestEmail}
+            error={touched.email ? getContactError('email') ?? undefined : undefined}
+            onChange={(e) => setGuestEmail(e.target.value)}
+            onBlur={() => markTouched('email')}
+          />
           {trimmedEmail ? (
             <label className="flex cursor-pointer select-none items-center gap-2 text-xs text-brand-text">
               <input
@@ -374,17 +353,13 @@ export function CreateReservationModal({ defaultDate, onClose, onCreated }: Prop
           ) : null}
         </div>
 
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-brand-text-muted">
-            {t.createNote}
-          </span>
-          <Input
-            maxLength={RESERVATION_GUEST_NOTE_MAX}
-            placeholder={t.createNotePlaceholder}
-            value={guestNote}
-            onChange={(e) => setGuestNote(e.target.value)}
-          />
-        </label>
+        <Input
+          label={t.createNote}
+          maxLength={RESERVATION_GUEST_NOTE_MAX}
+          placeholder={t.createNotePlaceholder}
+          value={guestNote}
+          onChange={(e) => setGuestNote(e.target.value)}
+        />
 
         {/* Optional immediate table assignment */}
         {tables.length > 0 && targetWindow ? (

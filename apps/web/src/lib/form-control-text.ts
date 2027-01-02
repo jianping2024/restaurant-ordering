@@ -12,6 +12,13 @@ export const FORM_CONTROL_TEXT_CLASS = 'text-base';
 export const FORM_CONTROL_PLACEHOLDER_CLASS = 'placeholder:text-brand-placeholder';
 
 /**
+ * Sole surface chrome for standard single-line form controls (Input / IntegerInput / DecimalInput).
+ * Compose with a border color (`border-brand-border` or `border-red-500`).
+ */
+export const FORM_CONTROL_SURFACE_CLASS =
+  `w-full bg-brand-card border rounded-lg px-4 py-2.5 ${FORM_CONTROL_TEXT_CLASS} text-brand-text ${FORM_CONTROL_PLACEHOLDER_CLASS} focus:outline-none focus:ring-2 focus:ring-brand-gold/50 transition-colors duration-200`;
+
+/**
  * Sole compact `type="search"` chrome for dashboard list toolbars
  * (operation logs, dish history). Fixed width; no field label above.
  */

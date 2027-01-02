@@ -43,7 +43,7 @@ describe('CHECKOUT_ACTION_AMOUNT_CLASS', () => {
         `${rel} must not hand-roll parallel action amount classes`,
       );
     }
-    const messages = readFileSync(join(root, 'lib/i18n/messages.ts'), 'utf8');
+    const messages = readFileSync(join(root, 'lib/i18n/checkout-messages.ts'), 'utf8');
     assert.match(messages, /staffByItemEstimateMeta:/);
     assert.doesNotMatch(messages, /staffByItemEstimate:/);
     assert.doesNotMatch(messages, /staffByItemEstimateMeta:.*€\{amount\}/);

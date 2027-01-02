@@ -88,9 +88,35 @@ test('ensureOpenTableSession stamps opened_by_name on insert', async () => {
           },
           in() {
             return Promise.resolve({
-              data: [{ user_id: 'u1', display_name: '', login_name: 'qiantai1' }],
+              data: [{ user_id: 'u1', display_name: '' }],
               error: null,
             });
+          },
+        };
+      }
+      if (table === 'staff_identities') {
+        return {
+          select() {
+            return this;
+          },
+          in() {
+            return Promise.resolve({
+              data: [{ user_id: 'u1', login_name: 'qiantai1' }],
+              error: null,
+            });
+          },
+        };
+      }
+      if (table === 'restaurant_table_group_members') {
+        return {
+          select() {
+            return this;
+          },
+          eq() {
+            return this;
+          },
+          maybeSingle() {
+            return Promise.resolve({ data: null, error: null });
           },
         };
       }
@@ -149,6 +175,7 @@ test('ensureOpenTableSession stamps opened_by_name on insert', async () => {
     status: 'open',
     opened_by_user_id: 'u1',
     opened_by_name: 'qiantai1',
+    ordering_channel: 'dine_in',
   });
   assert.equal(result.session?.opened_by_name, 'qiantai1');
   assert.equal(result.error, null);

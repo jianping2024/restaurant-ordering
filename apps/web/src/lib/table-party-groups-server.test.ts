@@ -1,3 +1,4 @@
+import '@/lib/next-server.test-helper';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { SupabaseClient } from '@supabase/supabase-js';

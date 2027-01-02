@@ -138,7 +138,11 @@ describe('parseMenuItemBody', () => {
     assert.equal(parsed.is_vegetarian, true);
     assert.equal(parsed.description_zh, '新鲜鳕鱼');
     assert.deepEqual(parsed.buffet_prices, [
-      { buffet_id: 'b0000001-0000-4000-8000-000000000001', price: 0 },
+      {
+        buffet_id: 'b0000001-0000-4000-8000-000000000001',
+        price: 0,
+        blocked_availability: null,
+      },
     ]);
     assert.equal(parsed.per_person_qty_limit, null);
     assert.equal(parsed.over_limit_unit_price, null);

@@ -217,7 +217,7 @@ test('table detail cold load uses one shared content skeleton (no parallel pulse
   assert.doesNotMatch(detail, /animate-pulse/);
   assert.match(detail, /isAuthoritativeIdleWaiterTableBoot/);
   const loading = await readFile(
-    join(here, '../../app/dashboard/waiter/[tableId]/loading.tsx'),
+    join(here, '../../app/dashboard/r/[slug]/waiter/[tableId]/loading.tsx'),
     'utf8',
   );
   assert.match(loading, /WaiterTableDetailContentSkeleton/);

@@ -109,7 +109,7 @@ describe('resolveDashboardOperationalContext', () => {
         resolveCapabilitiesForOwner(),
         'dashboard.overview.view',
       ),
-      { restaurantId: 'r1' },
+      { restaurantId: 'r1', timeZone: 'Europe/Lisbon' },
     );
     assert.deepEqual(
       resolveDashboardOperationalContext(
@@ -117,7 +117,7 @@ describe('resolveDashboardOperationalContext', () => {
         overviewCaps,
         'dashboard.overview.view',
       ),
-      { restaurantId: 'r1' },
+      { restaurantId: 'r1', timeZone: 'Europe/Lisbon' },
     );
   });
 

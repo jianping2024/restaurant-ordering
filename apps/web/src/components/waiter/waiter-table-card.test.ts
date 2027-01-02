@@ -395,7 +395,7 @@ describe('buildWaiterTableCard', () => {
 
   it('shows statusLabel and canServe for kitchen-enabled stations when effectively ready', () => {
     const stationId = 'station-kitchen';
-    const caps = capabilitiesFromKeys([...ROLE_TEMPLATES.waiter]);
+    const caps = capabilitiesFromKeys([...ROLE_TEMPLATES.waiter, 'orders.serve_to_table']);
     const card = buildWaiterTableCard(
       't1',
       '001',
@@ -482,7 +482,7 @@ describe('buildWaiterTableCard', () => {
     assert.equal(card.orderLines[0]?.canServe, false);
   });
 
-  it('orders charged lines newest-first and free lines after charged', () => {
+  it('orders charged lines by menu browse order and free lines after charged', () => {
     const card = buildWaiterTableCard(
       't1',
       '001',
@@ -544,14 +544,21 @@ describe('buildWaiterTableCard', () => {
       ],
       {},
       capabilitiesFromKeys([...ROLE_TEMPLATES.frontdesk]),
+      {
+        menuBrowseRankByItemId: new Map([
+          ['d-free', 0],
+          ['d2', 1],
+          ['d1', 2],
+        ]),
+      },
     );
 
     assert.equal(card.orderLines.length, 3);
     assert.equal(card.orderLines[0]?.itemCode, '006');
     assert.equal(card.orderLines[1]?.itemCode, '112');
     assert.equal(card.orderLines[2]?.itemCode, '200');
-    assert.equal(card.orderLines[0]?.catalogKey, 'd2::2');
-    assert.equal(card.orderLines[1]?.catalogKey, 'd1::3');
-    assert.equal(card.orderLines[2]?.catalogKey, 'd-free::0');
+    assert.equal(card.orderLines[0]?.catalogKey, 'd2::2\u001f');
+    assert.equal(card.orderLines[1]?.catalogKey, 'd1::3\u001f');
+    assert.equal(card.orderLines[2]?.catalogKey, 'd-free::0\u001f');
   });
 });

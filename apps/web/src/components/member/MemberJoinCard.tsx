@@ -67,6 +67,9 @@ export function MemberJoinCard({
             {t.myCard}
           </Link>
         </div>
+        {!children ? (
+          <p className="text-sm leading-relaxed text-brand-text-muted">{t.cardUsageHint}</p>
+        ) : null}
         {children}
       </section>
     );

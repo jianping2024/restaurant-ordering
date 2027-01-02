@@ -23,6 +23,9 @@ import {
 import { getCustomerMessages } from '@/lib/i18n/customer-messages';
 import { enqueueCashDrawerOpen } from '@/lib/cash-drawer-enqueue';
 import { buildOnlineTakeawayCollectionTicket } from '@/lib/checkout-invoice-ticket-server';
+import { resolveCouponDiscounts, type CouponBillLine } from '@/lib/coupons/bill-coupons';
+import type { CouponReward } from '@/lib/coupons/coupon-rules';
+import { centsToEuros, eurosToCents } from '@/lib/money-allocation';
 import { fetchInPostgrestChunks } from '@/lib/waiter-board-active-orders';
 import { enqueueStationTicketsForOnlineTakeaway } from '@/lib/station-ticket-enqueue';
 import {
@@ -175,6 +178,8 @@ export type GuestOnlineTakeawaySubmitInput = {
   deliveryAddress: OnlineTakeawayDeliveryAddress | null;
   source: string | null;
   items: GuestCartItemInput[];
+  couponId?: string | null;
+  authenticatedCustomerId?: string | null;
 };
 
 function generateShortOrderCode(): string {
@@ -303,13 +308,114 @@ export async function submitGuestOnlineTakeawayOrder(
   }
 
   const packagingFeeEur = store.settings.packagingFeeEur;
-  const totalEur = Number((subtotalEur + packagingFeeEur).toFixed(2));
   const orderCode = generateShortOrderCode();
+
+  const couponId = input.couponId?.trim() || null;
+  if (couponId) {
+    if (!input.authenticatedCustomerId) {
+      return { ok: false, status: 401, error: 'member_required' };
+    }
+    const { data: couponRow, error: couponErr } = await admin
+      .from('coupons')
+      .select('id, customer_id, status, reward_type, amount, reward_payload, valid_until')
+      .eq('restaurant_id', restaurantId)
+      .eq('id', couponId)
+      .maybeSingle();
+    if (couponErr || !couponRow || couponRow.customer_id !== input.authenticatedCustomerId) {
+      return { ok: false, status: 409, error: 'coupon_unavailable' };
+    }
+    if (couponRow.reward_type === 'buffet_headcount') {
+      return { ok: false, status: 422, error: 'coupon_buffet_not_allowed_takeaway' };
+    }
+    if (couponRow.status !== 'issued') {
+      return { ok: false, status: 409, error: 'coupon_unavailable' };
+    }
+    const foodLines: CouponBillLine[] = snapshots.map((line, index) => ({
+      lineKey: `${line.menuItemId}:${index}`,
+      menuItemId: line.menuItemId,
+      units: line.qty,
+      unitCents: eurosToCents(line.unitPriceEur),
+      cents: eurosToCents(line.lineTotalEur),
+    }));
+    const reward: CouponReward = {
+      reward_type: couponRow.reward_type as CouponReward['reward_type'],
+      amount: couponRow.amount as number | null,
+      reward_payload: couponRow.reward_payload as CouponReward['reward_payload'],
+    } as CouponReward;
+    const { couponCents } = resolveCouponDiscounts(foodLines, [reward]);
+    const discountCents = couponCents[0] ?? 0;
+    if (discountCents <= 0) {
+      return { ok: false, status: 422, error: 'coupon_not_applicable' };
+    }
+    const couponAmountEur = centsToEuros(discountCents);
+    const totalEur = Number((subtotalEur + packagingFeeEur - couponAmountEur).toFixed(2));
+
+    const { data: rpcData, error: rpcError } = await admin.rpc(
+      'create_online_takeaway_order_with_coupon',
+      {
+        p_restaurant_id: restaurantId,
+        p_customer_id: input.authenticatedCustomerId,
+        p_coupon_id: couponId,
+        p_coupon_amount: couponAmountEur,
+        p_order: {
+          order_code: orderCode,
+          fulfillment_type: 'pickup',
+          pickup_time_mode: input.pickupTimeMode,
+          pickup_slot_time: input.pickupTimeMode === 'scheduled' ? input.pickupSlotTime : null,
+          guest_name: input.guestName.trim(),
+          guest_phone: input.guestPhone.trim(),
+          guest_email: input.guestEmail?.trim() || null,
+          guest_nif: input.guestNif?.trim() || null,
+          guest_locale: input.guestLocale,
+          guest_note: input.guestNote?.trim().slice(0, 300) || null,
+          subtotal_eur: subtotalEur,
+          packaging_fee_eur: packagingFeeEur,
+          total_eur: totalEur,
+          items_snapshot: snapshots,
+          source: input.source,
+          client_request_id: input.clientRequestId,
+        },
+      },
+    );
+    if (rpcError) {
+      return { ok: false, status: 500, error: 'order_create_failed' };
+    }
+    const rpcResult = (rpcData ?? {}) as {
+      ok?: boolean;
+      error?: string;
+      id?: string;
+      order_code?: string;
+      tracking_token?: string;
+      payment_status?: string;
+    };
+    if (!rpcResult.ok || !rpcResult.id || !rpcResult.order_code || !rpcResult.tracking_token) {
+      const code = rpcResult.error ?? 'order_create_failed';
+      const status =
+        code === 'coupon_buffet_not_allowed_takeaway' || code === 'coupon_not_applicable'
+          ? 422
+          : code === 'customer_program_disabled' || code === 'member_not_active'
+            ? 403
+            : code === 'coupon_in_use' || code === 'coupon_expired' || code === 'coupon_unavailable'
+              ? 409
+              : 500;
+      return { ok: false, status, error: code };
+    }
+    return {
+      ok: true,
+      orderId: rpcResult.id,
+      orderCode: rpcResult.order_code,
+      trackingToken: rpcResult.tracking_token,
+      paymentStatus: rpcResult.payment_status ?? 'unpaid',
+    };
+  }
+
+  const totalEur = Number((subtotalEur + packagingFeeEur).toFixed(2));
 
   const { data: inserted, error: insertError } = await admin
     .from('online_takeaway_orders')
     .insert({
       restaurant_id: restaurantId,
+      customer_id: input.authenticatedCustomerId ?? null,
       order_code: orderCode,
       fulfillment_type: 'pickup',
       status: 'pending_payment',
@@ -353,7 +459,7 @@ export async function submitGuestOnlineTakeawayOrder(
 }
 
 const GUEST_ORDER_TRACKING_SELECT =
-  'id, order_code, fulfillment_type, status, pickup_time_mode, pickup_slot_time, guest_locale, guest_note, delivery_eta_minutes, delivery_tracking_url, subtotal_eur, packaging_fee_eur, delivery_fee_eur, total_eur, payment_status, daily_seq, items_snapshot, created_at, updated_at, handled_at, accepted_at, ready_at, completed_at';
+  'id, order_code, fulfillment_type, status, pickup_time_mode, pickup_slot_time, guest_locale, guest_note, delivery_eta_minutes, delivery_tracking_url, subtotal_eur, packaging_fee_eur, delivery_fee_eur, coupon_amount, total_eur, payment_status, daily_seq, items_snapshot, created_at, updated_at, handled_at, accepted_at, ready_at, completed_at';
 
 /** Opaque Broadcast topic derived from tracking_token so the raw token never leaves HTTPS query/body. */
 export function deriveOnlineTakeawayTrackChannel(trackingToken: string): string {
@@ -405,6 +511,7 @@ export async function getGuestOnlineTakeawayOrderByToken(
     subtotal_eur: number;
     packaging_fee_eur: number;
     delivery_fee_eur: number;
+    coupon_amount?: number;
     total_eur: number;
     payment_status: 'unpaid' | 'pending' | 'paid' | 'failed' | 'refunded';
     daily_seq: number | null;
@@ -435,6 +542,7 @@ export async function getGuestOnlineTakeawayOrderByToken(
     subtotal_eur: row.subtotal_eur,
     packaging_fee_eur: row.packaging_fee_eur,
     delivery_fee_eur: row.delivery_fee_eur,
+    coupon_amount: Number(row.coupon_amount ?? 0),
     total_eur: row.total_eur,
     payment_status: row.payment_status,
     daily_seq: row.daily_seq,
@@ -845,6 +953,21 @@ export async function updateOnlineTakeawayOrderStatus(
       return { ok: false, status: 422, error: tender.error };
     }
 
+    let orderCoupon: CouponReward | null = null;
+    const orderCouponAmount = Number(order.coupon_amount ?? 0);
+    if (order.coupon_id && orderCouponAmount > 0) {
+      const { data: couponRow } = await admin
+        .from('coupons')
+        .select('reward_type, amount, reward_payload')
+        .eq('restaurant_id', params.restaurantId)
+        .eq('id', order.coupon_id)
+        .maybeSingle();
+      if (!couponRow) {
+        return { ok: false, status: 409, error: 'coupon_unavailable' };
+      }
+      orderCoupon = couponRow as unknown as CouponReward;
+    }
+
     const builtTicket = await buildOnlineTakeawayCollectionTicket({
       admin,
       restaurantId: params.restaurantId,
@@ -854,6 +977,8 @@ export async function updateOnlineTakeawayOrderStatus(
         packaging_fee_eur: Number(order.packaging_fee_eur),
         total_eur: Number(order.total_eur),
         created_at: order.created_at,
+        coupon: orderCoupon,
+        coupon_amount: orderCouponAmount,
       },
       paymentMethod: tender.paymentMethod,
       paymentLines: tender.payment_lines,
@@ -896,7 +1021,8 @@ export async function updateOnlineTakeawayOrderStatus(
               code === 'invalid_state_transition' ||
               code === 'use_table_checkout_to_complete' ||
               code === 'ticket_total_mismatch' ||
-              code === 'ticket_payment_mismatch'
+              code === 'ticket_payment_mismatch' ||
+              code === 'coupon_unavailable'
             ? 409
             : 500;
       return { ok: false, status, error: code };

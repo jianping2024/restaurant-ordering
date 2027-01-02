@@ -85,6 +85,17 @@ export async function requireActiveMemberApi(
   return { ...ctx, session: ctx.session };
 }
 
+/** Active member session for public routes (e.g. online takeaway) where login is optional. */
+export async function loadOptionalActiveMemberSession(
+  admin: SupabaseClient,
+  restaurantId: string,
+): Promise<MemberSession | null> {
+  const secret = cookies().get(cookieName(restaurantId))?.value;
+  if (!secret) return null;
+  const session = await loadMemberSession(admin, restaurantId, secret);
+  return session?.status === 'active' ? session : null;
+}
+
 /** One card per store: on a shared domain two stores must not overwrite each other's cookie. */
 function cookieName(restaurantId: string): string {
   return `mesa_customer_session_${restaurantId}`;

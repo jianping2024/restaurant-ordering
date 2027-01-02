@@ -113,7 +113,7 @@ export async function loadMemberCoupons(
   customerId: string,
   filter: CouponFilter | null,
 ): Promise<MemberCoupons | null> {
-  const [list, settings, onBill] = await Promise.all([
+  const [list, settings, onBill, onTakeaway] = await Promise.all([
     searchCoupons(admin, restaurantId, {
       customerId,
       q: '',
@@ -127,11 +127,22 @@ export async function loadMemberCoupons(
       .select('coupon_id')
       .eq('restaurant_id', restaurantId)
       .eq('customer_id', customerId),
+    admin
+      .from('online_takeaway_orders')
+      .select('coupon_id')
+      .eq('restaurant_id', restaurantId)
+      .eq('customer_id', customerId)
+      .not('coupon_id', 'is', null)
+      .not('status', 'in', '(declined,cancelled)'),
   ]);
-  if (!list || !settings || onBill.error) return null;
+  if (!list || !settings || onBill.error || onTakeaway.error) return null;
+  const onBillIds = new Set<string>(onBill.data.map((row) => row.coupon_id as string));
+  for (const row of onTakeaway.data) {
+    if (row.coupon_id) onBillIds.add(row.coupon_id as string);
+  }
   return {
     items: list.items.map(guestCoupon),
-    on_bill_ids: onBill.data.map((row) => row.coupon_id as string),
+    on_bill_ids: Array.from(onBillIds),
     limits: {
       max_cash_coupons_per_table: settings.max_cash_coupons_per_table,
       max_menu_item_coupons_per_table: settings.max_menu_item_coupons_per_table,
@@ -214,6 +225,9 @@ export async function voidCoupon(
   });
   if (error) return { ok: false, status: 500, error: 'coupon_action_failed' };
   if (data === 'redeemed') return { ok: false, status: 409, error: 'coupon_redeemed' };
+  if (data === 'coupon_in_use_by_takeaway') {
+    return { ok: false, status: 409, error: 'coupon_in_use_by_takeaway' };
+  }
   return data === 'done' ? { ok: true } : { ok: false, status: 404, error: 'coupon_not_found' };
 }
 

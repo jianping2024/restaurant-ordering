@@ -510,6 +510,7 @@ export type GuestOnlineTakeawayOrderView = {
   subtotal_eur: number;
   packaging_fee_eur: number;
   delivery_fee_eur: number;
+  coupon_amount?: number;
   total_eur: number;
   payment_status?: 'unpaid' | 'pending' | 'paid' | 'failed' | 'refunded';
   daily_seq?: number | null;
@@ -577,6 +578,9 @@ export type OnlineTakeawayOrderRow = {
   subtotal_eur: number;
   packaging_fee_eur: number;
   delivery_fee_eur: number;
+  coupon_id?: string | null;
+  coupon_amount?: number;
+  customer_id?: string | null;
   total_eur: number;
   items_snapshot: OnlineTakeawayOrderItemSnapshot[];
   tracking_token: string;
@@ -619,6 +623,10 @@ export const ONLINE_TAKEAWAY_STAFF_LIST_SELECT = [
   'delivery_address',
   'guest_note',
   'merchant_note',
+  'subtotal_eur',
+  'packaging_fee_eur',
+  'coupon_id',
+  'coupon_amount',
   'total_eur',
   'items_snapshot',
   'created_at',
@@ -644,6 +652,10 @@ export type OnlineTakeawayOrderListItem = Pick<
   | 'delivery_address'
   | 'guest_note'
   | 'merchant_note'
+  | 'subtotal_eur'
+  | 'packaging_fee_eur'
+  | 'coupon_id'
+  | 'coupon_amount'
   | 'total_eur'
   | 'items_snapshot'
   | 'created_at'

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { loadCustomerRestaurantForApi } from '@/lib/customer-restaurant-gate';
+import { loadOptionalActiveMemberSession } from '@/lib/customers/member-context';
 import { onlineTakeawayRateLimitCheck } from '@/lib/online-takeaway/online-takeaway-rate-limit';
 import {
   submitGuestOnlineTakeawayOrder,
@@ -57,6 +58,10 @@ export async function POST(
     );
   }
 
+  const memberSession = await loadOptionalActiveMemberSession(admin, loaded.restaurant.id);
+  const couponId =
+    typeof raw.couponId === 'string' && raw.couponId.trim() ? raw.couponId.trim() : null;
+
   const input: GuestOnlineTakeawaySubmitInput = {
     clientRequestId,
     fulfillmentType: raw.fulfillmentType === 'delivery' ? 'delivery' : 'pickup',
@@ -74,6 +79,8 @@ export async function POST(
         : null,
     source: parseOnlineTakeawaySource(typeof raw.source === 'string' ? raw.source : null),
     items: Array.isArray(raw.items) ? (raw.items as GuestOnlineTakeawaySubmitInput['items']) : [],
+    couponId,
+    authenticatedCustomerId: memberSession?.customerId ?? null,
   };
 
   const result = await submitGuestOnlineTakeawayOrder(admin, loaded.restaurant.id, input);

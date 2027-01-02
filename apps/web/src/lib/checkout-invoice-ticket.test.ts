@@ -947,4 +947,104 @@ describe('online takeaway invoice tickets', () => {
     });
     assert.equal(badTender.ok ? null : badTender.error, 'payment_lines_mismatch');
   });
+
+  it('applies menu_item coupon strictly to the dish line with 0 discount on packaging', () => {
+    const out = buildOnlineTakeawayInvoiceTicket({
+      order: {
+        ...baseOrder,
+        coupon: {
+          reward_type: 'menu_item',
+          amount: null,
+          reward_payload: { menu_item_id: 'dish-b', qty: 1 },
+        },
+        coupon_amount: 2,
+        total_eur: 26.5,
+      },
+      paymentMethod: 'CASH',
+      paymentLines: [{ method: 'CASH', amount: '26.50' }],
+      itemCodeByMenuId: { 'dish-a': 'P01', 'dish-b': 'B01' },
+      vatRates: { byMenuId: { 'dish-a': 13, 'dish-b': 23 }, byBuffetId: {}, takeaway: 23 },
+    });
+    assert.ok(out.ok);
+    assert.equal(out.ticket.gross_before_discount, '28.50');
+    assert.equal(out.ticket.discount_total, '2.00');
+    assert.equal(out.ticket.gross_total, '26.50');
+    assert.deepEqual(
+      out.ticket.lines.map((l) => [l.item_code, l.discount_amount, l.line_gross]),
+      [
+        ['P01', '0.00', '25.00'],
+        ['B01', '2.00', '0.00'],
+        ['TAKEAWAY', '0.00', '1.50'],
+      ],
+    );
+  });
+
+  it('spreads cash coupon over food lines only and leaves packaging fee undiscounted', () => {
+    const out = buildOnlineTakeawayInvoiceTicket({
+      order: {
+        ...baseOrder,
+        coupon: {
+          reward_type: 'cash',
+          amount: 5.4,
+          reward_payload: {},
+        },
+        coupon_amount: 5.4,
+        total_eur: 23.1,
+      },
+      paymentMethod: 'CASH',
+      paymentLines: [{ method: 'CASH', amount: '23.10' }],
+      itemCodeByMenuId: { 'dish-a': 'P01', 'dish-b': 'B01' },
+      vatRates: { byMenuId: { 'dish-a': 13, 'dish-b': 23 }, byBuffetId: {}, takeaway: 23 },
+    });
+    assert.ok(out.ok);
+    assert.equal(out.ticket.gross_before_discount, '28.50');
+    assert.equal(out.ticket.discount_total, '5.40');
+    assert.equal(out.ticket.gross_total, '23.10');
+    assert.deepEqual(
+      out.ticket.lines.map((l) => [l.item_code, l.discount_amount, l.line_gross]),
+      [
+        ['P01', '5.00', '20.00'],
+        ['B01', '0.40', '1.60'],
+        ['TAKEAWAY', '0.00', '1.50'],
+      ],
+    );
+  });
+
+  it('rejects buffet_headcount coupon and cash coupon that would rely on packaging fee', () => {
+    const buffet = buildOnlineTakeawayInvoiceTicket({
+      order: {
+        ...baseOrder,
+        coupon: {
+          reward_type: 'buffet_headcount',
+          amount: null,
+          reward_payload: { side: 'adult', count: 1 },
+        },
+        coupon_amount: 10,
+        total_eur: 18.5,
+      },
+      paymentMethod: 'CASH',
+      paymentLines: [{ method: 'CASH', amount: '18.50' }],
+      itemCodeByMenuId: {},
+      vatRates: { byMenuId: {}, byBuffetId: {}, takeaway: 23 },
+    });
+    assert.equal(buffet.ok ? null : buffet.error, 'coupon_not_satisfied');
+
+    const paddedByPackaging = buildOnlineTakeawayInvoiceTicket({
+      order: {
+        ...baseOrder,
+        coupon: {
+          reward_type: 'cash',
+          amount: 27,
+          reward_payload: {},
+        },
+        coupon_amount: 27,
+        total_eur: 1.5,
+      },
+      paymentMethod: 'CASH',
+      paymentLines: [{ method: 'CASH', amount: '1.50' }],
+      itemCodeByMenuId: {},
+      vatRates: { byMenuId: {}, byBuffetId: {}, takeaway: 23 },
+    });
+    assert.equal(paddedByPackaging.ok ? null : paddedByPackaging.error, 'coupon_not_satisfied');
+  });
 });

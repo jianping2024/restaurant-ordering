@@ -517,6 +517,12 @@ export default function DashboardOnlineTakeawayPage() {
                     <span className="text-brand-text-muted">€{line.lineTotalEur.toFixed(2)}</span>
                   </div>
                 ))}
+                {Number(order.coupon_amount ?? 0) > 0 ? (
+                  <div className="flex justify-between text-brand-gold">
+                    <span>{t.couponDiscount}</span>
+                    <span className="tabular-nums">−€{Number(order.coupon_amount).toFixed(2)}</span>
+                  </div>
+                ) : null}
               </div>
 
               {isTakeawayGuestInfoClearable(order) ? (

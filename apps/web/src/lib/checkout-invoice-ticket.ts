@@ -42,6 +42,7 @@ import {
   type BillCoupon,
   type CouponBillLine,
 } from '@/lib/coupons/bill-coupons';
+import type { CouponReward } from '@/lib/coupons/coupon-rules';
 import { resolveMenuItemCode } from '@/lib/menu-item-code';
 import { resolveMenuItemLocalizedName } from '@/lib/menu-item-display';
 import { allocateProportionalCents, centsToEuros, eurosToCents } from '@/lib/money-allocation';
@@ -588,6 +589,8 @@ export type OnlineTakeawayTicketSource = {
   packaging_fee_eur: number;
   total_eur: number;
   created_at: string;
+  coupon?: CouponReward | null;
+  coupon_amount?: number;
 };
 
 /**
@@ -656,19 +659,42 @@ export function buildOnlineTakeawayInvoiceTicket(
   const orders = buildOrdersFromOnlineTakeawaySnapshot(input.order);
   const billLines = buildBillGrossLines(orders).filter((line) => line.cents > 0);
   if (billLines.length === 0) return fail('nothing_due');
-  if (sumCents(billLines) !== dueCents) return fail('bill_total_mismatch');
+
+  const packagingFeeCents = eurosToCents(Number(input.order.packaging_fee_eur));
+  const foodLines = billLines.filter(
+    (line) => !isTakeawayChargeItem(line.catalogLine),
+  );
+  const expectedCouponCents = eurosToCents(Number(input.order.coupon_amount ?? 0));
+  let lineDiscounts = billLines.map(() => 0);
+
+  if (expectedCouponCents > 0) {
+    if (!input.order.coupon || input.order.coupon.reward_type === 'buffet_headcount') {
+      return fail('coupon_not_satisfied');
+    }
+    const { couponCents, lineCents } = resolveCouponDiscounts(
+      foodLines.map(couponLine),
+      [input.order.coupon],
+    );
+    if (couponCents[0] !== expectedCouponCents) return fail('coupon_not_satisfied');
+    let foodIndex = 0;
+    lineDiscounts = billLines.map((line) => {
+      if (isTakeawayChargeItem(line.catalogLine)) return 0;
+      const discount = lineCents[foodIndex]!;
+      foodIndex += 1;
+      return discount;
+    });
+  } else if (packagingFeeCents < 0) {
+    return fail('bill_total_mismatch');
+  }
+
+  if (sumCents(billLines) - expectedCouponCents !== dueCents) return fail('bill_total_mismatch');
 
   const ticketLines = billLines.map(({ qty, ...line }) => ({ ...line, scaledQty: scaledQty(qty) }));
   return {
     ok: true,
     ticket: {
       party_id: null,
-      ...billContent(
-        ticketLines,
-        ticketLines.map(() => 0),
-        dueCents,
-        input,
-      ),
+      ...billContent(ticketLines, lineDiscounts, dueCents, input),
       payment_method: input.paymentMethod,
       payment_lines: input.paymentLines,
       coupons: [],

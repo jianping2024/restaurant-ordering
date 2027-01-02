@@ -26,6 +26,7 @@ export function MemberJoinForm({
   source,
   leftNotice,
   initialName = '',
+  initialEmail = '',
   onJoined,
 }: {
   url: string;
@@ -33,6 +34,7 @@ export function MemberJoinForm({
   /** Set when this phone just removed its card or reported it lost: the next step is 找回. */
   leftNotice: string | null;
   initialName?: string;
+  initialEmail?: string;
   onJoined: () => Promise<void>;
 }) {
   const { lang } = useLanguage();
@@ -41,7 +43,7 @@ export function MemberJoinForm({
   const [notice, setNotice] = useState(leftNotice);
   const [step, setStep] = useState<'details' | 'code'>('details');
   const [name, setName] = useState(initialName);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [optIn, setOptIn] = useState(false);
   const [code, setCode] = useState('');
   const [nameNeeded, setNameNeeded] = useState(false);

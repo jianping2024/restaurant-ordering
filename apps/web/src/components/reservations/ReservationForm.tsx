@@ -248,7 +248,7 @@ export function ReservationForm(props: Props) {
               slug={slug}
               source="reserve"
               dismissKey={`${sent.date}-${sent.time}`}
-              contact={{ name: contact.name, phone: sent.phone }}
+              contact={{ name: contact.name, phone: sent.phone, email: contact.email }}
             />
           </div>
         ) : null}

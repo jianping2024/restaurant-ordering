@@ -257,6 +257,7 @@ export function useDebouncedPostgresRealtimeRefresh(
 }
 
 export const STAFF_BOARD_REALTIME_TABLES = ['orders', 'table_sessions', 'bill_splits'] as const;
+export const KITCHEN_BOARD_REALTIME_TABLES = ['orders', 'table_sessions'] as const;
 export const WAITER_BOARD_REALTIME_TABLES = [
   ...STAFF_BOARD_REALTIME_TABLES,
   'reservations',

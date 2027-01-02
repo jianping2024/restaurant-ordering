@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { OPS_CONSOLE_NAME } from '@mesa/shared';
 import { Button } from '@/components/ui/Button';
+import { OpsThemeToggle } from '@/components/OpsThemeToggle';
 import { ReleaseNotesButton } from '@/components/ReleaseNotesButton';
 import { ToastContainer } from '@/components/ui/Toast';
 
@@ -52,11 +53,11 @@ export function OpsShell({
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <header className="border-b border-zinc-800 bg-zinc-900/80">
+    <div className="min-h-screen bg-ops-bg text-ops-text">
+      <header className="border-b border-ops-border bg-ops-surface/90">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
           <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-6">
-            <span className="shrink-0 text-sm font-semibold tracking-wide text-amber-400">
+            <span className="shrink-0 text-sm font-semibold tracking-wide text-ops-accent">
               {OPS_CONSOLE_NAME}
             </span>
             <nav className="flex min-w-0 items-center gap-3 overflow-x-auto whitespace-nowrap text-sm [scrollbar-width:none]">
@@ -66,7 +67,11 @@ export function OpsShell({
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`shrink-0 ${active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'}`}
+                    className={`shrink-0 ${
+                      active
+                        ? 'font-medium text-ops-text-strong'
+                        : 'text-ops-muted hover:text-ops-text-soft'
+                    }`}
                   >
                     {item.label}
                   </Link>
@@ -79,8 +84,8 @@ export function OpsShell({
                       href={item.href}
                       className={`shrink-0 ${
                         pathname.startsWith(item.href)
-                          ? 'text-white'
-                          : 'text-zinc-400 hover:text-zinc-200'
+                          ? 'font-medium text-ops-text-strong'
+                          : 'text-ops-muted hover:text-ops-text-soft'
                       }`}
                     >
                       {item.label}
@@ -89,8 +94,9 @@ export function OpsShell({
                 : null}
             </nav>
           </div>
-          <div className="flex shrink-0 items-center gap-3 text-sm text-zinc-400">
+          <div className="flex shrink-0 items-center gap-3 text-sm text-ops-muted">
             <span>{displayName}</span>
+            <OpsThemeToggle />
             <Button
               type="button"
               variant="outline"
@@ -103,7 +109,7 @@ export function OpsShell({
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
-      <footer className="mx-auto max-w-5xl border-t border-zinc-800/80 px-4 py-4">
+      <footer className="mx-auto max-w-5xl border-t border-ops-border/80 px-4 py-4">
         <ReleaseNotesButton webAppVersion={webAppVersion} />
       </footer>
       <ToastContainer />

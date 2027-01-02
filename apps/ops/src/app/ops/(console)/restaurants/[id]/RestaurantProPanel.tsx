@@ -210,15 +210,15 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
 
   return (
     <div className="mt-8 space-y-6">
-      <section className="rounded-lg border border-zinc-800 bg-zinc-900 p-5">
+      <section className="rounded-lg border border-ops-border bg-ops-surface p-5">
         <h2 className="text-lg font-medium">本店套餐</h2>
-        <p className="mt-1 text-sm text-zinc-500">
+        <p className="mt-1 text-sm text-ops-subtle">
           basic 与 pro 互斥：选 basic 只保留基础版；选 pro 再勾功能包并设到期。店报价 = 基础版 + 已勾
           Pro 功能。有效 Pro 仍受 license_valid_until 约束。
         </p>
 
         <form onSubmit={saveSubscription} className="mt-4 space-y-4">
-          <label className="block text-sm text-zinc-400">
+          <label className="block text-sm text-ops-muted">
             <span className="mb-1 block">套餐</span>
             <NativeSelect
               theme="zinc"
@@ -234,9 +234,9 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
           </label>
 
           {showProConfig ? (
-            <div className="space-y-3 border-t border-zinc-800 pt-4">
-              <h3 className="text-sm font-medium text-zinc-200">本店 Pro 功能包</h3>
-              <p className="text-xs text-zinc-500">
+            <div className="space-y-3 border-t border-ops-border pt-4">
+              <h3 className="text-sm font-medium text-ops-text-soft">本店 Pro 功能包</h3>
+              <p className="text-xs text-ops-subtle">
                 只有有效 Pro 且勾选的项，店内才能用。点餐列表动图须先勾「菜品动图」。
               </p>
               {PREMIUM_KEYS.map((key) => {
@@ -257,8 +257,8 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
                     />
                     <span>
                       <span className="font-medium">{PREMIUM_LABELS[key]}</span>
-                      <span className="ml-2 font-mono text-xs text-zinc-600">{key}</span>
-                      <span className="mt-0.5 block text-xs text-zinc-500">
+                      <span className="ml-2 font-mono text-xs text-ops-faint">{key}</span>
+                      <span className="mt-0.5 block text-xs text-ops-subtle">
                         月 €{month.toFixed(2)} · 年 €{year.toFixed(2)}
                         {inactive ? ' · 价目已停售' : ''}
                         {parentMissing ? ' · 须先勾菜品动图' : ''}
@@ -268,7 +268,7 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
                 );
               })}
 
-              <div className="space-y-1 rounded border border-zinc-800 bg-zinc-950/50 px-3 py-2 text-sm text-zinc-300">
+              <div className="space-y-1 rounded border border-ops-border bg-ops-bg/50 px-3 py-2 text-sm text-ops-text-secondary">
                 <div>
                   基础版：月 <span className="font-mono">€{baseMonth.toFixed(2)}</span>
                   {' · '}
@@ -281,9 +281,9 @@ export function RestaurantProPanel({ restaurantId, initial, readOnly = false }: 
                 </div>
                 <div>
                   报价合计：月{' '}
-                  <span className="font-mono text-amber-400">€{monthQuote.toFixed(2)}</span>
+                  <span className="font-mono text-ops-accent">€{monthQuote.toFixed(2)}</span>
                   {' · '}
-                  年 <span className="font-mono text-amber-400">€{yearQuote.toFixed(2)}</span>
+                  年 <span className="font-mono text-ops-accent">€{yearQuote.toFixed(2)}</span>
                 </div>
               </div>
             </div>

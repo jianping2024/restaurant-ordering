@@ -109,14 +109,14 @@ export function RestaurantEditPanel({
   };
 
   return (
-    <section className="rounded-lg border border-zinc-800 bg-zinc-900 p-5">
+    <section className="rounded-lg border border-ops-border bg-ops-surface p-5">
       <h2 className="text-lg font-medium">基本信息</h2>
-      <p className="mt-1 text-sm text-zinc-500">
+      <p className="mt-1 text-sm text-ops-subtle">
         {readOnly ? 'support 账号只读；编辑请使用 admin。' : '仅 admin 可修改；操作写入审计日志'}
       </p>
 
       <form onSubmit={onSubmit} className="mt-4 grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm text-zinc-400 sm:col-span-2">
+        <label className="block text-sm text-ops-muted sm:col-span-2">
           餐厅名称
           <input
             required
@@ -126,7 +126,7 @@ export function RestaurantEditPanel({
             className={OPS_FIELD_CLASS}
           />
         </label>
-        <label className="block text-sm text-zinc-400">
+        <label className="block text-sm text-ops-muted">
           门店标识（slug）
           <input
             required
@@ -136,7 +136,7 @@ export function RestaurantEditPanel({
             className={`${OPS_FIELD_CLASS} font-mono`}
           />
         </label>
-        <label className="block text-sm text-zinc-400">
+        <label className="block text-sm text-ops-muted">
           <span className="mb-1 block">国家/地区</span>
           <NativeSelect
             theme="zinc"
@@ -152,7 +152,7 @@ export function RestaurantEditPanel({
             ))}
           </NativeSelect>
         </label>
-        <label className="block text-sm text-zinc-400 sm:col-span-2">
+        <label className="block text-sm text-ops-muted sm:col-span-2">
           {isOnPrem ? '店主邮箱（本地认领账号邮箱）' : '店主邮箱（同步更新登录邮箱）'}
           <input
             type="email"
@@ -163,7 +163,7 @@ export function RestaurantEditPanel({
             className={OPS_FIELD_CLASS}
           />
         </label>
-        <label className="block text-sm text-zinc-400 sm:col-span-2">
+        <label className="block text-sm text-ops-muted sm:col-span-2">
           地址
           <input
             disabled={readOnly}
@@ -172,7 +172,7 @@ export function RestaurantEditPanel({
             className={OPS_FIELD_CLASS}
           />
         </label>
-        <label className="block text-sm text-zinc-400 sm:col-span-2">
+        <label className="block text-sm text-ops-muted sm:col-span-2">
           电话
           <input
             disabled={readOnly}
@@ -183,7 +183,7 @@ export function RestaurantEditPanel({
         </label>
 
         <fieldset className="space-y-2 sm:col-span-2">
-          <legend className="text-sm text-zinc-400">自助业态（仅 Ops 可改）</legend>
+          <legend className="text-sm text-ops-muted">自助业态（仅 Ops 可改）</legend>
           <div className="flex flex-wrap gap-2">
             <label className={opsRadioCardClass(buffetServiceMode === 'classic', readOnly)}>
               <input

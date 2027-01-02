@@ -63,15 +63,15 @@ export function RestaurantDetailActions({
       {!embedded ? (
         <>
           <h2 className="text-lg font-medium">重置店主密码</h2>
-          <p className="mt-1 text-sm text-zinc-500">操作会写入审计日志</p>
+          <p className="mt-1 text-sm text-ops-subtle">操作会写入审计日志</p>
         </>
       ) : (
-        <h3 className="mt-6 text-sm font-medium text-zinc-300">重置密码</h3>
+        <h3 className="mt-6 text-sm font-medium text-ops-text-secondary">重置密码</h3>
       )}
-      {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
+      {error ? <p className="mt-3 text-sm text-ops-danger">{error}</p> : null}
       {result ? (
-        <p className="mt-3 text-sm text-emerald-400">
-          新密码：<code className="rounded bg-zinc-950 px-1">{result}</code>（请安全传达给店主）
+        <p className="mt-3 text-sm text-ops-success">
+          新密码：<code className="rounded bg-ops-bg px-1">{result}</code>（请安全传达给店主）
         </p>
       ) : null}
       <div className="mt-4 flex flex-wrap gap-2">
@@ -120,6 +120,6 @@ export function RestaurantDetailActions({
   if (embedded) return <div>{body}</div>;
 
   return (
-    <section className="mt-10 rounded-lg border border-zinc-800 bg-zinc-900 p-5">{body}</section>
+    <section className="mt-10 rounded-lg border border-ops-border bg-ops-surface p-5">{body}</section>
   );
 }

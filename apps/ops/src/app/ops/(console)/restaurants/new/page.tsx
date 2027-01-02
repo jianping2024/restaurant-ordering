@@ -90,19 +90,19 @@ export default function NewRestaurantPage() {
 
   return (
     <div className="max-w-lg">
-      <Link href="/ops" className="text-sm text-zinc-500 hover:text-zinc-300">
+      <Link href="/ops" className="text-sm text-ops-subtle hover:text-ops-text-secondary">
         ← 返回列表
       </Link>
       <h1 className="mt-4 text-2xl font-semibold">{onPrem ? '登记本地门店' : '创建云餐厅 + 店主'}</h1>
-      <p className="mt-2 text-sm text-zinc-500">
+      <p className="mt-2 text-sm text-ops-subtle">
         {onPrem
           ? '只在平台登记控制面档案，不创建云 Auth 店主。装机后用安装码认领。'
           : '在云营业库创建餐厅并开通店主账号。'}
       </p>
-      {error ? <p className="mt-4 text-sm text-red-400">{error}</p> : null}
+      {error ? <p className="mt-4 text-sm text-ops-danger">{error}</p> : null}
       <form onSubmit={onSubmit} className="mt-6 space-y-5">
         <fieldset className="space-y-2">
-          <legend className="text-sm text-zinc-400">交付方式</legend>
+          <legend className="text-sm text-ops-muted">交付方式</legend>
           <div className="flex flex-wrap gap-2">
             <label className={opsRadioCardClass(deploymentMode === 'cloud')}>
               <input
@@ -129,8 +129,8 @@ export default function NewRestaurantPage() {
           </div>
         </fieldset>
         <fieldset className="space-y-2">
-          <legend className="text-sm text-zinc-400">自助业态</legend>
-          <p className="text-xs text-zinc-500">
+          <legend className="text-sm text-ops-muted">自助业态</legend>
+          <p className="text-xs text-ops-subtle">
             开店时选定；仅 Ops 可改。经典：菜品无限量。寿司：菜单可配置每人限量与超额价。
           </p>
           <div className="flex flex-wrap gap-2">
@@ -158,7 +158,7 @@ export default function NewRestaurantPage() {
             </label>
           </div>
         </fieldset>
-        <label className="block text-sm text-zinc-400">
+        <label className="block text-sm text-ops-muted">
           餐厅名称
           <input
             required
@@ -167,7 +167,7 @@ export default function NewRestaurantPage() {
             className={OPS_FIELD_CLASS}
           />
         </label>
-        <label className="block text-sm text-zinc-400">
+        <label className="block text-sm text-ops-muted">
           {onPrem ? '店主邮箱（认领时创建本机账号）' : '店主邮箱'}
           <input
             type="email"
@@ -181,7 +181,7 @@ export default function NewRestaurantPage() {
           <PasswordInput
             variant="zinc"
             label="初始密码（至少 6 位）"
-            labelClassName="block text-sm text-zinc-400"
+            labelClassName="block text-sm text-ops-muted"
             required
             minLength={6}
             value={password}
@@ -189,7 +189,7 @@ export default function NewRestaurantPage() {
             inputClassName={`${OPS_FIELD_CLASS} pr-10`}
           />
         ) : (
-          <label className="block text-sm text-zinc-400">
+          <label className="block text-sm text-ops-muted">
             初始授权截止日（可选，里斯本日历日 · 当日 23:59:59 过期）
             <DatePicker
               variant="zinc"
@@ -199,11 +199,11 @@ export default function NewRestaurantPage() {
               onChange={setLicenseValidUntil}
               placeholder="可选，选择截止日"
               className="mt-1 w-full"
-              triggerClassName="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-left text-sm text-zinc-100 transition-colors hover:border-zinc-500 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+              triggerClassName="mt-1 w-full rounded-lg border border-ops-border-strong bg-ops-bg px-3 py-2 text-left text-sm text-ops-text transition-colors hover:border-ops-border-hover focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30 disabled:cursor-not-allowed disabled:opacity-50"
             />
           </label>
         )}
-        <label className="block text-sm text-zinc-400">
+        <label className="block text-sm text-ops-muted">
           <span className="mb-1 block">国家/地区</span>
           <NativeSelect
             theme="zinc"
@@ -218,7 +218,7 @@ export default function NewRestaurantPage() {
             ))}
           </NativeSelect>
         </label>
-        <label className="block text-sm text-zinc-400">
+        <label className="block text-sm text-ops-muted">
           门店标识（slug，可选，留空自动生成）
           <input
             value={slug}

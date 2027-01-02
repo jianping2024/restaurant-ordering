@@ -94,7 +94,7 @@ export default function AuditLogClient() {
   return (
     <div>
       <h1 className="text-2xl font-semibold">审计日志</h1>
-      <p className="mt-2 text-sm text-zinc-400">平台运营写操作与登录记录（不含密码与 JWT）</p>
+      <p className="mt-2 text-sm text-ops-muted">平台运营写操作与登录记录（不含密码与 JWT）</p>
 
       <form onSubmit={onSearch} className="mt-6 flex flex-wrap gap-2">
         <NativeSelect
@@ -123,18 +123,18 @@ export default function AuditLogClient() {
         </Button>
         <a
           href={exportHref}
-          className="inline-flex items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-2 text-sm text-zinc-200 transition-colors hover:border-zinc-500 hover:bg-zinc-800"
+          className="inline-flex items-center justify-center rounded-lg border border-ops-border-strong bg-ops-bg px-4 py-2 text-sm text-ops-text-soft transition-colors hover:border-ops-border-hover hover:bg-ops-surface-muted"
         >
           导出 CSV
         </a>
       </form>
 
       {loading ? (
-        <p className="mt-8 text-zinc-500">加载中…</p>
+        <p className="mt-8 text-ops-subtle">加载中…</p>
       ) : (
-        <div className="mt-6 overflow-x-auto rounded-lg border border-zinc-800">
+        <div className="mt-6 overflow-x-auto rounded-lg border border-ops-border">
           <table className="w-full text-left text-sm">
-            <thead className="bg-zinc-900 text-zinc-400">
+            <thead className="bg-ops-surface text-ops-muted">
               <tr>
                 <th className="px-3 py-2">时间</th>
                 <th className="px-3 py-2">操作人</th>
@@ -145,20 +145,20 @@ export default function AuditLogClient() {
             </thead>
             <tbody>
               {items.map((row) => (
-                <tr key={row.id} className="border-t border-zinc-800 hover:bg-zinc-900/50">
-                  <td className="whitespace-nowrap px-3 py-2 text-zinc-400">
+                <tr key={row.id} className="border-t border-ops-border hover:bg-ops-surface/60">
+                  <td className="whitespace-nowrap px-3 py-2 text-ops-muted">
                     {new Date(row.createdAt).toLocaleString('zh-CN')}
                   </td>
                   <td className="px-3 py-2">{row.actorEmail || '—'}</td>
                   <td className="px-3 py-2">{platformAuditActionLabel(row.action)}</td>
-                  <td className="px-3 py-2 font-mono text-xs text-zinc-400">
+                  <td className="px-3 py-2 font-mono text-xs text-ops-muted">
                     {row.targetType}/{row.targetId.slice(0, 8)}…
                   </td>
                   <td className="px-3 py-2">
                     {row.restaurantId ? (
                       <Link
                         href={`/ops/restaurants/${row.restaurantId}`}
-                        className="text-amber-400 hover:underline"
+                        className="text-ops-accent hover:underline"
                         title={row.restaurantId}
                       >
                         {row.restaurantName || row.restaurantId.slice(0, 8) + '…'}
@@ -171,7 +171,7 @@ export default function AuditLogClient() {
               ))}
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-8 text-center text-zinc-500">
+                  <td colSpan={5} className="px-3 py-8 text-center text-ops-subtle">
                     暂无记录
                   </td>
                 </tr>

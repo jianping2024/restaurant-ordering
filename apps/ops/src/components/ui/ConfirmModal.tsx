@@ -36,7 +36,7 @@ export function ConfirmModal({
   return (
     <Modal open={open} onClose={handleClose} title={title} size="sm">
       <div className="space-y-4">
-        <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-300">{message}</p>
+        <p className="whitespace-pre-wrap text-sm leading-relaxed text-ops-text-secondary">{message}</p>
         <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" size="sm" onClick={handleClose} disabled={confirming}>
             {cancelLabel}

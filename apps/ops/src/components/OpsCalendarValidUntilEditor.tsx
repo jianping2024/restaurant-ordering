@@ -52,11 +52,11 @@ export function OpsCalendarValidUntilEditor({
   const locked = disabled || busy || activeAction !== null;
 
   return (
-    <section className="rounded-lg border border-zinc-800 bg-zinc-900 p-5">
+    <section className="rounded-lg border border-ops-border bg-ops-surface p-5">
       <h2 className="text-lg font-medium">{title}</h2>
-      <p className="mt-2 text-sm text-zinc-400">{description}</p>
+      <p className="mt-2 text-sm text-ops-muted">{description}</p>
       <div className="mt-4 flex flex-wrap items-end gap-3">
-        <label className="block text-sm text-zinc-400">
+        <label className="block text-sm text-ops-muted">
           {dateLabel}
           <DatePicker
             variant="zinc"
@@ -96,7 +96,7 @@ export function OpsCalendarValidUntilEditor({
           ))}
         </div>
       ) : null}
-      {footerNote ? <p className="mt-2 text-xs text-zinc-500">{footerNote}</p> : null}
+      {footerNote ? <p className="mt-2 text-xs text-ops-subtle">{footerNote}</p> : null}
     </section>
   );
 }

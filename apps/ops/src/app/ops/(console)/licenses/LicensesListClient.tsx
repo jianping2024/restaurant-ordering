@@ -40,16 +40,16 @@ type LicenseItem = {
 
 function primaryClass(kind: string, observationOnly?: boolean): string {
   if (kind === 'suspended') {
-    return observationOnly ? 'text-amber-300' : 'text-amber-400';
+    return observationOnly ? 'text-ops-accent-soft' : 'text-ops-accent';
   }
-  if (kind === 'install') return 'text-sky-400';
-  return 'text-emerald-500';
+  if (kind === 'install') return 'text-ops-info';
+  return 'text-ops-success-text';
 }
 
 function lastOnlineClass(tone: 'ok' | 'warn' | 'danger'): string {
-  if (tone === 'danger') return 'text-red-400';
-  if (tone === 'warn') return 'text-amber-400';
-  return 'text-zinc-500';
+  if (tone === 'danger') return 'text-ops-danger';
+  if (tone === 'warn') return 'text-ops-accent';
+  return 'text-ops-subtle';
 }
 
 export function LicensesListClient() {
@@ -120,7 +120,7 @@ export function LicensesListClient() {
   return (
     <div>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-sm text-zinc-400">
+        <label className="text-sm text-ops-muted">
           搜索
           <input
             value={query}
@@ -129,7 +129,7 @@ export function LicensesListClient() {
             placeholder="名称 / slug / 邮箱"
           />
         </label>
-        <label className="text-sm text-zinc-400">
+        <label className="text-sm text-ops-muted">
           <span className="mb-1 block">模式</span>
           <NativeSelect
             theme="zinc"
@@ -150,9 +150,9 @@ export function LicensesListClient() {
           刷新
         </Button>
       </div>
-      {error ? <p className="mt-4 text-sm text-red-400">{error}</p> : null}
-      {loading ? <p className="mt-6 text-sm text-zinc-500">加载中…</p> : null}
-      <ul className="mt-6 divide-y divide-zinc-800 rounded-lg border border-zinc-800">
+      {error ? <p className="mt-4 text-sm text-ops-danger">{error}</p> : null}
+      {loading ? <p className="mt-6 text-sm text-ops-subtle">加载中…</p> : null}
+      <ul className="mt-6 divide-y divide-ops-border rounded-lg border border-ops-border">
         {items.map((item) => {
           const installPhase =
             item.installPhase ??
@@ -170,15 +170,15 @@ export function LicensesListClient() {
           return (
             <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div>
-                <Link href={`/ops/licenses/${item.id}`} className="font-medium text-amber-400 hover:underline">
+                <Link href={`/ops/licenses/${item.id}`} className="font-medium text-ops-accent hover:underline">
                   {item.name}
                 </Link>
-                <p className="mt-1 font-mono text-xs text-zinc-500">
+                <p className="mt-1 font-mono text-xs text-ops-subtle">
                   {item.slug} · {formatDeploymentModeLabel(item.deploymentMode)}
                   {item.ownerEmail ? ` · ${item.ownerEmail}` : ''}
                 </p>
               </div>
-              <div className="text-right text-sm text-zinc-400">
+              <div className="text-right text-sm text-ops-muted">
                 <div>
                   截止：
                   {item.licenseValidUntil
@@ -203,7 +203,7 @@ export function LicensesListClient() {
           );
         })}
         {!loading && items.length === 0 ? (
-          <li className="px-4 py-8 text-center text-sm text-zinc-500">暂无餐厅</li>
+          <li className="px-4 py-8 text-center text-sm text-ops-subtle">暂无餐厅</li>
         ) : null}
       </ul>
 

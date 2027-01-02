@@ -40,17 +40,17 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden p-2 sm:p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} aria-hidden />
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm dark:bg-black/70" onClick={onClose} aria-hidden />
       <div
-        className={`relative mx-auto my-2 flex max-h-[calc(100dvh-1rem)] w-full flex-col rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl sm:my-6 sm:max-h-[calc(100dvh-3rem)] ${sizes[size]}`}
+        className={`relative mx-auto my-2 flex max-h-[calc(100dvh-1rem)] w-full flex-col rounded-2xl border border-ops-border-strong bg-ops-surface shadow-2xl sm:my-6 sm:max-h-[calc(100dvh-3rem)] ${sizes[size]}`}
       >
         {title ? (
-          <div className="flex flex-shrink-0 items-center justify-between border-b border-zinc-800 px-4 py-3 sm:px-6 sm:py-4">
-            <h2 className="text-lg font-semibold text-amber-400">{title}</h2>
+          <div className="flex flex-shrink-0 items-center justify-between border-b border-ops-border px-4 py-3 sm:px-6 sm:py-4">
+            <h2 className="text-lg font-semibold text-ops-accent">{title}</h2>
             <button
               type="button"
               onClick={onClose}
-              className="text-zinc-500 transition-colors hover:text-zinc-200"
+              className="text-ops-subtle transition-colors hover:text-ops-text-soft"
               aria-label="关闭"
             >
               <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

@@ -13,9 +13,9 @@ interface ToastProps {
 }
 
 const TOAST_STYLES: Record<ToastType, string> = {
-  success: 'border-emerald-500/40 bg-emerald-950/95 text-emerald-100',
-  error: 'border-red-500/40 bg-red-950/95 text-red-100',
-  info: 'border-amber-500/40 bg-zinc-900/95 text-zinc-100',
+  success: 'border-ops-success-border/60 bg-ops-success-bg/95 text-ops-success-soft',
+  error: 'border-ops-danger-border/70 bg-ops-danger-bg/95 text-ops-danger-soft',
+  info: 'border-ops-accent-border/45 bg-ops-surface/95 text-ops-text',
 };
 
 const TOAST_ICONS: Record<ToastType, string> = {
@@ -25,9 +25,9 @@ const TOAST_ICONS: Record<ToastType, string> = {
 };
 
 const TOAST_ICON_STYLES: Record<ToastType, string> = {
-  success: 'bg-emerald-500/20 text-emerald-300',
-  error: 'bg-red-500/20 text-red-300',
-  info: 'bg-amber-500/20 text-amber-300',
+  success: 'bg-emerald-500/20 text-ops-success-soft',
+  error: 'bg-red-500/20 text-ops-danger-soft',
+  info: 'bg-amber-500/20 text-ops-accent-soft',
 };
 
 function Toast({ message, type = 'info', duration = 3000, onClose }: ToastProps) {

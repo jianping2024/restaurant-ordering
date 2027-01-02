@@ -187,19 +187,19 @@ export function RestaurantFiscalPolicyPanel({
   const activateBlocked = signingStatus === 'registered' && !profileOk;
 
   return (
-    <section className="mt-8 rounded-lg border border-zinc-800 bg-zinc-900 p-5">
+    <section className="mt-8 rounded-lg border border-ops-border bg-ops-surface p-5">
       <h2 className="text-lg font-medium">开票门店策略（Ops）</h2>
-      <p className="mt-1 text-sm text-zinc-500">
+      <p className="mt-1 text-sm text-ops-subtle">
         业态与终端上限由 Ops 配置；店内登录页不再选择业态。激活签名前必须保存业态。
       </p>
 
-      {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
+      {error ? <p className="mt-3 text-sm text-ops-danger">{error}</p> : null}
       {activateBlocked ? (
-        <p className="mt-3 text-sm text-amber-400">设备已注册，但尚未配置业态 — 下方保存后再点「激活」。</p>
+        <p className="mt-3 text-sm text-ops-accent">设备已注册，但尚未配置业态 — 下方保存后再点「激活」。</p>
       ) : null}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="block text-sm text-zinc-400">
+        <label className="block text-sm text-ops-muted">
           <span className="mb-1 block font-medium">开票业态</span>
           <NativeSelect
             theme="zinc"
@@ -213,7 +213,7 @@ export function RestaurantFiscalPolicyPanel({
             <option value="retail">商超</option>
           </NativeSelect>
         </label>
-        <label className="block text-sm text-zinc-400">
+        <label className="block text-sm text-ops-muted">
           <span className="font-medium">最大开票终端数（含本机）</span>
           <input
             type="number"
@@ -239,20 +239,20 @@ export function RestaurantFiscalPolicyPanel({
         </Button>
       ) : null}
 
-      <div className="mt-6 border-t border-zinc-800 pt-4">
-        <h3 className="text-sm font-medium text-zinc-200">LAN 开票终端（可选）</h3>
+      <div className="mt-6 border-t border-ops-border pt-4">
+        <h3 className="text-sm font-medium text-ops-text-soft">LAN 开票终端（可选）</h3>
         {extraLanSlots === 0 && terminals.length === 0 ? (
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="mt-1 text-xs text-ops-subtle">
             当前为单机模式（含本机 127.0.0.1 共 1 台），无需局域网终端配对。如需增加其他开票设备，请将上方「最大开票终端数」调至 2 及以上并保存。
           </p>
         ) : (
           <>
-            <p className="mt-1 text-xs text-zinc-500">
+            <p className="mt-1 text-xs text-ops-subtle">
               本机 127.0.0.1 固定占 1 台；已配对额外局域网终端 {terminalsUsed} / {extraLanSlots} 台
             </p>
-            <ul className="mt-2 space-y-1 text-sm text-zinc-300">
+            <ul className="mt-2 space-y-1 text-sm text-ops-text-secondary">
               {terminals.length === 0 ? (
-                <li className="text-zinc-500">暂无已注册额外终端</li>
+                <li className="text-ops-subtle">暂无已注册额外终端</li>
               ) : (
                 terminals.map((t) => (
                   <li key={t.id} className="flex items-center justify-between gap-2">
@@ -265,7 +265,7 @@ export function RestaurantFiscalPolicyPanel({
                         type="button"
                         variant="ghost"
                         size="xs"
-                        className="text-red-400 hover:text-red-300"
+                        className="text-ops-danger hover:text-ops-danger-soft"
                         loading={busyAction === t.id}
                         disabled={busy}
                         onClick={() => void revokeTerminal(t.id)}
@@ -289,22 +289,22 @@ export function RestaurantFiscalPolicyPanel({
                   生成终端配对码
                 </Button>
                 {!profileOk ? (
-                  <span className="text-xs text-zinc-500">请先在上方保存开票业态</span>
+                  <span className="text-xs text-ops-subtle">请先在上方保存开票业态</span>
                 ) : !signingActive ? (
-                  <span className="text-xs text-zinc-500">
+                  <span className="text-xs text-ops-subtle">
                     请先在下方完成设备注册并激活开票签名钥
                   </span>
                 ) : terminalsFull ? (
-                  <span className="text-xs text-amber-400">
+                  <span className="text-xs text-ops-accent">
                     已达额外局域网终端上限，请吊销旧终端或提高上限
                   </span>
                 ) : null}
               </div>
             ) : null}
             {pairingCode ? (
-              <div className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-3 py-2">
+              <div className="mt-3 rounded-lg border border-ops-success-border/60 bg-ops-success-bg/70 px-3 py-2">
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="font-mono text-lg tracking-widest text-emerald-400">
+                  <span className="font-mono text-lg tracking-widest text-ops-success">
                     {pairingCode}
                   </span>
                   <Button
@@ -316,7 +316,7 @@ export function RestaurantFiscalPolicyPanel({
                     {copied ? '已复制' : '复制'}
                   </Button>
                 </div>
-                <p className="mt-1 text-xs text-zinc-400">
+                <p className="mt-1 text-xs text-ops-muted">
                   一次性配对码
                   {pairingExpiresAt
                     ? ` · 有效期至 ${new Date(pairingExpiresAt).toLocaleString('zh-CN')}`

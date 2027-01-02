@@ -103,14 +103,14 @@ export default function AdminsClient() {
   return (
     <div>
       <h1 className="text-2xl font-semibold">运营账号</h1>
-      <p className="mt-2 text-sm text-zinc-400">仅 admin 可管理运营人员</p>
+      <p className="mt-2 text-sm text-ops-muted">仅 admin 可管理运营人员</p>
 
-      {error ? <p className="mt-4 text-sm text-red-400">{error}</p> : null}
+      {error ? <p className="mt-4 text-sm text-ops-danger">{error}</p> : null}
 
-      <section className="mt-8 rounded-lg border border-zinc-800 bg-zinc-900 p-5">
+      <section className="mt-8 rounded-lg border border-ops-border bg-ops-surface p-5">
         <h2 className="text-lg font-medium">新建账号</h2>
         <form onSubmit={createAdmin} className="mt-4 grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm text-zinc-400 sm:col-span-2">
+          <label className="block text-sm text-ops-muted sm:col-span-2">
             邮箱
             <input
               type="email"
@@ -123,14 +123,14 @@ export default function AdminsClient() {
           <PasswordInput
             variant="zinc"
             label="初始密码（至少 8 位）"
-            labelClassName="block text-sm text-zinc-400"
+            labelClassName="block text-sm text-ops-muted"
             required
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             inputClassName={`${OPS_FIELD_CLASS} pr-10`}
           />
-          <label className="block text-sm text-zinc-400">
+          <label className="block text-sm text-ops-muted">
             显示名称
             <input
               value={displayName}
@@ -138,7 +138,7 @@ export default function AdminsClient() {
               className={OPS_FIELD_CLASS}
             />
           </label>
-          <label className="block text-sm text-zinc-400">
+          <label className="block text-sm text-ops-muted">
             <span className="mb-1 block">角色</span>
             <NativeSelect
               theme="zinc"
@@ -161,11 +161,11 @@ export default function AdminsClient() {
       <section className="mt-8">
         <h2 className="text-lg font-medium">现有账号</h2>
         {loading ? (
-          <p className="mt-4 text-sm text-zinc-500">加载中…</p>
+          <p className="mt-4 text-sm text-ops-subtle">加载中…</p>
         ) : (
-          <div className="mt-4 overflow-x-auto rounded-lg border border-zinc-800">
+          <div className="mt-4 overflow-x-auto rounded-lg border border-ops-border">
             <table className="min-w-full text-left text-sm">
-              <thead className="bg-zinc-900 text-zinc-500">
+              <thead className="bg-ops-surface text-ops-subtle">
                 <tr>
                   <th className="px-3 py-2">邮箱</th>
                   <th className="px-3 py-2">名称</th>
@@ -176,7 +176,7 @@ export default function AdminsClient() {
               </thead>
               <tbody>
                 {items.map((row) => (
-                  <tr key={row.id} className="border-t border-zinc-800">
+                  <tr key={row.id} className="border-t border-ops-border">
                     <td className="px-3 py-2">{row.email || '—'}</td>
                     <td className="px-3 py-2">{row.displayName}</td>
                     <td className="px-3 py-2">
@@ -205,20 +205,20 @@ export default function AdminsClient() {
                     </td>
                     <td className="px-3 py-2">
                       {row.disabledAt ? (
-                        <span className="text-red-400">已停用</span>
+                        <span className="text-ops-danger">已停用</span>
                       ) : (
-                        <span className="text-emerald-400">正常</span>
+                        <span className="text-ops-success">正常</span>
                       )}
                     </td>
                     <td className="px-3 py-2">
                       {row.isSelf ? (
-                        <span className="text-zinc-500">当前账号</span>
+                        <span className="text-ops-subtle">当前账号</span>
                       ) : row.disabledAt ? (
                         <Button
                           type="button"
                           variant="ghost"
                           size="xs"
-                          className="text-amber-400 hover:text-amber-300"
+                          className="text-ops-accent hover:text-ops-accent-soft"
                           loading={actingKey === `enable:${row.id}`}
                           disabled={acting}
                           onClick={() =>
@@ -237,7 +237,7 @@ export default function AdminsClient() {
                           type="button"
                           variant="ghost"
                           size="xs"
-                          className="text-red-400 hover:text-red-300"
+                          className="text-ops-danger hover:text-ops-danger-soft"
                           loading={actingKey === `disable:${row.id}`}
                           disabled={acting}
                           onClick={() => setConfirmDisable(row)}

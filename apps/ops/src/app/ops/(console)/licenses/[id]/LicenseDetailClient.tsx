@@ -189,8 +189,8 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
     }
   };
 
-  if (loading) return <p className="mt-6 text-sm text-zinc-500">加载中…</p>;
-  if (!restaurant) return <p className="mt-6 text-sm text-red-400">{error || '未找到'}</p>;
+  if (loading) return <p className="mt-6 text-sm text-ops-subtle">加载中…</p>;
+  if (!restaurant) return <p className="mt-6 text-sm text-ops-danger">{error || '未找到'}</p>;
 
   const onPrem = restaurant.deploymentMode === 'on_prem';
   const claimed = installations.find((i) => i.status === 'claimed') ?? null;
@@ -215,23 +215,23 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
   return (
     <div className="space-y-8">
       <div>
-        <Link href="/ops/licenses" className="text-sm text-zinc-500 hover:text-zinc-300">
+        <Link href="/ops/licenses" className="text-sm text-ops-subtle hover:text-ops-text-secondary">
           ← 返回授权列表
         </Link>
         <h1 className="mt-4 text-2xl font-semibold">{restaurant.name}</h1>
-        <p className="mt-1 font-mono text-sm text-zinc-500">
+        <p className="mt-1 font-mono text-sm text-ops-subtle">
           {restaurant.slug} · {formatDeploymentModeLabel(restaurant.deploymentMode)} ·{' '}
-          <Link href={`/ops/restaurants/${restaurant.id}`} className="text-amber-400 hover:underline">
+          <Link href={`/ops/restaurants/${restaurant.id}`} className="text-ops-accent hover:underline">
             餐厅详情
           </Link>
         </p>
         <p
           className={`mt-2 text-sm ${
             health.primary.kind === 'suspended'
-              ? 'text-amber-400'
+              ? 'text-ops-accent'
               : health.primary.kind === 'install'
-                ? 'text-sky-400'
-                : 'text-emerald-500'
+                ? 'text-ops-info'
+                : 'text-ops-success-text'
           }`}
         >
           {health.primary.label}
@@ -240,11 +240,11 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
             : ''}
         </p>
         {health.lastOnline ? (
-          <p className="mt-1 text-sm text-zinc-500">{health.lastOnline.line}</p>
+          <p className="mt-1 text-sm text-ops-subtle">{health.lastOnline.line}</p>
         ) : null}
       </div>
 
-      {error ? <p className="text-sm text-red-400">{error}</p> : null}
+      {error ? <p className="text-sm text-ops-danger">{error}</p> : null}
 
       <div className="space-y-0">
         <OpsCalendarValidUntilEditor
@@ -284,8 +284,8 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
         />
 
         {onPrem ? (
-          <section className="mt-4 rounded-lg border border-zinc-800 bg-zinc-900 p-5">
-            <label className="block text-sm text-zinc-400">
+          <section className="mt-4 rounded-lg border border-ops-border bg-ops-surface p-5">
+            <label className="block text-sm text-ops-muted">
               离线宽限（天）
               <input
                 type="number"
@@ -316,7 +316,7 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
             >
               保存宽限
             </Button>
-            <p className="mt-2 text-xs text-zinc-500">
+            <p className="mt-2 text-xs text-ops-subtle">
               默认 {LICENSE_OFFLINE_GRACE_DAYS_DEFAULT} 天。修改后在下次认领 / check-in
               签新 lease 时生效
               {restaurant.licenseLeaseUntil
@@ -328,18 +328,18 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
         ) : null}
       </div>
 
-      <section className="rounded-lg border border-zinc-800 bg-zinc-900 p-5">
+      <section className="rounded-lg border border-ops-border bg-ops-surface p-5">
         <h2 className="text-lg font-medium">营业状态</h2>
-        <p className="mt-1 text-sm text-zinc-500">
+        <p className="mt-1 text-sm text-ops-subtle">
           暂停后顾客无法点餐，员工无法登录；店主仍可登录后台查看数据。
         </p>
         {canResume ? (
           <div className="mt-4 space-y-3">
-            <p className="text-sm text-amber-400">{BUSINESS_STATUS_LABEL.suspended}</p>
+            <p className="text-sm text-ops-accent">{BUSINESS_STATUS_LABEL.suspended}</p>
             {restaurant.suspensionReason ? (
-              <p className="text-sm text-zinc-400">
+              <p className="text-sm text-ops-muted">
                 原因：
-                <span className="text-zinc-200">
+                <span className="text-ops-text-soft">
                   {suspensionReasonLabel(restaurant.suspensionReason)}
                 </span>
               </p>
@@ -356,11 +356,11 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
         ) : (
           <div className="mt-4 space-y-3">
             {health.primary.kind === 'suspended' && health.primary.observationOnly ? (
-              <p className="text-sm text-amber-300">
+              <p className="text-sm text-ops-accent-soft">
                 {health.primary.label}（观察态，平台尚未写入暂停；不可点恢复）
               </p>
             ) : (
-              <p className="text-sm text-emerald-500">{BUSINESS_STATUS_LABEL.open}</p>
+              <p className="text-sm text-ops-success-text">{BUSINESS_STATUS_LABEL.open}</p>
             )}
             <textarea
               value={reason}
@@ -382,30 +382,30 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
       </section>
 
       {onPrem ? (
-        <section className="rounded-lg border border-zinc-800 bg-zinc-900 p-5">
+        <section className="rounded-lg border border-ops-border bg-ops-surface p-5">
           <h2 className="text-lg font-medium">本地安装</h2>
-          <p className="mt-1 text-sm text-zinc-500">
+          <p className="mt-1 text-sm text-ops-subtle">
             店主邮箱（本机 /setup 认领账号）：{restaurant.ownerEmail || '—'}
             。店内打开 http://127.0.0.1:3000/setup 填安装码。
           </p>
 
-          <div className="mt-4 rounded border border-zinc-700 bg-zinc-950 px-3 py-3 text-sm">
+          <div className="mt-4 rounded border border-ops-border-strong bg-ops-bg px-3 py-3 text-sm">
             {!claimed && !pending ? (
-              <p className="text-zinc-400">当前状态：{installationStatusLabel('none')}</p>
+              <p className="text-ops-muted">当前状态：{installationStatusLabel('none')}</p>
             ) : null}
             {claimed ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="text-zinc-200">{installationStatusLabel('claimed')}</span>
+                  <span className="text-ops-text-soft">{installationStatusLabel('claimed')}</span>
                   {health.lastOnline ? (
-                    <span className="ml-2 text-zinc-500">{health.lastOnline.line}</span>
+                    <span className="ml-2 text-ops-subtle">{health.lastOnline.line}</span>
                   ) : null}
                 </div>
                 <Button
                   type="button"
                   variant="ghost"
                   size="xs"
-                  className="text-red-400 hover:text-red-300"
+                  className="text-ops-danger hover:text-ops-danger-soft"
                   loading={busyAction === `revoke:${claimed.id}`}
                   disabled={busy}
                   onClick={() => setRevokeTarget(claimed)}
@@ -416,11 +416,11 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
             ) : null}
             {pending ? (
               <div
-                className={`flex flex-wrap items-center justify-between gap-2 ${claimed ? 'mt-3 border-t border-zinc-800 pt-3' : ''}`}
+                className={`flex flex-wrap items-center justify-between gap-2 ${claimed ? 'mt-3 border-t border-ops-border pt-3' : ''}`}
               >
                 <div>
-                  <span className="text-zinc-200">{installationStatusLabel('pending')}</span>
-                  <span className="ml-2 text-zinc-500">
+                  <span className="text-ops-text-soft">{installationStatusLabel('pending')}</span>
+                  <span className="ml-2 text-ops-subtle">
                     过期 {new Date(pending.expires_at).toLocaleString('zh-CN')}
                   </span>
                 </div>
@@ -428,7 +428,7 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
                   type="button"
                   variant="ghost"
                   size="xs"
-                  className="text-red-400 hover:text-red-300"
+                  className="text-ops-danger hover:text-ops-danger-soft"
                   loading={busyAction === `revoke:${pending.id}`}
                   disabled={busy}
                   onClick={() => setRevokeTarget(pending)}
@@ -458,13 +458,13 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
           >
             签发安装码
           </Button>
-          <p className="mt-2 text-xs text-zinc-500">
+          <p className="mt-2 text-xs text-ops-subtle">
             签发会作废未用的待认领码；已认领时新码用于换机/重装。
           </p>
 
           {issuedCode ? (
-            <div className="mt-3 flex flex-wrap items-center gap-2 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2">
-              <p className="font-mono text-sm text-amber-200">
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded border border-amber-500/40 bg-ops-accent-bg px-3 py-2">
+              <p className="font-mono text-sm text-ops-accent-deep">
                 安装码（只显示一次）：{issuedCode}
               </p>
               <Button
@@ -498,15 +498,15 @@ export function LicenseDetailClient({ restaurantId }: { restaurantId: string }) 
             {historyOpen ? '收起历史' : '查看历史（已吊销）'}
           </Button>
           {historyOpen ? (
-            <ul className="mt-2 divide-y divide-zinc-800 text-sm">
+            <ul className="mt-2 divide-y divide-ops-border text-sm">
               {installationHistory === null ? (
-                <li className="py-2 text-zinc-500">加载历史…</li>
+                <li className="py-2 text-ops-subtle">加载历史…</li>
               ) : installationHistory.length === 0 ? (
-                <li className="py-2 text-zinc-500">无已吊销记录</li>
+                <li className="py-2 text-ops-subtle">无已吊销记录</li>
               ) : (
                 installationHistory.map((inst) => (
-                  <li key={inst.id} className="py-2 text-zinc-500">
-                    <span className="text-zinc-400">{installationStatusLabel(inst.status)}</span>
+                  <li key={inst.id} className="py-2 text-ops-subtle">
+                    <span className="text-ops-muted">{installationStatusLabel(inst.status)}</span>
                     {inst.revoked_at ? (
                       <span className="ml-2">
                         {new Date(inst.revoked_at).toLocaleString('zh-CN')}

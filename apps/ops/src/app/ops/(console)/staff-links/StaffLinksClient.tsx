@@ -251,7 +251,7 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
   return (
     <div>
       <h1 className="text-xl font-semibold">关联已有账号到多家店</h1>
-      <p className="mt-1 text-sm text-zinc-400">
+      <p className="mt-1 text-sm text-ops-muted">
         只有 ops 能把员工账号关联到多家店。一次勾选多家店，统一指定角色名；系统按名字匹配每家店已有的角色。
         {canManage ? '' : '（只读：需要 admin 运营账号才能提交）'}
       </p>
@@ -274,9 +274,9 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
           查找
         </Button>
       </form>
-      {lookupError ? <p className="mt-2 text-sm text-red-400">{lookupError}</p> : null}
+      {lookupError ? <p className="mt-2 text-sm text-ops-danger">{lookupError}</p> : null}
       {failures.length ? (
-        <ul className="mt-2 text-sm text-red-400">
+        <ul className="mt-2 text-sm text-ops-danger">
           {failures.map((f) => (
             <li key={f.restaurantId}>
               {storeName(f.restaurantId)}：{errorLabel(f.error)}
@@ -288,12 +288,12 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
       {account ? (
         <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(320px,1fr)_minmax(360px,1.3fr)]">
           <div className="flex flex-col gap-4">
-            <section className="rounded-xl border border-zinc-800 p-4">
+            <section className="rounded-xl border border-ops-border p-4">
               <h2 className="text-sm font-semibold">
                 <span className="font-mono">{account.loginName}</span> 已关联 {memberships.length} 家店
               </h2>
               {account.isPrintAgent ? (
-                <p className="mt-2 text-sm text-red-400">{errorLabel('print_agent_account')}</p>
+                <p className="mt-2 text-sm text-ops-danger">{errorLabel('print_agent_account')}</p>
               ) : null}
               <ul className="mt-3 flex flex-col gap-1 text-sm">
                 {memberships.map((m) => (
@@ -313,8 +313,8 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
                         }
                       />
                       <span className="flex-1">{storeName(m.restaurantId)}</span>
-                      <span className="text-zinc-400">{m.roleName}</span>
-                      {m.disabledAt ? <span className="text-red-400">本店已停用</span> : null}
+                      <span className="text-ops-muted">{m.roleName}</span>
+                      {m.disabledAt ? <span className="text-ops-danger">本店已停用</span> : null}
                     </label>
                   </li>
                 ))}
@@ -331,7 +331,7 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
               </Button>
             </section>
 
-            <section className="flex flex-col gap-3 rounded-xl border border-zinc-800 p-4">
+            <section className="flex flex-col gap-3 rounded-xl border border-ops-border p-4">
               <label className="text-sm font-semibold">
                 <span className="mb-2 block">在这些店的角色</span>
                 <NativeSelect
@@ -354,14 +354,14 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
               </label>
 
               <div className="text-sm font-semibold">提交前预览</div>
-              <p className="text-sm text-zinc-400">
-                已选 <b className="text-zinc-100">{selected.length}</b> 家店，其中{' '}
-                <b className="text-zinc-100">{plan.filter((r) => r.status === 'matched').length}</b>{' '}
+              <p className="text-sm text-ops-muted">
+                已选 <b className="text-ops-text">{selected.length}</b> 家店，其中{' '}
+                <b className="text-ops-text">{plan.filter((r) => r.status === 'matched').length}</b>{' '}
                 家能匹配到「{effectiveRoleName || '—'}」。
               </p>
               {needsChoice.length ? (
                 <div className="rounded-lg border border-amber-500/40 p-3 text-sm">
-                  <p className="text-amber-300">
+                  <p className="text-ops-accent-soft">
                     以下 {needsChoice.length} 家没有「{effectiveRoleName}」角色，请逐家选角色或跳过：
                   </p>
                   <ul className="mt-2 flex flex-col gap-2">
@@ -411,7 +411,7 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
             </section>
           </div>
 
-          <section className="rounded-xl border border-zinc-800 p-4">
+          <section className="rounded-xl border border-ops-border p-4">
             <input
               type="search"
               value={query}
@@ -420,7 +420,7 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
               autoComplete="off"
               className={`${OPS_FIELD_INLINE_CLASS} w-full`}
             />
-            {loadingStores ? <p className="mt-3 text-sm text-zinc-500">加载中…</p> : null}
+            {loadingStores ? <p className="mt-3 text-sm text-ops-subtle">加载中…</p> : null}
             <div className="mt-2 max-h-[60vh] overflow-y-auto text-sm">
               {filteredByCity.map(([city, inCity]) => {
                 const linkable = inCity.filter((s) => !linkedIds.has(s.id));
@@ -451,10 +451,10 @@ export function StaffLinksClient({ canManage }: { canManage: boolean }) {
                             onChange={(e) => toggle([s.id], e.target.checked)}
                           />
                           <span className="flex-1">{s.name}</span>
-                          {s.suspended ? <span className="text-xs text-zinc-500">已暂停</span> : null}
-                          {linked ? <span className="text-xs text-emerald-400">已关联</span> : null}
+                          {s.suspended ? <span className="text-xs text-ops-subtle">已暂停</span> : null}
+                          {linked ? <span className="text-xs text-ops-success">已关联</span> : null}
                           {missing ? (
-                            <span className="rounded bg-amber-500/15 px-1.5 text-xs text-amber-300">
+                            <span className="rounded bg-ops-accent-bg px-1.5 text-xs text-ops-accent-soft">
                               无「{effectiveRoleName}」角色
                             </span>
                           ) : null}

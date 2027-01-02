@@ -407,8 +407,8 @@ export function OpsUpgradesDashboard({
       {/* Header */}
       <div className="flex flex-col gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-white">店机升级平台</h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <h1 className="text-xl font-semibold text-ops-text-strong">店机升级平台</h1>
+          <p className="mt-1 text-sm text-ops-muted">
             独立心跳 ≥{overview.offlineThresholdMinutes} 分钟无上报判离线。平台仅设置期望版本，无远程命令通道。
           </p>
         </div>
@@ -416,8 +416,8 @@ export function OpsUpgradesDashboard({
           <span
             className={`inline-flex h-9 w-20 shrink-0 items-center justify-center gap-1.5 rounded-lg border text-xs ${
               realtimeLive
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                ? 'border-ops-success-border/60 bg-ops-success-bg text-ops-success-soft'
+                : 'border-ops-border-strong bg-ops-surface text-ops-muted'
             }`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${realtimeLive ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
@@ -463,65 +463,65 @@ export function OpsUpgradesDashboard({
 
       {/* 4 KPI cards */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-          <div className="flex items-center justify-between text-xs text-zinc-400">
+        <div className="rounded-xl border border-ops-border bg-ops-surface p-4">
+          <div className="flex items-center justify-between text-xs text-ops-muted">
             <span>在线店机</span>
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold tabular-nums text-emerald-400">
+            <span className="text-2xl font-bold tabular-nums text-ops-success">
               {overview.summary.online}
             </span>
-            <span className="text-xs text-zinc-500">/ {overview.summary.total} 家</span>
+            <span className="text-xs text-ops-subtle">/ {overview.summary.total} 家</span>
           </div>
         </div>
 
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-          <div className="flex items-center justify-between text-xs text-zinc-400">
+        <div className="rounded-xl border border-ops-border bg-ops-surface p-4">
+          <div className="flex items-center justify-between text-xs text-ops-muted">
             <span>离线店机</span>
             <span className="h-2.5 w-2.5 rounded-full bg-zinc-500" />
           </div>
-          <div className="mt-2 text-2xl font-bold tabular-nums text-zinc-200">
+          <div className="mt-2 text-2xl font-bold tabular-nums text-ops-text-soft">
             {overview.summary.offline}
           </div>
         </div>
 
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-          <div className="flex items-center justify-between text-xs text-zinc-400">
+        <div className="rounded-xl border border-ops-border bg-ops-surface p-4">
+          <div className="flex items-center justify-between text-xs text-ops-muted">
             <span>升级中 / 待切换</span>
             <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold tabular-nums text-sky-400">
+            <span className="text-2xl font-bold tabular-nums text-ops-info">
               {overview.summary.applying + overview.summary.staged}
             </span>
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-ops-subtle">
               {overview.summary.applying} 进行中
             </span>
           </div>
         </div>
 
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-          <div className="flex items-center justify-between text-xs text-zinc-400">
+        <div className="rounded-xl border border-ops-border bg-ops-surface p-4">
+          <div className="flex items-center justify-between text-xs text-ops-muted">
             <span>失败 / 失联</span>
             <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
           </div>
-          <div className="mt-2 text-2xl font-bold tabular-nums text-rose-400">
+          <div className="mt-2 text-2xl font-bold tabular-nums text-ops-rose">
             {overview.summary.failed}
           </div>
         </div>
       </section>
 
       {/* Tabs */}
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-zinc-800">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-ops-border">
         <div className="flex items-center gap-6 text-sm overflow-x-auto whitespace-nowrap">
           <button
             type="button"
             onClick={() => setTab('stores')}
             className={`border-b-2 pb-2.5 ${
               tab === 'stores'
-                ? 'border-amber-400 text-white'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                ? 'border-ops-accent-border text-ops-text-strong'
+                : 'border-transparent text-ops-muted hover:text-ops-text-soft'
             }`}
           >
             店机控制 ({overview.stores.length})
@@ -531,8 +531,8 @@ export function OpsUpgradesDashboard({
             onClick={() => setTab('releases')}
             className={`border-b-2 pb-2.5 ${
               tab === 'releases'
-                ? 'border-amber-400 text-white'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                ? 'border-ops-accent-border text-ops-text-strong'
+                : 'border-transparent text-ops-muted hover:text-ops-text-soft'
             }`}
           >
             签名版本库 ({overview.releases.length})
@@ -542,8 +542,8 @@ export function OpsUpgradesDashboard({
             onClick={() => setTab('rollouts')}
             className={`border-b-2 pb-2.5 ${
               tab === 'rollouts'
-                ? 'border-amber-400 text-white'
-                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                ? 'border-ops-accent-border text-ops-text-strong'
+                : 'border-transparent text-ops-muted hover:text-ops-text-soft'
             }`}
           >
             分批发布 ({overview.rollouts.length})
@@ -592,8 +592,8 @@ export function OpsUpgradesDashboard({
                   onClick={() => setFilter(key)}
                   className={`h-9 whitespace-nowrap rounded-lg border px-3 ${
                     filter === key
-                      ? 'border-amber-400 bg-amber-400/15 text-amber-300'
-                      : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                      ? 'border-ops-accent-border bg-ops-accent-bg text-ops-accent-soft'
+                      : 'border-ops-border-strong bg-ops-surface text-ops-muted hover:text-ops-text-soft'
                   }`}
                 >
                   {label}
@@ -609,7 +609,7 @@ export function OpsUpgradesDashboard({
             />
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
+          <div className="overflow-hidden rounded-xl border border-ops-border bg-ops-surface">
             {/* Desktop table (lg+) — prevents clipped actions at 768–1023px */}
             <div className="hidden overflow-x-auto lg:block">
               <table className="w-full min-w-[980px] table-fixed text-left text-xs">
@@ -624,7 +624,7 @@ export function OpsUpgradesDashboard({
                   <col className="w-[96px]" />
                   <col className="w-[208px]" />
                 </colgroup>
-                <thead className="whitespace-nowrap border-b border-zinc-800 text-sm text-zinc-400">
+                <thead className="whitespace-nowrap border-b border-ops-border text-sm text-ops-muted">
                   <tr>
                     <th className="px-4 py-3">
                       <input
@@ -643,16 +643,16 @@ export function OpsUpgradesDashboard({
                     <th className="px-3 py-3 text-right font-medium">操作</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/80">
+                <tbody className="divide-y divide-ops-border/80">
                   {filteredStores.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-4 py-8 text-center text-zinc-500">
+                      <td colSpan={8} className="px-4 py-8 text-center text-ops-subtle">
                         没有匹配的本地店机
                       </td>
                     </tr>
                   ) : (
                     filteredStores.map((s) => (
-                      <tr key={s.restaurantId} className="h-[68px] hover:bg-zinc-800/40">
+                      <tr key={s.restaurantId} className="h-[68px] hover:bg-ops-surface-muted/60">
                         <td className="px-4">
                           <input
                             type="checkbox"
@@ -664,10 +664,10 @@ export function OpsUpgradesDashboard({
                           />
                         </td>
                         <td className="px-3">
-                          <div className="truncate font-medium text-white" title={s.name}>
+                          <div className="truncate font-medium text-ops-text-strong" title={s.name}>
                             {s.name}
                           </div>
-                          <div className="mt-0.5 truncate font-mono text-zinc-500" title={s.hostLabel || s.slug}>
+                          <div className="mt-0.5 truncate font-mono text-ops-subtle" title={s.hostLabel || s.slug}>
                             {s.hostLabel || s.slug}
                           </div>
                         </td>
@@ -680,10 +680,10 @@ export function OpsUpgradesDashboard({
                         <td className="px-3">
                           <TaskStatusCell store={s} newestReleaseId={newestReleaseId} />
                         </td>
-                        <td className="px-3 text-right text-zinc-200">
+                        <td className="px-3 text-right text-ops-text-soft">
                           <TaskElapsed store={s} steps="last" />
                         </td>
-                        <td className="whitespace-nowrap px-3 text-right tabular-nums text-zinc-200">
+                        <td className="whitespace-nowrap px-3 text-right tabular-nums text-ops-text-soft">
                           {formatDisk(s.diskFreeMb)}
                         </td>
                         <td className="px-3">
@@ -711,9 +711,9 @@ export function OpsUpgradesDashboard({
             </div>
 
             {/* Stacked cards (<lg) for phone and narrow tablet widths */}
-            <div className="divide-y divide-zinc-800/80 lg:hidden">
+            <div className="divide-y divide-ops-border/80 lg:hidden">
               {filteredStores.length === 0 ? (
-                <div className="px-4 py-8 text-center text-xs text-zinc-500">没有匹配的本地店机</div>
+                <div className="px-4 py-8 text-center text-xs text-ops-subtle">没有匹配的本地店机</div>
               ) : (
                 filteredStores.map((s) => (
                   <div key={s.restaurantId} className="space-y-3 p-4 text-xs">
@@ -728,23 +728,23 @@ export function OpsUpgradesDashboard({
                           className={`mt-0.5 ${OPS_CHECKBOX_CLASS}`}
                         />
                         <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold text-white">{s.name}</div>
-                          <div className="truncate font-mono text-zinc-500">{s.hostLabel || s.slug}</div>
+                          <div className="truncate text-sm font-semibold text-ops-text-strong">{s.name}</div>
+                          <div className="truncate font-mono text-ops-subtle">{s.hostLabel || s.slug}</div>
                         </div>
                       </div>
                       <OnlineCell store={s} />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
+                    <div className="grid grid-cols-2 gap-3 rounded-lg border border-ops-border bg-ops-bg/70 p-2.5">
                       <div className="col-span-2">
                         <VersionCell store={s} />
                       </div>
                       <TaskStatusCell store={s} newestReleaseId={newestReleaseId} />
-                      <div className="flex justify-end gap-1.5 text-right text-zinc-200">
-                        <span className="text-zinc-500">耗时</span>
+                      <div className="flex justify-end gap-1.5 text-right text-ops-text-soft">
+                        <span className="text-ops-subtle">耗时</span>
                         <TaskElapsed store={s} steps="last" />
                       </div>
-                      <div className="col-span-2 tabular-nums text-zinc-500">磁盘 {formatDisk(s.diskFreeMb)}</div>
+                      <div className="col-span-2 tabular-nums text-ops-subtle">磁盘 {formatDisk(s.diskFreeMb)}</div>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2">
@@ -770,7 +770,7 @@ export function OpsUpgradesDashboard({
         </section>
       ) : tab === 'releases' ? (
         <section className={PANE_CLASS}>
-          <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900">
+          <div className="overflow-x-auto rounded-xl border border-ops-border bg-ops-surface">
             <table className="w-full min-w-[980px] table-fixed text-left text-xs">
               <colgroup>
                 <col />
@@ -779,7 +779,7 @@ export function OpsUpgradesDashboard({
                 <col className="w-[190px]" />
                 <col className="w-[96px]" />
               </colgroup>
-              <thead className="whitespace-nowrap border-b border-zinc-800 text-sm text-zinc-400">
+              <thead className="whitespace-nowrap border-b border-ops-border text-sm text-ops-muted">
                 <tr>
                   <th className="px-4 py-3 font-medium">版本号</th>
                   <th className="px-4 py-3 font-medium">状态</th>
@@ -787,10 +787,10 @@ export function OpsUpgradesDashboard({
                   <th className="px-4 py-3 text-right font-medium">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800/80">
+              <tbody className="divide-y divide-ops-border/80">
                 {overview.releases.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-zinc-500">
+                    <td colSpan={5} className="px-4 py-8 text-center text-ops-subtle">
                       暂未登记任何签名版本，点击右上角「+ 登记版本」添加
                     </td>
                   </tr>
@@ -798,19 +798,19 @@ export function OpsUpgradesDashboard({
                   overview.releases.map((r) => (
                     <tr key={r.releaseId} className="whitespace-nowrap">
                       <td className="px-4 py-3.5">
-                        <div className="truncate font-semibold text-white" title={r.releaseId}>
+                        <div className="truncate font-semibold text-ops-text-strong" title={r.releaseId}>
                           {r.releaseId}
                         </div>
-                        <div className="mt-0.5 truncate font-mono text-zinc-500" title={r.webDigest ?? undefined}>
+                        <div className="mt-0.5 truncate font-mono text-ops-subtle" title={r.webDigest ?? undefined}>
                           {r.webDigest || '—'}
                         </div>
                       </td>
                       <td className="px-4 py-3.5">
-                        <span className={releaseBlockReason(r) ? 'text-rose-400' : 'text-emerald-300'}>
+                        <span className={releaseBlockReason(r) ? 'text-ops-rose' : 'text-ops-success-soft'}>
                           {r.withdrawnAt ? '✕ 已停用' : r.signed ? '✓ 已签名' : '✕ 未签名'}
                         </span>
                       </td>
-                      <td className="truncate px-4 py-3.5 font-mono text-zinc-300" title={r.migrationsHead ?? undefined}>
+                      <td className="truncate px-4 py-3.5 font-mono text-ops-text-secondary" title={r.migrationsHead ?? undefined}>
                         {r.migrationsHead || '—'}
                       </td>
                       <td className="px-4 py-3.5 text-right">
@@ -834,18 +834,18 @@ export function OpsUpgradesDashboard({
       ) : (
         <section className={`space-y-4 ${PANE_CLASS}`}>
           {overview.rollouts.length === 0 ? (
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-10 text-center text-xs text-zinc-500">
+            <div className="rounded-xl border border-ops-border bg-ops-surface px-4 py-10 text-center text-xs text-ops-subtle">
               暂无分批发布记录，点击右上角「创建分批发布」发起 Ring 0 → Ring 1 灰度放量。
             </div>
           ) : (
             overview.rollouts.map((ro) => (
-              <div key={ro.id} className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900 p-4 sm:p-5">
+              <div key={ro.id} className="space-y-4 rounded-xl border border-ops-border bg-ops-surface p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="text-sm font-semibold text-white">
-                      分批发布：<span className="font-mono text-amber-300">{ro.targetReleaseId}</span>
+                    <div className="text-sm font-semibold text-ops-text-strong">
+                      分批发布：<span className="font-mono text-ops-accent-soft">{ro.targetReleaseId}</span>
                     </div>
-                    <div className="mt-0.5 text-xs text-zinc-500">
+                    <div className="mt-0.5 text-xs text-ops-subtle">
                       当前环：Ring {ro.currentRing} · {formatRelative(ro.createdAt)}创建
                     </div>
                   </div>
@@ -853,12 +853,12 @@ export function OpsUpgradesDashboard({
                     <span
                       className={`rounded-full border px-2.5 py-0.5 text-xs ${
                         ro.status === 'completed'
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                          ? 'border-ops-success-border/60 bg-ops-success-bg text-ops-success-soft'
                           : ro.status === 'paused'
-                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                            ? 'border-amber-500/30 bg-ops-accent-bg text-ops-accent-soft'
                             : ro.status === 'aborted'
-                              ? 'border-zinc-700 bg-zinc-800 text-zinc-400'
-                              : 'border-sky-500/30 bg-sky-500/10 text-sky-300'
+                              ? 'border-ops-border-strong bg-ops-surface-muted text-ops-muted'
+                              : 'border-ops-info-border/60 bg-ops-info-bg text-ops-info-soft'
                       }`}
                     >
                       {ro.status === 'completed'
@@ -905,7 +905,7 @@ export function OpsUpgradesDashboard({
                   </div>
                 </div>
                 {ro.pauseReason ? (
-                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  <div className="rounded-lg border border-amber-500/30 bg-ops-accent-bg px-3 py-2 text-xs text-ops-accent-deep">
                     {ro.pauseReason}
                   </div>
                 ) : null}
@@ -913,16 +913,16 @@ export function OpsUpgradesDashboard({
                   {ro.rings.map((ring) => {
                     const pct = ring.total > 0 ? Math.round((ring.done / ring.total) * 100) : 0;
                     return (
-                      <div key={ring.ring} className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs">
+                      <div key={ring.ring} className="space-y-2 rounded-lg border border-ops-border bg-ops-bg/60 p-3 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-white">{ring.label}</span>
-                          <span className="font-mono text-zinc-400">
+                          <span className="font-medium text-ops-text-strong">{ring.label}</span>
+                          <span className="font-mono text-ops-muted">
                             {ring.done}/{ring.total} 完成
                             {ring.failed > 0 ? ` · ${ring.failed} 异常` : ''}
                             {ring.held > 0 ? ` · ${ring.held} 已暂停升级` : ''}
                           </span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-ops-surface-muted">
                           <div
                             className={`h-full transition-all ${ring.failed > 0 ? 'bg-rose-400' : 'bg-emerald-400'}`}
                             style={{ width: `${pct}%` }}
@@ -946,19 +946,19 @@ export function OpsUpgradesDashboard({
         size="md"
       >
         <div className="space-y-4 text-xs">
-          <div className="text-zinc-400">
-            目标版本：<code className="font-mono text-amber-300">{rolloutTarget}</code>
+          <div className="text-ops-muted">
+            目标版本：<code className="font-mono text-ops-accent-soft">{rolloutTarget}</code>
           </div>
           <div className="space-y-2">
-            <div className="font-medium text-zinc-200">选择 Ring 0 样板店（其余已认领店自动归入 Ring 1）：</div>
-            <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3">
+            <div className="font-medium text-ops-text-soft">选择 Ring 0 样板店（其余已认领店自动归入 Ring 1）：</div>
+            <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-lg border border-ops-border bg-ops-bg p-3">
               {overview.stores.filter((s) => s.installStatus === 'claimed').length === 0 ? (
-                <div className="text-zinc-500">暂无已认领的本地店机</div>
+                <div className="text-ops-subtle">暂无已认领的本地店机</div>
               ) : (
                 overview.stores
                   .filter((s) => s.installStatus === 'claimed')
                   .map((s) => (
-                    <label key={s.restaurantId} className="flex cursor-pointer items-center gap-2 py-1 text-zinc-200">
+                    <label key={s.restaurantId} className="flex cursor-pointer items-center gap-2 py-1 text-ops-text-soft">
                       <input
                         type="checkbox"
                         checked={rolloutPilotIds.has(s.restaurantId)}
@@ -973,7 +973,7 @@ export function OpsUpgradesDashboard({
                         className={OPS_CHECKBOX_CLASS}
                       />
                       <span>{s.name}</span>
-                      <span className="font-mono text-zinc-500">({s.online ? '在线' : '离线'})</span>
+                      <span className="font-mono text-ops-subtle">({s.online ? '在线' : '离线'})</span>
                     </label>
                   ))
               )}
@@ -1010,11 +1010,11 @@ export function OpsUpgradesDashboard({
         size="sm"
       >
         {pendingAction ? (
-          <div className="space-y-4 text-sm text-zinc-300">
+          <div className="space-y-4 text-sm text-ops-text-secondary">
             <p>
-              目标版本：<code className="font-mono text-amber-300">{pendingAction.target}</code>
+              目标版本：<code className="font-mono text-ops-accent-soft">{pendingAction.target}</code>
             </p>
-            <p className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-xs text-zinc-400">
+            <p className="rounded-lg border border-ops-border bg-ops-bg p-3 text-xs text-ops-muted">
               {pendingAction.kind === 'rollback'
                 ? '用店机上保留的上一版切回去，不下载、不动数据库，订单不会丢。店机通常 30 秒内领取；「等打烊回滚」会等没有开台，「立即回滚」会短暂中断收银。回滚后这家店会暂停升级，直到你点「恢复升级」。'
                 : '下发后店机通常 30 秒内自动领取并下载，无需到店操作。「安全升级」会等打烊且无开台后切换；「立即升级」下载完就切换，收银会短暂中断，而且只有开始切换前的几十秒可以取消。'}
@@ -1154,14 +1154,14 @@ export function OpsUpgradesDashboard({
                 ['时钟偏差', detailStore.clockSkewSeconds !== null ? `${detailStore.clockSkewSeconds}s` : '—'],
                 ['备份校验', detailStore.backupOk === null ? '—' : detailStore.backupOk ? '通过' : '异常'],
               ] satisfies [string, React.ReactNode][]).map(([k, v]) => (
-                <div key={k} className="rounded-lg border border-zinc-800 bg-zinc-950 p-2.5">
-                  <div className="text-zinc-500">{k}</div>
-                  <div className="mt-0.5 break-all font-medium text-zinc-100">{v}</div>
+                <div key={k} className="rounded-lg border border-ops-border bg-ops-bg p-2.5">
+                  <div className="text-ops-subtle">{k}</div>
+                  <div className="mt-0.5 break-all font-medium text-ops-text">{v}</div>
                 </div>
               ))}
             </div>
             {detailStore.activeTask?.staleApplying ? (
-              <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-amber-200">
+              <div className="rounded-lg border border-amber-500/40 bg-ops-accent-bg p-3 text-ops-accent-deep">
                 L4 保护：店机在 {detailStore.activeTask.phase || 'applying'} 阶段失联，已保持任务锁；恢复心跳后先对账再解锁。
               </div>
             ) : null}
@@ -1178,7 +1178,7 @@ export function OpsUpgradesDashboard({
       >
         <form onSubmit={(e) => void submitRelease(e)} className="space-y-3 text-xs">
           <label className="block space-y-1">
-            <span className="text-zinc-400">版本号（release_id）*</span>
+            <span className="text-ops-muted">版本号（release_id）*</span>
             <input
               required
               value={releaseForm.releaseId}
@@ -1188,7 +1188,7 @@ export function OpsUpgradesDashboard({
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-zinc-400">镜像 Digest</span>
+            <span className="text-ops-muted">镜像 Digest</span>
             <input
               value={releaseForm.webDigest}
               onChange={(e) => setReleaseForm((f) => ({ ...f, webDigest: e.target.value }))}
@@ -1198,7 +1198,7 @@ export function OpsUpgradesDashboard({
           </label>
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block space-y-1">
-              <span className="text-zinc-400">数据库头（migrations_head）</span>
+              <span className="text-ops-muted">数据库头（migrations_head）</span>
               <input
                 value={releaseForm.migrationsHead}
                 onChange={(e) => setReleaseForm((f) => ({ ...f, migrationsHead: e.target.value }))}

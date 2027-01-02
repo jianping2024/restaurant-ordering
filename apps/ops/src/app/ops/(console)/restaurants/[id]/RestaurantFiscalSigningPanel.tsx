@@ -117,31 +117,31 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
   };
 
   return (
-    <section className="mt-8 rounded-lg border border-zinc-800 bg-zinc-900 p-5">
+    <section className="mt-8 rounded-lg border border-ops-border bg-ops-surface p-5">
       <h2 className="text-lg font-medium">开票签名钥</h2>
-      <p className="mt-1 text-sm text-zinc-500">
+      <p className="mt-1 text-sm text-ops-subtle">
         激活后店内 Agent 自动领取封装私钥；吊销后须换机或重新注册再激活（不可复活旧记录）。
       </p>
 
       <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
         <div>
-          <dt className="text-zinc-500">状态</dt>
-          <dd className="text-zinc-100">
+          <dt className="text-ops-subtle">状态</dt>
+          <dd className="text-ops-text">
             {status ? statusLabel[status.status] : '加载中…'}
           </dd>
         </div>
         <div>
-          <dt className="text-zinc-500">设备</dt>
-          <dd className="break-all font-mono text-xs text-zinc-300">
+          <dt className="text-ops-subtle">设备</dt>
+          <dd className="break-all font-mono text-xs text-ops-text-secondary">
             {status?.deviceId || '—'}
           </dd>
         </div>
         <div>
-          <dt className="text-zinc-500">钥版本</dt>
+          <dt className="text-ops-subtle">钥版本</dt>
           <dd>{status?.signingKeyVersion ?? '—'}</dd>
         </div>
         <div>
-          <dt className="text-zinc-500">激活时间</dt>
+          <dt className="text-ops-subtle">激活时间</dt>
           <dd>
             {status?.activatedAt
               ? new Date(status.activatedAt).toLocaleString('zh-CN')
@@ -150,7 +150,7 @@ export function RestaurantFiscalSigningPanel({ restaurantId, readOnly = false }:
         </div>
       </dl>
 
-      {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
+      {error ? <p className="mt-3 text-sm text-ops-danger">{error}</p> : null}
 
       <div className="mt-4 flex flex-wrap gap-3">
         <Button

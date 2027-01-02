@@ -10,14 +10,15 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variants = {
   primary: 'bg-amber-500 text-zinc-950 hover:bg-amber-400 font-medium',
-  outline: 'border border-zinc-700 bg-zinc-950 text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800',
+  outline:
+    'border border-ops-border-strong bg-ops-surface text-ops-text-soft hover:border-ops-border-hover hover:bg-ops-surface-muted',
   danger: 'bg-red-600 text-white hover:bg-red-500 font-medium',
   success: 'bg-emerald-600 text-white hover:bg-emerald-500 font-medium',
-  ghost: 'text-zinc-400 hover:text-zinc-200',
+  ghost: 'text-ops-muted hover:text-ops-text-soft',
   'amber-outline':
-    'border border-amber-500/40 bg-zinc-950 text-amber-400 hover:border-amber-500/70 hover:bg-amber-500/10 font-medium',
+    'border border-ops-accent-border/45 bg-ops-accent-bg/70 text-ops-accent hover:border-ops-accent-border/75 hover:bg-ops-accent-bg font-medium',
   'danger-outline':
-    'border border-red-500/50 bg-zinc-950 text-red-400 hover:border-red-500/80 hover:bg-red-500/10 font-medium',
+    'border border-ops-danger-border/60 bg-ops-danger-bg/60 text-ops-danger hover:border-ops-danger-border hover:bg-ops-danger-bg font-medium',
 };
 
 const sizes = {

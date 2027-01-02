@@ -75,11 +75,11 @@ const VARIANT_DEFAULTS: Record<
   },
   zinc: {
     labelLayout: 'wrap',
-    labelClassName: 'block text-sm text-zinc-400',
+    labelClassName: 'block text-sm text-zinc-600 dark:text-zinc-400',
     inputClassName:
-      'mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-3 py-2 pr-10 text-white',
+      'mt-1 w-full rounded border border-zinc-300 bg-white px-3 py-2 pr-10 text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white',
     toggleClassName:
-      'absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 disabled:opacity-50 disabled:pointer-events-none',
+      'absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-300 disabled:opacity-50 disabled:pointer-events-none',
     toggleIconClassName: 'h-5 w-5',
     showPasswordLabel: '显示密码',
     hidePasswordLabel: '隐藏密码',

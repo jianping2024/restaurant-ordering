@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
 import { PasswordInput } from '@mesa/ui';
 import { Button } from '@/components/ui/Button';
+import { OpsThemeToggle } from '@/components/OpsThemeToggle';
 import { OPS_FIELD_CLASS } from '@/components/ui/form-styles';
 
 export default function OpsBootstrapPage() {
@@ -49,27 +50,30 @@ export default function OpsBootstrapPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4">
+    <div className="relative flex min-h-screen items-center justify-center bg-ops-bg px-4">
+      <div className="absolute right-4 top-4">
+        <OpsThemeToggle />
+      </div>
       <form
         onSubmit={onSubmit}
-        className="w-full max-w-md rounded-lg border border-zinc-800 bg-zinc-900 p-6"
+        className="w-full max-w-md rounded-lg border border-ops-border bg-ops-surface p-6 shadow-sm dark:shadow-none"
       >
-        <h1 className="text-xl font-semibold">初始化运营账号</h1>
-        <p className="mt-2 text-sm text-zinc-500">
-          仅当尚无运营账号时可用。需环境变量 <code className="text-zinc-300">ADMIN_BOOTSTRAP_SECRET</code>。
+        <h1 className="text-xl font-semibold text-ops-text-strong">初始化运营账号</h1>
+        <p className="mt-2 text-sm text-ops-subtle">
+          仅当尚无运营账号时可用。需环境变量 <code className="text-ops-text-secondary">ADMIN_BOOTSTRAP_SECRET</code>。
         </p>
-        {error ? <p className="mt-4 text-sm text-red-400">{error}</p> : null}
-        {success ? <p className="mt-4 text-sm text-emerald-400">{success}</p> : null}
+        {error ? <p className="mt-4 text-sm text-ops-danger">{error}</p> : null}
+        {success ? <p className="mt-4 text-sm text-ops-success">{success}</p> : null}
         <PasswordInput
           variant="zinc"
           label="管理员密钥"
-          labelClassName="mt-4 block text-sm text-zinc-400"
+          labelClassName="mt-4 block text-sm text-ops-muted"
           required
           value={adminSecret}
           onChange={(e) => setAdminSecret(e.target.value)}
           inputClassName={`${OPS_FIELD_CLASS} pr-10`}
         />
-        <label className="mt-4 block text-sm text-zinc-400">
+        <label className="mt-4 block text-sm text-ops-muted">
           显示名称
           <input
             type="text"
@@ -78,7 +82,7 @@ export default function OpsBootstrapPage() {
             className={OPS_FIELD_CLASS}
           />
         </label>
-        <label className="mt-4 block text-sm text-zinc-400">
+        <label className="mt-4 block text-sm text-ops-muted">
           运营邮箱
           <input
             type="email"
@@ -91,7 +95,7 @@ export default function OpsBootstrapPage() {
         <PasswordInput
           variant="zinc"
           label="初始密码（至少 8 位）"
-          labelClassName="mt-4 block text-sm text-zinc-400"
+          labelClassName="mt-4 block text-sm text-ops-muted"
           required
           minLength={8}
           value={password}
@@ -101,8 +105,8 @@ export default function OpsBootstrapPage() {
         <Button type="submit" loading={loading} className="mt-6 w-full">
           创建首个运营管理员
         </Button>
-        <p className="mt-4 text-center text-sm text-zinc-500">
-          已有账号？<Link href="/ops/login" className="text-amber-400 hover:underline">去登录</Link>
+        <p className="mt-4 text-center text-sm text-ops-subtle">
+          已有账号？<Link href="/ops/login" className="text-ops-accent hover:underline">去登录</Link>
         </p>
       </form>
     </div>

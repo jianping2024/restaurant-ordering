@@ -94,25 +94,25 @@ export default async function RestaurantDetailPage({ params }: PageProps) {
         <span
           className={
             health.primary.kind === 'suspended'
-              ? 'text-amber-400'
+              ? 'text-ops-accent'
               : health.primary.kind === 'install'
-                ? 'text-sky-400'
-                : 'text-emerald-500'
+                ? 'text-ops-info'
+                : 'text-ops-success-text'
           }
         >
           {formatOpsPrimaryLabel(health.primary)}
         </span>
-        <span className="text-zinc-600">·</span>
-        <span className="text-zinc-400">
+        <span className="text-ops-faint">·</span>
+        <span className="text-ops-muted">
           {formatDeploymentModeLabel(row.deployment_mode)}
         </span>
-        <span className="text-zinc-600">·</span>
-        <span className="text-zinc-500">
+        <span className="text-ops-faint">·</span>
+        <span className="text-ops-subtle">
           创建于 {new Date(row.created_at).toLocaleString('zh-CN')}
         </span>
         <Link
           href={`/ops/licenses/${row.id}`}
-          className="ml-auto text-amber-400 hover:underline"
+          className="ml-auto text-ops-accent hover:underline"
         >
           授权管理 →
         </Link>
@@ -152,24 +152,24 @@ export default async function RestaurantDetailPage({ params }: PageProps) {
         initialEnabled={customerProgramEnabled}
       />
 
-      <section className="mt-8 rounded-lg border border-zinc-800 bg-zinc-900 p-5">
+      <section className="mt-8 rounded-lg border border-ops-border bg-ops-surface p-5">
         <h2 className="text-lg font-medium">店主账号</h2>
-        <p className="mt-1 text-sm text-zinc-500">
+        <p className="mt-1 text-sm text-ops-subtle">
           {row.owner_id
             ? '邮箱可在上方「基本信息」修改；重置密码写入审计日志'
             : '本地部署门店的店主账号在门店本机；邮箱可在上方「基本信息」修改'}
         </p>
         <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-zinc-500">店主邮箱</dt>
+            <dt className="text-ops-subtle">店主邮箱</dt>
             <dd>{ownerEmail || '—'}</dd>
           </div>
           <div className="sm:col-span-2">
-            <dt className="text-zinc-500">菜单链接</dt>
+            <dt className="text-ops-subtle">菜单链接</dt>
             <dd>
               <a
                 href={menuUrl}
-                className="break-all text-amber-400 hover:underline"
+                className="break-all text-ops-accent hover:underline"
                 target="_blank"
                 rel="noreferrer"
               >
@@ -181,7 +181,7 @@ export default async function RestaurantDetailPage({ params }: PageProps) {
         {row.owner_id ? (
           <RestaurantDetailActions restaurantId={row.id} embedded />
         ) : (
-          <p className="mt-6 rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-sm text-zinc-400">
+          <p className="mt-6 rounded-lg border border-ops-border bg-ops-bg/60 px-3 py-2 text-sm text-ops-muted">
             本地部署门店没有云端店主账号，无法在中央后台直接重置密码。如需重置，请在「授权管理」签发新安装码重新认领/重绑。
           </p>
         )}

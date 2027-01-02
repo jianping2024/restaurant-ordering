@@ -60,20 +60,20 @@ export function RestaurantDeletePanel({
   if (readOnly) return null;
 
   return (
-    <section className="mt-10 rounded-lg border border-red-900/60 bg-zinc-900 p-5">
-      <h2 className="text-lg font-medium text-red-300">删除餐厅</h2>
-      <p className="mt-1 text-sm text-zinc-500">
+    <section className="mt-10 rounded-lg border border-ops-danger-border/70 bg-ops-surface p-5">
+      <h2 className="text-lg font-medium text-ops-danger-soft">删除餐厅</h2>
+      <p className="mt-1 text-sm text-ops-subtle">
         不可恢复。将清除平台侧该店全部业务数据、本店店籍与菜单图片；只属于本店的员工账号和本店管理员账号会注销，同时关联其他店的员工账号保留、其他店照常使用。本地安装门店的本机数据不会自动清除。
       </p>
 
       {!deletable ? (
-        <p className="mt-4 text-sm text-amber-400">
+        <p className="mt-4 text-sm text-ops-accent">
           当前状态为「{BUSINESS_STATUS_LABEL.open}」，不可删除。请先在授权管理中暂停后再删。
         </p>
       ) : (
         <>
-          <label className="mt-4 block text-sm text-zinc-400">
-            输入门店标识（slug）<code className="text-zinc-200">{slug}</code> 确认
+          <label className="mt-4 block text-sm text-ops-muted">
+            输入门店标识（slug）<code className="text-ops-text-soft">{slug}</code> 确认
             <input
               type="text"
               value={confirmSlug}
@@ -97,7 +97,7 @@ export function RestaurantDeletePanel({
         </>
       )}
 
-      {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
+      {error ? <p className="mt-3 text-sm text-ops-danger">{error}</p> : null}
 
       <ConfirmModal
         open={confirmOpen}

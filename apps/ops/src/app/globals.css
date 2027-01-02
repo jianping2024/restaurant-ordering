@@ -29,6 +29,96 @@
   }
 }
 
+/**
+ * Sole ops console color tokens (RGB triplets so Tailwind opacity modifiers work).
+ * Default `:root` / `data-theme="dark"` preserves the original zinc + amber look.
+ * `data-theme="light"` provides the daytime theme with high-contrast text & status colors.
+ */
+:root,
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --ops-bg: 9 9 11;
+  --ops-surface: 24 24 27;
+  --ops-surface-muted: 39 39 42;
+  --ops-border: 39 39 42;
+  --ops-border-strong: 63 63 70;
+  --ops-border-hover: 113 113 122;
+  --ops-text: 244 244 245;
+  --ops-text-strong: 255 255 255;
+  --ops-text-soft: 228 228 231;
+  --ops-text-secondary: 212 212 216;
+  --ops-muted: 161 161 170;
+  --ops-subtle: 113 113 122;
+  --ops-faint: 82 82 91;
+
+  --ops-accent: 251 191 36;
+  --ops-accent-soft: 252 211 77;
+  --ops-accent-deep: 253 230 138;
+  --ops-accent-bg: 48 34 14;
+  --ops-accent-border: 245 158 11;
+
+  --ops-success: 52 211 153;
+  --ops-success-soft: 110 231 183;
+  --ops-success-text: 16 185 129;
+  --ops-success-bg: 10 38 28;
+  --ops-success-border: 16 185 129;
+
+  --ops-danger: 248 113 113;
+  --ops-danger-soft: 252 165 165;
+  --ops-danger-deep: 254 202 202;
+  --ops-danger-bg: 56 18 18;
+  --ops-danger-border: 153 27 27;
+
+  --ops-rose: 251 113 133;
+
+  --ops-info: 56 189 248;
+  --ops-info-soft: 125 211 252;
+  --ops-info-bg: 12 36 54;
+  --ops-info-border: 14 165 233;
+}
+
+html[data-theme='light'] {
+  color-scheme: light;
+  --ops-bg: 250 250 250;
+  --ops-surface: 255 255 255;
+  --ops-surface-muted: 244 244 245;
+  --ops-border: 228 228 231;
+  --ops-border-strong: 212 212 216;
+  --ops-border-hover: 161 161 170;
+  --ops-text: 24 24 27;
+  --ops-text-strong: 9 9 11;
+  --ops-text-soft: 39 39 42;
+  --ops-text-secondary: 63 63 70;
+  --ops-muted: 82 82 91;
+  --ops-subtle: 113 113 122;
+  --ops-faint: 113 113 122;
+
+  --ops-accent: 180 83 9;
+  --ops-accent-soft: 180 83 9;
+  --ops-accent-deep: 146 64 14;
+  --ops-accent-bg: 255 251 235;
+  --ops-accent-border: 245 158 11;
+
+  --ops-success: 4 120 87;
+  --ops-success-soft: 6 95 70;
+  --ops-success-text: 5 150 105;
+  --ops-success-bg: 236 253 245;
+  --ops-success-border: 110 231 183;
+
+  --ops-danger: 220 38 38;
+  --ops-danger-soft: 185 28 28;
+  --ops-danger-deep: 153 27 27;
+  --ops-danger-bg: 254 242 242;
+  --ops-danger-border: 252 165 165;
+
+  --ops-rose: 225 29 72;
+
+  --ops-info: 3 105 161;
+  --ops-info-soft: 7 89 133;
+  --ops-info-bg: 240 249 255;
+  --ops-info-border: 125 211 252;
+}
+
 /** Same as apps/web: the page must not shift sideways when the scrollbar appears. */
 html {
   overflow-y: scroll;

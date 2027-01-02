@@ -19,11 +19,11 @@ export function RestaurantDetailTabs({
 
   return (
     <div className="mb-6">
-      <Link href="/ops" className="text-sm text-zinc-500 hover:text-zinc-300">
+      <Link href="/ops" className="text-sm text-ops-subtle hover:text-ops-text-secondary">
         ← 返回列表
       </Link>
       <h1 className="mt-4 text-2xl font-semibold">{restaurantName}</h1>
-      <nav className="mt-4 flex gap-4 border-b border-zinc-800 text-sm">
+      <nav className="mt-4 flex gap-4 border-b border-ops-border text-sm">
         {tabs.map((tab) => {
           const active = tab.exact ? pathname === tab.href : pathname.startsWith(tab.href);
           return (
@@ -32,8 +32,8 @@ export function RestaurantDetailTabs({
               href={tab.href}
               className={
                 active
-                  ? '-mb-px border-b-2 border-amber-400 pb-2 text-white'
-                  : 'pb-2 text-zinc-400 hover:text-zinc-200'
+                  ? '-mb-px border-b-2 border-ops-accent-border pb-2 text-ops-text-strong'
+                  : 'pb-2 text-ops-muted hover:text-ops-text-soft'
               }
             >
               {tab.label}

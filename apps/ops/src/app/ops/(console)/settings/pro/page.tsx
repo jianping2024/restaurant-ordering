@@ -28,7 +28,7 @@ export default async function ProSettingsPage() {
   return (
     <div>
       <h1 className="text-xl font-semibold">订阅定价</h1>
-      <p className="mt-1 text-sm text-zinc-500">
+      <p className="mt-1 text-sm text-ops-subtle">
         维护基础版与 Pro 功能的月价/年价（欧元）。每店报价 = 基础 + 已勾 Pro 功能；开通范围在餐厅详情勾选。
       </p>
       <div className="mt-6 max-w-3xl">

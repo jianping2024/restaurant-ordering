@@ -90,7 +90,7 @@ function ChevronsRightIcon({ className }: { className?: string }) {
 
 const iconClass = 'h-3.5 w-3.5 shrink-0';
 const linkClass =
-  'inline-flex min-w-[2.25rem] items-center justify-center rounded border border-zinc-700 px-2 py-1 text-amber-400 hover:border-amber-500/50 aria-disabled:pointer-events-none aria-disabled:opacity-40';
+  'inline-flex min-w-[2.25rem] items-center justify-center rounded border border-ops-border-strong px-2 py-1 text-ops-accent hover:border-amber-500/50 aria-disabled:pointer-events-none aria-disabled:opacity-40';
 
 /**
  * Sole ops console list pager: page info + page-size select + first/prev/next/last icon links.
@@ -110,10 +110,10 @@ export function OpsListPagination({
 
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-      <span className="text-zinc-500">
+      <span className="text-ops-subtle">
         {page} / {pageCount}
       </span>
-      <label className="flex items-center gap-2 text-zinc-400">
+      <label className="flex items-center gap-2 text-ops-muted">
         <span className="whitespace-nowrap">每页</span>
         <NativeSelect
           theme="zinc"

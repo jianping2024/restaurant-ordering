@@ -46,16 +46,16 @@ export function RestaurantCustomerProgramPanel({
 
   return (
     <section
-      className="mt-8 rounded-lg border border-zinc-800 bg-zinc-900 p-5"
+      className="mt-8 rounded-lg border border-ops-border bg-ops-surface p-5"
       data-testid="customer-program-panel"
     >
       <h2 className="text-lg font-medium">客户与会员</h2>
-      <p className="mt-1 text-sm text-zinc-500">
+      <p className="mt-1 text-sm text-ops-subtle">
         开启后，店里出现「客户」页面，客人订座或下外卖单时按手机号自动建档。关闭后不再建档，已有资料保留，店员仍可搜索并清除。
         {isOnPrem ? '本地部署门店在下次连上中央时生效。' : ''}
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-        <span className={enabled ? 'text-emerald-500' : 'text-zinc-400'}>
+        <span className={enabled ? 'text-ops-success-text' : 'text-ops-muted'}>
           {enabled === null ? '读取失败，请刷新页面' : enabled ? '已开启' : '已关闭'}
         </span>
         {!readOnly && enabled !== null ? (

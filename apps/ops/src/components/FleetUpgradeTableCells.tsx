@@ -30,10 +30,10 @@ export function TaskElapsed({ store, steps }: { store: FleetStoreRow; steps: 'la
   const shown = duration?.steps.slice(steps === 'last' ? -1 : 0) ?? [];
   return (
     <div className="tabular-nums">
-      <div className={running ? 'text-sky-400' : undefined}>
+      <div className={running ? 'text-ops-info' : undefined}>
         {duration ? formatElapsed(duration.totalSeconds) : '—'}
       </div>
-      <div className="mt-0.5 min-h-4 text-zinc-500">
+      <div className="mt-0.5 min-h-4 text-ops-subtle">
         {shown.map((step) => `${step.label} ${formatElapsed(step.seconds)}`).join(' · ')}
       </div>
     </div>
@@ -43,19 +43,19 @@ export function TaskElapsed({ store, steps }: { store: FleetStoreRow; steps: 'la
 /** Every state fills the same two lines, so rows keep their height while an upgrade progresses. */
 export function TaskStatusCell({ store, newestReleaseId }: { store: FleetStoreRow; newestReleaseId: string | null }) {
   const active = store.activeTask;
-  let tone = 'text-zinc-400';
+  let tone = 'text-ops-muted';
   let label = store.online ? '● 待命' : '○ 等待上线';
   let detail: ReactNode = '—';
   if (active?.staleApplying) {
-    tone = 'text-rose-400';
+    tone = 'text-ops-rose';
     label = '✕ 升级中失联';
     detail = '恢复后自动对账';
   } else if (active?.status === 'applying') {
-    tone = 'text-sky-400';
+    tone = 'text-ops-info';
     label = '◐ 切换中';
     detail = '收银会短暂中断';
   } else if (active) {
-    tone = 'text-amber-300';
+    tone = 'text-ops-accent-soft';
     label =
       active.status === 'staged'
         ? active.forceApply
@@ -66,25 +66,25 @@ export function TaskStatusCell({ store, newestReleaseId }: { store: FleetStoreRo
           : '◐ 等待店机领取';
     detail = active.forceApply ? '不等打烊' : '等打烊';
   } else if (store.upgradesHeld) {
-    tone = 'text-amber-300';
+    tone = 'text-ops-accent-soft';
     label = '◌ 已暂停升级';
     detail = '回滚后自动暂停';
   } else if (store.latestTask?.status === 'failed') {
-    tone = 'text-rose-400';
+    tone = 'text-ops-rose';
     label = '✕ 上次失败';
   } else if (store.installStatus !== 'claimed') {
     label = '○ 未认领店机';
   } else if (newestReleaseId && store.currentReleaseId === newestReleaseId) {
-    tone = 'text-emerald-400';
+    tone = 'text-ops-success';
     label = '● 已是最新';
   } else if (newestReleaseId && store.online) {
-    tone = 'text-zinc-200';
+    tone = 'text-ops-text-soft';
     label = '● 可升级';
   }
   return (
     <div className="whitespace-nowrap">
       <div className={`font-medium tabular-nums ${tone}`}>{label}</div>
-      <div className="mt-0.5 flex h-4 items-center text-zinc-500">{detail}</div>
+      <div className="mt-0.5 flex h-4 items-center text-ops-subtle">{detail}</div>
     </div>
   );
 }
@@ -93,12 +93,12 @@ export function OnlineCell({ store }: { store: FleetStoreRow }) {
   return (
     <div className="whitespace-nowrap">
       <div
-        className={`flex items-center gap-1.5 font-medium ${store.online ? 'text-emerald-400' : 'text-zinc-500'}`}
+        className={`flex items-center gap-1.5 font-medium ${store.online ? 'text-ops-success' : 'text-ops-subtle'}`}
       >
         <span className={`h-2 w-2 rounded-full ${store.online ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
         {store.online ? '在线' : '离线'}
       </div>
-      <div className="mt-0.5 tabular-nums text-zinc-500">{formatRelative(store.lastSeenAt)}</div>
+      <div className="mt-0.5 tabular-nums text-ops-subtle">{formatRelative(store.lastSeenAt)}</div>
     </div>
   );
 }
@@ -108,11 +108,11 @@ export function VersionCell({ store }: { store: FleetStoreRow }) {
   const pending = store.activeTask?.targetReleaseId ?? null;
   return (
     <div className="min-w-0 font-mono">
-      <div className="truncate text-zinc-100" title={store.currentReleaseId ?? undefined}>
+      <div className="truncate text-ops-text" title={store.currentReleaseId ?? undefined}>
         {store.currentReleaseId || '未上报'}
       </div>
       <div
-        className={`mt-0.5 truncate ${pending ? 'text-amber-300' : 'text-zinc-600'}`}
+        className={`mt-0.5 truncate ${pending ? 'text-ops-accent-soft' : 'text-ops-faint'}`}
         title={pending ?? undefined}
       >
         {pending ? `→ ${pending}` : '—'}

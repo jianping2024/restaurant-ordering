@@ -46,13 +46,13 @@ type Summary = { restaurantCount: number; suspendedCount: number };
 function primaryClass(kind: string, observationOnly?: boolean): string {
   if (kind === 'suspended') {
     return observationOnly
-      ? 'rounded bg-amber-500/15 px-2 py-0.5 text-xs text-amber-300'
-      : 'rounded bg-amber-500/20 px-2 py-0.5 text-xs text-amber-400';
+      ? 'rounded bg-ops-accent-bg px-2 py-0.5 text-xs text-ops-accent-soft'
+      : 'rounded bg-ops-accent-bg px-2 py-0.5 text-xs text-ops-accent';
   }
   if (kind === 'install') {
-    return 'rounded bg-sky-500/15 px-2 py-0.5 text-xs text-sky-400';
+    return 'rounded bg-ops-info-bg px-2 py-0.5 text-xs text-ops-info';
   }
-  return 'text-zinc-500';
+  return 'text-ops-subtle';
 }
 
 export default function RestaurantsListClient() {
@@ -124,7 +124,7 @@ export default function RestaurantsListClient() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">餐厅</h1>
-          <p className="mt-1 text-sm text-zinc-500">创建与管理基本信息、重置店主密码</p>
+          <p className="mt-1 text-sm text-ops-subtle">创建与管理基本信息、重置店主密码</p>
         </div>
         <Link
           href="/ops/restaurants/new"
@@ -135,13 +135,13 @@ export default function RestaurantsListClient() {
       </div>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-5">
-          <p className="text-sm text-zinc-500">入驻餐厅</p>
+        <div className="rounded-lg border border-ops-border bg-ops-surface p-5">
+          <p className="text-sm text-ops-subtle">入驻餐厅</p>
           <p className="mt-1 text-3xl font-semibold">{summary.restaurantCount}</p>
         </div>
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-5">
-          <p className="text-sm text-zinc-500">{BUSINESS_STATUS_LABEL.suspended}</p>
-          <p className="mt-1 text-3xl font-semibold text-amber-400">{summary.suspendedCount}</p>
+        <div className="rounded-lg border border-ops-border bg-ops-surface p-5">
+          <p className="text-sm text-ops-subtle">{BUSINESS_STATUS_LABEL.suspended}</p>
+          <p className="mt-1 text-3xl font-semibold text-ops-accent">{summary.suspendedCount}</p>
         </div>
       </div>
 
@@ -178,11 +178,11 @@ export default function RestaurantsListClient() {
       </form>
 
       {loading ? (
-        <p className="mt-8 text-zinc-500">加载中…</p>
+        <p className="mt-8 text-ops-subtle">加载中…</p>
       ) : (
-        <div className="mt-6 overflow-x-auto rounded-lg border border-zinc-800">
+        <div className="mt-6 overflow-x-auto rounded-lg border border-ops-border">
           <table className="w-full text-left text-sm">
-            <thead className="bg-zinc-900 text-zinc-400">
+            <thead className="bg-ops-surface text-ops-muted">
               <tr>
                 <th className="px-3 py-2">名称</th>
                 <th className="px-3 py-2">门店标识</th>
@@ -207,16 +207,16 @@ export default function RestaurantsListClient() {
                   offlineGraceDays: r.offlineGraceDays,
                 });
                 return (
-                  <tr key={r.id} className="border-t border-zinc-800 hover:bg-zinc-900/50">
+                  <tr key={r.id} className="border-t border-ops-border hover:bg-ops-surface/60">
                     <td className="px-3 py-2">
-                      <span className="mr-1.5 rounded bg-zinc-800 px-1.5 py-0.5 text-xs text-zinc-400">
+                      <span className="mr-1.5 rounded bg-ops-surface-muted px-1.5 py-0.5 text-xs text-ops-muted">
                         {formatDeploymentModeLabel(r.deploymentMode)}
                       </span>
-                      <Link href={`/ops/restaurants/${r.id}`} className="text-amber-400 hover:underline">
+                      <Link href={`/ops/restaurants/${r.id}`} className="text-ops-accent hover:underline">
                         {r.name}
                       </Link>
                     </td>
-                    <td className="px-3 py-2 font-mono text-xs text-zinc-400">{r.slug}</td>
+                    <td className="px-3 py-2 font-mono text-xs text-ops-muted">{r.slug}</td>
                     <td className="px-3 py-2">{r.ownerEmail || '—'}</td>
                     <td className="px-3 py-2">{r.plan}</td>
                     <td className="px-3 py-2">
@@ -233,7 +233,7 @@ export default function RestaurantsListClient() {
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-zinc-400">
+                    <td className="px-3 py-2 text-ops-muted">
                       {new Date(r.createdAt).toLocaleString('zh-CN')}
                     </td>
                   </tr>
@@ -241,7 +241,7 @@ export default function RestaurantsListClient() {
               })}
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-3 py-8 text-center text-zinc-500">
+                  <td colSpan={6} className="px-3 py-8 text-center text-ops-subtle">
                     暂无餐厅
                   </td>
                 </tr>

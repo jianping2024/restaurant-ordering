@@ -80,20 +80,20 @@ export function RestaurantStaffClient({
 
   return (
     <div>
-      <p className="text-sm text-zinc-400">
+      <p className="text-sm text-ops-muted">
         跨店只读查看员工账号{canManage ? '；admin 可代客停用/启用' : ''}。
       </p>
 
-      {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
+      {error ? <p className="mt-3 text-sm text-ops-danger">{error}</p> : null}
 
       {loading ? (
-        <p className="mt-6 text-sm text-zinc-500">加载中…</p>
+        <p className="mt-6 text-sm text-ops-subtle">加载中…</p>
       ) : items.length === 0 ? (
-        <p className="mt-6 text-sm text-zinc-500">暂无员工账号</p>
+        <p className="mt-6 text-sm text-ops-subtle">暂无员工账号</p>
       ) : (
-        <div className="mt-6 overflow-x-auto rounded-lg border border-zinc-800">
+        <div className="mt-6 overflow-x-auto rounded-lg border border-ops-border">
           <table className="min-w-full text-left text-sm">
-            <thead className="bg-zinc-900 text-zinc-500">
+            <thead className="bg-ops-surface text-ops-subtle">
               <tr>
                 <th className="px-3 py-2">显示名</th>
                 <th className="px-3 py-2">登录名</th>
@@ -104,15 +104,15 @@ export function RestaurantStaffClient({
             </thead>
             <tbody>
               {items.map((row) => (
-                <tr key={row.id} className="border-t border-zinc-800">
+                <tr key={row.id} className="border-t border-ops-border">
                   <td className="px-3 py-2">{row.displayName}</td>
                   <td className="px-3 py-2 font-mono text-xs">{row.loginName}</td>
                   <td className="px-3 py-2">{ROLE_LABELS[row.role] || row.role}</td>
                   <td className="px-3 py-2">
                     {row.disabledAt ? (
-                      <span className="text-red-400">已停用</span>
+                      <span className="text-ops-danger">已停用</span>
                     ) : (
-                      <span className="text-emerald-400">正常</span>
+                      <span className="text-ops-success">正常</span>
                     )}
                   </td>
                   {canManage ? (
@@ -122,7 +122,7 @@ export function RestaurantStaffClient({
                           type="button"
                           variant="ghost"
                           size="xs"
-                          className="text-amber-400 hover:text-amber-300"
+                          className="text-ops-accent hover:text-ops-accent-soft"
                           loading={actingKey === `enable:${row.id}`}
                           disabled={acting}
                           onClick={() => void patchStaff(row.id, 'enable')}
@@ -134,7 +134,7 @@ export function RestaurantStaffClient({
                           type="button"
                           variant="ghost"
                           size="xs"
-                          className="text-red-400 hover:text-red-300"
+                          className="text-ops-danger hover:text-ops-danger-soft"
                           loading={actingKey === `disable:${row.id}`}
                           disabled={acting}
                           onClick={() => setConfirmDisable(row)}

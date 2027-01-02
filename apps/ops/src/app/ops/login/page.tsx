@@ -5,6 +5,7 @@ import { FormEvent, Suspense, useState } from 'react';
 import { PasswordInput } from '@mesa/ui';
 import { OPS_CONSOLE_NAME } from '@mesa/shared';
 import { Button } from '@/components/ui/Button';
+import { OpsThemeToggle } from '@/components/OpsThemeToggle';
 import { OPS_FIELD_CLASS } from '@/components/ui/form-styles';
 
 function OpsLoginForm() {
@@ -49,12 +50,12 @@ function OpsLoginForm() {
   return (
     <form
       onSubmit={onSubmit}
-      className="w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-900 p-6"
+      className="w-full max-w-sm rounded-lg border border-ops-border bg-ops-surface p-6 shadow-sm dark:shadow-none"
     >
-      <h1 className="text-xl font-semibold text-white">{OPS_CONSOLE_NAME} 登录</h1>
-      <p className="mt-1 text-sm text-zinc-500">平台内部账号，与店主后台分离</p>
-      {error ? <p className="mt-4 text-sm text-red-400">{error}</p> : null}
-      <label className="mt-6 block text-sm text-zinc-400">
+      <h1 className="text-xl font-semibold text-ops-text-strong">{OPS_CONSOLE_NAME} 登录</h1>
+      <p className="mt-1 text-sm text-ops-subtle">平台内部账号，与店主后台分离</p>
+      {error ? <p className="mt-4 text-sm text-ops-danger">{error}</p> : null}
+      <label className="mt-6 block text-sm text-ops-muted">
         邮箱
         <input
           type="email"
@@ -67,7 +68,7 @@ function OpsLoginForm() {
       <PasswordInput
         variant="zinc"
         label="密码"
-        labelClassName="mt-4 block text-sm text-zinc-400"
+        labelClassName="mt-4 block text-sm text-ops-muted"
         required
         value={password}
         onChange={(e) => setPassword(e.target.value)}
@@ -82,8 +83,11 @@ function OpsLoginForm() {
 
 export default function OpsLoginPage() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4">
-      <Suspense fallback={<div className="text-zinc-500">加载中…</div>}>
+    <div className="relative flex min-h-screen items-center justify-center bg-ops-bg px-4">
+      <div className="absolute right-4 top-4">
+        <OpsThemeToggle />
+      </div>
+      <Suspense fallback={<div className="text-ops-subtle">加载中…</div>}>
         <OpsLoginForm />
       </Suspense>
     </div>

@@ -126,12 +126,12 @@ export function ProSettingsClient({ initial }: Props) {
   return (
     <form onSubmit={onSubmit} className="space-y-6">
       <fieldset className="space-y-3">
-        <legend className="text-sm text-zinc-400">基础版定价（欧元）</legend>
-        <p className="text-xs text-zinc-500">
+        <legend className="text-sm text-ops-muted">基础版定价（欧元）</legend>
+        <p className="text-xs text-ops-subtle">
           每家店报价都含这一档。Pro 功能费叠在基础之上。
         </p>
-        <div className="grid gap-3 rounded border border-zinc-800 bg-zinc-950/60 p-3 sm:grid-cols-2">
-          <label className="block text-xs text-zinc-500">
+        <div className="grid gap-3 rounded border border-ops-border bg-ops-bg/60 p-3 sm:grid-cols-2">
+          <label className="block text-xs text-ops-subtle">
             月价 €
             <input
               {...DECIMAL_INPUT_HTML_PROPS}
@@ -140,7 +140,7 @@ export function ProSettingsClient({ initial }: Props) {
               className={OPS_FIELD_CLASS}
             />
           </label>
-          <label className="block text-xs text-zinc-500">
+          <label className="block text-xs text-ops-subtle">
             年价 €
             <input
               {...DECIMAL_INPUT_HTML_PROPS}
@@ -153,20 +153,20 @@ export function ProSettingsClient({ initial }: Props) {
       </fieldset>
 
       <fieldset className="space-y-3">
-        <legend className="text-sm text-zinc-400">Pro 功能定价（欧元）</legend>
-        <p className="text-xs text-zinc-500">
+        <legend className="text-sm text-ops-muted">Pro 功能定价（欧元）</legend>
+        <p className="text-xs text-ops-subtle">
           加购价目。每家店在餐厅详情勾选开通项后计入报价。店能不能用还要看本店是否有效 Pro。
         </p>
         {PREMIUM_KEYS.map((key) => (
           <div
             key={key}
-            className="grid gap-3 rounded border border-zinc-800 bg-zinc-950/60 p-3 sm:grid-cols-[1fr_7rem_7rem_auto]"
+            className="grid gap-3 rounded border border-ops-border bg-ops-bg/60 p-3 sm:grid-cols-[1fr_7rem_7rem_auto]"
           >
             <div>
               <div className="text-sm">{PREMIUM_LABELS[key]}</div>
-              <div className="font-mono text-xs text-zinc-600">{key}</div>
+              <div className="font-mono text-xs text-ops-faint">{key}</div>
             </div>
-            <label className="block text-xs text-zinc-500">
+            <label className="block text-xs text-ops-subtle">
               月价 €
               <input
                 {...DECIMAL_INPUT_HTML_PROPS}
@@ -180,7 +180,7 @@ export function ProSettingsClient({ initial }: Props) {
                 className={OPS_FIELD_CLASS}
               />
             </label>
-            <label className="block text-xs text-zinc-500">
+            <label className="block text-xs text-ops-subtle">
               年价 €
               <input
                 {...DECIMAL_INPUT_HTML_PROPS}
@@ -212,7 +212,7 @@ export function ProSettingsClient({ initial }: Props) {
         ))}
       </fieldset>
 
-      <div className="rounded border border-zinc-800 bg-zinc-950/40 px-3 py-2 text-xs text-zinc-500">
+      <div className="rounded border border-ops-border bg-ops-bg/40 px-3 py-2 text-xs text-ops-subtle">
         示意合计（基础 + 在售 Pro 全开）：基础月 €
         {quoteSubscriptionBaseEur(previewBase, 'month').toFixed(2)}
         ｜合计月 €

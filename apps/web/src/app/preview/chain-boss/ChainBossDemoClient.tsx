@@ -6,9 +6,17 @@ import { ChainDailyRevenueTrendChart } from '@/components/chain/ChainDailyRevenu
 import { AppearanceChromeGroup } from '@/components/ui/AppearanceChromeGroup';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { ListPaginationBar, type ListPaginationBarLabels } from '@/components/ui/ListPaginationBar';
+import { ListPaginationBar } from '@/components/ui/ListPaginationBar';
 import { ProductTopBarBrand, ProductTopBarTrailing } from '@/components/ui/ProductTopBarChrome';
 import { RightPushPanel } from '@/components/ui/RightPushPanel';
+import {
+  CHAIN_PAYMENT_LABEL as PAYMENT_LABEL,
+  CHAIN_PERIOD_LABELS as PERIOD_LABELS,
+  chainPaginationLabels as PAGINATION_LABELS,
+  formatChainEur as formatEur,
+  formatChainEurCompact as formatEurCompact,
+  formatChainShortDate as formatShortDate,
+} from '@/lib/chain/chain-boss-format';
 import { type ListPageSize } from '@/lib/paginate-list';
 import {
   CHAIN_STORES,
@@ -19,53 +27,16 @@ import {
   DISH_RANKING_ENTRIES,
   SYNCED_TABLE_SESSIONS,
   type OrderingChannel,
-  type PaymentMethod,
   type RankingPeriod,
   type StoreId,
   type SyncedTableSession,
 } from './mock-data';
-
-function formatEur(value: number): string {
-  return `€${value.toLocaleString('pt-PT', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
-function formatEurCompact(value: number): string {
-  return `€${Math.round(value).toLocaleString('pt-PT')}`;
-}
-
-function formatShortDate(iso: string): string {
-  return iso.slice(5); // MM-DD
-}
-
-const PAYMENT_LABEL: Record<PaymentMethod, string> = {
-  MULTIBANCO: '刷卡 MB',
-  CASH: '现金',
-  MIXED: '混合收款',
-};
 
 const PERIOD_MULTIPLIER: Record<RankingPeriod, number> = {
   month: 1,
   quarter: 2.85,
   year: 11.4,
 };
-
-const PERIOD_LABELS: Record<RankingPeriod, string> = {
-  month: '本月',
-  quarter: '本季',
-  year: '本年',
-};
-
-const PAGINATION_LABELS = (page: number, totalPages: number, total: number): ListPaginationBarLabels => ({
-  pageInfo: `第 ${page} / ${totalPages} 页 · 共 ${total} 条`,
-  pageSizeLabel: '每页',
-  pageFirst: '第一页',
-  pagePrev: '上一页',
-  pageNext: '下一页',
-  pageLast: '最后一页',
-});
 
 export function ChainBossDemoClient() {
   const [selectedStore, setSelectedStore] = useState<StoreId>('all');

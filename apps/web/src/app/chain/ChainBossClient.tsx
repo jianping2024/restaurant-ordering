@@ -1,12 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DatePicker, DATE_PICKER_COMPACT_TRIGGER_CLASS } from '@mesa/ui';
+import {
+  DateRangePopover,
+  SegmentedGroup,
+  StoreScopeDropdown,
+} from '@/components/chain/ChainBossControls';
 import { ChainDailyRevenueTrendChart } from '@/components/chain/ChainDailyRevenueTrendChart';
 import { ChainMiniProgramLinkModal } from '@/components/chain/ChainMiniProgramLinkModal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { ListPaginationBar, type ListPaginationBarLabels } from '@/components/ui/ListPaginationBar';
+import { ListPaginationBar } from '@/components/ui/ListPaginationBar';
 import {
   DASHBOARD_COMPACT_SELECT_CLASS,
   NativeSelect,
@@ -14,19 +18,37 @@ import {
 import { ProductTopBarBrand, ProductTopBarTrailing } from '@/components/ui/ProductTopBarChrome';
 import { RightPushPanel } from '@/components/ui/RightPushPanel';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
-import { formatAbnormalOperationReasonText } from '@/lib/abnormal-operations/reason-display';
 import type {
-  AbnormalOperationStatus,
   AbnormalOperationType,
   AbnormalRiskLevel,
 } from '@/lib/abnormal-operations/types';
+import {
+  ABNORMAL_RISK_LABEL,
+  ABNORMAL_STATUS_LABEL,
+  ABNORMAL_TYPE_LABEL,
+  CHAIN_PAYMENT_LABEL as PAYMENT_LABEL,
+  CHAIN_PERIOD_LABELS as PERIOD_LABELS,
+  abnormalRiskBadgeClass,
+  abnormalStatusBadgeClass,
+  chainPaginationLabels as PAGINATION_LABELS,
+  formatAbnormalReason,
+  formatChainEur as formatEur,
+  formatChainEurCompact as formatEurCompact,
+  formatChainHm as formatHm,
+  formatChainInt as formatInt,
+  formatChainSharePct as formatSharePct,
+  formatChainShortDate as formatShortDate,
+  formatChainSyncLabel as formatSyncLabel,
+  isEmptyZeroSession,
+  summarizeSnapshotObject,
+  type ChainRankingPeriod as RankingPeriod,
+} from '@/lib/chain/chain-boss-format';
 import type { ChainDishRank } from '@/lib/chain/chain-data';
 import {
   CHAIN_RANGE_PRESETS,
   isIsoDate,
   resolveChainDateRange,
   type ChainDateRange,
-  type ChainRangePreset,
 } from '@/lib/chain/chain-date-range';
 import {
   sumChainLedgerTotals,
@@ -34,12 +56,11 @@ import {
   type ChainDashboardBill,
   type ChainLedgerTotals,
 } from '@/lib/chain/chain-ledger';
-import { isChainStoreStale, type ChainDailyStat, type ChainStore } from '@/lib/chain/chain-summary';
+import { type ChainDailyStat, type ChainStore } from '@/lib/chain/chain-summary';
 import { type ListPageSize } from '@/lib/paginate-list';
 import { createClient } from '@/lib/supabase/client';
 import { calendarDateInTimezone, RESTAURANT_TIMEZONE_DEFAULT } from '@/lib/zoned-time';
 
-type RankingPeriod = 'month' | 'quarter' | 'year';
 type LowerLedgerTab = 'sessions' | 'abnormal';
 
 type DashboardPayload = {
@@ -51,554 +72,6 @@ type DashboardPayload = {
   dishRanking: ChainDishRank[];
   abnormalOperations: ChainDashboardAbnormal[];
 };
-
-const DATE_PRESET_LABELS: Record<ChainRangePreset, string> = {
-  today: '今日',
-  yesterday: '昨日',
-  '7d': '近 7 天',
-  month: '本月',
-};
-
-// Consistent European grouping (groups 4-digit numbers too, unlike pt-PT minimumGroupingDigits=2)
-const EUR_FORMATTER = new Intl.NumberFormat('fr-FR', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const INT_FORMATTER = new Intl.NumberFormat('fr-FR', {
-  maximumFractionDigits: 0,
-});
-
-function formatEur(value: number): string {
-  return `€${EUR_FORMATTER.format(value)}`;
-}
-
-function formatEurCompact(value: number): string {
-  return `€${INT_FORMATTER.format(Math.round(value))}`;
-}
-
-function formatInt(value: number): string {
-  return INT_FORMATTER.format(value);
-}
-
-function formatHm(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '--:--';
-  return d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
-}
-
-function formatShortDate(iso: string): string {
-  return iso.length >= 10 ? iso.slice(5) : iso;
-}
-
-function formatSharePct(part: number, total: number): { label: string; barWidth: number } {
-  if (part <= 0 || total <= 0) return { label: '0%', barWidth: 0 };
-  const raw = (part / total) * 100;
-  if (raw < 1) return { label: '<1%', barWidth: 2 };
-  const rounded = Math.round(raw);
-  return { label: `${rounded}%`, barWidth: Math.min(100, rounded) };
-}
-
-function formatSyncLabel(store: ChainStore): { label: string; healthy: boolean } {
-  const now = new Date();
-  const healthy = !isChainStoreStale(store, now);
-  if (store.deploymentMode === 'cloud') return { label: '云端实时', healthy };
-  if (!store.lastSyncedAt) return { label: '待首次同步', healthy };
-  const mins = Math.max(0, Math.round((now.getTime() - Date.parse(store.lastSyncedAt)) / 60_000));
-  if (mins < 2) return { label: '刚刚已同步', healthy };
-  if (mins < 60) return { label: `${mins} 分钟前已同步`, healthy };
-  return { label: `${Math.round(mins / 60)} 小时前同步`, healthy };
-}
-
-function isEmptyZeroSession(session: ChainDashboardBill): boolean {
-  return session.payableAmount === 0 && session.items.length === 0;
-}
-
-const PAYMENT_LABEL: Record<'MULTIBANCO' | 'CASH' | 'MIXED', string> = {
-  MULTIBANCO: '刷卡 MB',
-  CASH: '现金',
-  MIXED: '混合收款',
-};
-
-const PERIOD_LABELS: Record<RankingPeriod, string> = {
-  month: '本月',
-  quarter: '本季',
-  year: '本年',
-};
-
-const ABNORMAL_TYPE_LABEL: Record<AbnormalOperationType, string> = {
-  DISCOUNT_APPLIED: '打折优惠',
-  ITEM_DELETED: '删菜 / 退菜',
-  UNPAID_TABLE_CLOSED: '未结账关台',
-  GUEST_COUNT_REDUCED: '调减人数',
-};
-
-const ABNORMAL_RISK_LABEL: Record<AbnormalRiskLevel, string> = {
-  HIGH: '高风险',
-  MEDIUM: '中风险',
-  LOW: '低风险',
-};
-
-const ABNORMAL_STATUS_LABEL: Record<AbnormalOperationStatus, string> = {
-  PENDING: '待确认',
-  CONFIRMED: '已确认',
-  IGNORED: '已忽略',
-};
-
-function abnormalRiskBadgeClass(risk: AbnormalRiskLevel): string {
-  if (risk === 'HIGH') return 'bg-status-danger/12 text-status-danger';
-  if (risk === 'MEDIUM') return 'bg-status-warning/15 text-status-warning';
-  return 'bg-status-success/12 text-status-success';
-}
-
-function abnormalStatusBadgeClass(status: AbnormalOperationStatus): string {
-  if (status === 'CONFIRMED') return 'bg-status-success/12 text-status-success';
-  if (status === 'IGNORED') return 'bg-brand-border/60 text-brand-text-muted';
-  return 'bg-status-warning/15 text-status-warning';
-}
-
-function formatAbnormalReason(row: ChainDashboardAbnormal): string {
-  return formatAbnormalOperationReasonText('zh', {
-    type: row.type,
-    reason: row.reason,
-    reason_detail: row.reasonDetail,
-  });
-}
-
-function summarizeSnapshotObject(data: Record<string, unknown>): string[] {
-  const entries = Object.entries(data).filter(
-    ([, val]) => val !== null && val !== undefined && val !== '',
-  );
-  return entries.slice(0, 6).map(([key, val]) => {
-    if (typeof val === 'object') return `${key}: ${JSON.stringify(val)}`;
-    return `${key}: ${String(val)}`;
-  });
-}
-
-const PAGINATION_LABELS = (page: number, totalPages: number, total: number): ListPaginationBarLabels => ({
-  pageInfo: `第 ${page} / ${totalPages} 页 · 共 ${formatInt(total)} 条`,
-  pageSizeLabel: '每页',
-  pageFirst: '第一页',
-  pagePrev: '上一页',
-  pageNext: '下一页',
-  pageLast: '最后一页',
-});
-
-/** Scalable store scope dropdown — stays one clean row whether the boss owns 3 or 50 stores. */
-function StoreScopeDropdown({
-  stores,
-  selectedStoreId,
-  allStoresTotalRevenue,
-  onSelect,
-  onOpenChange,
-}: {
-  stores: {
-    id: string;
-    name: string;
-    revenue: number;
-    syncHealthy: boolean;
-    syncLabel: string;
-  }[];
-  selectedStoreId: string;
-  allStoresTotalRevenue: number;
-  onSelect: (storeId: string) => void;
-  onOpenChange?: (open: boolean) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    onOpenChange?.(open);
-  }, [open, onOpenChange]);
-
-  const selectedStore = stores.find((s) => s.id === selectedStoreId) ?? null;
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (!containerRef.current?.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return stores;
-    return stores.filter((s) => s.name.toLowerCase().includes(q));
-  }, [stores, query]);
-
-  return (
-    <div ref={containerRef} className="relative flex items-center gap-2">
-      <button
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen((v) => !v);
-          setQuery('');
-        }}
-        className="flex h-9 w-full items-center justify-between gap-3 rounded-lg border border-brand-border bg-brand-card px-3 text-left transition-colors hover:border-brand-gold/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold sm:w-[272px]"
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          {selectedStore ? (
-            <span
-              className={`h-2 w-2 shrink-0 rounded-full ${
-                selectedStore.syncHealthy ? 'bg-status-success' : 'bg-status-warning'
-              }`}
-              title={selectedStore.syncLabel}
-              aria-hidden="true"
-            />
-          ) : (
-            <span className="h-2 w-2 shrink-0 rounded-full bg-brand-gold" aria-hidden="true" />
-          )}
-          <span className="truncate text-sm font-semibold text-brand-text">
-            {selectedStore ? selectedStore.name : `全部门店（${stores.length}）`}
-          </span>
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          <span className="tabular-nums text-xs font-medium text-brand-gold">
-            {formatEurCompact(selectedStore ? selectedStore.revenue : allStoresTotalRevenue)}
-          </span>
-          <svg
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-            className={`h-3.5 w-3.5 text-brand-text-muted transition-transform duration-150 ${
-              open ? 'rotate-180' : ''
-            }`}
-          >
-            <path
-              d="M4 6l4 4 4-4"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </span>
-      </button>
-
-      {open && (
-        <div
-          role="listbox"
-          aria-label="切换门店视角"
-          className="absolute left-0 top-full z-40 mt-1.5 w-72 overflow-hidden rounded-xl border border-brand-border bg-brand-card shadow-lg sm:w-80"
-        >
-          {stores.length > 5 && (
-            <div className="border-b border-brand-border p-2">
-              <Input
-                value={query}
-                aria-label="搜索门店"
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜门店名…"
-                clearable
-                clearLabel="清除门店搜索"
-                className="!py-1.5 !text-xs"
-              />
-            </div>
-          )}
-
-          <div className="max-h-72 overflow-y-auto overscroll-contain p-1">
-            {!query.trim() && (
-              <button
-                type="button"
-                role="option"
-                aria-selected={selectedStoreId === 'all'}
-                onClick={() => {
-                  onSelect('all');
-                  setOpen(false);
-                }}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${
-                  selectedStoreId === 'all'
-                    ? 'bg-brand-bg font-semibold text-brand-text'
-                    : 'text-brand-text hover:bg-brand-bg/60'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-brand-gold" aria-hidden="true" />
-                  <span>全部门店（{stores.length}）</span>
-                </span>
-                <span className="tabular-nums text-xs font-medium text-brand-gold">
-                  {formatEurCompact(allStoresTotalRevenue)}
-                </span>
-              </button>
-            )}
-
-            {filtered.length === 0 ? (
-              <div className="px-3 py-5 text-center text-xs text-brand-text-muted">
-                没有匹配的门店
-              </div>
-            ) : (
-              filtered.map((store) => {
-                const active = selectedStoreId === store.id;
-                const share = formatSharePct(store.revenue, allStoresTotalRevenue);
-                return (
-                  <button
-                    key={store.id}
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    onClick={() => {
-                      onSelect(store.id);
-                      setOpen(false);
-                    }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${
-                      active
-                        ? 'bg-brand-bg font-semibold text-brand-text'
-                        : 'text-brand-text hover:bg-brand-bg/60'
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        className={`h-2 w-2 shrink-0 rounded-full ${
-                          store.syncHealthy ? 'bg-status-success' : 'bg-status-warning'
-                        }`}
-                        title={store.syncLabel}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">{store.name}</span>
-                    </span>
-                    <span className="flex shrink-0 items-baseline gap-1.5 tabular-nums text-xs">
-                      <span className="font-medium text-brand-gold">
-                        {formatEurCompact(store.revenue)}
-                      </span>
-                      <span className="w-7 text-right text-brand-text-muted">{share.label}</span>
-                    </span>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Compact date-range trigger + popover — keeps filter controls hidden while browsing so data owns the viewport. */
-function DateRangePopover({
-  startDate,
-  endDate,
-  today,
-  activePreset,
-  onApplyPreset,
-  onStartDateChange,
-  onEndDateChange,
-  onOpenChange,
-}: {
-  startDate: string;
-  endDate: string;
-  today: string;
-  activePreset: ChainRangePreset | null;
-  onApplyPreset: (preset: ChainRangePreset) => void;
-  onStartDateChange: (val: string) => void;
-  onEndDateChange: (val: string) => void;
-  onOpenChange?: (open: boolean) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    onOpenChange?.(open);
-  }, [open, onOpenChange]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (containerRef.current?.contains(target)) return;
-      // Do not close while interacting with the portaled DatePicker calendar popup
-      if (target?.closest('.mesa-rdp')) return;
-      setOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
-
-  const presetLabel = activePreset ? DATE_PRESET_LABELS[activePreset] : null;
-  const rangeCompact =
-    startDate === endDate
-      ? formatShortDate(startDate)
-      : `${formatShortDate(startDate)}–${formatShortDate(endDate)}`;
-
-  return (
-    <div ref={containerRef} className="relative shrink-0">
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label="筛选日期范围"
-        onClick={() => setOpen((v) => !v)}
-        className="flex h-9 items-center gap-2 rounded-lg border border-brand-border bg-brand-card px-3 text-left text-xs font-medium text-brand-text transition-colors hover:border-brand-gold/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold"
-      >
-        <svg
-          viewBox="0 0 16 16"
-          fill="none"
-          aria-hidden="true"
-          className="h-3.5 w-3.5 shrink-0 text-brand-text-muted"
-        >
-          <rect
-            x="2.25"
-            y="3.25"
-            width="11.5"
-            height="10.5"
-            rx="1.75"
-            stroke="currentColor"
-            strokeWidth="1.4"
-          />
-          <path
-            d="M5.25 1.75v2.5M10.75 1.75v2.5M2.25 6.5h11.5"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-          />
-        </svg>
-        {presetLabel ? (
-          <span className="flex items-center gap-1.5 whitespace-nowrap">
-            <span className="font-semibold text-brand-text">{presetLabel}</span>
-            <span className="hidden tabular-nums text-brand-text-muted sm:inline">
-              {rangeCompact}
-            </span>
-          </span>
-        ) : (
-          <span className="whitespace-nowrap tabular-nums text-brand-text">{rangeCompact}</span>
-        )}
-        <svg
-          viewBox="0 0 16 16"
-          fill="none"
-          aria-hidden="true"
-          className={`h-3.5 w-3.5 shrink-0 text-brand-text-muted transition-transform duration-150 ${
-            open ? 'rotate-180' : ''
-          }`}
-        >
-          <path
-            d="M4 6l4 4 4-4"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
-
-      {open && (
-        <div
-          role="dialog"
-          aria-label="选择日期范围"
-          className="absolute right-0 top-full z-40 mt-1.5 w-[304px] space-y-3 rounded-xl border border-brand-border bg-brand-card p-3 shadow-lg"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-brand-text-muted">快捷区间</span>
-            <SegmentedGroup
-              label="快捷日期范围"
-              options={CHAIN_RANGE_PRESETS.map((id) => ({ id, label: DATE_PRESET_LABELS[id] }))}
-              value={activePreset}
-              onChange={(preset) => {
-                onApplyPreset(preset);
-                setOpen(false);
-              }}
-            />
-          </div>
-
-          <div className="border-t border-brand-border/70 pt-3">
-            <div className="mb-1.5 text-xs font-medium text-brand-text-muted">自定义日期</div>
-            <div className="flex items-center gap-1.5">
-              <div className="min-w-0 flex-1">
-                <DatePicker
-                  value={startDate}
-                  onChange={(val) => {
-                    if (!val) return;
-                    onStartDateChange(val);
-                  }}
-                  lang="zh"
-                  max={today}
-                  triggerClassName={`${DATE_PICKER_COMPACT_TRIGGER_CLASS} flex h-9 items-center rounded-lg !py-0 !text-xs`}
-                />
-              </div>
-              <span className="shrink-0 text-xs text-brand-text-muted">至</span>
-              <div className="min-w-0 flex-1">
-                <DatePicker
-                  value={endDate}
-                  onChange={(val) => {
-                    if (!val) return;
-                    onEndDateChange(val);
-                  }}
-                  lang="zh"
-                  min={startDate}
-                  max={today}
-                  triggerClassName={`${DATE_PICKER_COMPACT_TRIGGER_CLASS} flex h-9 items-center rounded-lg !py-0 !text-xs`}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="flex justify-end border-t border-brand-border/70 pt-2">
-            <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              完成
-            </Button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Sole segmented control on the Chain Boss dashboard — one consistent active treatment everywhere. */
-function SegmentedGroup<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: readonly { id: T; label: string }[];
-  value: T | null;
-  onChange: (next: T) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      className="inline-flex h-9 items-center rounded-lg border border-brand-border bg-brand-bg p-0.5"
-    >
-      {options.map((opt) => {
-        const active = value === opt.id;
-        return (
-          <button
-            key={opt.id}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(opt.id)}
-            className={`h-full rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${
-              active
-                ? 'bg-brand-card text-brand-text shadow-sm'
-                : 'text-brand-text-muted hover:text-brand-text'
-            }`}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 export function ChainBossClient() {
   const [selectedStore, setSelectedStore] = useState<string>('all');
@@ -1008,6 +481,7 @@ export function ChainBossClient() {
               }
             />
             <ProductTopBarTrailing>
+              {/* ui-guard-ignore: no-button-disabled-without-loading 已有自定义旋转刷新图标 */}
               <Button
                 variant="ghost"
                 size="sm"

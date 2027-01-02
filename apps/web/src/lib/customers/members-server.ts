@@ -3,6 +3,10 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { EmailDeliveryError } from '@mesa/shared';
+import {
+  isStoreAppleWalletAvailable,
+  notifyCustomerApplePassesUpdated,
+} from '@/lib/customers/apple-wallet-server';
 import { operatorArgs } from '@/lib/customers/customers-server';
 import {
   loadStoreCustomerKey,
@@ -313,7 +317,7 @@ export async function loadMemberState(
   const key = await loadStoreCustomerKey(admin, restaurantId);
   if (!key) return KEY_MISSING;
   const newPassId = randomUUID();
-  const [customer, pass] = await Promise.all([
+  const [customer, pass, appleWalletAvailable] = await Promise.all([
     admin
       .from('customers')
       .select('name, email, phone, phone_verified_at, birthday, marketing_email_opt_in_at, member_code')
@@ -326,6 +330,7 @@ export async function loadMemberState(
       p_new_id: newPassId,
       p_new_token_hash: sha256Hex(memberPassToken(key, newPassId)),
     }),
+    isStoreAppleWalletAvailable(),
   ]);
   const error = customer.error ?? pass.error;
   if (error || typeof pass.data !== 'string') {
@@ -354,6 +359,7 @@ export async function loadMemberState(
         marketing_opt_in: row.marketing_email_opt_in_at !== null,
         member_code: row.member_code,
         pass_token: memberPassToken(key, pass.data),
+        apple_wallet_available: appleWalletAvailable,
       },
     },
   };
@@ -393,7 +399,9 @@ export async function reportMemberCardLost(
     logDbError('card loss', error);
     return fail(500, 'member_update_failed');
   }
-  return data === true ? { ok: true } : fail(401, 'member_required');
+  if (data !== true) return fail(401, 'member_required');
+  void notifyCustomerApplePassesUpdated(admin, restaurantId, customerId, { includeRevoked: true });
+  return { ok: true };
 }
 
 // ---- staff ------------------------------------------------------------------------------------

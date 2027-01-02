@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CouponReward, LocalizedText } from '@/lib/coupons/coupon-rules';
+import { notifyCustomerApplePassesUpdated } from '@/lib/customers/apple-wallet-server';
 import { operatorArgs } from '@/lib/customers/customers-server';
 import {
   DEFAULT_LOYALTY_RULES,
@@ -302,6 +303,9 @@ export async function redeemLoyaltyTier(
       balance: res.balance,
     };
   }
+  if (!res.duplicate) {
+    void notifyCustomerApplePassesUpdated(admin, restaurantId, customerId);
+  }
   return {
     ok: true,
     data: {
@@ -341,6 +345,9 @@ export async function adjustLoyaltyPoints(
       balance: res.balance,
     };
   }
+  if (!res.duplicate) {
+    void notifyCustomerApplePassesUpdated(admin, restaurantId, customerId);
+  }
   return {
     ok: true,
     data: {
@@ -369,6 +376,9 @@ export async function correctPaymentMember(
   const res = data as { status: string; reversed?: number; credited?: number; duplicate?: boolean };
   if (res.status !== 'done') {
     return { ok: false, status: REFUSALS[res.status] ?? 409, error: res.status };
+  }
+  if (!res.duplicate) {
+    void notifyCustomerApplePassesUpdated(admin, restaurantId, input.newCustomerId);
   }
   return {
     ok: true,

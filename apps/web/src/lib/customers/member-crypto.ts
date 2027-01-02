@@ -51,3 +51,8 @@ export function memberEmailHmac(key: string, restaurantId: string, email: string
 export function memberPassToken(key: string, passId: string): string {
   return keyed(key, `pass:${passId}`).slice(0, 32).toUpperCase();
 }
+
+/** PassKit Web Service `authenticationToken` for an Apple Wallet card: recomputed, never stored. */
+export function memberAppleAuthToken(key: string, passId: string): string {
+  return keyed(key, `apple-auth:${passId}`);
+}

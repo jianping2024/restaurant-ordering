@@ -31,8 +31,8 @@ export function MemberJoinCard({
   member: Pick<ReturnType<typeof useCustomerData<MemberState>>, 'data' | 'reload'>;
   /** Closing the card is remembered on this phone under this key. */
   dismissKey: string;
-  /** Just typed on this page: fills the name, and the phone goes on the new card. */
-  contact?: { name: string; phone: string };
+  /** Just typed on this page: fills name/email, and the phone goes on the new card. */
+  contact?: { name: string; phone: string; email?: string };
   children?: ReactNode;
 }) {
   const { lang } = useLanguage();
@@ -112,6 +112,7 @@ export function MemberJoinCard({
             source={source}
             leftNotice={null}
             initialName={contact?.name}
+            initialEmail={contact?.email}
             onJoined={joined}
           />
       ) : (

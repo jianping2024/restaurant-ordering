@@ -22,17 +22,27 @@ export function CustomerLoyaltySection({
   customerId,
   active,
   onChanged,
+  data: providedData,
+  failed: providedFailed,
+  onReload,
 }: {
   customerId: string;
   active: boolean;
   onChanged: () => Promise<void>;
+  /** Optional parent-owned summary to avoid fetching `/loyalty` twice. */
+  data?: CustomerLoyaltySummary | null;
+  failed?: boolean;
+  onReload?: () => Promise<void>;
 }) {
   const { api, timeZone, canIssueCoupons } = useDashboardStore();
   const { lang } = useLanguage();
   const t = getLoyaltyMessages(lang);
   const customerT = getCustomerMessages(lang);
   const url = api(`/customers/${customerId}/loyalty`);
-  const { data, failed, reload } = useCustomerData<CustomerLoyaltySummary>(url);
+  const own = useCustomerData<CustomerLoyaltySummary>(onReload ? null : url);
+  const data = onReload ? (providedData ?? null) : own.data;
+  const failed = onReload ? Boolean(providedFailed) : own.failed;
+  const reload = onReload ?? own.reload;
   const [adjusting, setAdjusting] = useState(false);
 
   return (

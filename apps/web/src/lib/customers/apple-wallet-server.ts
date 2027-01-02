@@ -284,10 +284,10 @@ async function buildStripImages(tier: WalletTierTheme): Promise<{
 }> {
   const w = 375;
   const h = 123;
-  // Clear the native iOS `primaryFields` label ("STAMPS") on the bottom-left and leave matching right padding.
-  const startX = 94;
-  const endX = 355;
-  const gap = 5;
+  // Center the 10-segment bar cleanly across the visible strip with generous safe side margins.
+  const startX = 22;
+  const endX = 334;
+  const gap = 6;
   const segCount = 10;
   const segW = (endX - startX - gap * (segCount - 1)) / segCount;
   const segY = 98;
@@ -500,7 +500,7 @@ export async function buildCustomerApplePassBuffer(
       primaryFields: [
         {
           key: 'stamps',
-          label: 'STAMPS',
+          label: '',
           value: `${tier.stamps} / 10`,
         },
       ],

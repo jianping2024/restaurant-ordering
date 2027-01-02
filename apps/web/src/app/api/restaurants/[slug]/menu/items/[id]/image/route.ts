@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { loadWritableOperationalContext, menuApiError } from '@/lib/dashboard-menu-api';
-import { setMenuItemImage } from '@/lib/dashboard-menu-server';
+import { setMenuItemImage } from '@/lib/dashboard-menu/media';
 import { loadDishVideoGateRestaurant, resolveDishVideoAccess } from '@/lib/menu-dish-video-access';
 import { dashboardAccessPrincipal } from '@/lib/dashboard-access';
 import { getDashboardAccess } from '@/lib/dashboard-access-cached';

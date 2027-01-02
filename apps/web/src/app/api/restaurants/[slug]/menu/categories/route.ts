@@ -11,7 +11,7 @@ import {
   parseCategoryParentId,
   reorderMenuCategories,
   updateMenuCategory,
-} from '@/lib/dashboard-menu-server';
+} from '@/lib/dashboard-menu/categories';
 import { requireStoreRestaurantId } from '@/lib/restaurant-api-store';
 
 export const runtime = 'nodejs';

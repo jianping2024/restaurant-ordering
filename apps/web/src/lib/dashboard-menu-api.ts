@@ -4,7 +4,7 @@ import {
   loadWritableOperationalContext,
   readJsonBody,
 } from '@/lib/dashboard-api-shared';
-import type { MenuMutationError } from '@/lib/dashboard-menu-server';
+import type { MenuMutationError } from '@/lib/dashboard-menu/shared';
 
 export function menuApiError(result: MenuMutationError) {
   if (result.couponUsage) {

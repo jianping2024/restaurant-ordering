@@ -10,7 +10,7 @@ import {
   parsePrintStationBody,
   reorderPrintStations,
   updatePrintStation,
-} from '@/lib/dashboard-menu-server';
+} from '@/lib/dashboard-menu/print-stations';
 import { requireStoreRestaurantId } from '@/lib/restaurant-api-store';
 
 export const runtime = 'nodejs';

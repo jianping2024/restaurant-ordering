@@ -8,7 +8,7 @@ import {
   addRecommendedMenuItems,
   removeRecommendedMenuItem,
   reorderRecommendedMenuItems,
-} from '@/lib/dashboard-menu-server';
+} from '@/lib/dashboard-menu/recommended';
 import { requireStoreRestaurantId } from '@/lib/restaurant-api-store';
 
 export const runtime = 'nodejs';

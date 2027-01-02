@@ -7,11 +7,13 @@ import {
 } from './dashboard-menu-client';
 import {
   deleteMenuCategory,
-  deleteMenuItem,
   parseCategoryBody,
   parseCategoryParentId,
+} from './dashboard-menu/categories';
+import { parsePrintStationBody } from './dashboard-menu/print-stations';
+import {
+  deleteMenuItem,
   parseMenuItemBody,
-  parsePrintStationBody,
 } from './dashboard-menu-server';
 import { MESSAGES } from './i18n/messages';
 import type { AuthorizedRestaurantId } from './permissions/authorized-restaurant-id';

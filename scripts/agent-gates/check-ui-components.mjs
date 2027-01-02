@@ -47,6 +47,40 @@ const ALLOW_RAW_TAKEAWAY_PRICE = new Set([
   'apps/web/src/lib/instore-takeaway.ts',
 ]);
 
+const COMPONENT_SRC_PREFIX = 'apps/web/src/components/';
+const MAX_COMPONENT_LINES = 400;
+const MAX_COMPONENT_USESTATE = 6;
+const LEGACY_LINE_GROWTH_ALLOWANCE = 20;
+
+function countLines(text) {
+  if (!text) return 0;
+  return text.replace(/\r?\n$/, '').split('\n').length;
+}
+
+function countUseStateCalls(text) {
+  const withoutComments = text
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+  return (withoutComments.match(/\buseState\s*[<(]/g) || []).length;
+}
+
+function readGitBaseText(base, rel) {
+  try {
+    return execFileSync('git', ['show', `${base}:${rel}`], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return null;
+  }
+}
+
+function hasFileIgnore(lines, ruleId) {
+  const re = new RegExp(`ui-guard-ignore:\\s*${ruleId}\\b`);
+  return lines.slice(0, 10).some((l) => re.test(l));
+}
+
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
@@ -152,6 +186,8 @@ function report(rel, lines, lineNum, ruleId, message) {
   violations.push(`${rel}:${lineNum}: [${ruleId}] ${message}`);
 }
 
+const isAuditAll = process.argv.slice(2).includes('--all');
+const mergeBase = gitLines(['merge-base', 'main', 'HEAD'])[0] || 'HEAD';
 const targets = resolveTargetFiles(process.argv.slice(2));
 
 for (const rel of targets) {
@@ -306,6 +342,77 @@ for (const rel of targets) {
       );
     }
   });
+
+  // 10. Component size & useState ratchet (industry line: 400 lines / 6 useState; legacy: +20 lines max, useState non-increasing)
+  if (!isAuditAll && rel.startsWith(COMPONENT_SRC_PREFIX) && rel.endsWith('.tsx') && !hasFileIgnore(lines, 'no-oversized-component')) {
+    const currentLines = countLines(text);
+    const currentStates = countUseStateCalls(text);
+    const baseText = readGitBaseText(mergeBase, rel);
+
+    if (baseText === null) {
+      if (currentLines > MAX_COMPONENT_LINES) {
+        report(
+          rel,
+          lines,
+          1,
+          'no-oversized-component',
+          `新组件 ${currentLines} 行超过 ${MAX_COMPONENT_LINES} 行上限（约等于 ESLint 300 纯代码行）；请拆分为纯逻辑 / 子组件 / 主壳`,
+        );
+      }
+      if (currentStates > MAX_COMPONENT_USESTATE) {
+        report(
+          rel,
+          lines,
+          1,
+          'no-oversized-component',
+          `新组件含 ${currentStates} 个 useState，超过 ${MAX_COMPONENT_USESTATE} 个上限；请把局部状态收回子组件或抽成 hook/useReducer`,
+        );
+      }
+    } else {
+      const baseLines = countLines(baseText);
+      const baseStates = countUseStateCalls(baseText);
+
+      if (currentLines > MAX_COMPONENT_LINES) {
+        if (baseLines <= MAX_COMPONENT_LINES) {
+          report(
+            rel,
+            lines,
+            1,
+            'no-oversized-component',
+            `组件从 ${baseLines} 行增长到 ${currentLines} 行，越过 ${MAX_COMPONENT_LINES} 行上限；请先拆出子组件再继续加功能`,
+          );
+        } else if (currentLines - baseLines > LEGACY_LINE_GROWTH_ALLOWANCE) {
+          report(
+            rel,
+            lines,
+            1,
+            'no-oversized-component',
+            `既有大组件净增 ${currentLines - baseLines} 行（${baseLines} → ${currentLines}），超过棘轮宽限 +${LEGACY_LINE_GROWTH_ALLOWANCE} 行；请先拆出子组件再加新功能`,
+          );
+        }
+      }
+
+      if (currentStates > MAX_COMPONENT_USESTATE) {
+        if (baseStates <= MAX_COMPONENT_USESTATE) {
+          report(
+            rel,
+            lines,
+            1,
+            'no-oversized-component',
+            `组件 useState 从 ${baseStates} 个增至 ${currentStates} 个，越过 ${MAX_COMPONENT_USESTATE} 个上限；请把状态收回子组件或抽 hook/useReducer`,
+          );
+        } else if (currentStates > baseStates) {
+          report(
+            rel,
+            lines,
+            1,
+            'no-oversized-component',
+            `既有多状态组件 useState 只降不升（${baseStates} → ${currentStates}）；新增状态请拆入子组件或自定义 hook`,
+          );
+        }
+      }
+    }
+  }
 }
 
 if (violations.length) {

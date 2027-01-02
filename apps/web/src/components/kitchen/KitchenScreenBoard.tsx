@@ -303,16 +303,19 @@ function KitchenScreenBoardInner({
         kitchenBoardOrdersUnchanged(prevOrders, board.orders) ? prevOrders : board.orders,
       );
       setMenuCatalogById(board.menu_catalog_by_id);
-      setReadyAfterMinutes(board.kitchen_ready_after_minutes);
+      if (typeof board.kitchen_ready_after_minutes === 'number') {
+        setReadyAfterMinutes(board.kitchen_ready_after_minutes);
+      }
     },
     [lang, paneStationIds],
   );
 
-  const refreshKitchenBoard = useCallback(async (opts?: { signal?: AbortSignal }) => {
+  const refreshKitchenBoard = useCallback(async (opts?: { signal?: AbortSignal; scope?: 'full' | 'live' }) => {
     if (isDemo) return;
+    const scope = opts?.scope === 'full' ? 'full' : 'live';
 
     const pullOnce = async (signal?: AbortSignal) => {
-      const board = await fetchKitchenBoardClient(restaurant.slug, { signal });
+      const board = await fetchKitchenBoardClient(restaurant.slug, { signal, scope });
       applyKitchenBoard(board);
     };
 
@@ -348,7 +351,7 @@ function KitchenScreenBoardInner({
         gate.inflight = null;
         if (gate.queued) {
           gate.queued = false;
-          void refreshKitchenBoard();
+          void refreshKitchenBoard({ scope: 'live' });
         }
       }
     })();
@@ -356,8 +359,12 @@ function KitchenScreenBoardInner({
     await run;
   }, [applyKitchenBoard, handleSignOut, isDemo, restaurant.slug]);
 
-  const reconcileKitchenBoard = useCallback(() => {
-    void refreshKitchenBoard();
+  const reconcileKitchenBoardFull = useCallback(() => {
+    void refreshKitchenBoard({ scope: 'full' });
+  }, [refreshKitchenBoard]);
+
+  const refreshKitchenBoardLive = useCallback(() => {
+    void refreshKitchenBoard({ scope: 'live' });
   }, [refreshKitchenBoard]);
 
   // Keep mount reconcile enabled: it seeds prevPendingLineKeys for the first
@@ -365,7 +372,7 @@ function KitchenScreenBoardInner({
   // and catches orders placed before Realtime subscribes.
   useRestaurantStaffEntryReconcile(
     !isDemo,
-    reconcileKitchenBoard,
+    reconcileKitchenBoardFull,
     undefined,
     true,
   );
@@ -575,7 +582,7 @@ function KitchenScreenBoardInner({
           supabase={supabase}
           restaurantId={restaurant.id}
           screenId={screen.id}
-          onRefresh={reconcileKitchenBoard}
+          onRefresh={refreshKitchenBoardLive}
         />
       ) : null}
 

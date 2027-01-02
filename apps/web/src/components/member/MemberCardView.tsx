@@ -7,6 +7,7 @@ import { MemberLoyalty } from '@/components/member/MemberLoyalty';
 import { MarketingOptIn } from '@/components/member/MarketingOptIn';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/Button';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { ModalConfirmActions } from '@/components/ui/ModalConfirmActions';
@@ -80,6 +81,17 @@ export function MemberCardView({
         >
           {member.member_code}
         </p>
+        {member.apple_wallet_available ? (
+          <div className="mt-4">
+            <a
+              href={`${url}/apple-wallet`}
+              data-testid="add-to-apple-wallet"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-black px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-neutral-800"
+            >
+              {t.addToAppleWallet}
+            </a>
+          </div>
+        ) : null}
       </section>
       <MemberLoyalty url={url} />
       <MemberCoupons url={url} />
@@ -189,13 +201,13 @@ function ProfileSection({
         </p>
       </div>
       <div>
-        <Input
+        <DatePicker
           label={t.birthday}
-          type="date"
           value={birthday}
+          locale={lang === 'zh' ? 'zh-CN' : lang === 'pt' ? 'pt-PT' : 'en'}
           disabled={member.birthday !== null}
           error={error === 'birthday' ? t.errors.birthday : undefined}
-          onChange={(event) => setBirthday(event.target.value)}
+          onChange={setBirthday}
         />
         <p className="mt-1 text-xs text-brand-text-muted">
           {member.birthday ? t.birthdaySet : t.birthdayOnce}

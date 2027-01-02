@@ -22,6 +22,8 @@ export type MemberCard = {
   member_code: string;
   /** QR content. */
   pass_token: string;
+  /** Whether Apple Wallet (.pkpass) signing is configured on this deployment / Central Ops. */
+  apple_wallet_available?: boolean;
 };
 
 /** What this browser is recognised as. */

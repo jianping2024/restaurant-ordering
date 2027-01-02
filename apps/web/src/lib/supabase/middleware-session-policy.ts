@@ -35,7 +35,7 @@ const SESSION_BYPASS_PREFIXES = [
  * (`customer` | `staff`). Do not split into parallel customer-only / staff-only lists.
  */
 const SESSION_BYPASS_PATHNAME_REGEX_SOURCES = [
-  '^/api/restaurants/[^/]+/(?:customer|staff)(?:/|$)',
+  '^/api/restaurants/[^/]+/(?:customer|staff|apple-wallet)(?:/|$)',
 ] as const;
 
 const SESSION_BYPASS_PATHNAME_REGEXES = SESSION_BYPASS_PATHNAME_REGEX_SOURCES.map(

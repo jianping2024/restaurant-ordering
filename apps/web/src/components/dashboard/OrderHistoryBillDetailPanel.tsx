@@ -3,6 +3,7 @@
 import { getCouponMessages } from '@/lib/i18n/coupon-messages';
 import { useMemo, type ReactNode } from 'react';
 import { CheckoutTableItemsSection } from '@/components/dashboard/checkout/CheckoutTableItemsSection';
+import { OrderHistoryPaymentDetails } from '@/components/dashboard/OrderHistoryPaymentDetails';
 import { OrderHistoryPersonLedgerSection } from '@/components/dashboard/OrderHistoryPersonLedgerSection';
 import { OrderHistorySettlementDetails } from '@/components/dashboard/OrderHistorySettlementDetails';
 import { buildOrderHistoryBillDetailView } from '@/lib/order-history/build-bill-detail-view';
@@ -34,6 +35,7 @@ type Props = {
   itemCodeByMenuId: Record<string, string>;
   lang: UILanguage;
   printHandlers?: PrintHandlers;
+  canCorrectLoyalty?: boolean;
 };
 
 export function OrderHistoryBillDetailPanel({
@@ -41,6 +43,7 @@ export function OrderHistoryBillDetailPanel({
   itemCodeByMenuId,
   lang,
   printHandlers,
+  canCorrectLoyalty = false,
 }: Props) {
   const checkoutT = getMessages(lang).checkout;
   const orderHistoryT = getMessages(lang).orderHistory;
@@ -75,13 +78,21 @@ export function OrderHistoryBillDetailPanel({
   const sectionNodes: Record<OrderHistoryDetailSection, ReactNode> = {
     settlement:
       detail.settlement != null ? (
-        <OrderHistorySettlementDetails
-          variant={detail.settlement.variant}
-          summary={detail.settlement.summary}
-          checkoutT={checkoutT}
-          couponLabel={getCouponMessages(lang).billCoupon}
-          orderHistoryT={orderHistoryT}
-        />
+        <div className="space-y-3">
+          <OrderHistorySettlementDetails
+            variant={detail.settlement.variant}
+            summary={detail.settlement.summary}
+            checkoutT={checkoutT}
+            couponLabel={getCouponMessages(lang).billCoupon}
+            orderHistoryT={orderHistoryT}
+          />
+          <OrderHistoryPaymentDetails
+            payments={entry.settlement.collectedPayments}
+            lang={lang}
+            checkoutT={checkoutT}
+            canCorrectLoyalty={canCorrectLoyalty}
+          />
+        </div>
       ) : null,
     table_items: tableItemsSection,
     person_ledger: (

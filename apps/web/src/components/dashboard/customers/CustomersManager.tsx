@@ -75,6 +75,7 @@ export function CustomersManager({ eraseOnly }: { eraseOnly: boolean }) {
         t.colLastActivity,
       ];
   const rows = data?.items ?? [];
+  const searchPending = loading || draftFilters.q.trim() !== query.filters.q.trim();
 
   return (
     <div className="space-y-4">
@@ -108,8 +109,8 @@ export function CustomersManager({ eraseOnly }: { eraseOnly: boolean }) {
         autoComplete="off"
       />
       <div
-        className={`overflow-x-auto rounded-lg border border-brand-border ${loading && data ? 'opacity-60' : ''}`}
-        aria-busy={loading || undefined}
+        className={`overflow-x-auto rounded-lg border border-brand-border ${searchPending && data ? 'opacity-60' : ''}`}
+        aria-busy={searchPending || undefined}
       >
         <table className="min-w-full text-left text-sm">
           <thead className="bg-brand-bg/60 text-brand-text-muted">

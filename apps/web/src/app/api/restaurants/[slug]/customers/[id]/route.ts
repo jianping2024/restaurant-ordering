@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { parseCustomerNotesBody } from '@/lib/customers/customer-rules';
 import { loadCustomerDetail, updateCustomerNotes } from '@/lib/customers/customers-server';
 import { requireCustomerApi } from '@/lib/customers/staff-context';
+import { loadCustomerLoyaltySummary } from '@/lib/loyalty/loyalty-server';
 import { isUuid } from '@/lib/print-agent-auth';
 
 export const runtime = 'nodejs';
@@ -17,7 +18,11 @@ export async function GET(_req: Request, { params }: Params) {
   }
   const result = await loadCustomerDetail(ctx.admin, ctx.restaurantId, params.id);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-  return NextResponse.json({ customer: result.customer, logs: result.logs });
+  const loyalty =
+    result.customer.enrollment_status === 'member'
+      ? await loadCustomerLoyaltySummary(ctx.admin, ctx.restaurantId, params.id)
+      : null;
+  return NextResponse.json({ customer: result.customer, logs: result.logs, loyalty });
 }
 
 /** Front-of-house tags + preference note. */

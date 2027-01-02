@@ -39,6 +39,12 @@ export type LoyaltyMessages = {
   redeemDone: string;
   redeemInsufficient: string;
   manualPointsMax: string;
+  paymentMethodLabel: string;
+  paymentMemberLabel: string;
+  correctMember: string;
+  correctMemberTitle: string;
+  correctMemberSearch: string;
+  correctMemberDone: string;
   reasons: Record<LoyaltyLedgerReason, string>;
   errors: Record<string, string>;
 };
@@ -81,6 +87,12 @@ const zh: LoyaltyMessages = {
   redeemDone: '兑换成功，券已放入「我的优惠券」',
   redeemInsufficient: '积分不足',
   manualPointsMax: '手动调分单次上限',
+  paymentMethodLabel: '支付方式',
+  paymentMemberLabel: '关联会员',
+  correctMember: '更正会员',
+  correctMemberTitle: '更正本单会员',
+  correctMemberSearch: '搜索会员姓名 / 手机号 / 邮箱',
+  correctMemberDone: '会员已更正，积分已同步调整',
   reasons: {
     earn_dine_in: '堂食消费攒分',
     earn_takeaway: '外卖消费攒分',
@@ -157,6 +169,12 @@ const en: LoyaltyMessages = {
   redeemDone: 'Redeemed! Check My coupons.',
   redeemInsufficient: 'Not enough points',
   manualPointsMax: 'Max manual points delta',
+  paymentMethodLabel: 'Payment method',
+  paymentMemberLabel: 'Member',
+  correctMember: 'Reassign member',
+  correctMemberTitle: 'Reassign payment member',
+  correctMemberSearch: 'Search member name / phone / email',
+  correctMemberDone: 'Member reassigned and points updated',
   reasons: {
     earn_dine_in: 'Dine-in points earned',
     earn_takeaway: 'Takeaway points earned',
@@ -233,6 +251,12 @@ const pt: LoyaltyMessages = {
   redeemDone: 'Troca efetuada! Veja em Os meus cupões.',
   redeemInsufficient: 'Pontos insuficientes',
   manualPointsMax: 'Limite de ajuste manual',
+  paymentMethodLabel: 'Método de pagamento',
+  paymentMemberLabel: 'Membro',
+  correctMember: 'Corrigir membro',
+  correctMemberTitle: 'Corrigir membro do pagamento',
+  correctMemberSearch: 'Pesquisar nome / telemóvel / email',
+  correctMemberDone: 'Membro corrigido e pontos atualizados',
   reasons: {
     earn_dine_in: 'Pontos em mesa',
     earn_takeaway: 'Pontos em takeaway',

@@ -170,36 +170,19 @@ export type KitchenBoardData = {
   menu_catalog_by_id: KitchenBoardMenuCatalogById;
 };
 
-export async function fetchKitchenBoard(
+export type KitchenBoardLiveData = {
+  orders: Order[];
+  menu_catalog_by_id: KitchenBoardMenuCatalogById;
+};
+
+async function loadKitchenBoardOrdersSlice(
   admin: SupabaseClient,
   restaurantId: string,
-): Promise<KitchenBoardData> {
-  const [{ data: sessions }, { data: tableRows }, { data: restaurant }] =
-    await Promise.all([
-      admin
-        .from('table_sessions')
-        .select('id, table_id')
-        .eq('restaurant_id', restaurantId)
-        .in('status', ['open', 'billing']),
-      admin
-        .from('restaurant_tables')
-        .select('id, display_name, sort_order, seat_min, seat_max')
-        .eq('restaurant_id', restaurantId)
-        .is('deleted_at', null),
-      admin
-        .from('restaurants')
-        .select('print_agent_config')
-        .eq('id', restaurantId)
-        .maybeSingle(),
-    ]);
-
-  const activeSessionIds = Array.from(
-    new Set((sessions || []).map((s) => s.id as string).filter(Boolean)),
-  );
-  const rawOrders =
-    activeSessionIds.length > 0
-      ? await loadOrdersForActiveKitchenBoard(admin, restaurantId)
-      : [];
+  hasActiveSessions: boolean,
+): Promise<KitchenBoardLiveData> {
+  const rawOrders = hasActiveSessions
+    ? await loadOrdersForActiveKitchenBoard(admin, restaurantId)
+    : [];
   const menuItemIds = collectKitchenBoardMenuItemIds(rawOrders);
   type KitchenBoardJoinedMenuRow = KitchenBoardMenuCatalogDbRow & {
     category_id: string | null;
@@ -227,6 +210,54 @@ export async function fetchKitchenBoard(
   );
   const menu_catalog_by_id: KitchenBoardMenuCatalogById =
     joinedMenuRows.length > 0 ? kitchenBoardMenuCatalogFromRows(joinedMenuRows) : {};
+  return { orders, menu_catalog_by_id };
+}
+
+/** Lightweight kitchen live slice for Realtime doorbells and post-action refreshes (no floor tables or store config). */
+export async function fetchKitchenBoardLive(
+  admin: SupabaseClient,
+  restaurantId: string,
+): Promise<KitchenBoardLiveData> {
+  const { data: sessions } = await admin
+    .from('table_sessions')
+    .select('id')
+    .eq('restaurant_id', restaurantId)
+    .in('status', ['open', 'billing']);
+
+  return loadKitchenBoardOrdersSlice(admin, restaurantId, (sessions || []).length > 0);
+}
+
+export async function fetchKitchenBoard(
+  admin: SupabaseClient,
+  restaurantId: string,
+): Promise<KitchenBoardData> {
+  const [{ data: sessions }, { data: tableRows }, { data: restaurant }] =
+    await Promise.all([
+      admin
+        .from('table_sessions')
+        .select('id, table_id')
+        .eq('restaurant_id', restaurantId)
+        .in('status', ['open', 'billing']),
+      admin
+        .from('restaurant_tables')
+        .select('id, display_name, sort_order, seat_min, seat_max')
+        .eq('restaurant_id', restaurantId)
+        .is('deleted_at', null),
+      admin
+        .from('restaurants')
+        .select('print_agent_config')
+        .eq('id', restaurantId)
+        .maybeSingle(),
+    ]);
+
+  const activeSessionIds = Array.from(
+    new Set((sessions || []).map((s) => s.id as string).filter(Boolean)),
+  );
+  const { orders, menu_catalog_by_id } = await loadKitchenBoardOrdersSlice(
+    admin,
+    restaurantId,
+    activeSessionIds.length > 0,
+  );
   const tableById = new Map((tableRows || []).map((t) => [t.id as string, t as RestaurantTableRow]));
   const activeTableIds = Array.from(
     new Set(

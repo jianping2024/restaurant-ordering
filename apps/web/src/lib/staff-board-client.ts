@@ -237,7 +237,10 @@ export async function postWaiterTableActionClient(
   };
 }
 
+export type KitchenBoardFetchScope = 'full' | 'live';
+
 type KitchenBoardResponse = {
+  scope?: KitchenBoardFetchScope;
   orders?: Order[];
   activeTableIds?: string[];
   tables?: RestaurantTableRow[];
@@ -245,13 +248,15 @@ type KitchenBoardResponse = {
   menu_catalog_by_id?: KitchenBoardMenuCatalogById;
 };
 
-/** Kitchen active board via authenticated staff API. */
+/** Kitchen active board via authenticated staff API (`scope=live` skips floor tables and store config). */
 export async function fetchKitchenBoardClient(
   slug: string,
-  init?: { signal?: AbortSignal },
+  init?: { signal?: AbortSignal; scope?: KitchenBoardFetchScope },
 ) {
+  const scope: KitchenBoardFetchScope = init?.scope === 'live' ? 'live' : 'full';
+  const qs = scope === 'live' ? '?scope=live' : '';
   const board = await fetchStaffBoard<KitchenBoardResponse>(
-    `/api/restaurants/${encodeURIComponent(slug)}/staff/kitchen/board`,
+    `/api/restaurants/${encodeURIComponent(slug)}/staff/kitchen/board${qs}`,
     init?.signal ? { signal: init.signal } : undefined,
   );
   const tables = sortRestaurantTables(board.tables || []);
@@ -263,13 +268,14 @@ export async function fetchKitchenBoardClient(
     return a.localeCompare(b);
   });
   return {
+    scope: board.scope === 'live' ? ('live' as const) : ('full' as const),
     orders: board.orders || [],
     activeTableIds,
     tableById,
     kitchen_ready_after_minutes:
       typeof board.kitchen_ready_after_minutes === 'number'
         ? board.kitchen_ready_after_minutes
-        : 15,
+        : undefined,
     menu_catalog_by_id:
       (board.menu_catalog_by_id && typeof board.menu_catalog_by_id === 'object'
         ? board.menu_catalog_by_id
